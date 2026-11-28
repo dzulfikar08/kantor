@@ -111,20 +111,20 @@ fn personal_dictionary_and_ignore_all() {
     let path = dir.path().join("sub").join(PERSONAL_FILE);
     let s = Speller::with_personal(Some(path.clone()));
     s.load(Lang::EnUs);
-    assert_eq!(s.check(Lang::EnUs, "Kantor"), Some(false));
-    s.add_to_dictionary("Kantor").unwrap();
-    s.add_to_dictionary("Kantor").unwrap();
-    assert_eq!(s.check(Lang::EnUs, "Kantor"), Some(true));
-    assert_eq!(s.check(Lang::EnUs, "kantor"), Some(true));
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "Kantor\n");
+    assert_eq!(s.check(Lang::EnUs, "Paparanx"), Some(false));
+    s.add_to_dictionary("Paparanx").unwrap();
+    s.add_to_dictionary("Paparanx").unwrap();
+    assert_eq!(s.check(Lang::EnUs, "Paparanx"), Some(true));
+    assert_eq!(s.check(Lang::EnUs, "paparanx"), Some(true));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "Paparanx\n");
 
     // A new session reads the file back; Ignore All doesn't persist.
     s.ignore_all("Zzyzx");
     assert_eq!(s.check(Lang::EnUs, "Zzyzx"), Some(true));
     let again = Speller::with_personal(Some(path));
     again.load(Lang::EnUs);
-    assert_eq!(again.personal_words(), ["Kantor"]);
-    assert_eq!(again.check(Lang::EnUs, "Kantor"), Some(true));
+    assert_eq!(again.personal_words(), ["Paparanx"]);
+    assert_eq!(again.check(Lang::EnUs, "Paparanx"), Some(true));
     assert_eq!(again.check(Lang::EnUs, "Zzyzx"), Some(false));
 }
 
