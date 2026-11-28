@@ -34,6 +34,7 @@ pub enum LeftPanel {
     Hidden,
     Files,
     Search,
+    Tags,
 }
 
 pub(crate) const LEFT_W: Pixels = px(240.);
@@ -244,6 +245,28 @@ impl NotesView {
             }
         };
         input.update(cx, |i, cx| i.focus(window, cx));
+        cx.notify();
+    }
+
+    /// The vault's search for notes tagged `tag` (`tag:#tag`).
+    pub fn search_tag(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_search(window, cx);
+        if self.left != LeftPanel::Search {
+            return;
+        }
+        if let Some(input) = self.search_input.clone() {
+            let q = format!("tag:#{tag}");
+            input.update(cx, |i, cx| i.set_value(q, window, cx));
+        }
+        cx.notify();
+    }
+
+    /// Show the vault's tags.
+    pub fn show_tags(&mut self, cx: &mut Context<Self>) {
+        if !self.ensure_vault(cx) {
+            return;
+        }
+        self.left = LeftPanel::Tags;
         cx.notify();
     }
 
@@ -917,6 +940,13 @@ impl NotesView {
                         LeftPanel::Search,
                         cx,
                     ))
+                    .child(tab(
+                        "notes-tab-tags",
+                        t("Tags"),
+                        self.left == LeftPanel::Tags,
+                        LeftPanel::Tags,
+                        cx,
+                    ))
                     .child(div().flex_1())
                     .child(div().text_size(FONT_CAPTION).text_color(tok.fg_dim).child(
                         if loading {
@@ -928,6 +958,7 @@ impl NotesView {
             );
         let body = match self.left {
             LeftPanel::Search => self.search_pane(&v, cx),
+            LeftPanel::Tags => self.tags_pane(&v, cx),
             _ => self.files_pane(&v, cx),
         };
         let undo = has_undo.then(|| {
@@ -1080,6 +1111,62 @@ impl NotesView {
         }
         div()
             .id("notes-files")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(list)
+            .into_any_element()
+    }
+
+    /// Every tag in the vault with how many notes have it; a click lists
+    /// those notes in the search.
+    fn tags_pane(&mut self, v: &Entity<VaultState>, cx: &mut Context<Self>) -> AnyElement {
+        let tok = tokens(cx);
+        let tags = v.read(cx).index.tag_counts();
+        let mut list = v_flex().py(SPACE_2);
+        if tags.is_empty() {
+            list = list.child(
+                div()
+                    .px(SPACE_4)
+                    .text_size(FONT_SMALL)
+                    .text_color(tok.fg_dim)
+                    .child(t(
+                        "No tags yet. Write #tag in a note, or tags: in its front matter.",
+                    )),
+            );
+        }
+        for tag in tags {
+            let name = tag.name.clone();
+            list = list.child(
+                h_flex()
+                    .id(SharedString::from(format!("notes-tag-{}", tag.key)))
+                    .h(ROW_HEIGHT - px(4.))
+                    .px(SPACE_4)
+                    .gap(SPACE_2)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(tok.hover))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.search_tag(&name, window, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(tok.accent)
+                            .child(format!("#{}", tag.name)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(FONT_CAPTION)
+                            .text_color(tok.fg_dim)
+                            .child(tag.notes.to_string()),
+                    ),
+            );
+        }
+        div()
+            .id("notes-tags")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()

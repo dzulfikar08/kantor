@@ -9,6 +9,20 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ## [Unreleased]
 
+### Added
+
+- **Notes: spell check.** Misspelled words in a note get the same red wavy underline as in Docs, with suggestions, Ignore
+  All and Add to Dictionary on right-click, and the same dictionaries and language setting. Code, links and web
+  addresses, wiki-link targets, front matter and tags aren't checked.
+- **Notes: tags.** `#tag` and `#nested/tag` in a note (not in code, not a heading's `#`, not `#123`) and `tags:` in its
+  front matter are drawn as pills and listed in the vault's new Tags tab with how many notes have each; clicking a tag
+  lists its notes. Search the vault for `tag:#name`. Front matter `aliases:` work as other names for a note in links
+  and in `[[` completion.
+- **Notes: changes made outside Kantor show up by themselves.** A vault watches its folder: notes created, changed,
+  deleted or renamed by another app (a sync client, `git pull`, another editor) update the file list, links, tags and
+  search. An open note with no unsaved edits reloads quietly; one with unsaved edits shows a bar, Changed on disk, to
+  reload or keep yours.
+
 ## [0.29.0] - 2026-11-28
 
 ### Added

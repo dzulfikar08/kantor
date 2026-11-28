@@ -92,3 +92,14 @@ Whole vault	Seluruh vault
 {} links in {} notes will be updated: {}	{} tautan di {} catatan akan diperbarui: {}
 {} notes	{} catatan
 {}+ matches	{}+ kecocokan
+Tags	Tag
+No tags yet. Write #tag in a note, or tags: in its front matter.	Belum ada tag. Tulis #tag di catatan, atau tags: di front matter-nya.
+Vault Tags	Tag Vault
+Notes · every #tag in the vault and how many notes have it	Catatan · setiap #tag di vault dan jumlah catatan yang memakainya
+Changed on disk	Berubah di disk
+Another app changed this note while it has unsaved edits here.	Aplikasi lain mengubah catatan ini saat masih ada suntingan yang belum disimpan di sini.
+Deleted on disk	Dihapus di disk
+Another app deleted or moved this note. Save writes it again.	Aplikasi lain menghapus atau memindahkan catatan ini. Simpan akan menulisnya lagi.
+Reload	Muat Ulang
+Keep mine	Pakai versi saya
+{} changed on disk and was reloaded	{} berubah di disk dan dimuat ulang

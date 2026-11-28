@@ -87,6 +87,8 @@ pub enum SpanKind {
     Image(usize),
     Html,
     Footnote,
+    /// `#tag` (index into [`Parsed::tags`]).
+    Tag(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +111,17 @@ pub struct Link {
     pub range: Range<usize>,
     pub dest: String,
     pub kind: LinkKind,
+}
+
+/// A `#tag` in the text (front matter `tags:` aren't here: see
+/// [`crate::tags::front_matter`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagRef {
+    /// `#tag`, the `#` included.
+    pub range: Range<usize>,
+    /// The name, without `#`, as written.
+    pub name: String,
+    pub line: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,6 +198,7 @@ pub struct Parsed {
     pub tables: Vec<Table>,
     pub code_blocks: Vec<CodeBlock>,
     pub headings: Vec<Heading>,
+    pub tags: Vec<TagRef>,
 }
 
 pub fn options() -> Options {
@@ -566,8 +580,68 @@ pub fn parse(buf: &Buffer) -> Parsed {
             }
         }
     }
+    find_tags(buf, &mut lines, &mut out.tags);
     out.lines = lines;
     out
+}
+
+/// `#tags` in the visible text of prose lines, outside code, links, HTML
+/// and footnote references; each becomes a [`SpanKind::Tag`] span.
+fn find_tags(buf: &Buffer, lines: &mut [LineInfo], tags: &mut Vec<TagRef>) {
+    let text = buf.text();
+    for (l, info) in lines.iter_mut().enumerate() {
+        if !matches!(
+            info.kind,
+            LineKind::Paragraph | LineKind::Heading(_) | LineKind::TableRow { .. }
+        ) || !buf.line(l).contains('#')
+        {
+            continue;
+        }
+        let lr = buf.line_range(l);
+        let mut found = Vec::new();
+        for v in &info.visible {
+            for (i, _) in text[v.clone()].match_indices('#') {
+                let at = v.start + i;
+                let in_span = info.spans.iter().any(|s| {
+                    !matches!(
+                        s.kind,
+                        SpanKind::Strong | SpanKind::Emphasis | SpanKind::Strike
+                    ) && s.range.start <= at
+                        && at < s.range.end
+                });
+                if in_span {
+                    continue;
+                }
+                // Starts a word: the line's start, white space, or markup
+                // (`**#tag**`).
+                let prev_visible = info.visible.iter().any(|w| w.start < at && at <= w.end);
+                let starts_word = at == lr.start
+                    || !prev_visible
+                    || text[..at]
+                        .chars()
+                        .next_back()
+                        .is_some_and(char::is_whitespace);
+                if !starts_word {
+                    continue;
+                }
+                if let Some(end) = crate::tags::tag_end(text, at, v.end) {
+                    found.push(at..end);
+                }
+            }
+        }
+        for r in found {
+            info.spans.push(Span {
+                range: r.clone(),
+                kind: SpanKind::Tag(tags.len()),
+            });
+            tags.push(TagRef {
+                name: text[r.start + 1..r.end].to_owned(),
+                range: r,
+                line: l,
+            });
+        }
+        info.spans.sort_by_key(|s| (s.range.start, s.range.end));
+    }
 }
 
 /// Bytes of `line` taken by `depth` block-quote markers (`> > `).
@@ -723,6 +797,38 @@ mod tests {
         assert_eq!(x.lines[1].kind, LineKind::FrontMatter { delimiter: false });
         assert_eq!(x.lines[4].kind, LineKind::Raw);
         assert_eq!(x.lines[4].content_start, b.line_start(4));
+    }
+
+    fn tag_names(x: &Parsed) -> Vec<&str> {
+        x.tags.iter().map(|t| t.name.as_str()).collect()
+    }
+
+    #[test]
+    fn tags_in_text() {
+        let (b, x) = p("Text #one and **#two/three** x#no #123 #a-1.\n");
+        assert_eq!(tag_names(&x), ["one", "two/three", "a-1"]);
+        assert_eq!(b.slice(x.tags[0].range.clone()), "#one");
+        assert!(
+            x.lines[0]
+                .spans
+                .iter()
+                .any(|s| s.kind == SpanKind::Tag(1) && b.slice(s.range.clone()) == "#two/three")
+        );
+    }
+
+    #[test]
+    fn tags_not_in_code_links_or_heading_markup() {
+        let (_, x) = p(
+            "# Heading #inhead\n\n`#code` [#link](https://a.b/#frag) [[Note#Part]] <span>#html</span>\n\n```\n#fenced\n```\n\n    #indented\n\n#real\n",
+        );
+        assert_eq!(tag_names(&x), ["inhead", "real"]);
+        assert_eq!(x.tags[1].line, 10);
+    }
+
+    #[test]
+    fn front_matter_is_not_scanned_for_hash_tags() {
+        let (_, x) = p("---\ntags: [a]\nx: '#no'\n---\n#yes\n");
+        assert_eq!(tag_names(&x), ["yes"]);
     }
 
     #[test]

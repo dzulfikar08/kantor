@@ -126,8 +126,34 @@ pub struct NoteHeading {
     pub text: String,
 }
 
+/// A tag on a note: `#tag` in the text or a front matter `tags:` value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteTag {
+    /// As written, without `#`.
+    pub name: String,
+    /// Where it is in the text.
+    pub range: Range<usize>,
+    pub line: usize,
+}
+
+/// What [`scan_note`] finds in a note's text.
+#[derive(Clone, Debug, Default)]
+pub struct Scanned {
+    pub links: Vec<OutLink>,
+    pub headings: Vec<NoteHeading>,
+    pub tags: Vec<NoteTag>,
+    /// Front matter `aliases:`.
+    pub aliases: Vec<String>,
+}
+
 /// The links and headings in a note's text.
 pub fn scan(text: &str) -> (Vec<OutLink>, Vec<NoteHeading>) {
+    let s = scan_note(text);
+    (s.links, s.headings)
+}
+
+/// The links, headings, tags and aliases in a note's text.
+pub fn scan_note(text: &str) -> Scanned {
     let buf = Buffer::new(text);
     let parsed = parse::parse(&buf);
     let mut links = Vec::new();
@@ -186,7 +212,27 @@ pub fn scan(text: &str) -> (Vec<OutLink>, Vec<NoteHeading>) {
             text: h.text.trim().to_owned(),
         })
         .collect();
-    (links, headings)
+    let mut tags = Vec::new();
+    let mut aliases = Vec::new();
+    if let Some(fm) = crate::tags::front_matter(text) {
+        tags.extend(fm.tags.into_iter().map(|(name, range)| NoteTag {
+            line: buf.line_of(range.start),
+            name,
+            range,
+        }));
+        aliases = fm.aliases;
+    }
+    tags.extend(parsed.tags.iter().map(|t| NoteTag {
+        name: t.name.clone(),
+        range: t.range.clone(),
+        line: t.line,
+    }));
+    Scanned {
+        links,
+        headings,
+        tags,
+        aliases,
+    }
 }
 
 /// A Markdown link to a local `.md` file: where its path is in the source.
@@ -260,18 +306,32 @@ pub struct Note {
     pub bom: bool,
     pub links: Vec<OutLink>,
     pub headings: Vec<NoteHeading>,
+    /// `#tags` and front matter tags, in text order.
+    pub tags: Vec<NoteTag>,
+    /// Other names from the front matter's `aliases:`.
+    pub aliases: Vec<String>,
 }
 
 impl Note {
     pub fn new(rel: &str, text: &str, bom: bool) -> Self {
-        let (links, headings) = scan(text);
+        let s = scan_note(text);
         Self {
             rel: rel.replace('\\', "/"),
             text: text.to_owned(),
             bom,
-            links,
-            headings,
+            links: s.links,
+            headings: s.headings,
+            tags: s.tags,
+            aliases: s.aliases,
         }
+    }
+
+    /// Whether the note has tag `want` (a [`crate::tags::tag_key`]) or one
+    /// nested under it.
+    pub fn has_tag(&self, want: &str) -> bool {
+        self.tags
+            .iter()
+            .any(|t| crate::tags::tag_matches(&crate::tags::tag_key(&t.name), want))
     }
 
     /// The file name without its extension (the note's name in links).
@@ -388,7 +448,7 @@ pub fn map_offset(offset: usize, splices: &[Splice]) -> usize {
 
 /// The folders a vault skips: hidden ones (`.obsidian`, `.git`, `.trash`)
 /// and dependency folders.
-fn skipped_dir(name: &str) -> bool {
+pub(crate) fn skipped_dir(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules" || name == "target"
 }
 
@@ -402,6 +462,18 @@ pub struct Vault {
     pub notes: Vec<Note>,
     /// `name_key(stem)` → notes with that name.
     by_stem: HashMap<String, Vec<usize>>,
+    /// `name_key(alias)` → notes with that front matter alias.
+    by_alias: HashMap<String, Vec<usize>>,
+}
+
+/// A tag and how many notes have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagCount {
+    /// As first written (`Project/Alpha`).
+    pub name: String,
+    /// [`crate::tags::tag_key`] of it.
+    pub key: String,
+    pub notes: usize,
 }
 
 impl Vault {
@@ -414,6 +486,7 @@ impl Vault {
                 .map(|(rel, text)| Note::new(&rel, &text, false))
                 .collect(),
             by_stem: HashMap::new(),
+            by_alias: HashMap::new(),
         };
         v.sort_and_reindex();
         v
@@ -421,42 +494,15 @@ impl Vault {
 
     /// Read every note under `root` (hidden folders skipped).
     pub fn scan(root: &Path) -> Self {
-        let mut notes = Vec::new();
-        let mut stack = vec![root.to_path_buf()];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for e in entries.flatten() {
-                let p = e.path();
-                let name = e.file_name().to_string_lossy().into_owned();
-                let Ok(ft) = e.file_type() else { continue };
-                if ft.is_dir() {
-                    if !skipped_dir(&name) {
-                        stack.push(p);
-                    }
-                    continue;
-                }
-                if !crate::is_note_path(&p) || e.metadata().is_ok_and(|m| m.len() > MAX_NOTE_BYTES)
-                {
-                    continue;
-                }
-                let Ok(bytes) = std::fs::read(&p) else {
-                    continue;
-                };
-                let Ok(buf) = Buffer::from_bytes(&bytes) else {
-                    continue;
-                };
-                let Some(rel) = rel_path(root, &p) else {
-                    continue;
-                };
-                notes.push(Note::new(&rel, buf.text(), buf.has_bom()));
-            }
-        }
+        let notes = read_notes(root, root)
+            .into_iter()
+            .map(|(rel, text, bom)| Note::new(&rel, &text, bom))
+            .collect();
         let mut v = Self {
             root: root.to_path_buf(),
             notes,
             by_stem: HashMap::new(),
+            by_alias: HashMap::new(),
         };
         v.sort_and_reindex();
         v
@@ -464,9 +510,20 @@ impl Vault {
 
     fn sort_and_reindex(&mut self) {
         self.notes.sort_by_key(|a| a.rel.to_lowercase());
+        self.reindex();
+    }
+
+    fn reindex(&mut self) {
         self.by_stem.clear();
+        self.by_alias.clear();
         for (i, n) in self.notes.iter().enumerate() {
             self.by_stem.entry(name_key(n.stem())).or_default().push(i);
+            for a in &n.aliases {
+                let v = self.by_alias.entry(name_key(a)).or_default();
+                if !v.contains(&i) {
+                    v.push(i);
+                }
+            }
         }
     }
 
@@ -498,7 +555,11 @@ impl Vault {
         let rel = rel.replace('\\', "/");
         match self.find(&rel) {
             Some(i) => {
+                let aliases = std::mem::take(&mut self.notes[i].aliases);
                 self.notes[i] = Note::new(&rel, text, bom);
+                if self.notes[i].aliases != aliases {
+                    self.reindex();
+                }
                 i
             }
             None => {
@@ -553,7 +614,11 @@ impl Vault {
                     .filter(|&i| name_key(&self.notes[i].rel).ends_with(&suffix)),
             );
         }
-        pick(&mut self.by_stem.get(&key)?.iter().copied())
+        if let Some(v) = self.by_stem.get(&key) {
+            return pick(&mut v.iter().copied());
+        }
+        // A front matter alias (`aliases: [Other name]`).
+        pick(&mut self.by_alias.get(&key)?.iter().copied())
     }
 
     /// Where a Markdown link's path (relative to the note at `from_rel`)
@@ -646,13 +711,35 @@ impl Vault {
 
     /// Lines of any note holding every word of `query` (any case); the
     /// first word's place is the hit. File names match too (line 0).
+    ///
+    /// `tag:#x` (or `tag:x`, `#x` alone too) keeps notes tagged `x` or
+    /// `x/…`; with no other words, each place the tag is written is a hit.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        if words.is_empty() {
+        let (want_tags, words) = split_tag_query(query);
+        if want_tags.is_empty() && words.is_empty() {
             return Vec::new();
         }
         let mut out = Vec::new();
         for (i, n) in self.notes.iter().enumerate() {
+            if !want_tags.iter().all(|t| n.has_tag(t)) {
+                continue;
+            }
+            if words.is_empty() {
+                for t in &n.tags {
+                    let key = crate::tags::tag_key(&t.name);
+                    if want_tags.iter().any(|w| crate::tags::tag_matches(&key, w)) {
+                        out.push(Hit {
+                            note: i,
+                            line: t.line,
+                            range: t.range.clone(),
+                        });
+                        if out.len() >= limit {
+                            return out;
+                        }
+                    }
+                }
+                continue;
+            }
             let mut start = 0;
             for (line, raw) in n.text.split('\n').enumerate() {
                 let lower = raw.to_lowercase();
@@ -676,7 +763,10 @@ impl Vault {
     /// Notes whose path holds every word of `query` (for the file list's
     /// filter and the search's "files" part).
     pub fn search_names(&self, query: &str) -> Vec<usize> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let (tags, words) = split_tag_query(query);
+        if !tags.is_empty() {
+            return Vec::new();
+        }
         (0..self.notes.len())
             .filter(|&i| {
                 let rel = self.notes[i].rel.to_lowercase();
@@ -756,8 +846,82 @@ impl Vault {
                 },
             ));
         }
+        // Front matter aliases: `[[Note|Alias]]`, as Obsidian writes them.
+        for n in &self.notes {
+            if from_rel == Some(n.rel.as_str()) {
+                continue;
+            }
+            for a in &n.aliases {
+                let Some(s) = score(&a.to_lowercase(), &q) else {
+                    continue;
+                };
+                let stem = n.stem();
+                let target = if self
+                    .by_stem
+                    .get(&name_key(stem))
+                    .is_some_and(|v| v.len() > 1)
+                {
+                    n.rel
+                        .strip_suffix(".md")
+                        .or_else(|| n.rel.strip_suffix(".markdown"))
+                        .unwrap_or(&n.rel)
+                } else {
+                    stem
+                };
+                out.push((
+                    s + 1,
+                    n.rel.len(),
+                    Completion {
+                        label: a.clone(),
+                        detail: n.rel.clone(),
+                        insert: format!("{target}|{a}"),
+                    },
+                ));
+            }
+        }
         out.sort_by_key(|a| (a.0, a.1));
         out.into_iter().take(limit).map(|(_, _, c)| c).collect()
+    }
+
+    /// Every tag in the vault with the number of notes that have it, by
+    /// name (any case; nested tags count on their own: `a/b` is not `a`).
+    pub fn tag_counts(&self) -> Vec<TagCount> {
+        let mut by_key: HashMap<String, TagCount> = HashMap::new();
+        for n in &self.notes {
+            let mut seen: Vec<String> = Vec::new();
+            for t in &n.tags {
+                let key = crate::tags::tag_key(&t.name);
+                if seen.contains(&key) {
+                    continue;
+                }
+                seen.push(key.clone());
+                by_key
+                    .entry(key.clone())
+                    .or_insert_with(|| TagCount {
+                        name: t.name.clone(),
+                        key,
+                        notes: 0,
+                    })
+                    .notes += 1;
+            }
+        }
+        let mut out: Vec<TagCount> = by_key.into_values().collect();
+        out.sort_by(|a, b| a.key.cmp(&b.key));
+        out
+    }
+
+    /// Every tag name in the vault starting with `prefix` (any case), for
+    /// `#` completion: most used first.
+    pub fn complete_tags(&self, prefix: &str, limit: usize) -> Vec<TagCount> {
+        let p = crate::tags::tag_key(prefix);
+        let mut out: Vec<TagCount> = self
+            .tag_counts()
+            .into_iter()
+            .filter(|t| t.key.starts_with(&p) && t.key != p)
+            .collect();
+        out.sort_by(|a, b| b.notes.cmp(&a.notes).then_with(|| a.key.cmp(&b.key)));
+        out.truncate(limit);
+        out
     }
 
     /// What renaming note `note` to `new_rel` changes in note `in_note`'s
@@ -779,7 +943,13 @@ impl Vault {
                 OutKind::Markdown => {
                     Self::markdown_target(in_note, &l.target) == self.notes[note].rel
                 }
-                _ => self.resolve(Some(in_note), &l.target) == Some(note),
+                // A link by alias names the alias, not the file: it stays.
+                _ => {
+                    self.resolve(Some(in_note), &l.target) == Some(note)
+                        && (l.target.contains('/')
+                            || l.target.is_empty()
+                            || name_key(&l.target) == name_key(&old_stem))
+                }
             };
             if !hit {
                 continue;
@@ -846,6 +1016,43 @@ impl Vault {
         out.dedup();
         out
     }
+}
+
+/// Every note under folder `dir` of the vault at `root` (hidden and
+/// dependency folders skipped): `(rel, text, bom)`.
+pub fn read_notes(root: &Path, dir: &Path) -> Vec<(String, String, bool)> {
+    let mut notes = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if !skipped_dir(&name) {
+                    stack.push(p);
+                }
+                continue;
+            }
+            if !crate::is_note_path(&p) || e.metadata().is_ok_and(|m| m.len() > MAX_NOTE_BYTES) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&p) else {
+                continue;
+            };
+            let Ok(buf) = Buffer::from_bytes(&bytes) else {
+                continue;
+            };
+            let Some(rel) = rel_path(root, &p) else {
+                continue;
+            };
+            notes.push((rel, buf.text().to_owned(), buf.has_bom()));
+        }
+    }
+    notes
 }
 
 /// `root`-relative path of `p`, `/`-separated.
@@ -969,6 +1176,25 @@ pub fn completion_query(line_before: &str) -> Option<(usize, &str)> {
         return None;
     }
     Some((open + 2, q))
+}
+
+/// A search query's `tag:#x` / `tag:x` / `#x` parts (as tag keys) and its
+/// other words (lower case).
+pub fn split_tag_query(query: &str) -> (Vec<String>, Vec<String>) {
+    let mut tags = Vec::new();
+    let mut words = Vec::new();
+    for w in query.split_whitespace() {
+        let lower = w.to_lowercase();
+        let tag = lower
+            .strip_prefix("tag:")
+            .or_else(|| (lower.len() > 1 && lower.starts_with('#')).then_some(&lower[..]));
+        match tag.map(crate::tags::tag_key) {
+            Some(t) if !t.is_empty() => tags.push(t),
+            Some(_) => {}
+            None => words.push(lower),
+        }
+    }
+    (tags, words)
 }
 
 /// A file name for a new note called `name` (characters that can't be in
@@ -1221,5 +1447,78 @@ mod tests {
         assert!(v.notes[0].bom);
         assert_eq!(v.edges(), vec![(0, 1)]);
         assert_eq!(v.find_path(&dir.path().join("sub/B.md")), Some(1));
+    }
+
+    #[test]
+    fn tags_are_indexed_and_counted() {
+        let v = vault(&[
+            (
+                "a.md",
+                "---\ntags: [Project/Alpha, todo]\n---\nText #todo and `#code`\n",
+            ),
+            ("b.md", "# Title\n#project/beta #TODO\n"),
+            ("c.md", "nothing here #123\n"),
+        ]);
+        let a = &v.notes[0];
+        let names: Vec<&str> = a.tags.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Project/Alpha", "todo", "todo"]);
+        assert_eq!(a.tags[2].line, 3);
+        let counts: Vec<(String, usize)> = v
+            .tag_counts()
+            .into_iter()
+            .map(|t| (t.key, t.notes))
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                ("project/alpha".to_owned(), 1),
+                ("project/beta".to_owned(), 1),
+                ("todo".to_owned(), 2)
+            ]
+        );
+        let names: Vec<String> = v
+            .complete_tags("pro", 5)
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(names, ["Project/Alpha", "project/beta"]);
+    }
+
+    #[test]
+    fn tag_search() {
+        let v = vault(&[
+            ("a.md", "---\ntags: [project/alpha]\n---\nalpha words\n"),
+            ("b.md", "beta #project/beta words\n"),
+            ("c.md", "words #other\n"),
+        ]);
+        let notes = |q: &str| -> Vec<usize> {
+            let mut n: Vec<usize> = v.search(q, 50).into_iter().map(|h| h.note).collect();
+            n.dedup();
+            n
+        };
+        assert_eq!(notes("tag:#project"), [0, 1]);
+        assert_eq!(notes("tag:project/beta"), [1]);
+        assert_eq!(notes("#other"), [2]);
+        assert_eq!(notes("tag:#project words"), [0, 1]);
+        assert_eq!(notes("tag:#project alpha"), [0]);
+        assert!(notes("tag:#proj").is_empty());
+        let h = &v.search("tag:#project/beta", 5)[0];
+        assert_eq!(&v.notes[1].text[h.range.clone()], "#project/beta");
+        assert!(v.search_names("tag:#project").is_empty());
+    }
+
+    #[test]
+    fn aliases_resolve_complete_and_survive_renames() {
+        let v = vault(&[
+            ("Long Name.md", "---\naliases: [Short]\n---\n"),
+            ("x.md", "[[Short]] and [[Long Name]]\n"),
+        ]);
+        assert_eq!(v.resolve(Some("x.md"), "short"), Some(0));
+        let c = v.complete(Some("x.md"), "sho", 5);
+        assert_eq!(c[0].label, "Short");
+        assert_eq!(c[0].insert, "Long Name|Short");
+        let text = &v.notes[1].text;
+        let sp = v.rename_splices(0, "Longer.md", "x.md", text);
+        assert_eq!(apply_splices(text, &sp), "[[Short]] and [[Longer]]\n");
     }
 }
