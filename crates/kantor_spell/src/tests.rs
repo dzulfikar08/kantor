@@ -407,3 +407,14 @@ fn indonesian_flags_common_typos_and_accepts_affixed_words() {
         "typos accepted: {missed:?}; correct words flagged: {rejected:?}"
     );
 }
+
+#[test]
+fn built_in_words_are_never_flagged() {
+    let s = speller();
+    for lang in Lang::ALL {
+        assert_eq!(s.check(lang, "Kantor"), Some(true));
+    }
+    let t = "Open it in Kantor and check the confg.";
+    assert_eq!(texts(t, &s.misspelled(Lang::EnUs, t).unwrap()), ["confg"]);
+    assert!(is_built_in("kantor") && !is_built_in("Kantorr"));
+}

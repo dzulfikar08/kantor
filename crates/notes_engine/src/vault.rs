@@ -466,6 +466,30 @@ pub struct Vault {
     by_alias: HashMap<String, Vec<usize>>,
 }
 
+/// A row of the tag tree ([`Vault::tag_tree`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagNode {
+    /// [`crate::tags::tag_key`] of the whole tag (`plant/line-3`).
+    pub key: String,
+    /// The whole tag as first written (`Plant/Line-3`).
+    pub name: String,
+    /// How many `/` are in it.
+    pub depth: usize,
+    /// Notes with exactly this tag.
+    pub own: usize,
+    /// Notes with this tag or one nested under it.
+    pub notes: usize,
+    /// Tags are nested under it.
+    pub children: bool,
+}
+
+impl TagNode {
+    /// The last part of the name (`Line-3`).
+    pub fn leaf(&self) -> &str {
+        self.name.rsplit('/').next().unwrap_or(&self.name)
+    }
+}
+
 /// A tag and how many notes have it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TagCount {
@@ -910,18 +934,96 @@ impl Vault {
         out
     }
 
-    /// Every tag name in the vault starting with `prefix` (any case), for
-    /// `#` completion: most used first.
-    pub fn complete_tags(&self, prefix: &str, limit: usize) -> Vec<TagCount> {
-        let p = crate::tags::tag_key(prefix);
-        let mut out: Vec<TagCount> = self
-            .tag_counts()
-            .into_iter()
-            .filter(|t| t.key.starts_with(&p) && t.key != p)
+    /// Every tag and parent of a nested tag, as a tree in display order:
+    /// `plant`, `plant/line-3`, `plant/line-4`, `todo`. A row's count is
+    /// the notes having that tag or any tag under it.
+    pub fn tag_tree(&self) -> Vec<TagNode> {
+        // key → (name as first written, own notes, notes with it or below).
+        let mut map: HashMap<String, (String, usize, usize)> = HashMap::new();
+        for n in &self.notes {
+            let mut own: Vec<(String, String)> = Vec::new();
+            for t in &n.tags {
+                let key = crate::tags::tag_key(&t.name);
+                if !key.is_empty() && !own.iter().any(|(k, _)| *k == key) {
+                    own.push((key, t.name.trim_start_matches('#').to_owned()));
+                }
+            }
+            let mut below: Vec<String> = Vec::new();
+            for (key, name) in &own {
+                let ks: Vec<&str> = key.split('/').collect();
+                let ns: Vec<&str> = name.split('/').collect();
+                for d in 1..=ks.len() {
+                    let k = ks[..d].join("/");
+                    let e = map.entry(k.clone()).or_insert_with(|| {
+                        let nm = if ns.len() == ks.len() {
+                            ns[..d].join("/")
+                        } else {
+                            k.clone()
+                        };
+                        (nm, 0, 0)
+                    });
+                    if d == ks.len() {
+                        e.1 += 1;
+                    }
+                    if !below.contains(&k) {
+                        below.push(k);
+                        e.2 += 1;
+                    }
+                }
+            }
+        }
+        let mut keys: Vec<&String> = map.keys().collect();
+        keys.sort_by(|a, b| a.split('/').cmp(b.split('/')));
+        let mut out: Vec<TagNode> = keys
+            .iter()
+            .map(|k| {
+                let (name, own, notes) = &map[*k];
+                TagNode {
+                    key: (*k).clone(),
+                    name: name.clone(),
+                    depth: k.matches('/').count(),
+                    own: *own,
+                    notes: *notes,
+                    children: false,
+                }
+            })
             .collect();
-        out.sort_by(|a, b| b.notes.cmp(&a.notes).then_with(|| a.key.cmp(&b.key)));
-        out.truncate(limit);
+        for i in 0..out.len().saturating_sub(1) {
+            let prefix = format!("{}/", out[i].key);
+            out[i].children = out[i + 1].key.starts_with(&prefix);
+        }
         out
+    }
+
+    /// Tags for `#` completion of `query` (any case), best first: tags
+    /// starting with it, then tags with a nested part starting with it,
+    /// then tags holding it; more notes first among equals. Parents of
+    /// nested tags are offered too; the tag already typed isn't.
+    pub fn complete_tags(&self, query: &str, limit: usize) -> Vec<TagNode> {
+        let q = crate::tags::tag_key(query);
+        let mut out: Vec<(u32, TagNode)> = self
+            .tag_tree()
+            .into_iter()
+            .filter(|t| t.key != q)
+            .filter_map(|t| {
+                let s = if t.key.starts_with(&q) {
+                    0
+                } else if t.key.split('/').skip(1).any(|part| part.starts_with(&q)) {
+                    100
+                } else if t.key.contains(&q) {
+                    200
+                } else {
+                    return None;
+                };
+                Some((s, t))
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| b.1.notes.cmp(&a.1.notes))
+                .then_with(|| a.1.key.cmp(&b.1.key))
+        });
+        out.into_iter().take(limit).map(|(_, t)| t).collect()
     }
 
     /// What renaming note `note` to `new_rel` changes in note `in_note`'s
@@ -1476,12 +1578,41 @@ mod tests {
                 ("todo".to_owned(), 2)
             ]
         );
-        let names: Vec<String> = v
-            .complete_tags("pro", 5)
+        let names = |q: &str| -> Vec<String> {
+            v.complete_tags(q, 5).into_iter().map(|t| t.name).collect()
+        };
+        assert_eq!(names("pro"), ["Project", "Project/Alpha", "project/beta"]);
+        assert_eq!(names("be"), ["project/beta"]);
+        assert_eq!(
+            names("o"),
+            ["Project", "todo", "Project/Alpha", "project/beta"]
+        );
+        assert!(names("todo").is_empty());
+    }
+
+    #[test]
+    fn tag_tree_rolls_up_counts() {
+        let v = vault(&[
+            ("a.md", "#plant/line-3 #plant/line-4 #todo\n"),
+            ("b.md", "#Plant/Line-3\n"),
+            ("c.md", "#plant #plant-x\n"),
+        ]);
+        let rows: Vec<(String, usize, usize, usize, bool)> = v
+            .tag_tree()
             .into_iter()
-            .map(|t| t.name)
+            .map(|t| (t.name.clone(), t.depth, t.own, t.notes, t.children))
             .collect();
-        assert_eq!(names, ["Project/Alpha", "project/beta"]);
+        assert_eq!(
+            rows,
+            [
+                ("plant".to_owned(), 0, 1, 3, true),
+                ("plant/line-3".to_owned(), 1, 2, 2, false),
+                ("plant/line-4".to_owned(), 1, 1, 1, false),
+                ("plant-x".to_owned(), 0, 1, 1, false),
+                ("todo".to_owned(), 0, 1, 1, false),
+            ]
+        );
+        assert_eq!(v.tag_tree()[1].leaf(), "line-3");
     }
 
     #[test]

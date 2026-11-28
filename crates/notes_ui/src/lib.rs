@@ -315,6 +315,8 @@ pub struct NotesView {
     links_cache: Option<panels::LinksData>,
     /// Folders folded in the files list.
     collapsed: HashSet<String>,
+    /// Parent tags folded in the Tags tab.
+    tags_collapsed: HashSet<String>,
     /// Note names in the note's folder when it has no vault.
     folder_index: Option<(std::time::Instant, Rc<notes_engine::vault::Vault>)>,
     graph: Option<graph_view::GraphState>,
@@ -465,6 +467,7 @@ impl NotesView {
             search_cache: None,
             links_cache: None,
             collapsed: HashSet::new(),
+            tags_collapsed: HashSet::new(),
             folder_index: None,
             graph: None,
             completion: None,

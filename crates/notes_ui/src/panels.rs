@@ -1118,11 +1118,12 @@ impl NotesView {
             .into_any_element()
     }
 
-    /// Every tag in the vault with how many notes have it; a click lists
-    /// those notes in the search.
+    /// The vault's tags as a tree (nested tags under their parents, which
+    /// fold), each with the notes having it or a tag under it; a click
+    /// lists those notes in the search.
     fn tags_pane(&mut self, v: &Entity<VaultState>, cx: &mut Context<Self>) -> AnyElement {
         let tok = tokens(cx);
-        let tags = v.read(cx).index.tag_counts();
+        let tags = v.read(cx).index.tag_tree();
         let mut list = v_flex().py(SPACE_2);
         if tags.is_empty() {
             list = list.child(
@@ -1136,25 +1137,66 @@ impl NotesView {
             );
         }
         for tag in tags {
+            // Folded under a parent.
+            let parts: Vec<&str> = tag.key.split('/').collect();
+            if (1..parts.len()).any(|k| self.tags_collapsed.contains(&parts[..k].join("/"))) {
+                continue;
+            }
+            let open = !self.tags_collapsed.contains(&tag.key);
             let name = tag.name.clone();
+            let key = tag.key.clone();
+            let label = if tag.depth == 0 {
+                format!("#{}", tag.name)
+            } else {
+                tag.leaf().to_owned()
+            };
+            let chevron = if tag.children {
+                div()
+                    .id(SharedString::from(format!("notes-tag-fold-{}", tag.key)))
+                    .flex_none()
+                    .w(px(14.))
+                    .text_color(tok.fg_muted)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        if !this.tags_collapsed.remove(&key) {
+                            this.tags_collapsed.insert(key.clone());
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        gpui_kit::component::Icon::new(if open {
+                            Lucide::ChevronDown
+                        } else {
+                            Lucide::ChevronRight
+                        })
+                        .with_size(ICON_SM),
+                    )
+            } else {
+                div()
+                    .id(SharedString::from(format!("notes-tag-fold-{}", tag.key)))
+                    .flex_none()
+                    .w(px(14.))
+            };
             list = list.child(
                 h_flex()
                     .id(SharedString::from(format!("notes-tag-{}", tag.key)))
                     .h(ROW_HEIGHT - px(4.))
-                    .px(SPACE_4)
-                    .gap(SPACE_2)
+                    .pl(SPACE_3 + px(14.) * tag.depth as f32)
+                    .pr(SPACE_4)
+                    .gap(SPACE_1)
                     .cursor_pointer()
                     .hover(|s| s.bg(tok.hover))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.search_tag(&name, window, cx)),
                     )
+                    .child(chevron)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .text_color(tok.accent)
-                            .child(format!("#{}", tag.name)),
+                            .child(label),
                     )
                     .child(
                         div()

@@ -71,6 +71,33 @@ pub fn scan_plain(text: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
+/// The `#tag` being typed: `line_before` is the line up to the caret.
+/// Returns where the query starts (after `#`) and the query, when the
+/// caret ends a `#` and at least one tag character that start a word (line
+/// start, white space or `*_~([`), and the query isn't all digits. A
+/// heading's `# ` and `#123` don't count; the caller rules out code.
+pub fn tag_query(line_before: &str) -> Option<(usize, &str)> {
+    let start = line_before
+        .char_indices()
+        .rev()
+        .find(|&(_, c)| !is_tag_char(c))
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let hash = start.checked_sub(1)?;
+    if line_before.as_bytes()[hash] != b'#' {
+        return None;
+    }
+    let q = &line_before[start..];
+    if q.is_empty() || q.starts_with('/') || q.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let before = line_before[..hash].chars().next_back();
+    let starts_word =
+        before.is_none_or(|c| c.is_whitespace() || matches!(c, '*' | '_' | '~' | '(' | '['));
+    // Inside inline code (an odd number of backticks before it).
+    let in_code = line_before[..hash].matches('`').count() % 2 == 1;
+    (starts_word && !in_code).then_some((start, q))
+}
+
 /// How tags compare: lower case, no `#`.
 pub fn tag_key(tag: &str) -> String {
     tag.trim().trim_start_matches('#').to_lowercase()
@@ -269,6 +296,21 @@ mod tests {
         assert_eq!(names("#-dash #_u #/x"), ["-dash", "_u"]);
         assert_eq!(names("#émoji #日本 #🎉"), ["émoji", "日本", "🎉"]);
         assert!(names("# heading ##").is_empty());
+    }
+
+    #[test]
+    fn tag_queries() {
+        assert_eq!(tag_query("text #pl"), Some((6, "pl")));
+        assert_eq!(tag_query("#plant/li"), Some((1, "plant/li")));
+        assert_eq!(tag_query("**#a"), Some((3, "a")));
+        assert_eq!(tag_query("text #"), None);
+        assert_eq!(tag_query("# "), None);
+        assert_eq!(tag_query("## Head"), None);
+        assert_eq!(tag_query("issue #12"), None);
+        assert_eq!(tag_query("a#b"), None);
+        assert_eq!(tag_query("`#co"), None);
+        assert_eq!(tag_query("`x` #ok"), Some((5, "ok")));
+        assert_eq!(tag_query("#a b"), None);
     }
 
     #[test]
