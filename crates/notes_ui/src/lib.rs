@@ -126,6 +126,15 @@ actions!(
     ]
 );
 
+/// "1 note" or "N notes", translated.
+pub(crate) fn notes_count(n: usize) -> String {
+    if n == 1 {
+        kantor_ui::i18n::t("1 note").to_owned()
+    } else {
+        kantor_ui::i18n::tf("{} notes", &[&n])
+    }
+}
+
 pub fn init(cx: &mut App) {
     kantor_ui::spelling::init(cx);
     kantor_ui::find_bar::bind_app_keys(KEY_CONTEXT, cx);

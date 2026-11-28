@@ -9,7 +9,6 @@
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use kantor_ui::i18n::tf;
 use kantor_ui::{metrics::*, tokens};
 use notes_engine::vault::{self as nv, Completion};
 use notes_engine::{Merge, Selection};
@@ -135,7 +134,7 @@ impl NotesView {
             .into_iter()
             .map(|t| Completion {
                 label: format!("#{}", t.name),
-                detail: tf("{} notes", &[&t.notes]),
+                detail: crate::notes_count(t.notes),
                 insert: t.name,
             })
             .collect();

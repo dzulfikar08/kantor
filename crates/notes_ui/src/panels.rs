@@ -952,7 +952,7 @@ impl NotesView {
                         if loading {
                             t("Reading…").to_owned()
                         } else {
-                            tf("{} notes", &[&count])
+                            crate::notes_count(count)
                         },
                     )),
             );
