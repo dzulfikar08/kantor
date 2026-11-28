@@ -103,22 +103,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
 
-  # TEMPORARY (t3/equations): quick feedback on the equation crate.
-  eq-quick:
-    name: kantor_math quick
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-      - run: cargo test -p kantor_math
-      - if: always()
-        run: cargo clippy -p kantor_math --all-targets -- -D warnings
-
   deny:
     name: cargo-deny
     runs-on: ubuntu-24.04
