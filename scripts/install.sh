@@ -1,7 +1,8 @@
 #!/bin/sh
 # Install a prebuilt Kantor from GitHub Releases into ~/.local (no compiling, no sudo).
 #   curl -fsSL https://raw.githubusercontent.com/dzulfikar08/kantor/main/scripts/install.sh | sh
-#   curl -fsSL .../install.sh | KANTOR_VERSION=v0.2.0 sh   # a tagged release instead of nightly
+#   curl -fsSL .../install.sh | KANTOR_VERSION=v0.2.0 sh   # a particular release instead of the newest
+#   curl -fsSL .../install.sh | KANTOR_VERSION=nightly sh  # the nightly build (newest code, tested less)
 #   curl -fsSL .../install.sh | sh -s -- --uninstall        # remove what this script installed
 #
 # Linux: $PREFIX/bin/kantor, the Kantor and Kantor Sheets launchers in
@@ -59,12 +60,18 @@ if [ "$uninstall" = 1 ]; then
   exit 0
 fi
 
-tag="${KANTOR_VERSION:-nightly}"
+tag="${KANTOR_VERSION:-latest}"
 case "$tag" in
+  latest)
+    # The newest release: GitHub redirects /releases/latest to /releases/tag/vX.Y.Z.
+    tag="$(curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")"
+    tag="${tag##*/}"
+    case "$tag" in v[0-9]*) ;; *) echo "error: couldn't find the newest Kantor release (see https://github.com/${repo}/releases)" >&2; exit 1 ;; esac
+    ;;
   nightly) ;;
   v[0-9]*) ;;
   [0-9]*) tag="v$tag" ;;
-  *) echo "KANTOR_VERSION must be 'nightly' or a release tag like v0.2.0 (got '$tag')" >&2; exit 1 ;;
+  *) echo "KANTOR_VERSION must be 'latest', 'nightly' or a release tag like v0.2.0 (got '$tag')" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   aarch64|arm64) arch=aarch64 ;;
@@ -92,7 +99,7 @@ if ! curl -fsIL -o /dev/null "$url"; then
     echo "error: no Kantor release '$tag' (see https://github.com/${repo}/releases)" >&2
   elif [ "$os" = macos ] && [ "$tag" != nightly ]; then
     echo "error: Kantor $tag has no macOS build (macOS builds start with v0.2.0)." >&2
-    echo "Install the latest release or the nightly instead:  curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/install.sh | sh" >&2
+    echo "Install the newest release instead:  curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/install.sh | sh" >&2
   elif [ "$os" = macos ]; then
     echo "error: the nightly has no macOS build for $arch (it is built for Apple Silicon only)." >&2
     echo "Use a tagged release (universal): KANTOR_VERSION=<tag> from https://github.com/${repo}/releases" >&2

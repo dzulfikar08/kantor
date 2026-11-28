@@ -139,7 +139,7 @@ export const en = {
     ],
     termH: "Prefer the terminal?",
     termText:
-      "This command installs Kantor in <code>~/.local/bin</code> and adds it to your app menu. It picks the right file for your computer and installs the nightly build, made from the newest code and tested less than a release.",
+      "This command installs Kantor in <code>~/.local/bin</code> and adds it to your app menu. It picks the right file for your computer and installs the newest release.",
     copy: "Copy",
     copied: "Copied",
     copyFail: "Couldn't copy. Select the command and copy it yourself.",
@@ -387,7 +387,7 @@ export const id = {
     ],
     termH: "Lebih suka terminal?",
     termText:
-      "Perintah ini memasang Kantor di <code>~/.local/bin</code> dan menambahkannya ke menu aplikasi. File yang cocok dipilih otomatis. Yang terpasang adalah versi nightly: dibuat dari kode terbaru dan belum diuji sebanyak rilis.",
+      "Perintah ini memasang Kantor di <code>~/.local/bin</code> dan menambahkannya ke menu aplikasi. File yang cocok dipilih otomatis, dan yang terpasang adalah rilis terbaru.",
     copy: "Salin",
     copied: "Tersalin",
     copyFail: "Tidak bisa menyalin. Pilih perintahnya dan salin sendiri.",

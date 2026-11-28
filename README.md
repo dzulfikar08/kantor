@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/dzulfikar08/kantor/main/scripts/ins
 kantor budget.xlsx
 ```
 
-This installs the rolling **nightly** build of `main`. Pin a tagged release with `curl -fsSL …/install.sh | KANTOR_VERSION=v0.2.0 sh` (macOS builds start with v0.2.0). On Linux it installs `~/.local/bin/kantor`, a **Kantor** launcher (the suite's Home screen) and a **Kantor Sheets** launcher. On macOS it installs `~/Applications/Kantor.app` and links `~/.local/bin/kantor` to it (the nightly is Apple Silicon only and not notarised; tagged releases are universal and notarised). If `~/.local/bin` is not on your `PATH`, the script prints the line to add for your shell. On macOS, the `Ctrl` shortcuts below are `⌘`.
+This installs the newest release. Pin a particular release with `curl -fsSL …/install.sh | KANTOR_VERSION=v0.2.0 sh` (macOS builds start with v0.2.0), or take the rolling **nightly** build of `main` with `KANTOR_VERSION=nightly`. On Linux it installs `~/.local/bin/kantor`, a **Kantor** launcher (the suite's Home screen) and a **Kantor Sheets** launcher. On macOS it installs `~/Applications/Kantor.app` and links `~/.local/bin/kantor` to it (releases are universal and notarised; the nightly is Apple Silicon only and not notarised). If `~/.local/bin` is not on your `PATH`, the script prints the line to add for your shell. On macOS, the `Ctrl` shortcuts below are `⌘`.
 
 **Uninstall:** delete the AppImage, or drag Kantor from Applications to the Bin. To remove what the install script installed:
 
@@ -293,7 +293,7 @@ Kantor downloaded from the site, the GitHub releases or the install script keeps
   - **Packages and source builds** (AUR, `cargo build`, …) are never changed: Kantor only tells you a new version exists. Update those the usual way.
 
   Each replacement is all-or-nothing: if any step fails, the old version stays as it was.
-- **Channels:** releases follow `stable`; nightly builds (the install script's default) follow `nightly`. The nightly macOS build is not notarised, so on macOS nightly Kantor only tells you about new nightlies.
+- **Channels:** releases follow `stable`; nightly builds (`KANTOR_VERSION=nightly` in the install script) follow `nightly`. The nightly macOS build is not notarised, so on macOS nightly Kantor only tells you about new nightlies.
 - **Turn it off** in `~/.config/kantor/settings.toml`; Kantor then makes no update requests at all, not even from the palette:
 
   ```toml
