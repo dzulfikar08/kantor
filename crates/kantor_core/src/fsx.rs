@@ -73,7 +73,9 @@ mod tests {
         let doc = missing.join("Report.docx");
         let text = save_error(&doc, &err).to_string();
         assert!(text.contains("Report.docx"), "{text}");
-        assert!(!text.contains(".tmp"), "{text}");
+        // The test's own folder is a `.tmpXXXX` too: look past the document.
+        let after = text.split("Report.docx").nth(1).unwrap_or_default();
+        assert!(!after.contains(" at path "), "{text}");
         assert_eq!(reason(&io::Error::other("disk full")), "disk full");
     }
 
