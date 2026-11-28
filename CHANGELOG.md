@@ -11,6 +11,11 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ### Added
 
+- **Save to Cloud works on a new document** (Docs, Sheets, Slides) that was never saved on this computer: it goes
+  straight to the cloud, and its tab is replaced by the cloud copy's.
+- **Sign in again from the status bar.** When a OneDrive, Google Drive or single sign-on account's sign-in ends, the
+  document's chip reads "Sign-in ended · Sign in again" and starts that account's sign-in. Afterwards its documents
+  upload their waiting edits by themselves, with no Retry needed. Cloud Accounts marks an account whose sign-in ended.
 - **Notes: spell check.** Misspelled words in a note get the same red wavy underline as in Docs, with suggestions, Ignore
   All and Add to Dictionary on right-click, and the same dictionaries and language setting. Code, links and web
   addresses, wiki-link targets, front matter and tags aren't checked. "Kantor" is never flagged.
@@ -26,6 +31,26 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
   deleted or renamed by another app (a sync client, `git pull`, another editor) update the file list, links, tags and
   search. An open note with no unsaved edits reloads quietly; one with unsaved edits shows a bar, Changed on disk, to
   reload or keep yours.
+
+### Changed
+
+- Cloud Accounts asks before removing an account, and says where its password or sign-in was actually deleted from:
+  the system keychain, or `cloud-keys.toml` when there is no keychain.
+- With no cloud account yet, Open from Cloud names the providers this copy of Kantor can sign in to (Google Drive,
+  OneDrive) as well as Nextcloud, OpenCloud and WebDAV.
+
+### Fixed
+
+- Docs: the ruler sat about 250 px left of the page in a tab opened by Save to Cloud or by "Reload the server's
+  version", until you switched tabs. The page area's first size change asked for a redraw while the frame was still
+  being drawn, and GPUI dropped that request. The same fix covers Slides, Notes and the Sheets toolbar width.
+- A failed sync keeps its reason in the status bar while the document is still not synced; a later "Autosaved"
+  status no longer hides it.
+- A failed save names the document instead of its temporary file (`.tmpXXXX`).
+- After "Reload the server's version" (or saving yours as a copy) in a cloud conflict, autosave no longer refuses the
+  next edits with "changed on disk since it was opened": the reloaded file is what it compares against.
+- Notes: after a note changed outside Kantor was reloaded (quietly, or with Reload on the Changed-on-disk bar), autosave
+  no longer refuses it as "changed on disk since it was opened".
 
 ## [0.30.0] - 2026-11-28
 

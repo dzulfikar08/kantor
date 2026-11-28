@@ -288,34 +288,44 @@ impl Render for BrowserPanel {
                 .on_action(cx.listener(|this, _: &ClosePanel, _, cx| this.close(cx)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
-                    card(IconName::Cloud, tr("Open from Cloud", "Buka dari Cloud"), cx)
-                        .child(v_flex().p(SPACE_7).gap(SPACE_4).child(note(
-                            tr(
-                                "Add a cloud account first (Nextcloud, OpenCloud or any WebDAV server).",
-                                "Tambahkan akun cloud dulu (Nextcloud, OpenCloud atau server WebDAV lain).",
+                    card(
+                        IconName::Cloud,
+                        tr("Open from Cloud", "Buka dari Cloud"),
+                        cx,
+                    )
+                    .child(
+                        v_flex().p(SPACE_7).gap(SPACE_4).child(note(
+                            no_accounts_note(
+                                &super::oauth::available()
+                                    .into_iter()
+                                    .map(|p| p.name())
+                                    .collect::<Vec<_>>(),
                             ),
                             cx,
-                        )))
-                        .child(
-                            footer(cx)
-                                .child(div().flex_1())
-                                .child(
-                                    Button::new("cloud-browser-close")
-                                        .ghost()
-                                        .small()
-                                        .label(tr("Close", "Tutup"))
-                                        .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
-                                )
-                                .child(
-                                    Button::new("cloud-browser-add")
-                                        .primary()
-                                        .small()
-                                        .label(tr("Add account…", "Tambah akun…"))
-                                        .on_click(cx.listener(|_, _, _, cx| {
+                        )),
+                    )
+                    .child(
+                        footer(cx)
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("cloud-browser-close")
+                                    .ghost()
+                                    .small()
+                                    .label(tr("Close", "Tutup"))
+                                    .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
+                            )
+                            .child(
+                                Button::new("cloud-browser-add")
+                                    .primary()
+                                    .small()
+                                    .label(tr("Add account…", "Tambah akun…"))
+                                    .on_click(
+                                        cx.listener(|_, _, _, cx| {
                                             cx.emit(PanelEvent::OpenAccounts)
-                                        })),
-                                ),
-                        ),
+                                        }),
+                                    ),
+                            ),
+                    ),
                 );
         }
 
@@ -557,9 +567,41 @@ impl Render for BrowserPanel {
     }
 }
 
+/// Open from Cloud with no account yet: what can be added (the browser
+/// sign-ins this build has client ids for, then WebDAV servers).
+fn no_accounts_note(providers: &[&str]) -> String {
+    if providers.is_empty() {
+        return tr(
+            "Add a cloud account first (Nextcloud, OpenCloud or any WebDAV server).",
+            "Tambahkan akun cloud dulu (Nextcloud, OpenCloud atau server WebDAV lain).",
+        )
+        .to_owned();
+    }
+    kantor_ui::i18n::tf(
+        "Add a cloud account first ({}, Nextcloud, OpenCloud or any WebDAV server).",
+        &[&providers.join(", ")],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[std::prelude::v1::test]
+    fn the_empty_list_names_the_providers_this_build_has() {
+        let none = no_accounts_note(&[]);
+        assert!(!none.contains("Google"), "{none}");
+        let both = no_accounts_note(&["OneDrive", "Google Drive"]);
+        assert!(
+            both.contains("(OneDrive, Google Drive, Nextcloud"),
+            "{both}"
+        );
+        let one = no_accounts_note(&["Google Drive"]);
+        assert!(
+            one.contains("Google Drive") && !one.contains("OneDrive"),
+            "{one}"
+        );
+    }
 
     #[std::prelude::v1::test]
     fn joins_and_sizes() {

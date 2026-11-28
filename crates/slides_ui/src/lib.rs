@@ -2811,8 +2811,12 @@ impl Render for SlidesView {
         let canvas_el = canvas(
             move |bounds, _, cx| {
                 let old = viewport.replace(bounds);
+                // Deferred: a notify while the frame draws asks for no new
+                // frame.
                 if old.size != bounds.size {
-                    let _ = entity.update(cx, |_, cx| cx.notify());
+                    cx.defer(move |cx| {
+                        let _ = entity.update(cx, |_, cx| cx.notify());
+                    });
                 }
             },
             move |bounds, _, window, cx| paint_frame(&frame, bounds, has_slides, window, cx),

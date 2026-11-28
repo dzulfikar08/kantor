@@ -1479,16 +1479,17 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
             return kantor_core::fsx::write_in_place(path, bytes)
                 .map_err(|e| anyhow::anyhow!("Can't write {}: {e}", path.display()));
         }
-        Err(e) => return Err(e.into()),
+        // Errors name the document, not the temporary file.
+        Err(e) => return Err(kantor_core::fsx::save_error(path, &e)),
     };
-    tmp.write_all(bytes)?;
-    tmp.as_file().sync_all()?;
+    let fail = |e: std::io::Error| kantor_core::fsx::save_error(path, &e);
+    tmp.write_all(bytes).map_err(fail)?;
+    tmp.as_file().sync_all().map_err(fail)?;
     // The temp file is private (0600): keep the permissions the file had.
     if let Ok(meta) = std::fs::metadata(path) {
-        std::fs::set_permissions(tmp.path(), meta.permissions())?;
+        std::fs::set_permissions(tmp.path(), meta.permissions()).map_err(fail)?;
     }
-    tmp.persist(path)
-        .map_err(|e| anyhow::anyhow!("Can't write {}: {}", path.display(), e.error))?;
+    tmp.persist(path).map_err(|e| fail(e.error))?;
     Ok(())
 }
 

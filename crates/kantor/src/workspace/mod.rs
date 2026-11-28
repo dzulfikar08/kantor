@@ -378,6 +378,12 @@ impl Workspace {
                     notes_ui::NotesEvent::Export(kind) => {
                         ws.export_note(view.clone(), *kind, window, cx)
                     }
+                    // Changed outside Kantor and taken: autosave compares
+                    // against the file as it is now.
+                    notes_ui::NotesEvent::Reread => {
+                        let path = view.read(cx).path(cx);
+                        ws.recovery_reloaded(id, path)
+                    }
                 }),
             ],
         };
@@ -395,12 +401,14 @@ impl Workspace {
             return;
         };
         let (kind, path) = (doc.view.kind(), doc.view.path(cx));
-        let Some(view) = DocView::new(kind, path, window, cx) else {
+        let Some(view) = DocView::new(kind, path.clone(), window, cx) else {
             return;
         };
         let mut doc = Self::doc_entry(pane, view, window, cx);
         doc.read_only = self.docs.get(&pane).and_then(|d| d.read_only.clone());
         self.docs.insert(pane, doc);
+        // What autosave compares against is the file just read.
+        self.recovery_reloaded(pane, path);
         self.activate(self.active, window, cx);
     }
 

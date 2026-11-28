@@ -65,6 +65,12 @@ const QUIT_UNLOCK_WAIT: Duration = Duration::from_secs(4);
 pub enum PanelEvent {
     Close,
     AccountsChanged,
+    /// A sign-in finished: `account` replaces the account `old` (the same
+    /// id when signing in again); its documents can sync again.
+    SignedIn {
+        old: String,
+        account: Box<CloudAccount>,
+    },
     OpenAccounts,
     Open {
         account: Box<CloudAccount>,
@@ -218,7 +224,8 @@ impl Workspace {
     }
 
     /// Save to Cloud: pick an account, folder and name for the focused
-    /// document, which must be saved on this computer first.
+    /// document: a saved one (its changes saved first), or a new Docs,
+    /// Sheets or Slides document never saved on this computer.
     pub(super) fn save_to_cloud(
         &mut self,
         _: &SaveToCloud,
@@ -235,17 +242,23 @@ impl Workspace {
         let Some(view) = self.docs.get(&pane).map(|d| d.view.clone()) else {
             return;
         };
-        let Some(path) = view.path(cx).filter(|_| !view.is_dirty(cx)) else {
-            self.cloud_notice(
-                t("Save the document on this computer first, then choose Save to Cloud."),
-                cx,
-            );
-            return;
+        let name = match view.path(cx) {
+            Some(path) if !view.is_dirty(cx) => path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            // Never saved: uploaded straight from the editor.
+            None if uploads_unsaved(view.kind()) => {
+                untitled_upload_name(&view.doc_name(cx), view.kind().extension())
+            }
+            _ => {
+                self.cloud_notice(
+                    t("Save the document on this computer first, then choose Save to Cloud."),
+                    cx,
+                );
+                return;
+            }
         };
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
         let panel = cx.new(|cx| BrowserPanel::for_save(pane, &name, window, cx));
         panel.update(cx, |p, cx| p.focus_first(window, cx));
         self.show_cloud_panel(panel, window, cx);
@@ -261,8 +274,28 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(path) = self.docs.get(&pane).and_then(|d| d.view.path(cx)) else {
+        let Some(view) = self.docs.get(&pane).map(|d| d.view.clone()) else {
             return;
+        };
+        // A new document never saved here: its bytes come from the editor
+        // (as a recovery copy is made), and its tab gives way to the cloud
+        // copy's once uploaded, unless it was edited meanwhile.
+        let untitled = view.path(cx).is_none();
+        let revision = view.revision(cx);
+        let source: Box<dyn FnOnce() -> Result<Vec<u8>, String> + Send> = match view.path(cx) {
+            Some(path) => Box::new(move || std::fs::read(&path).map_err(|e| e.to_string())),
+            None => match view.recovery_snapshot(cx) {
+                Some((snapshot, _)) => {
+                    Box::new(move || snapshot.render().map_err(|e| format!("{e:#}")))
+                }
+                None => {
+                    self.cloud_error(
+                        t("The document is busy. Try Save to Cloud again in a moment."),
+                        cx,
+                    );
+                    return;
+                }
+            },
         };
         let place = account
             .provider_name()
@@ -274,7 +307,7 @@ impl Workspace {
             cx,
             window,
             move |progress: &dyn Fn((u64, u64))| {
-                upload_new(&job_account, &path, &remote, &mut throttled(progress))
+                upload_new(&job_account, source, &remote, &mut throttled(progress))
             },
             move |ws: &mut Self, (sent, total), _, cx| {
                 let text = format!("{saving} {}", upload_progress(sent, total));
@@ -287,8 +320,19 @@ impl Workspace {
                     let local = entry.local.clone();
                     let name = entry.name().to_owned();
                     ws.open_path(local.clone(), window, cx);
-                    if let Some((_, pane)) = ws.find_path(&local, cx) {
-                        ws.attach_cloud(pane, DocSync::new(entry, lock), account, window, cx);
+                    if let Some((_, new)) = ws.find_path(&local, cx) {
+                        ws.attach_cloud(new, DocSync::new(entry, lock), account, window, cx);
+                    }
+                    let unchanged = ws
+                        .docs
+                        .get(&pane)
+                        .is_some_and(|d| revision.is_some() && d.view.revision(cx) == revision);
+                    if untitled && unchanged {
+                        ws.remove_doc(pane, window, cx);
+                        if let Some((ti, new)) = ws.find_path(&local, cx) {
+                            ws.tabs[ti].focused = new;
+                            ws.activate(Some(ti), window, cx);
+                        }
                     }
                     ws.cloud_notice(
                         tf(
@@ -327,6 +371,9 @@ impl Workspace {
                 |ws, _, event: &PanelEvent, window, cx| match event {
                     PanelEvent::Close => ws.close_cloud_panel(window, cx),
                     PanelEvent::AccountsChanged => {}
+                    PanelEvent::SignedIn { old, account } => {
+                        ws.cloud_signed_in(old, account, window, cx)
+                    }
                     PanelEvent::OpenAccounts => {
                         ws.close_cloud_panel(window, cx);
                         ws.open_cloud_accounts(&CloudAccounts, window, cx);
@@ -354,6 +401,57 @@ impl Workspace {
             );
         self.cloud.overlay = Some((panel.into(), sub));
         cx.notify();
+    }
+
+    /// Sign in again to the account of `pane`'s cloud document (its sign-in
+    /// ended): Cloud Accounts opens with that account's sign-in started.
+    pub(super) fn cloud_sign_in_again(
+        &mut self,
+        pane: PaneId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(account) = self.cloud.docs.get(&pane).map(|d| d.account.clone()) else {
+            return;
+        };
+        let panel = cx.new(|cx| AccountsPanel::new(window, cx));
+        panel.update(cx, |p, cx| {
+            p.focus_first(window, cx);
+            p.sign_in_again(account, cx);
+        });
+        self.show_cloud_panel(panel, window, cx);
+    }
+
+    /// A sign-in finished (Sign in again, or the account added again): the
+    /// documents of that account take it, and those whose upload failed
+    /// or waited send their saves now.
+    fn cloud_signed_in(
+        &mut self,
+        old: &str,
+        account: &CloudAccount,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panes: Vec<PaneId> = self
+            .cloud
+            .docs
+            .iter()
+            .filter(|(_, d)| d.account.id == old || d.account.id == account.id)
+            .map(|(p, _)| *p)
+            .collect();
+        for pane in panes {
+            let Some(cd) = self.cloud.docs.get_mut(&pane) else {
+                continue;
+            };
+            cd.account = account.clone();
+            let waiting = retry_after_sign_in(&cd.sync.state);
+            if waiting {
+                cd.retry_at = None;
+                cd.retry_wait = RETRY_FIRST;
+                let action = cd.sync.on_reconnect();
+                self.run_action(pane, action, window, cx);
+            }
+        }
     }
 
     pub(super) fn close_cloud_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1301,6 +1399,9 @@ impl Workspace {
         let t = tokens(cx);
         let status = cd.sync.status();
         let dirty = self.docs.get(&pane).is_some_and(|d| d.view.is_dirty(cx));
+        // The provider refused the account's sign-in: the chip signs in
+        // again rather than retrying an upload that can't work.
+        let signed_out = sso::ended(&cd.account);
         let (icon, text, color): (IconName, String, Hsla) = match &status {
             // Edits not saved to the working copy yet.
             Status::Synced if dirty => (
@@ -1358,6 +1459,11 @@ impl Workspace {
                 ),
                 t.warning,
             ),
+            Status::Failed(_) if signed_out => (
+                IconName::TriangleAlert,
+                kantor_ui::i18n::t("Sign-in ended · Sign in again").into(),
+                t.danger,
+            ),
             Status::Failed(_) => (
                 IconName::TriangleAlert,
                 tr("Sync failed · Retry", "Gagal sinkron · Coba lagi").into(),
@@ -1391,9 +1497,26 @@ impl Workspace {
                     })
                 })
                 .on_click(move |_, window, cx| {
-                    let _ = entity.update(cx, |ws, cx| ws.sync_now(&SyncNow, window, cx));
+                    let _ = entity.update(cx, |ws, cx| {
+                        if signed_out && matches!(status, Status::Failed(_)) {
+                            ws.cloud_sign_in_again(pane, window, cx)
+                        } else {
+                            ws.sync_now(&SyncNow, window, cx)
+                        }
+                    });
                 }),
         )
+    }
+
+    /// Why the focused cloud document's sync failed, while it still is:
+    /// shown in the status bar over the document's own status ("Autosaved
+    /// X" would otherwise hide it once the error message was seen).
+    pub(super) fn cloud_failure(&self) -> Option<String> {
+        let pane = self.tabs.get(self.active?)?.focused;
+        match self.cloud.docs.get(&pane)?.sync.status() {
+            Status::Failed(m) => Some(m),
+            _ => None,
+        }
     }
 
     /// The File menu in the tab strip: new, open, open from cloud, save,
@@ -1633,6 +1756,37 @@ impl Workspace {
     }
 }
 
+/// Apps whose new, never-saved documents Save to Cloud uploads directly.
+fn uploads_unsaved(kind: AppKind) -> bool {
+    matches!(kind, AppKind::Docs | AppKind::Sheets | AppKind::Slides)
+}
+
+/// The cloud file name for a never-saved document shown as `shown`
+/// (`Untitled 2.xlsx`), with the app's extension `ext`.
+fn untitled_upload_name(shown: &str, ext: &str) -> String {
+    let shown = shown.trim();
+    let shown = if shown.is_empty() { "Untitled" } else { shown };
+    let has_ext = std::path::Path::new(shown)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext));
+    if has_ext {
+        shown.to_owned()
+    } else {
+        format!("{shown}.{ext}")
+    }
+}
+
+/// Whether a document in `state` should upload by itself once its account
+/// is signed in again: its upload failed (the sign-in had ended) or waited
+/// for the server. A conflict or an upload under way is left alone.
+fn retry_after_sign_in(state: &kantor_cloud::sync::SyncState) -> bool {
+    use kantor_cloud::sync::SyncState;
+    matches!(
+        state,
+        SyncState::Failed(_) | SyncState::Offline | SyncState::LocalChanges
+    )
+}
+
 /// Re-open a restored working copy: check the server, take the lock.
 /// Returns the sync state and whether the view should load a fresher
 /// server version (the copy has no local changes and the server moved on).
@@ -1671,7 +1825,7 @@ fn reattach(account: &CloudAccount, cache: &Cache, entry: CacheEntry) -> (DocSyn
 /// lock where the drive has locks.
 fn upload_new(
     account: &CloudAccount,
-    path: &std::path::Path,
+    source: Box<dyn FnOnce() -> Result<Vec<u8>, String> + Send>,
     remote: &str,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(CacheEntry, LockState), String> {
@@ -1688,7 +1842,7 @@ fn upload_new(
         Err(kantor_cloud::Error::NotFound) => {}
         Err(e) => return Err(e.to_string()),
     }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = source()?;
     let local = cache.local_path(&r.account, remote);
     if let Some(dir) = local.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -1754,4 +1908,39 @@ fn read_only_notice(who: &str) -> String {
             "Pilih Sinkronkan sekarang nanti untuk memeriksa lagi.",
         )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kantor_cloud::sync::SyncState;
+
+    #[std::prelude::v1::test]
+    fn never_saved_documents_get_a_file_name() {
+        assert_eq!(
+            untitled_upload_name("Untitled 2.xlsx", "xlsx"),
+            "Untitled 2.xlsx"
+        );
+        assert_eq!(untitled_upload_name("Untitled", "docx"), "Untitled.docx");
+        assert_eq!(untitled_upload_name("", "pptx"), "Untitled.pptx");
+        assert!(uploads_unsaved(AppKind::Docs));
+        assert!(!uploads_unsaved(AppKind::Pdf) && !uploads_unsaved(AppKind::Notes));
+    }
+
+    #[std::prelude::v1::test]
+    fn documents_retry_by_themselves_after_signing_in_again() {
+        assert!(retry_after_sign_in(&SyncState::Failed(
+            "Your sign-in has ended".into()
+        )));
+        assert!(retry_after_sign_in(&SyncState::Offline));
+        assert!(retry_after_sign_in(&SyncState::LocalChanges));
+        assert!(!retry_after_sign_in(&SyncState::Synced));
+        assert!(!retry_after_sign_in(&SyncState::Conflict {
+            server_etag: None
+        }));
+        assert!(!retry_after_sign_in(&SyncState::Uploading {
+            sent: 0,
+            total: 1
+        }));
+    }
 }

@@ -243,6 +243,10 @@ pub enum NotesEvent {
     Open(PathBuf),
     /// Open a note and go to a place in it.
     OpenAt(PathBuf, Jump),
+    /// The note's file was read again (changed outside Kantor, taken
+    /// quietly or with Reload): what is on disk now is what the view holds,
+    /// so autosave may write it again.
+    Reread,
 }
 
 /// A place in a note to go to.
@@ -1729,8 +1733,12 @@ impl NotesView {
             move |bounds, _, cx| {
                 let old = viewport.replace(bounds);
                 // First paint or a resize: lay out again at the real width.
+                // Deferred: a notify while the frame draws asks for no new
+                // frame.
                 if old.size != bounds.size {
-                    let _ = entity.update(cx, |_, cx| cx.notify());
+                    cx.defer(move |cx| {
+                        let _ = entity.update(cx, |_, cx| cx.notify());
+                    });
                 }
             },
             move |bounds, _, window, cx| paint::paint(&frame, bounds, window, cx),

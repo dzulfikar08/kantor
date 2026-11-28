@@ -1066,6 +1066,65 @@ fn gdrive_needs_the_client_secret_and_ends_when_revoked() {
     assert!(src.needs_sign_in());
 }
 
+#[test]
+fn gdrive_save_waiting_for_a_new_sign_in_uploads_after_it() {
+    // What the app does when a sign-in ends and the user signs in again:
+    // the account's token source is replaced, and the save that failed
+    // goes through with the new one (the working copy kept).
+    let (g, origin, _) = gdrive_server();
+    let account = "gd-signed-out";
+    let make = |refresh: &str| {
+        let ep = Endpoints {
+            issuer: origin.clone(),
+            authorization_endpoint: format!("{origin}/authorize"),
+            token_endpoint: format!("{origin}/token"),
+            device_authorization_endpoint: None,
+            revocation_endpoint: None,
+        };
+        let s = TokenSource::new(ep, "kantor-test".into(), refresh.into(), |_: &str| {})
+            .with_client_secret(Some("not-so-secret".into()));
+        let src = kantor_cloud::oidc::replace_source(account, s);
+        let c = Client::google_drive_at(
+            &format!("{origin}/drive/v3/"),
+            &format!("{origin}/upload/drive/v3/"),
+            Auth::Source(src),
+            Arc::new(gdrive::Ids::default()),
+        );
+        remote(c, account)
+    };
+    let r = make("rt0");
+    r.client.list("").unwrap();
+    // Revoked (the user removed Kantor's access).
+    {
+        let mut t = g.tokens.lock().unwrap();
+        t.access.clear();
+        t.refresh.clear();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::new(dir.path());
+    let entry = new_working_copy(&cache, account, "Kantor/waiting.docx", b"kept edits");
+    let out = session::upload(&r, &cache, &entry, None, false, &mut |_, _| {});
+    assert!(!matches!(out, UploadOutcome::Synced { .. }), "{out:?}");
+    let ended = kantor_cloud::oidc::source_of(account).is_some_and(|s| s.needs_sign_in());
+    assert!(ended, "the app shows Sign in again for this account");
+    // Signed in again: a new refresh token, a new source for the account.
+    g.tokens.lock().unwrap().refresh = vec!["rt-again".into()];
+    let r = make("rt-again");
+    let ended = kantor_cloud::oidc::source_of(account).is_some_and(|s| s.needs_sign_in());
+    assert!(!ended);
+    let out = session::upload(&r, &cache, &entry, None, false, &mut |_, _| {});
+    assert!(matches!(out, UploadOutcome::Synced { .. }), "{out:?}");
+    let saved = g
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|f| f.name == "waiting.docx")
+        .map(|f| f.data.clone());
+    assert_eq!(saved.as_deref(), Some(&b"kept edits"[..]));
+    kantor_cloud::oidc::forget_source(account);
+}
+
 // ── browser sign-in ────────────────────────────────────────────────────────
 
 #[test]
