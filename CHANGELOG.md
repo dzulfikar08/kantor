@@ -32,6 +32,8 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 - A failed sync keeps its reason in the status bar while the document is still not synced; a later "Autosaved"
   status no longer hides it.
 - A failed save names the document instead of its temporary file (`.tmpXXXX`).
+- After "Reload the server's version" (or saving yours as a copy) in a cloud conflict, autosave no longer refuses the
+  next edits with "changed on disk since it was opened": the reloaded file is what it compares against.
 
 ## [0.30.0] - 2026-11-28
 
