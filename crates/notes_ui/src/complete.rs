@@ -122,11 +122,16 @@ impl NotesView {
         if in_code {
             return None;
         }
-        let v = self.vault.as_ref().filter(|v| !v.read(cx).loading)?;
-        let items: Vec<Completion> = v
-            .read(cx)
-            .index
-            .complete_tags(q, MAX_ITEMS)
+        let tags = match self.vault.as_ref().filter(|v| !v.read(cx).loading) {
+            Some(v) => v.read(cx).index.complete_tags(q, MAX_ITEMS),
+            // No vault: the note's own tags.
+            None => nv::Vault::from_notes(
+                std::path::Path::new(""),
+                vec![("note.md".to_owned(), self.editor.text().to_owned())],
+            )
+            .complete_tags(q, MAX_ITEMS),
+        };
+        let items: Vec<Completion> = tags
             .into_iter()
             .map(|t| Completion {
                 label: format!("#{}", t.name),
