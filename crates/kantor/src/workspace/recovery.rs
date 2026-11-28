@@ -123,6 +123,19 @@ impl DocState {
         self.was_dirty = false;
     }
 
+    /// A tick found the view with no unsaved edits, showing `path`: it was
+    /// opened, saved, or undone back to the saved state. After edits (a
+    /// save) or with another file, the file as it is now is the baseline.
+    /// A view that was never dirty keeps its baseline: a file changed
+    /// outside Kantor stays "changed on disk" unless the view says it read
+    /// it again ([`DocState::reloaded`]).
+    fn seen_clean(&mut self, path: Option<PathBuf>) {
+        if self.was_dirty || self.baseline.as_ref().map(|b| &b.0) != path.as_ref() {
+            self.reloaded(path);
+        }
+        self.was_dirty = false;
+    }
+
     /// Whether autosave may write `path`: it is the file as Kantor last
     /// read or wrote it (nobody changed it since).
     fn may_overwrite(&self, path: &std::path::Path) -> bool {
@@ -326,14 +339,7 @@ impl Workspace {
             }
             if !dirty {
                 // Opened, saved, or undone back to the saved state.
-                if st.was_dirty || st.baseline.as_ref().map(|b| &b.0) != path.as_ref() {
-                    st.baseline = path.map(|p| {
-                        let stamp = FileStamp::of(&p);
-                        (p, stamp)
-                    });
-                    st.autosave_blocked = false;
-                }
-                st.was_dirty = false;
+                st.seen_clean(path);
                 if st.copied.is_some() || st.restored || st.copying {
                     st.copied = None;
                     st.restored = false;
@@ -904,6 +910,48 @@ mod tests {
         assert!(st.may_overwrite(&path));
         assert!(!st.autosave_blocked);
         assert!(!st.may_overwrite(&dir.path().join("Other.docx")));
+    }
+
+    #[std::prelude::v1::test]
+    fn a_note_reread_from_disk_can_be_autosaved_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Ideas.md");
+        std::fs::write(&path, b"first").unwrap();
+        let mut st = DocState::new(Instant::now());
+        st.seen_clean(Some(path.clone()));
+        assert!(st.may_overwrite(&path));
+
+        // Quiet reload: another app changed the note, which had no unsaved
+        // edits; the view took the new text and is still clean. A tick
+        // alone can't tell that from a file nobody reread...
+        std::fs::write(&path, b"changed by another app").unwrap();
+        st.seen_clean(Some(path.clone()));
+        assert!(!st.may_overwrite(&path));
+        // ...so the view says it reread the file (NotesEvent::Reread).
+        st.reloaded(Some(path.clone()));
+        assert!(st.may_overwrite(&path));
+
+        // Reload from the Changed-on-disk bar: the note had unsaved edits.
+        st.was_dirty = true;
+        std::fs::write(&path, b"changed again, longer than before").unwrap();
+        // With a tick in between the dirty state is seen, and the reread
+        // file becomes the baseline either way.
+        let mut ticked = DocState {
+            baseline: st.baseline.clone(),
+            was_dirty: true,
+            ..DocState::new(Instant::now())
+        };
+        ticked.seen_clean(Some(path.clone()));
+        assert!(ticked.may_overwrite(&path));
+        // Without one (Reload right after typing) only the event resets it.
+        let mut no_tick = DocState {
+            baseline: st.baseline.clone(),
+            ..DocState::new(Instant::now())
+        };
+        no_tick.seen_clean(Some(path.clone()));
+        assert!(!no_tick.may_overwrite(&path));
+        no_tick.reloaded(Some(path.clone()));
+        assert!(no_tick.may_overwrite(&path));
     }
 
     #[std::prelude::v1::test]

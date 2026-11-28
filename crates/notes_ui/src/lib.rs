@@ -243,6 +243,10 @@ pub enum NotesEvent {
     Open(PathBuf),
     /// Open a note and go to a place in it.
     OpenAt(PathBuf, Jump),
+    /// The note's file was read again (changed outside Kantor, taken
+    /// quietly or with Reload): what is on disk now is what the view holds,
+    /// so autosave may write it again.
+    Reread,
 }
 
 /// A place in a note to go to.

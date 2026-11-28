@@ -55,6 +55,7 @@ impl NotesView {
                 self.status =
                     tf("{} changed on disk and was reloaded", &[&self.doc_name(cx)]).into();
                 self.refresh_find(cx);
+                cx.emit(crate::NotesEvent::Reread);
                 cx.notify();
             }
             Err(e) => {

@@ -378,6 +378,12 @@ impl Workspace {
                     notes_ui::NotesEvent::Export(kind) => {
                         ws.export_note(view.clone(), *kind, window, cx)
                     }
+                    // Changed outside Kantor and taken: autosave compares
+                    // against the file as it is now.
+                    notes_ui::NotesEvent::Reread => {
+                        let path = view.read(cx).path(cx);
+                        ws.recovery_reloaded(id, path)
+                    }
                 }),
             ],
         };
