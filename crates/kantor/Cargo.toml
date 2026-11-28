@@ -22,6 +22,7 @@ flate2 = "1"
 docs_engine.workspace = true
 # Citations: `kantor docs citations`, the docs JSON's `citations`.
 kantor_cite.workspace = true
+kantor_math.workspace = true
 docs_layout.workspace = true
 docs_pdf.workspace = true
 docs_ui.workspace = true

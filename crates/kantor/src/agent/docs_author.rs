@@ -21,8 +21,8 @@ use super::docs_look::{
     opt_bool, opt_str, page_spec, split_unit, twips,
 };
 use super::docs_pkg::{
-    CT_APP, CT_CHART, CT_CORE, CT_MAIN, CT_THEME, CT_XLSX, NS_A, NS_C, NS_MC, NS_PIC, NS_R, NS_W,
-    NS_W14, NS_WP, NS_WPS, Pkg, XML_DECL, esc, max_attr, rel_type, relative, wml_type,
+    CT_APP, CT_CHART, CT_CORE, CT_MAIN, CT_THEME, CT_XLSX, NS_A, NS_C, NS_M, NS_MC, NS_PIC, NS_R,
+    NS_W, NS_W14, NS_WP, NS_WPS, Pkg, XML_DECL, esc, max_attr, rel_type, relative, wml_type,
 };
 
 /// Blocks one document (or one insert) may have.
@@ -59,6 +59,7 @@ pub const BLOCK_TYPES: &[&str] = &[
     "chart",
     "callout",
     "quote",
+    "equation",
     "page_break",
     "section",
     "toc",
@@ -125,6 +126,44 @@ const PICTURE_KEYS: &[&str] = &[
 const CHART_DOC_KEYS: &[&str] = &["type", "width", "height", "alt", "caption", "id", "align"];
 const CALLOUT_KEYS: &[&str] = &["type", "title", "text", "fill", "bar"];
 const QUOTE_KEYS: &[&str] = &["type", "text", "source"];
+const EQUATION_KEYS: &[&str] = &["type", "latex", "display", "number", "id"];
+
+/// Office Math for LaTeX: an inline (`m:oMath`) or display (`m:oMathPara`)
+/// equation; a display equation with `number` gets Word's equation
+/// number (`#(n)` in an equation array, at the right margin).
+pub(crate) fn math_xml(latex: &str, display: bool, number: Option<&str>) -> Result<String> {
+    use kantor_math::{Node, Run};
+    let mut eq = kantor_math::latex::parse(latex, display)
+        .map_err(|e| anyhow!("the equation `{latex}` isn't LaTeX Kantor reads: {e}"))?;
+    eq.display = display;
+    if let Some(n) = number.map(str::trim).filter(|n| !n.is_empty())
+        && display
+        && let Some(line) = eq.lines.first_mut()
+    {
+        let n = if n.starts_with('(') {
+            n.to_owned()
+        } else {
+            format!("({n})")
+        };
+        let num = Node::Text(Run::new(format!("#{n}")));
+        match line.as_mut_slice() {
+            [Node::EqArray { rows }] => {
+                if let Some(last) = rows.last_mut() {
+                    last.push(num);
+                }
+            }
+            _ => {
+                let mut row = std::mem::take(line);
+                row.push(num);
+                *line = vec![Node::EqArray { rows: vec![row] }];
+            }
+        }
+    }
+    Ok(kantor_math::omml::write(
+        &eq,
+        &kantor_math::omml::WriteOptions::word(),
+    ))
+}
 const SECTION_KEYS: &[&str] = &[
     "type",
     "orientation",
@@ -902,6 +941,9 @@ impl<'a> Writer<'a> {
                     let rpr = fmt.xml();
                     x.push_str(&self.field(instr, result, &rpr));
                 }
+                Piece::Math { latex, display } => {
+                    x.push_str(&math_xml(latex, *display, None)?);
+                }
                 Piece::Cite {
                     keys,
                     prefix,
@@ -1134,6 +1176,14 @@ impl<'a> Writer<'a> {
             "picture" => self.picture(o),
             "chart" => self.chart(o),
             "callout" => self.callout(o),
+            "equation" => {
+                object(&Value::Object(o.clone()), "an equation", EQUATION_KEYS)?;
+                let latex = opt_str(o, "latex")?.context("an equation needs `latex`")?;
+                let display = opt_bool(o, "display")?.unwrap_or(true);
+                let x = math_xml(latex, display, opt_str(o, "number")?)?;
+                self.para(None, ParaFmt::default(), x);
+                Ok(())
+            }
             "quote" => {
                 object(&Value::Object(o.clone()), "a quote", QUOTE_KEYS)?;
                 let text = get(o, "text").context("a quote needs `text`")?;
@@ -2314,7 +2364,7 @@ impl<'a> Writer<'a> {
         };
         let root = if kind == "header" { "hdr" } else { "ftr" };
         let xml = format!(
-            "{XML_DECL}<w:{root} xmlns:w=\"{NS_W}\" xmlns:r=\"{NS_R}\"><w:p><w:pPr><w:pStyle w:val=\"{style}\"/>{tabs}</w:pPr>{p}</w:p></w:{root}>"
+            "{XML_DECL}<w:{root} xmlns:w=\"{NS_W}\" xmlns:r=\"{NS_R}\" xmlns:m=\"{NS_M}\"><w:p><w:pPr><w:pStyle w:val=\"{style}\"/>{tabs}</w:pPr>{p}</w:p></w:{root}>"
         );
         let part = self.pkg.free_name(&format!("word/{kind}"), "xml");
         self.pkg.set_text(&part, xml);
@@ -2624,7 +2674,7 @@ fn app_xml(p: &Props) -> String {
 /// The `<w:document …>` start tag of new documents.
 pub fn document_root() -> String {
     format!(
-        "<w:document xmlns:mc=\"{NS_MC}\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"{NS_R}\" \
+        "<w:document xmlns:mc=\"{NS_MC}\" xmlns:m=\"{NS_M}\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"{NS_R}\" \
          xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp=\"{NS_WP}\" xmlns:w=\"{NS_W}\" xmlns:w14=\"{NS_W14}\" \
          xmlns:wps=\"{NS_WPS}\" xmlns:a=\"{NS_A}\" xmlns:pic=\"{NS_PIC}\" xmlns:c=\"{NS_C}\" mc:Ignorable=\"w14\">"
     )
@@ -2639,7 +2689,7 @@ pub fn footnotes_xml(notes: &[String]) -> String {
         )
     };
     format!(
-        "{XML_DECL}<w:footnotes xmlns:w=\"{NS_W}\" xmlns:r=\"{NS_R}\">{}{}{}</w:footnotes>",
+        "{XML_DECL}<w:footnotes xmlns:w=\"{NS_W}\" xmlns:r=\"{NS_R}\" xmlns:m=\"{NS_M}\">{}{}{}</w:footnotes>",
         sep("separator", -1, "separator"),
         sep("continuationSeparator", 0, "continuationSeparator"),
         notes.concat()
@@ -3373,5 +3423,86 @@ mod tests {
         });
         let e = format!("{:#}", build(&bad, Some(dir.path())).unwrap_err());
         assert!(e.contains("nobody2020") && e.contains("nugroho2021"), "{e}");
+    }
+
+    #[std::prelude::v1::test]
+    fn citations_beside_equations() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("pustaka.bib"),
+            r"@article{nugroho2021,
+  author = {Nugroho, Adi},
+  title = {Pengaruh media sosial terhadap prestasi belajar},
+  journal = {Jurnal Pendidikan Indonesia},
+  year = {2021}, volume = {10}, pages = {115--130}
+}
+@book{santoso2019,
+  author = {Santoso, Budi and Wijaya, Citra},
+  title = {Metodologi penelitian kuantitatif},
+  publisher = {Penerbit Andi}, year = {2019}
+}",
+        )
+        .unwrap();
+        let doc = json!({
+            "lang": "id-ID",
+            "citations": {"sources": "pustaka.bib"},
+            "blocks": [
+                {"h1": "Hasil"},
+                "Model ini menjelaskan {cite:nugroho2021@118}$R^2 = 0.67$ varians, biaya $40 dan $95, dengan $\\beta_1${cite:santoso2019}.",
+                ["Koefisien ", {"math": "\\beta_2"}, " ", {"cite": "nugroho2021", "page": 120}, "."],
+                {"type": "equation", "latex": "Y = \\beta_0 + \\beta_1 X_1 + \\varepsilon", "number": "3.1"},
+                {"bibliography": true}
+            ]
+        });
+        let a = build(&doc, Some(dir.path())).unwrap();
+        let b = build(&doc, Some(dir.path())).unwrap();
+        assert_eq!(a.bytes, b.bytes, "the same JSON gives the same bytes");
+        let x = part(&a.bytes, "word/document.xml");
+        let paras: Vec<&str> = x.split("</w:p>").collect();
+        let first = paras
+            .iter()
+            .find(|p| p.contains("Model ini menjelaskan"))
+            .expect("the cited sentence");
+        assert_eq!(first.matches("ZOTERO_ITEM").count(), 2, "{first}");
+        assert_eq!(first.matches("<m:oMath>").count(), 2, "{first}");
+        assert!(first.contains("biaya $40 dan $95, dengan "), "{first}");
+        assert!(!first.contains("<m:oMathPara>"), "{first}");
+        let second = paras
+            .iter()
+            .find(|p| p.contains("Koefisien "))
+            .expect("the runs paragraph");
+        assert_eq!(second.matches("ZOTERO_ITEM").count(), 1, "{second}");
+        assert_eq!(second.matches("<m:oMath>").count(), 1, "{second}");
+        let eq = paras
+            .iter()
+            .find(|p| p.contains("<m:oMathPara>"))
+            .expect("the equation block");
+        assert!(eq.contains("<m:eqArr>") && eq.contains("#(3.1)"), "{eq}");
+        assert!(x.contains("ZOTERO_BIBL"), "the bibliography field");
+
+        let read = docs_engine::docx::read(a.bytes.clone()).unwrap();
+        let d = docs_engine::Document::from_read(read, None);
+        let cites = d.citations();
+        assert_eq!(cites.len(), 3);
+        assert!(
+            cites[0].text.contains("Nugroho, 2021") && cites[0].text.contains("118"),
+            "{}",
+            cites[0].text
+        );
+        assert!(cites[1].text.contains("Santoso"), "{}", cites[1].text);
+        assert!(cites[2].text.contains("120"), "{}", cites[2].text);
+        assert_eq!(d.bibliographies().len(), 1);
+        let text: Vec<String> = (0..d.len())
+            .map(|i| d.paragraph(i).text.replace(docs_engine::OBJECT, ""))
+            .collect();
+        assert!(text.iter().any(|t| t == "Daftar Pustaka"), "{text:?}");
+        assert!(
+            text.iter().any(|t| t.starts_with("Nugroho, A. (2021).")),
+            "{text:?}"
+        );
+        assert!(
+            text.iter().any(|t| t.starts_with("Santoso, B.")),
+            "{text:?}"
+        );
     }
 }

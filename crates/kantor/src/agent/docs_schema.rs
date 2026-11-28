@@ -30,7 +30,7 @@ fn color() -> Value {
 
 fn text() -> Value {
     json!({
-        "description": "Paragraph text: a string with light markdown (**bold**, *italic*, `code`, [text](url), [^footnote], {ref:id}, {ref:id:page}, {cite:key}, {cite:key1;key2@12}; \\ escapes; \\n is a line break), or a list of runs: strings and {text, bold, italic, underline, strike, caps, small_caps, color, highlight, size, font, style, superscript, subscript, code, link, footnote, ref, show, field, result, cite, page, prefix, suffix, author}.",
+        "description": "Paragraph text: a string with light markdown (**bold**, *italic*, `code`, [text](url), [^footnote], {ref:id}, {ref:id:page}, {cite:key}, {cite:key1;key2@12}, $inline math$, $$display math$$ (LaTeX); \\ escapes; \\n is a line break), or a list of runs: strings and {text, bold, italic, underline, strike, caps, small_caps, color, highlight, size, font, style, superscript, subscript, code, link, footnote, ref, show, field, result, cite, page, prefix, suffix, author, math, display}.",
         "anyOf": [{"type": "string"}, {"type": "array", "items": {"anyOf": [{"type": "string"}, r("run")]}}]
     })
 }
@@ -57,7 +57,9 @@ fn run() -> Value {
             "page": {"type": ["string", "integer"], "description": "With cite: the page or pages of the last source, e.g. \"12-15\"."},
             "prefix": {"type": "string", "description": "With cite: text before the citation inside it, e.g. \"see \"."},
             "suffix": {"type": "string", "description": "With cite: text after it inside it."},
-            "author": {"type": "boolean", "description": "With cite: false leaves the author's name out (\"Nugroho (2021)\" written as Nugroho {cite} in the text)."}
+            "author": {"type": "boolean", "description": "With cite: false leaves the author's name out (\"Nugroho (2021)\" written as Nugroho {cite} in the text)."},
+            "math": {"type": "string", "description": "LaTeX math, e.g. \\frac{a}{b}: a Word equation (Office Math), inline unless display."},
+            "display": {"type": "boolean", "description": "With math: a display equation on a line of its own."}
         }
     })
 }
@@ -256,6 +258,19 @@ fn blocks_defs() -> Vec<(&'static str, Value)> {
                 "A quotation in the Quote style, with its source below.",
                 json!({"text": text(), "source": {"type": "string"}}),
                 &["text"],
+            ),
+        ),
+        (
+            "equation",
+            block_of(
+                "equation",
+                "A display equation from LaTeX, saved as a Word equation (editable in Word); number puts Word's equation number at the right margin.",
+                json!({
+            "latex": {"type": "string", "description": "LaTeX math (amsmath environments too): \\frac, \\sqrt, \\sum, \\int, matrices, cases, aligned."},
+            "display": {"type": "boolean", "default": true, "description": "false: an inline equation in a paragraph of its own."},
+            "number": {"type": "string", "description": "Equation number, e.g. \"1\" or \"3.2\" (shown as (1))."},
+            "id": id.clone()}),
+                &["latex"],
             ),
         ),
         (
