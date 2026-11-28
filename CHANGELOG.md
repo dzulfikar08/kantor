@@ -16,6 +16,21 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 - **Sign in again from the status bar.** When a OneDrive, Google Drive or single sign-on account's sign-in ends, the
   document's chip reads "Sign-in ended · Sign in again" and starts that account's sign-in. Afterwards its documents
   upload their waiting edits by themselves, with no Retry needed. Cloud Accounts marks an account whose sign-in ended.
+- **Notes: spell check.** Misspelled words in a note get the same red wavy underline as in Docs, with suggestions, Ignore
+  All and Add to Dictionary on right-click, and the same dictionaries and language setting. Code, links and web
+  addresses, wiki-link targets, front matter and tags aren't checked. "Kantor" is never flagged.
+- **Notes: tags.** `#tag` and `#nested/tag` in a note (not in code, not a heading's `#`, not `#123`) and `tags:` in its
+  front matter are drawn as pills and listed in the vault's new Tags tab with how many notes have each; clicking a tag
+  lists its notes. Search the vault for `tag:#name`. Front matter `aliases:` work as other names for a note in links
+  and in `[[` completion.
+  - Typing `#` and a letter lists the vault's tags, best match first, as `[[` lists notes (not in code, not a
+    heading's `#`, not `#123`).
+  - The Tags tab shows nested tags as a tree under their parents, which fold; a parent's count includes the notes
+    with any tag under it, and clicking it lists them all.
+- **Notes: changes made outside Kantor show up by themselves.** A vault watches its folder: notes created, changed,
+  deleted or renamed by another app (a sync client, `git pull`, another editor) update the file list, links, tags and
+  search. An open note with no unsaved edits reloads quietly; one with unsaved edits shows a bar, Changed on disk, to
+  reload or keep yours.
 
 ### Changed
 

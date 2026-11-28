@@ -1,6 +1,10 @@
 //! `[[` completion: typing `[[` lists the vault's notes (best match first,
 //! `Note#` lists its headings); Up/Down choose, Enter or Tab writes the
 //! link with its `]]`, Escape closes the list.
+//!
+//! `#` completion works the same way for tags: `#` and a letter list the
+//! vault's tags (parents of nested tags too), best match first; Enter or
+//! Tab writes the tag. Not in code, a heading's `# ` or `#123`.
 
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
@@ -19,6 +23,8 @@ pub(crate) struct Popup {
     pub start: usize,
     pub items: Vec<Completion>,
     pub selected: usize,
+    /// Tags (`#…`) rather than `[[links]]`.
+    pub tag: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,13 +64,20 @@ impl NotesView {
         // Not in code.
         if matches!(
             self.editor.parsed().lines.get(line).map(|l| &l.kind),
-            Some(notes_engine::LineKind::Code { .. } | notes_engine::LineKind::CodeFence { .. })
+            Some(
+                notes_engine::LineKind::Code { .. }
+                    | notes_engine::LineKind::CodeFence { .. }
+                    | notes_engine::LineKind::FrontMatter { .. }
+                    | notes_engine::LineKind::Html
+            )
         ) {
             return None;
         }
         let ls = buf.line_start(line);
         let before = &buf.text()[ls..sel.head];
-        let (qs, q) = nv::completion_query(before)?;
+        let Some((qs, q)) = nv::completion_query(before) else {
+            return self.tag_completion(ls, sel.head, cx);
+        };
         let q = q.to_owned();
         let rel = self.my_rel(cx);
         let ready = self.vault.as_ref().filter(|v| !v.read(cx).loading).cloned();
@@ -82,6 +95,54 @@ impl NotesView {
             start: ls + qs,
             items,
             selected: 0,
+            tag: false,
+        })
+    }
+
+    /// The `#tag` list for the text from line start `ls` to the caret.
+    fn tag_completion(&self, ls: usize, head: usize, cx: &App) -> Option<Popup> {
+        let before = &self.editor.text()[ls..head];
+        let (qs, q) = notes_engine::tags::tag_query(before)?;
+        // Not inside a code span the parser already sees.
+        let in_code = self
+            .editor
+            .parsed()
+            .lines
+            .get(self.editor.buffer().line_of(head))
+            .is_some_and(|l| {
+                l.spans.iter().any(|s| {
+                    matches!(
+                        s.kind,
+                        notes_engine::SpanKind::Code | notes_engine::SpanKind::Link(_)
+                    ) && s.range.start < ls + qs
+                        && ls + qs <= s.range.end
+                })
+            });
+        if in_code {
+            return None;
+        }
+        let tags = match self.vault.as_ref().filter(|v| !v.read(cx).loading) {
+            Some(v) => v.read(cx).index.complete_tags(q, MAX_ITEMS),
+            // No vault: the note's own tags.
+            None => nv::Vault::from_notes(
+                std::path::Path::new(""),
+                vec![("note.md".to_owned(), self.editor.text().to_owned())],
+            )
+            .complete_tags(q, MAX_ITEMS),
+        };
+        let items: Vec<Completion> = tags
+            .into_iter()
+            .map(|t| Completion {
+                label: format!("#{}", t.name),
+                detail: crate::notes_count(t.notes),
+                insert: t.name,
+            })
+            .collect();
+        (!items.is_empty()).then_some(Popup {
+            start: ls + qs,
+            items,
+            selected: 0,
+            tag: true,
         })
     }
 
@@ -119,12 +180,13 @@ impl NotesView {
         }
         let rest = &self.editor.text()[head..];
         let closed = rest.starts_with("]]");
-        let text = if closed {
-            c.insert.clone()
+        let (text, caret) = if p.tag {
+            (c.insert.clone(), p.start + c.insert.len())
+        } else if closed {
+            (c.insert.clone(), p.start + c.insert.len() + 2)
         } else {
-            format!("{}]]", c.insert)
+            (format!("{}]]", c.insert), p.start + c.insert.len() + 2)
         };
-        let caret = p.start + c.insert.len() + 2;
         self.editor.edit(
             vec![(p.start..head, text)],
             Some(Selection::caret(caret)),

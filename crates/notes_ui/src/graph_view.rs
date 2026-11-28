@@ -592,7 +592,7 @@ impl NotesView {
                     .px(SPACE_2)
                     .text_size(FONT_CAPTION)
                     .text_color(tok.fg_dim)
-                    .child(tf("{} notes", &[&count])),
+                    .child(crate::notes_count(count)),
             );
         let close = div()
             .absolute()

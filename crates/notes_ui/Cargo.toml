@@ -8,12 +8,21 @@ repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+log.workspace = true
+# The vault watcher's events reach the UI thread over a channel (already in
+# GPUI's tree).
+async-channel = "2"
 gpui-kit.workspace = true
 # Picture sizes from file headers, for laying out pictures before they decode.
 imagesize.workspace = true
 kantor_core.workspace = true
+# The spell checker Docs and Slides use (dictionaries, suggestions).
+kantor_spell.workspace = true
 kantor_ui.workspace = true
 notes_engine.workspace = true
+# Watches a vault's folder for changes made outside Kantor (inotify,
+# FSEvents, ReadDirectoryChangesW); already in the tree through gpui-kit.
+notify = "8"
 
 [dev-dependencies]
 # Headless GPUI text system for the layout tests (as in docs_ui).

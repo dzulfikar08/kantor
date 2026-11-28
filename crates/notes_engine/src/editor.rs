@@ -176,6 +176,59 @@ impl Editor {
         self.sealed = true;
     }
 
+    /// The file changed on disk and this note has no unsaved edits: take
+    /// its bytes. Only the part that differs is replaced, as one undo step
+    /// (Undo brings back the old text, as unsaved edits); the selection
+    /// stays on the text around it and the note counts as saved. A
+    /// different byte-order mark or line ending starts the note afresh.
+    pub fn reload(&mut self, bytes: &[u8]) -> Result<(), OpenError> {
+        let new = Buffer::from_bytes(bytes)?;
+        if new.has_bom() != self.buf.has_bom() || new.eol() != self.buf.eol() {
+            let (sel, revision) = (self.sel, self.revision);
+            *self = Self::with_buffer(new);
+            self.sel = Selection::new(self.buf.clamp(sel.anchor), self.buf.clamp(sel.head));
+            self.revision = revision + 1;
+            return Ok(());
+        }
+        let (old, text) = (self.buf.text(), new.text());
+        if old == text {
+            self.mark_saved();
+            return Ok(());
+        }
+        let mut pre = old
+            .bytes()
+            .zip(text.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(pre) || !text.is_char_boundary(pre) {
+            pre -= 1;
+        }
+        let mut suf = old[pre..]
+            .bytes()
+            .rev()
+            .zip(text[pre..].bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(old.len() - suf) || !text.is_char_boundary(text.len() - suf) {
+            suf -= 1;
+        }
+        let (old_end, new_end) = (old.len() - suf, text.len() - suf);
+        let map = |o: usize| {
+            if o <= pre {
+                o
+            } else if o >= old_end {
+                o + new_end - old_end
+            } else {
+                new_end
+            }
+        };
+        let after = Selection::new(map(self.sel.anchor), map(self.sel.head));
+        let edit = (pre..old_end, text[pre..new_end].to_owned());
+        self.edit(vec![edit], Some(after), Merge::No);
+        self.mark_saved();
+        Ok(())
+    }
+
     /// The bytes Save writes.
     pub fn to_bytes(&self) -> Vec<u8> {
         self.buf.to_bytes()
@@ -965,5 +1018,25 @@ mod tests {
         assert_eq!(e.selection(), Selection::caret(5));
         e.set_heading(0);
         assert_eq!(e.text(), "Title");
+    }
+
+    #[test]
+    fn reload_keeps_bytes_selection_and_undo() {
+        let mut e = Editor::open(b"one\r\ntwo\r\nthree").unwrap();
+        e.set_selection(Selection::caret(12));
+        e.reload(b"one\r\nTWO, 2\r\nthree").unwrap();
+        assert_eq!(e.to_bytes(), b"one\r\nTWO, 2\r\nthree");
+        assert!(!e.is_dirty());
+        // The caret was in "three": it stays before the same letters.
+        assert_eq!(e.selection(), Selection::caret(15));
+        assert!(e.undo());
+        assert_eq!(e.text(), "one\r\ntwo\r\nthree");
+        assert!(e.is_dirty());
+        // Another line ending: a fresh note.
+        let r = e.revision();
+        e.reload("\u{feff}x\ny".as_bytes()).unwrap();
+        assert_eq!(e.to_bytes(), "\u{feff}x\ny".as_bytes());
+        assert!(!e.is_dirty() && !e.can_undo());
+        assert!(e.revision() > r);
     }
 }

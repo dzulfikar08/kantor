@@ -266,6 +266,15 @@ pub struct Speller {
     memo: Mutex<HashMap<(Lang, String), bool>>,
 }
 
+/// Words no dictionary flags, in any language: names Kantor itself shows
+/// (matched in any case).
+pub const BUILT_IN: &[&str] = &["Kantor"];
+
+/// Whether `word` is in [`BUILT_IN`].
+pub fn is_built_in(word: &str) -> bool {
+    BUILT_IN.iter().any(|w| w.eq_ignore_ascii_case(word))
+}
+
 /// Memo entries kept before it's cleared.
 const MEMO_MAX: usize = 100_000;
 
@@ -363,7 +372,7 @@ impl Speller {
         let key = (lang, w.into_owned());
         let known = self.memo.lock().ok().and_then(|m| m.get(&key).copied());
         let ok = known.unwrap_or_else(|| {
-            let ok = self.load(lang).check(&key.1);
+            let ok = self.load(lang).check(&key.1) || is_built_in(&key.1);
             if let Ok(mut m) = self.memo.lock() {
                 if m.len() >= MEMO_MAX {
                     m.clear();
