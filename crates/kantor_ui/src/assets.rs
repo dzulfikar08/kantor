@@ -140,6 +140,7 @@ icon_assets!(
         NotebookPen,
         // Sheets: PLS-SEM model tab
         Save,
+        Pencil,
     ]
 );
 
