@@ -49,6 +49,7 @@ chrono = { version = "0.4", default-features = false }
 rust-i18n = "4.2"
 
 kantor_ai = { path = "crates/kantor_ai" }
+kantor_cite = { path = "crates/kantor_cite" }
 kantor_cloud = { path = "crates/kantor_cloud" }
 kantor_esign = { path = "crates/kantor_esign" }
 kantor_core = { path = "crates/kantor_core" }
@@ -56,10 +57,12 @@ kantor_crypt = { path = "crates/kantor_crypt" }
 kantor_spell = { path = "crates/kantor_spell" }
 kantor_mem = { path = "crates/kantor_mem" }
 kantor_merge = { path = "crates/kantor_merge" }
+kantor_math = { path = "crates/kantor_math" }
 kantor_metafile = { path = "crates/kantor_metafile" }
 kantor_numfmt = { path = "crates/kantor_numfmt" }
 kantor_ooxml = { path = "crates/kantor_ooxml" }
 kantor_pdf = { path = "crates/kantor_pdf" }
+kantor_pls = { path = "crates/kantor_pls" }
 kantor_sandbox = { path = "crates/kantor_sandbox" }
 kantor_keystore = { path = "crates/kantor_keystore" }
 kantor_theme = { path = "crates/kantor_theme" }
@@ -124,4 +127,8 @@ ironcalc = { path = "vendor/ironcalc" }
 # Key derivation (100,000 SHA-512 rounds, Argon2) is slow unoptimised: keep
 # opening password-protected files quick in debug builds and tests.
 [profile.dev.package.kantor_crypt]
+opt-level = 2
+# PLS-SEM bootstraps estimate a model thousands of times: keep debug builds
+# and tests quick.
+[profile.dev.package.kantor_pls]
 opt-level = 2

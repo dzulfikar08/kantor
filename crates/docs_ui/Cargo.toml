@@ -13,6 +13,7 @@ anyhow.workspace = true
 # The clock for DATE / TIME fields.
 chrono = { workspace = true, features = ["clock"] }
 docs_engine.workspace = true
+kantor_math.workspace = true
 docs_layout.workspace = true
 docs_pdf.workspace = true
 gpui-kit.workspace = true
@@ -28,6 +29,9 @@ slides_scene.workspace = true
 slides_engine.workspace = true
 swash = "0.2.10"
 kantor_core.workspace = true
+# Citations: styles, imports, Zotero's local connector.
+kantor_cite.workspace = true
+serde_json.workspace = true
 kantor_merge.workspace = true
 kantor_spell.workspace = true
 # Fast hashing for the spell-check cache keys (already in the tree through spellbook).

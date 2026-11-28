@@ -1,9 +1,10 @@
 //! The text of a paragraph in the docs JSON: a string (with light markdown:
 //! `**bold**`, `*italic*`, `` `code` ``, `[text](url)`, `[^footnote]`,
-//! `{ref:id}` / `{ref:id:page}`; `\` escapes) or a list of runs (strings
-//! and `{"text", "bold", "link", "footnote", "ref", "field", ...}`).
+//! `{ref:id}` / `{ref:id:page}`, `{cite:key}` / `{cite:a;b@12}`; `\`
+//! escapes) or a list of runs (strings and `{"text", "bold", "link",
+//! "footnote", "ref", "field", "cite", ...}`).
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use serde_json::{Map, Value};
 
 use super::docs_look::{Look, RunFmt, get, object, opt_bool, opt_str, points};
@@ -32,6 +33,35 @@ pub enum Piece {
         result: String,
         fmt: RunFmt,
     },
+    /// An equation from LaTeX (`$…$` inline, `$$…$$` display): written as
+    /// Office Math.
+    Math { latex: String, display: bool },
+    /// A citation of sources by key (`citations.sources`), each with its
+    /// page or other locator.
+    Cite {
+        keys: Vec<(String, Option<String>)>,
+        prefix: Option<String>,
+        suffix: Option<String>,
+        /// Without the author's name (`Nugroho (2021)` written by hand).
+        no_author: bool,
+        fmt: RunFmt,
+    },
+}
+
+/// `a;b@12` (a markdown citation's keys, `@` a page): keys and locators.
+pub fn cite_keys(body: &str) -> Vec<(String, Option<String>)> {
+    body.split(';')
+        .filter_map(|k| {
+            let (key, loc) = match k.split_once('@') {
+                Some((k, l)) => (
+                    k.trim(),
+                    Some(l.trim().to_owned()).filter(|l| !l.is_empty()),
+                ),
+                None => (k.trim(), None),
+            };
+            (!key.is_empty()).then(|| (key.to_owned(), loc))
+        })
+        .collect()
 }
 
 /// Keys of a run object.
@@ -57,6 +87,13 @@ pub const RUN_KEYS: &[&str] = &[
     "show",
     "field",
     "result",
+    "cite",
+    "page",
+    "prefix",
+    "suffix",
+    "author",
+    "math",
+    "display",
 ];
 
 /// Ways a cross-reference shows its target.
@@ -133,7 +170,7 @@ pub fn markdown(s: &str, base: &RunFmt, mono: &str, notes: bool) -> Vec<Piece> {
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
-        if c == '\\' && next.is_some_and(|n| "\\*`[]{}()_".contains(n)) {
+        if c == '\\' && next.is_some_and(|n| "\\*`[]{}()_$".contains(n)) {
             buf.push(chars[i + 1]);
             i += 2;
             continue;
@@ -196,6 +233,30 @@ pub fn markdown(s: &str, base: &RunFmt, mono: &str, notes: bool) -> Vec<Piece> {
                 }
             }
         }
+        // `$$…$$` display math, `$…$` inline math (Pandoc's rule: no space
+        // inside the dollars, no digit right after the closing one, so
+        // "$40 and $95" stays text).
+        if c == '$' {
+            let display = next == Some('$');
+            let open = if display { i + 2 } else { i + 1 };
+            let pat = if display { "$$" } else { "$" };
+            let starts = chars
+                .get(open)
+                .is_some_and(|n| !n.is_whitespace() && *n != '$');
+            if starts && let Some(end) = find(&chars, open, pat) {
+                let closes = !chars[end - 1].is_whitespace()
+                    && (display || !chars.get(end + 1).is_some_and(|d| d.is_ascii_digit()));
+                if closes {
+                    flush(&mut buf, &mut out, m);
+                    out.push(Piece::Math {
+                        latex: chars[open..end].iter().collect(),
+                        display,
+                    });
+                    i = end + pat.len();
+                    continue;
+                }
+            }
+        }
         if c == '['
             && next == Some('^')
             && notes
@@ -247,6 +308,25 @@ pub fn markdown(s: &str, base: &RunFmt, mono: &str, notes: bool) -> Vec<Piece> {
                 out.push(Piece::Ref {
                     id,
                     show,
+                    fmt: fmt_of(m),
+                });
+                i = end + 1;
+                continue;
+            }
+        }
+        if c == '{'
+            && chars[i..].starts_with(&['{', 'c', 'i', 't', 'e', ':'])
+            && let Some(end) = find(&chars, i + 6, "}")
+        {
+            let body: String = chars[i + 6..end].iter().collect();
+            let keys = cite_keys(&body);
+            if !keys.is_empty() {
+                flush(&mut buf, &mut out, m);
+                out.push(Piece::Cite {
+                    keys,
+                    prefix: None,
+                    suffix: None,
+                    no_author: false,
                     fmt: fmt_of(m),
                 });
                 i = end + 1;
@@ -338,6 +418,54 @@ fn run(o: &Map<String, Value>, look: &Look, base: &RunFmt, out: &mut Vec<Piece>)
             fmt: f.clone(),
         });
     }
+    if let Some(latex) = opt_str(o, "math")? {
+        let display = opt_bool(o, "display")?.unwrap_or(false);
+        kantor_math::latex::parse(latex, display)
+            .map_err(|e| anyhow::anyhow!("the equation `{latex}` isn't LaTeX Kantor reads: {e}"))?;
+        out.push(Piece::Math {
+            latex: latex.to_owned(),
+            display,
+        });
+    }
+    if let Some(c) = get(o, "cite") {
+        let mut keys: Vec<(String, Option<String>)> = match c {
+            Value::String(s) => cite_keys(s),
+            Value::Array(a) => a
+                .iter()
+                .map(|k| {
+                    k.as_str()
+                        .map(|k| (k.trim().to_owned(), None))
+                        .context("`cite` lists source keys: [\"nugroho2021\", …]")
+                })
+                .collect::<Result<_>>()?,
+            _ => bail!("`cite` is a source key or a list of keys"),
+        };
+        if keys.is_empty() {
+            bail!("`cite` needs a source key");
+        }
+        if let Some(p) = get(o, "page") {
+            let p = match p {
+                Value::String(s) => s.trim().to_owned(),
+                Value::Number(n) => n.to_string(),
+                _ => bail!("`page` is a page or page range, e.g. \"12\" or \"12-15\""),
+            };
+            if let Some(last) = keys.last_mut() {
+                last.1 = Some(p).filter(|p| !p.is_empty());
+            }
+        }
+        out.push(Piece::Cite {
+            keys,
+            prefix: opt_str(o, "prefix")?.map(str::to_owned),
+            suffix: opt_str(o, "suffix")?.map(str::to_owned),
+            no_author: opt_bool(o, "author")? == Some(false),
+            fmt: f.clone(),
+        });
+    } else if ["page", "prefix", "suffix", "author"]
+        .iter()
+        .any(|k| o.contains_key(*k))
+    {
+        bail!("`page`, `prefix`, `suffix` and `author` go with `cite`");
+    }
     if let Some(n) = get(o, "footnote") {
         let note = match n {
             Value::String(s) => markdown(s, &RunFmt::default(), &look.font("mono"), false),
@@ -427,7 +555,21 @@ pub fn plain(pieces: &[Piece]) -> String {
             Piece::Text { text, .. } => text.clone(),
             Piece::Field { result, .. } => result.clone(),
             Piece::Ref { id, .. } => format!("[{id}]"),
+            Piece::Cite { keys, .. } => format!(
+                "({})",
+                keys.iter()
+                    .map(|k| k.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
             Piece::Note(_) => String::new(),
+            Piece::Math { latex, display } => {
+                if *display {
+                    format!("$${latex}$$")
+                } else {
+                    format!("${latex}$")
+                }
+            }
         })
         .collect()
 }
@@ -537,5 +679,96 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[std::prelude::v1::test]
+    fn citations_in_markdown() {
+        assert_eq!(
+            cite_keys(" a@12 ; b ;"),
+            vec![
+                ("a".to_owned(), Some("12".to_owned())),
+                ("b".to_owned(), None)
+            ]
+        );
+        let b = RunFmt::default();
+        let p = markdown("Hasil {cite:nugroho2021@118;santoso2019}.", &b, "M", true);
+        assert!(p.iter().any(|p| matches!(p, Piece::Cite { keys, .. } if keys.len() == 2 && keys[0].1.as_deref() == Some("118"))));
+        assert_eq!(plain(&p), "Hasil (nugroho2021; santoso2019).");
+        // Not a citation: empty, escaped.
+        assert_eq!(plain(&markdown("{cite:}", &b, "M", true)), "{cite:}");
+        assert_eq!(plain(&markdown("\\{cite:x}", &b, "M", true)), "{cite:x}");
+    }
+
+    #[std::prelude::v1::test]
+    fn markdown_math() {
+        let b = RunFmt::default();
+        let p = markdown("Energy $E=mc^2$ and $$\\sum_i x_i$$.", &b, "Mono", true);
+        let maths: Vec<(String, bool)> = p
+            .iter()
+            .filter_map(|q| match q {
+                Piece::Math { latex, display } => Some((latex.clone(), *display)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            maths,
+            [
+                ("E=mc^2".to_owned(), false),
+                ("\\sum_i x_i".to_owned(), true)
+            ]
+        );
+        // Prices stay text.
+        let p = markdown("From $40 to $95, or \\$5.", &b, "Mono", true);
+        assert!(p.iter().all(|q| matches!(q, Piece::Text { .. })));
+        assert_eq!(plain(&p), "From $40 to $95, or $5.");
+    }
+
+    #[std::prelude::v1::test]
+    fn numbered_equations_are_word_equation_arrays() {
+        let x = super::super::docs_author::math_xml("E=mc^2", true, Some("3.1")).unwrap();
+        assert!(x.starts_with("<m:oMathPara>"), "{x}");
+        assert!(x.contains("<m:eqArr>") && x.contains("#(3.1)"), "{x}");
+        let eq = kantor_math::omml::parse(&x).unwrap();
+        assert_eq!(
+            kantor_math::latex::write(&eq),
+            "\\begin{aligned}E=mc^2 \\tag{3.1}\\end{aligned}"
+        );
+        assert!(super::super::docs_author::math_xml("\\frac{a}", true, None).is_err());
+    }
+
+    #[std::prelude::v1::test]
+    fn citations_and_math_side_by_side() {
+        let b = RunFmt::default();
+        let p = markdown(
+            "Model {cite:a@12}$R^2 = 0.67$ costs $40 and $95, see $\\beta_1${cite:b}.",
+            &b,
+            "M",
+            true,
+        );
+        let kinds: Vec<String> = p
+            .iter()
+            .map(|q| match q {
+                Piece::Text { text, .. } => format!("t:{text}"),
+                Piece::Cite { keys, .. } => format!("c:{}", keys[0].0),
+                Piece::Math { latex, display } => format!("m:{latex}:{display}"),
+                _ => "other".into(),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "t:Model ",
+                "c:a",
+                "m:R^2 = 0.67:false",
+                "t: costs $40 and $95, see ",
+                "m:\\beta_1:false",
+                "c:b",
+                "t:.",
+            ]
+        );
+        // A cite inside dollars that don't make math stays a citation.
+        let p = markdown("$5 {cite:a} and $6", &b, "M", true);
+        assert!(p.iter().any(|q| matches!(q, Piece::Cite { .. })));
+        assert_eq!(plain(&p), "$5 (a) and $6");
     }
 }

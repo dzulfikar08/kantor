@@ -445,7 +445,7 @@ const SPECS: &[Spec] = &[
     (
         "docs_build",
         "Build a .docx from JSON",
-        "Write a new Word document from JSON without opening it (as `kantor docs build`): a preset look (report, proposal, letter) with `accent` and `fonts` for the client's brand, real styles, numbered headings, cover, table of contents (filled in with page numbers), lists, tables, pictures, charts, callouts, captions, cross-references ({ref:id}), footnotes ([^text]), sections (landscape pages), headers and footers. Blocks: heading, paragraph (or a string), list, table, picture, chart, callout, quote, page_break, section, toc, list_of_figures, list_of_tables; shorthands {\"h1\": …}, {\"bullets\": […]}. See `kantor docs schema` or docs/docs-json.md. The same JSON gives the same file. Returns pages and notes; check it with docs_check and look at it with `kantor convert FILE --to png`.",
+        "Write a new Word document from JSON without opening it (as `kantor docs build`): a preset look (report, proposal, letter) with `accent` and `fonts` for the client's brand, real styles, numbered headings, cover, table of contents (filled in with page numbers), lists, tables, pictures, charts, callouts, captions, cross-references ({ref:id}), footnotes ([^text]), citations ({cite:key} with `citations: {sources: \"refs.bib\", style: \"apa\"}`; written as Zotero fields) and a bibliography, sections (landscape pages), headers and footers. Blocks: heading, paragraph (or a string), list, table, picture, chart, callout, quote, page_break, section, toc, list_of_figures, list_of_tables, bibliography; shorthands {\"h1\": …}, {\"bullets\": […]}. See `kantor docs schema` or docs/docs-json.md. The same JSON gives the same file. Returns pages and notes; check it with docs_check and look at it with `kantor convert FILE --to png`.",
         || {
             json!({
                 "doc": {"type": "object", "description": "The document: {preset, accent, fonts, properties: {title, company, date}, cover: {label, title, subtitle, meta}, toc: true, header, footer, page, styles, blocks: [...]}."},
@@ -461,7 +461,7 @@ const SPECS: &[Spec] = &[
     (
         "docs_edit",
         "Revise a .docx file",
-        "Run editing tools on a Word file and save it, without opening it (as `kantor docs edit`). `ops` is [{tool, args}]: get_paragraphs, insert_paragraphs, replace_paragraph, delete_paragraphs, find_replace (with bold/italic/color/style to format the new text), format, insert_blocks (blocks as in docs_build, placed after/before a paragraph id, after_heading, before_heading, end_of_section), replace_blocks, delete_blocks (from/to ids or a heading's whole section), move_section, set_style, restyle (change a style definition), add_comment, resolve_comment, accept_changes, reject_changes, update_fields (TOC, numbers, references), set_header, set_footer, page_setup. `track` makes the edits tracked changes by that author. Paragraph ids come from docs_list (`kantor docs list FILE --text`). Returns each tool's result.",
+        "Run editing tools on a Word file and save it, without opening it (as `kantor docs edit`). `ops` is [{tool, args}]: get_paragraphs, insert_paragraphs, replace_paragraph, delete_paragraphs, find_replace (with bold/italic/color/style to format the new text), format, insert_blocks (blocks as in docs_build, placed after/before a paragraph id, after_heading, before_heading, end_of_section), replace_blocks, delete_blocks (from/to ids or a heading's whole section), move_section, set_style, restyle (change a style definition), add_comment, resolve_comment, accept_changes, reject_changes, update_fields (TOC, numbers, references), set_header, set_footer, page_setup, list_citations, refresh_citations, citation_style (Zotero/Mendeley citations: list, format again, change style). `track` makes the edits tracked changes by that author. Paragraph ids come from docs_list (`kantor docs list FILE --text`). Returns each tool's result.",
         || {
             json!({
                 "path": {"type": "string", "description": "Absolute path of the .docx (~ allowed)."},
@@ -746,6 +746,34 @@ const SPECS: &[Spec] = &[
             })
         },
         &["template"],
+        false,
+    ),
+    (
+        "pls_run",
+        "Run PLS-SEM",
+        "PLS-SEM as SmartPLS on a data file (docs/pls-json.md): reliability, validity, paths, R², f², effects, fit; with `bootstrap` (5000 for final results) SE, t, p, CIs; `rule_of_thumb_flags`. Optionally writes a .docx `report`, a `workbook` and `results_json`. `check: true` only checks the model against the data.",
+        || {
+            json!({
+                "model": {"type": ["object", "string"], "description": "{constructs: [{name, indicators: [columns], type: reflective|composite}], paths: [[from, to]]}, or a JSON file's absolute path."},
+                "data": {"type": "string", "description": "Absolute path (.xlsx, .csv…), names in row 1."},
+                "sheet": {"type": ["string", "integer"]},
+                "range": {"type": "string", "description": "e.g. A1:K300 (default: used area)."},
+                "check": {"type": "boolean"},
+                "algorithm": {"type": "string", "enum": ["pls", "plsc"]},
+                "weighting": {"type": "string", "enum": ["path", "centroid", "factorial"]},
+                "bootstrap": {"type": "integer", "minimum": 0, "maximum": 100000},
+                "seed": {"type": "integer", "minimum": 0},
+                "alpha": {"type": "number"},
+                "missing": {"type": "string", "enum": ["listwise", "mean"]},
+                "missing_value": {"type": "number", "description": "e.g. -99"},
+                "report": {"type": "string"},
+                "workbook": {"type": "string"},
+                "results_json": {"type": "string"},
+                "lang": {"type": "string", "enum": ["en", "id"]},
+                "overwrite": {"type": "boolean"},
+            })
+        },
+        &["model", "data"],
         false,
     ),
     (

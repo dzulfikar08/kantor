@@ -303,8 +303,8 @@ fn add_page(
                     .or_insert_with(|| Arc::from(paged.run_text(&run, "")))
                     .clone(),
             ),
-            // A note's number.
-            RunSource::Mark(_) => Some(Arc::from(paged.run_text(&run, ""))),
+            // A note's number, an equation's characters.
+            RunSource::Mark(_) | RunSource::Math(_) => Some(Arc::from(paged.run_text(&run, ""))),
             // Kantor's placeholder labels are not document content.
             RunSource::Label(_) => None,
         };
@@ -1175,7 +1175,8 @@ pub fn draw_run(surface: &mut Surface, run: &TextRun, font: Font) {
                 GlyphId::new(g.id),
                 g.advance / size,
                 (g.x - pen) / size,
-                (g.y - run.baseline) / size,
+                // krilla offsets go up; page y goes down.
+                (run.baseline - g.y) / size,
                 0.0,
                 g.cluster.clone(),
                 None,

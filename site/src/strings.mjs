@@ -79,7 +79,7 @@ export const en = {
   },
   keepH3: "Saving doesn't throw away what Kantor can't show yet",
   keepText:
-    "If a file holds something Kantor doesn't understand yet, such as a Word equation or an Excel form control, Kantor leaves it as it was and writes it back when you save. When it can't do that safely, it saves to a new file or tells you what will be left out.",
+    "If a file holds something Kantor doesn't understand yet, such as an Excel form control, Kantor leaves it as it was and writes it back when you save. When it can't do that safely, it saves to a new file or tells you what will be left out.",
   more: [
     ["Print and export to PDF", "Docs and Slides save a PDF that looks like what you see on screen, and print it through your PDF viewer; Slides also prints notes pages and handouts. Sheets prints pages the way Excel does: paper size including F4, fit to width, print titles, headers and footers."],
     ["Read and organize PDFs", "Open .pdf files in Kantor: scroll, zoom, find and copy text, follow links and print. Drag thumbnails to reorder pages, rotate or delete them, insert pages from other PDFs or pictures, combine and split files, add page numbers or a watermark, and save. Highlight and comment, fill in forms, add a company stamp or your signature, or sign digitally with your own certificate (.p12/.pfx file, USB token or smart card). With your provider account, add an e-meterai (VIDA, Mekari Sign) or a certified electronic signature (Xignature). Do it to a whole folder at once with Batch: stamp, fill forms from a spreadsheet, number pages, then sign every file digitally with one password. Password-protected PDFs stay protected, and digitally signed ones stay valid."],
@@ -171,6 +171,39 @@ export const en = {
       'No installer? Get the portable zip for <a href="{dl}/Kantor-x64.zip">x64</a> or <a href="{dl}/Kantor-arm64.zip">Arm</a>, unzip it anywhere and open <strong>kantor.exe</strong>.',
   },
 
+  navThesis: "Thesis",
+  thesis: {
+    h2: "For your thesis: PLS-SEM in Sheets, citations and equations in Docs",
+    lede:
+      "Run the structural model for your results chapter next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+    shot: "pls",
+    shotAlt:
+      "Kantor Sheets with a PLS-SEM model tab. The path diagram shows construct X pointing to Y directly and through a mediator M, with ten indicators on M laid out in two staggered rows. The loadings sit on the indicator links, the paths show coefficients with bootstrap p values in brackets, and the significant paths are drawn in green. Below the diagram, the results pane lists reliability and convergent validity for each construct.",
+    shotCaption:
+      "A mediation model after a bootstrap: loadings, path coefficients with p values and R² on the diagram, the tables below it.",
+    plsH3: "PLS-SEM, drawn the way SmartPLS draws it",
+    pls: [
+      ["Draw the model", "Select the questionnaire data, drag the item columns onto the canvas to make constructs, then draw the paths. Reflective or formative constructs, PLS or consistent PLS (PLSc)."],
+      ["Bootstrap", "5,000 subsamples by default, on every processor core, with a progress bar and a Stop button. t and p values, one- or two-tailed, with percentile and BCa intervals."],
+      ["Every table your results chapter needs", "Loadings, Cronbach's alpha, rho_A, composite reliability, AVE, Fornell-Larcker, HTMT, cross-loadings, VIF, R², f², indirect effects, SRMR and NFI. Values outside the usual thresholds (Hair et al.) are marked."],
+      ["A report to start from", "Export an APA-style report in Indonesian or English (.docx) or every table as .xlsx, or insert the tables as a new sheet. The model is saved inside the workbook."],
+      ["Ask Paparan AI to explain", 'Explain results hands the model, the data and the results to <a href="#paparan">Paparan AI</a>, which writes the discussion of the results (paid, and optional).'],
+    ],
+    plsCheck:
+      "Checked against SmartPLS 4's own output for 14 textbook models: the numbers match to the three decimals SmartPLS prints. There's no limit on the number of respondents.",
+    citeH3: "Citations that still work in Word",
+    cite: [
+      "Docs opens a thesis written with Zotero, Mendeley, Mendeley Cite, Word or EndNote with its citations intact, and saves it so your plug-in still works when you go back to Word.",
+      "With Zotero open, <strong>Insert Citation</strong> and <strong>Insert Bibliography</strong> add new ones. <strong>Citation Style</strong> switches the whole document between APA, IEEE, Harvard, Chicago, Vancouver, MLA and about 80 other styles, in Indonesian or English.",
+      "No Zotero? Import a .bib, RIS or CSL-JSON file into the document and cite from that.",
+    ],
+    eqH3: "Equations in LaTeX, saved for Word",
+    eq: [
+      "<strong>Insert Equation</strong> takes LaTeX such as <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code>, or just a/b, and saves it as a Word equation, so it stays editable when your supervisor opens the file in Word. Double-click an equation to change it.",
+      "Equations written in Word show and print with proper math layout, numbered equations keep their number at the right margin, and Slides takes LaTeX equations too.",
+    ],
+  },
+
   navPaparan: "Paparan AI",
   pap: {
     h2: "Let Paparan AI make the deck, document or workbook",
@@ -229,7 +262,7 @@ export const en = {
   limits: [
     "Printing goes through your PDF viewer: Kantor makes the pages and the viewer sends them to the printer.",
     "PDF: Kantor adds comments, stamps, form entries and signatures (pictures, or digital signatures with your own certificate), organizes pages and checks digital signatures (password-protected PDFs too), but doesn't edit the text on a page. e-Meterai and certified signatures need your own account at a provider and haven't been tried against the providers' live services yet, and a password-protected PDF gets an e-meterai only as a copy without the password; providers without public API documentation (Peruri, Privy, Tilaka…) aren't available.",
-    "Word: equations aren't shown properly yet (Kantor keeps them and saves them unchanged); SmartArt's text can be edited (its pictures are drawn too), its layout changed (lists, processes, cycles, hierarchies, Venn, matrix, pyramid and picture layouts) and items added and removed in those layouts, with Organization Chart assistants and hanging layouts (other layouts keep their items).",
+    "Word: SmartArt's text can be edited (its pictures are drawn too), its layout changed (lists, processes, cycles, hierarchies, Venn, matrix, pyramid and picture layouts) and items added and removed in those layouts, with Organization Chart assistants and hanging layouts (other layouts keep their items).",
     "Word: fields show their results and F9 updates them (dates, cross-references, captions, tables of contents, formulas, IF, STYLEREF, LISTNUM), Alt+F9 shows and edits field codes, and Insert Field, Bookmark and Cross-reference work as in Word; an index (INDEX) lists its entries, pages, cross-references and letter headings, in its columns. Mail merge fills letters, certificates and labels from a workbook or CSV file as Word's Mailings tab does, Address Block and Greeting Line included (one document, or one .docx or PDF per recipient); unticked recipients aren't saved in the file, and envelopes, label sheets and e-mail aren't made.",
     "Word: Track Changes records your edits (text, formatting, table rows and columns, merged and split cells, field codes and updates, headers, footers and notes) and you can accept or reject them. Comments can be replied to and resolved.",
     "Word 97-2003 (.doc): floating pictures (WMF and EMF too), shapes, groups and text boxes (in headers and footers too), comments, nested tables and tracked changes come in, but files from Word 6 or Word 95 and password-protected files don't open.",
@@ -237,6 +270,8 @@ export const en = {
     "Excel: macros in .xlsm workbooks are kept when you save (Kantor doesn't run them, and says so); saving as .xlsx warns that they'll be left out, as Excel does. Pivot tables can be created, rearranged, grouped, refreshed and deleted, with calculated fields and items (items named by position too), Show Values As, filters (several per field when the pivot allows it) and styles.",
     "OpenDocument (.ods): charts are brought in as column, bar, line, area, pie, doughnut, scatter, radar, bubble and stock charts; freehand shapes, groups (with the charts inside them), hatched fills (as patterns) and form controls come in too (controls are drawn, not run).",
     "Excel: charts can be inserted (column, bar, line, pie, area, scatter) and changed in a Chart panel, including charts that came with the file (combo charts with a secondary axis, 3-D charts and the Office 2016 types too); chart sheets are shown, printed and edited (their chart in the Chart panel; Rename, Delete, Move or Copy, Tab Color, Hide and Unhide from the tab), and Move Chart puts a chart on its own chart sheet and back, keeping its data link and user shapes; shapes, text boxes and groups (with the charts inside them) are shown, printed and added (a text box and a few common shapes), and their text, fill (also a picture or a pattern), outline and shadow can be changed (Format Shape); 3-D effects are drawn approximately, and text with fields or equations is shown but not edited. Sparklines (line, column and win/loss) are shown and printed but can't be made or changed yet.",
+    "PLS-SEM: PLSpredict, IPMA, multigroup analysis, moderation with interaction terms and higher-order constructs aren't there yet.",
+    "Citations: Word and EndNote citations are kept and listed but not restyled, footnote styles put the citation in the text, and punctuation can differ slightly from Zotero's own output, so Refresh Citations runs only when you ask.",
     "PowerPoint: chart data (series and categories inserted, deleted or reordered anywhere) is edited in a panel, not on the slide; SmartArt text can be edited and its shapes moved and resized; its layout can be changed to a list, process, cycle, hierarchy, Venn, matrix, pyramid or picture layout, and items added and removed in those layouts, with Organization Chart assistants and hanging layouts (some SmartArt shows as a plain box); map charts list their values when their map data is in a form Kantor can't read, and the series of the newer chart types (waterfall, treemap…) can't be added or removed (their data can be edited).",
   ],
   reportH3: "Found a file that Kantor gets wrong?",
@@ -327,7 +362,7 @@ export const id = {
   },
   keepH3: "Menyimpan tidak membuang yang belum bisa ditampilkan Kantor",
   keepText:
-    "Kalau file berisi sesuatu yang belum dipahami Kantor, misalnya persamaan di Word atau kontrol formulir di Excel, Kantor membiarkannya apa adanya dan menuliskannya kembali saat Anda menyimpan. Kalau itu tidak bisa dilakukan dengan aman, Kantor menyimpan ke file baru atau memberi tahu bagian mana yang tidak ikut tersimpan.",
+    "Kalau file berisi sesuatu yang belum dipahami Kantor, misalnya kontrol formulir di Excel, Kantor membiarkannya apa adanya dan menuliskannya kembali saat Anda menyimpan. Kalau itu tidak bisa dilakukan dengan aman, Kantor menyimpan ke file baru atau memberi tahu bagian mana yang tidak ikut tersimpan.",
   more: [
     ["Cetak dan ekspor ke PDF", "Docs dan Slides menyimpan PDF yang sama dengan tampilan di layar dan mencetaknya lewat penampil PDF; Slides juga bisa mencetak halaman catatan dan handout. Sheets mencetak halaman seperti Excel: ukuran kertas termasuk F4, muat selebar halaman, judul cetak, header, dan footer."],
     ["Baca dan atur PDF", "Buka berkas .pdf di Kantor: gulir, perbesar, cari dan salin teks, ikuti tautan, dan cetak. Seret gambar mini untuk menyusun ulang halaman, putar atau hapus, sisipkan halaman dari PDF lain atau gambar, gabungkan dan pisahkan berkas, tambahkan nomor halaman atau tanda air, lalu simpan. Sorot dan beri komentar, isi formulir, bubuhkan stempel perusahaan atau tanda tangan Anda, atau tanda tangani secara digital dengan sertifikat Anda sendiri (berkas .p12/.pfx, token USB, atau kartu pintar). Dengan akun penyedia Anda, bubuhkan e-meterai (VIDA, Mekari Sign) atau tanda tangan elektronik tersertifikasi (Xignature). Lakukan sekaligus untuk satu folder dengan Batch: stempel, isi formulir dari spreadsheet, beri nomor halaman, lalu tanda tangani setiap berkas secara digital dengan satu kata sandi. PDF yang dilindungi kata sandi tetap terlindungi, dan PDF bertanda tangan digital tetap sah."],
@@ -418,6 +453,39 @@ export const id = {
       'Tidak mau pakai installer? Unduh zip portabel untuk <a href="{dl}/Kantor-x64.zip">x64</a> atau <a href="{dl}/Kantor-arm64.zip">Arm</a>, ekstrak di mana saja, lalu buka <strong>kantor.exe</strong>.',
   },
 
+  navThesis: "Skripsi",
+  thesis: {
+    h2: "Untuk skripsi: PLS-SEM di Sheets, sitasi dan persamaan di Docs",
+    lede:
+      "Olah model struktural untuk Bab 4 langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, dan ketik persamaan dengan LaTeX. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+    shot: "pls-id",
+    shotAlt:
+      "Kantor Sheets dengan tab model PLS-SEM. Diagram jalurnya menunjukkan konstruk X menuju Y secara langsung dan lewat mediator M, dengan sepuluh indikator M tersusun dalam dua baris berselang-seling. Nilai loading ada di garis indikator, jalur menampilkan koefisien dengan nilai p bootstrap dalam kurung, dan jalur yang signifikan berwarna hijau. Di bawah diagram, panel hasil menampilkan reliabilitas dan validitas konvergen tiap konstruk.",
+    shotCaption:
+      "Model mediasi setelah bootstrap: loading, koefisien jalur dengan nilai p, dan R² di diagram, tabelnya di bawah.",
+    plsH3: "PLS-SEM dengan diagram jalur seperti di SmartPLS",
+    pls: [
+      ["Gambar modelnya", "Pilih data kuesioner, seret kolom item ke kanvas untuk membuat konstruk, lalu tarik jalurnya. Konstruk reflektif atau formatif, PLS atau PLS konsisten (PLSc)."],
+      ["Bootstrap", "Bawaannya 5.000 subsampel, memakai semua inti prosesor, lengkap dengan bilah kemajuan dan tombol Berhenti. Nilai t dan p satu atau dua arah, dengan interval persentil dan BCa."],
+      ["Semua tabel untuk Bab 4", "Loading, Cronbach's alpha, rho_A, reliabilitas komposit, AVE, Fornell-Larcker, HTMT, cross-loading, VIF, R², f², efek tidak langsung, SRMR, dan NFI. Nilai yang di luar batas lazim (Hair dkk.) langsung ditandai."],
+      ["Laporan sebagai titik awal", "Ekspor laporan gaya APA dalam Bahasa Indonesia atau Inggris (.docx) atau semua tabel sebagai .xlsx, atau sisipkan tabelnya ke lembar kerja baru. Modelnya ikut tersimpan di dalam buku kerja."],
+      ["Minta Paparan AI menjelaskan", 'Tombol Jelaskan hasil mengirim model, data, dan hasilnya ke <a href="#paparan">Paparan AI</a>, yang lalu menuliskan pembahasan hasilnya (berbayar, dan tidak wajib).'],
+    ],
+    plsCheck:
+      "Sudah dicocokkan dengan keluaran SmartPLS 4 untuk 14 model dari buku teks: angkanya sama sampai tiga desimal yang dicetak SmartPLS. Jumlah responden tidak dibatasi.",
+    citeH3: "Sitasi yang tetap jalan di Word",
+    cite: [
+      "Docs membuka skripsi yang ditulis dengan Zotero, Mendeley, Mendeley Cite, Word, atau EndNote tanpa merusak sitasinya, lalu menyimpannya sehingga plug-in Anda tetap jalan saat kembali ke Word.",
+      "Selama Zotero terbuka, <strong>Sisipkan Sitasi</strong> dan <strong>Sisipkan Daftar Pustaka</strong> menambahkan yang baru. <strong>Gaya Sitasi</strong> mengganti gaya seluruh dokumen ke APA, IEEE, Harvard, Chicago, Vancouver, MLA, atau sekitar 80 gaya lain, dalam Bahasa Indonesia atau Inggris.",
+      "Tidak pakai Zotero? Impor berkas .bib, RIS, atau CSL-JSON ke dokumen, lalu kutip dari situ.",
+    ],
+    eqH3: "Persamaan dengan LaTeX, tersimpan untuk Word",
+    eq: [
+      "<strong>Sisipkan Persamaan</strong> menerima LaTeX seperti <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code>, atau cukup a/b, lalu menyimpannya sebagai persamaan Word, jadi tetap bisa diedit saat dosen pembimbing membuka berkasnya di Word. Klik ganda persamaan untuk mengubahnya.",
+      "Persamaan yang ditulis di Word tampil dan tercetak dengan tata letak matematika yang rapi, nomor persamaan tetap di margin kanan, dan Slides juga menerima persamaan LaTeX.",
+    ],
+  },
+
   navPaparan: "Paparan AI",
   pap: {
     h2: "Biar Paparan AI yang membuat paparan, dokumen, atau buku kerjanya",
@@ -476,7 +544,7 @@ export const id = {
   limits: [
     "Pencetakan lewat penampil PDF: Kantor menyiapkan halamannya, lalu penampil PDF mengirimnya ke printer.",
     "PDF: Kantor bisa menambahkan komentar, stempel, isian formulir, dan tanda tangan (gambar, atau tanda tangan digital dengan sertifikat Anda sendiri), menyusun halaman, serta memeriksa tanda tangan digital (juga pada PDF yang dilindungi kata sandi), tetapi tidak mengedit teks di halaman. e-Meterai dan tanda tangan tersertifikasi memerlukan akun Anda sendiri di penyedia dan belum dicoba pada layanan penyedia yang sebenarnya, dan PDF yang dilindungi kata sandi hanya dapat dibubuhi e-meterai sebagai salinan tanpa kata sandi; penyedia yang dokumentasi API-nya tidak terbuka (Peruri, Privy, Tilaka…) belum tersedia.",
-    "Word: persamaan belum tampil dengan benar (Kantor menyimpannya tanpa diubah); teks SmartArt bisa diedit (gambarnya juga ditampilkan), tata letaknya bisa diubah (daftar, proses, siklus, hierarki, Venn, matriks, piramida, dan tata letak gambar), dan item bisa ditambah atau dihapus pada tata letak tersebut, termasuk asisten dan tata letak menggantung pada Bagan Organisasi (tata letak lain tetap dengan itemnya).",
+    "Word: teks SmartArt bisa diedit (gambarnya juga ditampilkan), tata letaknya bisa diubah (daftar, proses, siklus, hierarki, Venn, matriks, piramida, dan tata letak gambar), dan item bisa ditambah atau dihapus pada tata letak tersebut, termasuk asisten dan tata letak menggantung pada Bagan Organisasi (tata letak lain tetap dengan itemnya).",
     "Word: bidang (field) menampilkan hasilnya dan F9 memperbaruinya (tanggal, referensi silang, keterangan, daftar isi, rumus, IF, STYLEREF, LISTNUM), Alt+F9 menampilkan dan mengedit kode bidang, dan Sisipkan Bidang, Penanda, serta Referensi Silang bekerja seperti di Word; indeks (INDEX) berisi entri, halaman, referensi silang, dan judul huruf, dalam kolom-kolomnya. Surat massal (mail merge) mengisi surat, sertifikat, dan label dari buku kerja atau file CSV seperti tab Mailings di Word, termasuk Blok Alamat dan Baris Salam (satu dokumen, atau satu .docx atau PDF per penerima); penerima yang tidak dicentang tidak disimpan di file, dan amplop, lembar label, serta email belum bisa dibuat.",
     "Word: Track Changes mencatat suntingan Anda (teks, format, baris dan kolom tabel, sel yang digabung dan dipecah, kode dan pembaruan field, header, footer, dan catatan kaki) dan Anda bisa menerima atau menolaknya. Komentar bisa dibalas dan ditandai selesai.",
     "Word 97-2003 (.doc): gambar mengambang (termasuk WMF dan EMF), bentuk, grup bentuk, dan kotak teks (juga di header dan footer), komentar, tabel bertingkat, serta perubahan terlacak ikut terbuka, tetapi file dari Word 6 atau Word 95 serta file berkata sandi tidak bisa dibuka.",
@@ -484,6 +552,8 @@ export const id = {
     "Excel: makro di buku kerja .xlsm tetap tersimpan saat Anda menyimpan (Kantor tidak menjalankannya, dan memberi tahu Anda); menyimpan sebagai .xlsx memperingatkan bahwa makro akan dibuang, seperti di Excel. Pivot table bisa dibuat, disusun ulang, dikelompokkan, di-refresh, dan dihapus, lengkap dengan calculated field dan calculated item (item juga bisa disebut menurut posisinya), Show Values As, filter (beberapa per bidang bila pivot mengizinkannya), dan gaya.",
     "OpenDocument (.ods): grafik ikut terbuka sebagai grafik kolom, batang, garis, area, pai, donat, sebar, radar, gelembung, dan saham; bentuk gambar tangan bebas, grup bentuk (beserta grafik di dalamnya), isian arsir (sebagai pola), dan kontrol formulir juga ikut terbuka (kontrol hanya digambar, tidak dijalankan).",
     "Excel: grafik bisa disisipkan (kolom, batang, garis, pai, area, sebar) dan diubah lewat panel Grafik, termasuk grafik bawaan file (juga grafik kombinasi dengan sumbu sekunder, grafik 3-D, dan jenis Office 2016); chart sheet sudah ditampilkan, dicetak, dan bisa diubah (grafiknya lewat panel Grafik; Ganti Nama, Hapus, Pindah atau Salin, Warna Tab, Sembunyikan, dan Tampilkan dari tabnya), dan Pindahkan Grafik memindahkan grafik ke chart sheet sendiri dan sebaliknya, dengan tautan data dan bentuk penggunanya; bentuk (shape), kotak teks, dan grup (beserta grafik di dalamnya) sudah ditampilkan, dicetak, dan bisa ditambahkan (kotak teks dan beberapa bentuk umum), dan teks, isian (juga gambar atau pola), garis tepi, serta bayangannya bisa diubah (Format Bentuk); efek 3-D digambar secara mendekati, dan teks dengan bidang atau persamaan ditampilkan tetapi tidak bisa diedit. Sparkline (garis, kolom, dan menang/kalah) ditampilkan dan dicetak, tetapi belum bisa dibuat atau diubah.",
+    "PLS-SEM: PLSpredict, IPMA, analisis multigrup, moderasi dengan suku interaksi, dan konstruk orde tinggi belum tersedia.",
+    "Sitasi: sitasi Word dan EndNote tetap tersimpan dan terdaftar tetapi gayanya tidak diubah, gaya catatan kaki menaruh sitasi di dalam teks, dan tanda bacanya bisa sedikit berbeda dari keluaran Zotero sendiri, jadi Perbarui Sitasi hanya berjalan saat Anda memintanya.",
     "PowerPoint: data grafik (termasuk menyisipkan, menghapus, atau mengurutkan ulang seri dan kategori di posisi mana pun) diedit lewat panel, bukan langsung di slide; teks SmartArt bisa diedit dan bentuknya bisa dipindah serta diubah ukurannya; tata letaknya bisa diubah ke daftar, proses, siklus, hierarki, Venn, matriks, piramida, atau tata letak gambar, dan item bisa ditambah atau dihapus pada tata letak tersebut, termasuk asisten dan tata letak menggantung pada Bagan Organisasi (sebagian SmartArt tampil sebagai kotak polos); grafik peta menampilkan daftar nilainya bila data petanya tersimpan dalam bentuk yang belum bisa dibaca Kantor, dan seri jenis grafik baru (waterfall, treemap…) belum bisa ditambah atau dihapus (datanya bisa diedit).",
   ],
   reportH3: "Menemukan file yang salah tampil di Kantor?",

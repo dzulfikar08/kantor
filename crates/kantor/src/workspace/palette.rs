@@ -1109,6 +1109,20 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.insert_pivot_doc(w, cx)),
     },
     Command {
+        title: tk("PLS-SEM…"),
+        detail: tk(
+            "Sheets · structural equation model (SmartPLS) on the selected survey data: path diagram, bootstrap, report",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.pls_new_doc(w, cx)),
+    },
+    Command {
+        title: tk("Open PLS-SEM Model…"),
+        detail: tk("Sheets · open a PLS-SEM model saved as .json beside this workbook's data"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.pls_open_model_doc(w, cx)),
+    },
+    Command {
         title: tk("PivotTable Fields"),
         detail: tk("Sheets · show or hide the field list of the PivotTable at the active cell"),
         keys: "",
@@ -1505,6 +1519,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_field_dialog_doc(w, cx)),
     },
     Command {
+        title: tk("Insert Equation"),
+        detail: tk("Docs · LaTeX or a/b, saved as a Word equation; double-click one to edit it"),
+        keys: "Alt =",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_equation_doc(w, cx)),
+    },
+    Command {
         title: tk("Mailings (Mail Merge)"),
         detail: tk("Docs · letters, certificates and labels filled in from a workbook or CSV file"),
         keys: "",
@@ -1597,6 +1617,40 @@ pub(super) const COMMANDS: &[Command] = &[
         detail: tk("Docs · rebuild it from the headings, with page numbers"),
         keys: "",
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.update_table_doc(w, cx)),
+    },
+    Command {
+        title: tk("Insert Citation…"),
+        detail: tk("Docs · from Zotero, or from the sources imported into the document"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_docs(window, cx, |v, w, cx| v.open_citation_dialog_doc(w, cx))
+        },
+    },
+    Command {
+        title: tk("Insert Bibliography"),
+        detail: tk("Docs · the list of every cited source, in the citation style"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.insert_bibliography_doc(w, cx)),
+    },
+    Command {
+        title: tk("Refresh Citations"),
+        detail: tk(
+            "Docs · Zotero and Mendeley citations and the bibliography, in the document's style",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.refresh_citations_doc(w, cx)),
+    },
+    Command {
+        title: tk("Citation Style…"),
+        detail: tk("Docs · APA, IEEE, Harvard, Chicago, Vancouver, MLA; Indonesian or English"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_citation_style_doc(w, cx)),
+    },
+    Command {
+        title: tk("Import Sources…"),
+        detail: tk("Docs · a .bib, RIS or CSL-JSON file, to cite without Zotero"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.import_sources_doc(w, cx)),
     },
     Command {
         title: tk("Insert Section Break (Next Page)"),
@@ -2485,6 +2539,12 @@ pub(super) const COMMANDS: &[Command] = &[
         detail: "Slides",
         keys: "",
         run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.insert_text_box_doc(w, cx)),
+    },
+    Command {
+        title: tk("Insert Equation"),
+        detail: tk("Slides · LaTeX or a/b in a new text box, saved as a PowerPoint equation"),
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.insert_equation_doc(w, cx)),
     },
     Command {
         title: tk("Insert Rectangle"),

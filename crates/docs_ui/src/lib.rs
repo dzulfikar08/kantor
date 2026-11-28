@@ -21,8 +21,10 @@ extern crate gpui_kit as gpui;
 
 mod agent;
 mod ai;
+mod cite_menu;
 mod code_inline;
 mod columns_menu;
+mod equation;
 mod field_menu;
 mod fields;
 mod find;
@@ -65,6 +67,7 @@ use kantor_ui::tokens::Elevation;
 use kantor_ui::{Tokens, metrics::*, tokens};
 
 pub use docs_engine::{MarginPreset, Orientation, PageGeometry, PaperSize};
+pub use equation::{EquationDialog, EquationEvent};
 pub use font_bridge::FontBridge;
 pub use mailings::{DocsEvent, Finish as MergeFinish};
 pub use ruler::{ruler_visible, set_ruler_visible, toggle_ruler};
@@ -156,6 +159,7 @@ actions!(
         ToggleFieldCode,
         InsertFieldChars,
         InsertColumnBreak,
+        InsertEquation,
         PopoverKey,
         ZoomIn,
         ZoomOut,
@@ -237,6 +241,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-tab", PopoverKey, Some(POPOVER_CONTEXT)),
         KeyBinding::new("alt-f9", ToggleFieldCodes, c),
         KeyBinding::new("shift-f9", ToggleFieldCode, c),
+        // Word's Insert ▸ Equation.
+        KeyBinding::new("alt-=", InsertEquation, c),
         KeyBinding::new(kantor_ui::keys::primary("ctrl-f9"), InsertFieldChars, c),
         KeyBinding::new(
             kantor_ui::keys::primary("ctrl-shift-enter"),
@@ -571,6 +577,9 @@ pub struct DocsView {
     /// needs the viewport size, known after layout).
     reveal_caret: Rc<Cell<bool>>,
     dragging: bool,
+    /// The equation under the mouse, `(paragraph, byte index)`: its frame
+    /// shows (as in Word, equations have no frame otherwise).
+    math_hover: Option<(usize, usize)>,
     focus: FocusHandle,
     status: SharedString,
     /// Find & Replace: the bar, its matches and the current one.
@@ -594,6 +603,10 @@ pub struct DocsView {
     part: Option<part::PartSession>,
     /// The field code, Insert Field, Bookmark or Cross-reference popover.
     field_menu: Option<field_menu::FieldMenu>,
+    /// The Insert Citation or Citation Style popover.
+    cite_menu: Option<cite_menu::CiteMenu>,
+    /// The Insert Equation popover.
+    equation: Option<equation::DocsEquation>,
     /// The Mailings bar (mail merge), when shown.
     mailings: Option<mailings::Mailings>,
     /// `KANTOR_PERF` timings (see [`perf`]).
@@ -704,6 +717,7 @@ impl DocsView {
             viewport: Rc::default(),
             reveal_caret: Rc::default(),
             dragging: false,
+            math_hover: None,
             focus,
             status: status.into(),
             find,
@@ -719,6 +733,8 @@ impl DocsView {
             painter,
             part: None,
             field_menu: None,
+            cite_menu: None,
+            equation: None,
             mailings: None,
             perf,
             review_memo: RefCell::default(),
@@ -2040,6 +2056,11 @@ impl DocsView {
             self.typing_props = None;
             self.marked = None;
             self.dragging = false;
+            // A double-click on an equation opens it in the editor.
+            if ev.click_count == 2 && o.kind == ObjectKind::Math {
+                self.open_equation_doc(window, cx);
+                return;
+            }
             // A picture dragged from here moves in the text (Word's drag
             // and drop of an object in line).
             if ev.click_count == 1 && matches!(o.kind, ObjectKind::Image | ObjectKind::Drawing) {
@@ -2099,6 +2120,14 @@ impl DocsView {
     fn on_mouse_move(&mut self, ev: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.float_mouse_move(ev, cx) {
             return;
+        }
+        let hover = self
+            .object_at(ev.position)
+            .filter(|o| o.kind == ObjectKind::Math)
+            .map(|o| (o.para, o.index));
+        if hover != self.math_hover {
+            self.math_hover = hover;
+            cx.notify();
         }
         if !self.dragging {
             return;
@@ -2566,6 +2595,8 @@ struct Frame {
     /// Misspelled words of the header, footer or note being edited:
     /// `(page, rect)` in page coordinates.
     part_misspelled: Vec<(usize, [f32; 4])>,
+    /// The equation under the mouse (its frame shows).
+    math_hover: Option<(usize, usize)>,
     t: Tokens,
     bridge: Rc<RefCell<FontBridge>>,
     focus: FocusHandle,
@@ -2841,8 +2872,9 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
             }
             // Pictures and placeholders.
             for o in paged.objects(page) {
-                // Inline SmartArt is drawn with the floating objects.
-                if o.kind == ObjectKind::Drawing {
+                // Inline SmartArt is drawn with the floating objects;
+                // equations are glyph runs and rules.
+                if matches!(o.kind, ObjectKind::Drawing | ObjectKind::Math) {
                     continue;
                 }
                 let b = rect(page, o.rect);
@@ -2872,6 +2904,21 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 let selected = start != end
                     && (start.para, start.offset) <= (o.para, o.index)
                     && (end.para, end.offset) >= (o.para, o.index + OBJECT.len_utf8());
+                // An equation's frame shows only while the mouse is over
+                // it or the caret is at it (Word's equation frame).
+                if !selected
+                    && o.kind == ObjectKind::Math
+                    && (f.math_hover == Some((o.para, o.index))
+                        || (start == end
+                            && start.para == o.para
+                            && (start.offset == o.index
+                                || start.offset == o.index + OBJECT.len_utf8())))
+                {
+                    let b = rect(page, o.rect);
+                    window.paint_quad(fill(b, f.t.paper_selection.opacity(0.25)));
+                    window.paint_quad(outline(b, f.t.paper_ink.opacity(0.25), BorderStyle::Solid));
+                    continue;
+                }
                 if selected {
                     let b = rect(page, o.rect);
                     window.paint_quad(fill(b, f.t.paper_selection.opacity(0.6)));
@@ -3231,6 +3278,7 @@ impl Render for DocsView {
             change_bars,
             misspelled,
             part_misspelled,
+            math_hover: self.math_hover,
             t,
             bridge: self.bridge.clone(),
             focus: self.focus.clone(),
@@ -3364,6 +3412,11 @@ impl Render for DocsView {
                     cx.notify();
                     return;
                 }
+                if this.cite_menu.take().is_some() {
+                    this.focus(w, cx);
+                    cx.notify();
+                    return;
+                }
                 if this.part.is_some() {
                     match this.part_target() {
                         Some(part::PartTarget::Note { .. }) => this.leave_note_to_reference(w, cx),
@@ -3451,6 +3504,7 @@ impl Render for DocsView {
             ToggleFieldCode => |this, _w, cx| this.toggle_field_code_doc(cx),
             InsertFieldChars => |this, w, cx| this.new_field_code_doc(w, cx),
             InsertColumnBreak => |this, w, cx| this.insert_column_break_doc(w, cx),
+            InsertEquation => |this, w, cx| this.open_equation_doc(w, cx),
             Redo => |this, w, cx| this.redo_doc(w, cx),
             ZoomIn => |this, _w, cx| this.zoom_by(ZOOM_STEP, cx),
             ZoomOut => |this, _w, cx| this.zoom_by(1.0 / ZOOM_STEP, cx),
@@ -3480,6 +3534,8 @@ impl Render for DocsView {
             .children(self.render_split_menu(cx))
             .children(self.render_text_box_menu(cx))
             .children(self.render_field_menu(cx))
+            .children(self.render_cite_menu(cx))
+            .children(self.render_equation())
             .children(self.render_recipients(cx))
             .children(self.render_address_dialog(cx))
     }
