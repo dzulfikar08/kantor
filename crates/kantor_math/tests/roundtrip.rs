@@ -227,3 +227,64 @@ fn cached_omml_layout() {
     let b = layout_omml(&xml, 16.0, None).unwrap();
     assert!(std::sync::Arc::ptr_eq(&a, &b));
 }
+
+/// The glyphs drawing `s`, left to right.
+fn glyphs_of<'a>(l: &'a Layout, s: &str) -> Vec<&'a Glyph> {
+    let mut v: Vec<&Glyph> = l
+        .glyphs
+        .iter()
+        .filter(|g| &l.text[g.cluster.clone()] == s)
+        .collect();
+    v.sort_by(|a, b| a.x.total_cmp(&b.x));
+    v
+}
+
+#[test]
+fn cases_columns_stand_apart() {
+    let l = lay(
+        r"\begin{cases} x & x \geq 0 \\ -x & x < 0 \end{cases}",
+        true,
+    );
+    let one_x = lay("x", true).width;
+    // Row one: 𝑥 then the condition's 𝑥, half an em or more apart.
+    let xs: Vec<&Glyph> = glyphs_of(&l, "𝑥")
+        .into_iter()
+        .filter(|g| g.y < 0.0)
+        .collect();
+    assert_eq!(xs.len(), 2, "row one: 𝑥 and the condition's 𝑥");
+    let first = xs.iter().map(|g| g.x).fold(f32::INFINITY, f32::min);
+    let cond = xs
+        .iter()
+        .filter(|g| g.x > first + one_x)
+        .map(|g| g.x)
+        .fold(f32::INFINITY, f32::min);
+    assert!(cond.is_finite());
+    assert!(cond - first - one_x > 8.0, "{first} {cond}");
+}
+
+#[test]
+fn aligned_relations_line_up_with_their_space() {
+    let l = lay(r"\begin{aligned} a &= b + c \\ &= d \end{aligned}", true);
+    let eqs = glyphs_of(&l, "=");
+    assert_eq!(eqs.len(), 2);
+    assert!((eqs[0].x - eqs[1].x).abs() < 0.01, "= under =");
+    // `a =` keeps the space before the relation (5 mu at 16 px ≈ 4.4).
+    let a = glyphs_of(&l, "𝑎")[0];
+    let a_w = lay("a", true).width;
+    assert!(eqs[0].x - (a.x + a_w) > 3.5, "a= : {} {}", a.x, eqs[0].x);
+}
+
+#[test]
+fn integral_limits_hug_the_integral() {
+    let l = lay(r"\int_0^1 x", true);
+    let int = glyphs_of(&l, "∫")[0];
+    let lower = glyphs_of(&l, "0")[0];
+    let upper = glyphs_of(&l, "1")[0];
+    // The upper limit beside the top, the lower one further left, under
+    // the slanted tail.
+    assert!(upper.y < 0.0 && lower.y > 0.0);
+    assert!(lower.x < upper.x - 4.0, "{} {}", lower.x, upper.x);
+    // At the glyph's advance (STIX Two Math: 1.03 em), not an italic
+    // correction (0.54 em) further.
+    assert!(upper.x - int.x < 1.2 * 16.0, "{} {}", int.x, upper.x);
+}

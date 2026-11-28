@@ -96,7 +96,10 @@ fn new_equations_reopen_as_written() {
         (r"\sum_{i=1}^{n} x_i", false),
         (r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}", true),
         (r"\int_0^1 f(x)\,dx", false),
-        (r"\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e", true),
+        (
+            r"\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e",
+            true,
+        ),
     ];
     let mut doc = Document::new();
     let mut sel = Selection::caret(Position::new(0, 0));
@@ -115,4 +118,49 @@ fn new_equations_reopen_as_written() {
     let back = Document::open(&out).unwrap();
     let got: Vec<String> = back.equations().into_iter().map(|e| e.2).collect();
     assert_eq!(got, want);
+}
+
+/// The centre y (page space, y down) of the character `c` in a PDF page's
+/// text.
+fn char_y(t: &pdf_engine::PageText, c: char) -> f32 {
+    let at = t
+        .text
+        .find(c)
+        .unwrap_or_else(|| panic!("{c:?} not in {:?}", t.text));
+    let b = t
+        .boxes
+        .iter()
+        .find(|b| b.start as usize == at)
+        .unwrap_or_else(|| panic!("no box for {c:?}"));
+    (b.rect[1] + b.rect[3]) / 2.0
+}
+
+/// Glyph offsets in the PDF go the right way (they once went down, and
+/// exported equations came out upside down): a superscript and a
+/// numerator above the base line, a subscript and a denominator below it.
+#[test]
+fn exported_equations_are_the_right_way_up() {
+    let mut doc = Document::new();
+    let sel = Selection::caret(Position::new(0, 0));
+    let sel = doc.insert_text(sel, "Line ", None);
+    let eq = kantor_math::latex::parse(r"x^2 + y_k + \frac{a}{b}", false).unwrap();
+    doc.insert_equation(sel, &eq);
+    let mut engine = Engine::new();
+    let pdf = docs_pdf::export(&doc, &mut engine).unwrap();
+    let pdf = pdf_engine::PdfDoc::open(std::sync::Arc::new(pdf), "").unwrap();
+    let t = pdf.text(0);
+    // Letters are math italic: 𝑥 𝑦 𝑘 𝑎 𝑏.
+    let base = char_y(&t, 'L');
+    let x = char_y(&t, '𝑥');
+    assert!((x - base).abs() < 2.0, "x on the line: {x} vs {base}");
+    let sup = char_y(&t, '2');
+    let sub = char_y(&t, '𝑘');
+    assert!(sup < x - 1.0, "superscript above: {sup} vs {x}");
+    assert!(sub > x + 1.0, "subscript below: {sub} vs {x}");
+    let num = char_y(&t, '𝑎');
+    let den = char_y(&t, '𝑏');
+    assert!(
+        num < x - 1.0 && den > x + 1.0,
+        "fraction: {num} {den} vs {x}"
+    );
 }

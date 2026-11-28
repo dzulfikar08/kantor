@@ -576,6 +576,9 @@ pub struct DocsView {
     /// needs the viewport size, known after layout).
     reveal_caret: Rc<Cell<bool>>,
     dragging: bool,
+    /// The equation under the mouse, `(paragraph, byte index)`: its frame
+    /// shows (as in Word, equations have no frame otherwise).
+    math_hover: Option<(usize, usize)>,
     focus: FocusHandle,
     status: SharedString,
     /// Find & Replace: the bar, its matches and the current one.
@@ -711,6 +714,7 @@ impl DocsView {
             viewport: Rc::default(),
             reveal_caret: Rc::default(),
             dragging: false,
+            math_hover: None,
             focus,
             status: status.into(),
             find,
@@ -2113,6 +2117,14 @@ impl DocsView {
         if self.float_mouse_move(ev, cx) {
             return;
         }
+        let hover = self
+            .object_at(ev.position)
+            .filter(|o| o.kind == ObjectKind::Math)
+            .map(|o| (o.para, o.index));
+        if hover != self.math_hover {
+            self.math_hover = hover;
+            cx.notify();
+        }
         if !self.dragging {
             return;
         }
@@ -2556,6 +2568,8 @@ struct Frame {
     /// Misspelled words of the header, footer or note being edited:
     /// `(page, rect)` in page coordinates.
     part_misspelled: Vec<(usize, [f32; 4])>,
+    /// The equation under the mouse (its frame shows).
+    math_hover: Option<(usize, usize)>,
     t: Tokens,
     bridge: Rc<RefCell<FontBridge>>,
     focus: FocusHandle,
@@ -2863,6 +2877,21 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 let selected = start != end
                     && (start.para, start.offset) <= (o.para, o.index)
                     && (end.para, end.offset) >= (o.para, o.index + OBJECT.len_utf8());
+                // An equation's frame shows only while the mouse is over
+                // it or the caret is at it (Word's equation frame).
+                if !selected
+                    && o.kind == ObjectKind::Math
+                    && (f.math_hover == Some((o.para, o.index))
+                        || (start == end
+                            && start.para == o.para
+                            && (start.offset == o.index
+                                || start.offset == o.index + OBJECT.len_utf8())))
+                {
+                    let b = rect(page, o.rect);
+                    window.paint_quad(fill(b, f.t.paper_selection.opacity(0.25)));
+                    window.paint_quad(outline(b, f.t.paper_ink.opacity(0.25), BorderStyle::Solid));
+                    continue;
+                }
                 if selected {
                     let b = rect(page, o.rect);
                     window.paint_quad(fill(b, f.t.paper_selection.opacity(0.6)));
@@ -3215,6 +3244,7 @@ impl Render for DocsView {
             change_bars,
             misspelled,
             part_misspelled,
+            math_hover: self.math_hover,
             t,
             bridge: self.bridge.clone(),
             focus: self.focus.clone(),

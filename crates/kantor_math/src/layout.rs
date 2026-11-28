@@ -1086,16 +1086,24 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
+        // A big operator's advance includes its italic correction: the
+        // superscript goes after it, the subscript that much to the left
+        // (under the slanted tail of an integral). Other bases: the
+        // superscript moves right by the italic correction (MathML Core
+        // §3.4.1).
+        let (sup_x, sub_x) = if base_large {
+            (bw, (bw - ic).max(0.0))
+        } else {
+            (bw + ic, bw)
+        };
         let mut w = bw;
         if let Some(sp) = sup {
-            let x = bw + ic;
-            w = w.max(x + sp.w);
-            b.add(sp, x, -sup_shift);
+            w = w.max(sup_x + sp.w);
+            b.add(sp, sup_x, -sup_shift);
         }
         if let Some(sb) = sub {
-            let x = bw;
-            w = w.max(x + sb.w);
-            b.add(sb, x, sub_shift);
+            w = w.max(sub_x + sb.w);
+            b.add(sb, sub_x, sub_shift);
         }
         b.w = w + after;
         b.left = left;
@@ -1381,8 +1389,7 @@ impl<'a> Ctx<'a> {
     /// returned (with the row's baseline) instead of drawn.
     #[allow(clippy::type_complexity)]
     fn eq_array(&mut self, rows: &[Row], st: St, numbers: bool) -> (B, Vec<Option<(f32, B)>>) {
-        let mut cells: Vec<Vec<B>> = Vec::new();
-        let mut nums: Vec<Option<B>> = Vec::new();
+        let mut split: Vec<(Vec<Row>, Option<Row>)> = Vec::new();
         let mut aligned = false;
         let mut columns = 1;
         for r in rows {
@@ -1406,7 +1413,31 @@ impl<'a> Ctx<'a> {
                 }
             }
             columns = columns.max(parts.len());
-            cells.push(parts.iter().map(|p| self.row(p, st)).collect());
+            split.push((parts, num));
+        }
+        let mut cells: Vec<Vec<B>> = Vec::new();
+        let mut nums: Vec<Option<B>> = Vec::new();
+        for (parts, num) in split {
+            let row = parts
+                .iter()
+                .enumerate()
+                .map(|(j, p)| {
+                    if aligned && j % 2 == 1 {
+                        // The relation after an alignment point is spaced
+                        // as if something stood before it (amsmath's
+                        // `&={}`): `a &= b` keeps the space before `=`,
+                        // and rows starting `&=` line up with it.
+                        let mut atoms = vec![B::default()];
+                        for n in p {
+                            self.node(n, st, &mut atoms);
+                        }
+                        self.hpack(atoms, st)
+                    } else {
+                        self.row(p, st)
+                    }
+                })
+                .collect();
+            cells.push(row);
             nums.push(num.map(|n| self.row(&n, St::TEXT)));
         }
         let em = self.em(st);
