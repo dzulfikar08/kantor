@@ -531,6 +531,7 @@ h2 {
 }
 .thesis-cite p { margin-top: 0.75rem; color: var(--fg-muted); }
 .thesis-cite p:first-of-type { margin-top: 1rem; color: var(--fg); }
+.thesis-eq { margin-top: 2.25rem; }
 @media (max-width: 52rem) {
   .thesis-grid { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }

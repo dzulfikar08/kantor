@@ -63,7 +63,7 @@ function picture(name, alt, first, sizes = "(min-width: 1180px) 1100px, calc(100
         </picture>`;
 }
 
-// The thesis section: PLS-SEM in Sheets (with its screenshot) and citations in Docs.
+// The thesis section: PLS-SEM in Sheets (with its screenshot), citations and equations in Docs.
 function thesis(t) {
   const h = t.thesis;
   return `<section class="thesis" id="thesis" aria-labelledby="thesis-h" tabindex="-1">
@@ -86,9 +86,15 @@ function thesis(t) {
             </dl>
             <p class="thesis-check">${h.plsCheck}</p>
           </div>
-          <div class="thesis-cite app-docs">
-            <h3>${h.citeH3}</h3>
-            ${h.cite.map((p) => `<p>${p}</p>`).join("\n            ")}
+          <div class="thesis-docs app-docs">
+            <div class="thesis-cite">
+              <h3>${h.citeH3}</h3>
+              ${h.cite.map((p) => `<p>${p}</p>`).join("\n              ")}
+            </div>
+            <div class="thesis-cite thesis-eq">
+              <h3>${h.eqH3}</h3>
+              ${h.eq.map((p) => `<p>${p}</p>`).join("\n              ")}
+            </div>
           </div>
         </div>
       </div>
