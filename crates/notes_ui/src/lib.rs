@@ -18,12 +18,14 @@
 extern crate gpui_kit as gpui;
 
 mod complete;
+mod disk;
 mod find;
 mod graph_view;
 mod input;
 pub mod layout;
 mod paint;
 pub mod panels;
+mod spell;
 mod toolbar;
 pub mod vault;
 
@@ -34,6 +36,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -123,7 +126,17 @@ actions!(
     ]
 );
 
+/// "1 note" or "N notes", translated.
+pub(crate) fn notes_count(n: usize) -> String {
+    if n == 1 {
+        kantor_ui::i18n::t("1 note").to_owned()
+    } else {
+        kantor_ui::i18n::tf("{} notes", &[&n])
+    }
+}
+
 pub fn init(cx: &mut App) {
+    kantor_ui::spelling::init(cx);
     kantor_ui::find_bar::bind_app_keys(KEY_CONTEXT, cx);
     cx.bind_keys(key_bindings());
 }
@@ -311,6 +324,8 @@ pub struct NotesView {
     links_cache: Option<panels::LinksData>,
     /// Folders folded in the files list.
     collapsed: HashSet<String>,
+    /// Parent tags folded in the Tags tab.
+    tags_collapsed: HashSet<String>,
     /// Note names in the note's folder when it has no vault.
     folder_index: Option<(std::time::Instant, Rc<notes_engine::vault::Vault>)>,
     graph: Option<graph_view::GraphState>,
@@ -325,6 +340,10 @@ pub struct NotesView {
     /// The family italic runs use when the UI font has no italic face
     /// (GPUI can't slant glyphs): `(for font, family)`.
     italic_font: Option<(SharedString, Option<SharedString>)>,
+    spell: spell::SpellState,
+    /// The file changed or went away outside Kantor and the bar asks
+    /// what to do.
+    disk_news: Option<disk::DiskNews>,
 }
 
 /// Fonts with real italics, tried in order when the UI font has none.
@@ -457,6 +476,7 @@ impl NotesView {
             search_cache: None,
             links_cache: None,
             collapsed: HashSet::new(),
+            tags_collapsed: HashSet::new(),
             folder_index: None,
             graph: None,
             completion: None,
@@ -465,6 +485,8 @@ impl NotesView {
             focused_last: false,
             _blink: blink,
             italic_font: None,
+            spell: spell::SpellState::default(),
+            disk_news: None,
         }
     }
 
@@ -721,6 +743,7 @@ impl NotesView {
 
     /// After a change: scroll to the caret, search again, redraw.
     fn edited(&mut self, cx: &mut Context<Self>) {
+        self.spell.typing = true;
         self.reveal_caret = true;
         self.goal_x = None;
         self.touch();
@@ -730,6 +753,7 @@ impl NotesView {
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.spell.typing = false;
         self.reveal_caret = true;
         self.marked = None;
         self.touch();
@@ -1016,6 +1040,7 @@ impl NotesView {
     ) {
         if result.is_ok() {
             self.disk_guard = None;
+            self.disk_news = None;
             self.saved_to_vault(cx);
         }
         self.status = match result {
@@ -1102,7 +1127,19 @@ impl NotesView {
 
     /// Follow the link at `offset`: web addresses in the browser, notes and
     /// documents in Kantor, other files with the system.
-    fn follow_link(&mut self, offset: usize, cx: &mut Context<Self>) -> bool {
+    fn follow_link(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A `#tag`: its notes, in the vault's search.
+        if let Some(tag) = self
+            .editor
+            .parsed()
+            .tags
+            .iter()
+            .find(|t| t.range.start <= offset && offset < t.range.end)
+            .map(|t| t.name.clone())
+        {
+            self.search_tag(&tag, window, cx);
+            return true;
+        }
         let Some(link) = self.editor.parsed().link_at(offset).cloned() else {
             return false;
         };
@@ -1197,6 +1234,7 @@ impl NotesView {
         window.focus(&self.focus, cx);
         self.touch();
         self.completion = None;
+        self.spell.typing = false;
         if let Some(line) = self.task_box_at(ev.position) {
             if !self.broken {
                 self.editor.toggle_task(line);
@@ -1216,7 +1254,7 @@ impl NotesView {
             Mode::Live => !self.revealed_lines().contains(&line),
         };
         let follow = ev.modifiers.secondary(cx) || (formatted && !ev.modifiers.shift);
-        if ev.click_count == 1 && follow && self.follow_link(at, cx) {
+        if ev.click_count == 1 && follow && self.follow_link(at, window, cx) {
             return;
         }
         if self.mode == Mode::Reading {
@@ -1570,6 +1608,7 @@ impl Render for NotesView {
             .min_w_0()
             .h_full()
             .child(toolbar::render(self, cx))
+            .children(self.render_disk_bar(cx))
             .child(main);
         use complete::Key as CKey;
         let column = listeners!(column, cx, [
@@ -1682,7 +1721,8 @@ impl NotesView {
         let y0 = self.scroll_y - px(PAD_TOP);
         let visible = self.laid.visible(y0, y0 + view_h);
         let images = self.visible_images(visible.clone(), window, cx);
-        let frame = paint::Frame::new(self, visible, images, window, cx);
+        let misspelled = self.misspelled(visible.clone(), cx);
+        let frame = paint::Frame::new(self, visible, images, misspelled, window, cx);
         let viewport = self.viewport.clone();
         let entity = cx.entity().downgrade();
         let canvas = canvas(
@@ -1709,6 +1749,7 @@ impl NotesView {
                 CursorStyle::IBeam
             })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(
                 MouseButton::Left,
@@ -1720,6 +1761,10 @@ impl NotesView {
                 el.child(self.find.clone())
             })
             .children(completion)
+            .context_menu({
+                let view = cx.entity().downgrade();
+                move |menu, window, cx| spell::context_menu(menu, &view, window, cx)
+            })
             .into_any_element()
     }
 }

@@ -17,7 +17,10 @@ pub mod editor;
 pub mod graph;
 pub mod parse;
 pub mod prefix;
+pub mod spell;
+pub mod tags;
 pub mod vault;
+pub mod watch;
 
 pub use buffer::{Buffer, Eol, OpenError};
 pub use editor::{Editor, Merge, Selection};

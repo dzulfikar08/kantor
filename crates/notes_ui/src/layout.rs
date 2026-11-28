@@ -582,6 +582,7 @@ fn hash_line(
             SpanKind::Image(_) => 5,
             SpanKind::Html => 6,
             SpanKind::Footnote => 7,
+            SpanKind::Tag(_) => 8,
         };
         (k, rel(s.range.start), rel(s.range.end)).hash(h);
     }
@@ -822,6 +823,8 @@ fn run_for(
                     color = look.muted;
                     mono = true;
                 }
+                // Drawn on a pill (see `paint`).
+                SpanKind::Tag(_) => color = look.accent,
             }
         }
     }

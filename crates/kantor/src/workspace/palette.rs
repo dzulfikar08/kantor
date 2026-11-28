@@ -2421,6 +2421,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_notes(window, cx, |v, w, cx| v.open_search(w, cx)),
     },
     Command {
+        title: tk("Vault Tags"),
+        detail: tk("Notes · every #tag in the vault and how many notes have it"),
+        keys: "",
+        run: |ws, window, cx| ws.with_notes(window, cx, |v, _, cx| v.show_tags(cx)),
+    },
+    Command {
         title: tk("Backlinks"),
         detail: tk("Notes · the notes that link to this one"),
         keys: "",

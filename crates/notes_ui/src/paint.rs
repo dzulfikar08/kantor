@@ -18,6 +18,10 @@ use crate::{NotesView, PAD_TOP, column};
 #[derive(Default)]
 struct LineMarks {
     selection: Vec<Range<usize>>,
+    /// `#tags`, drawn as pills.
+    tags: Vec<Range<usize>>,
+    /// Misspelled words (wavy underlines).
+    misspelled: Vec<Range<usize>>,
     found: Vec<(Range<usize>, bool)>,
     caret: Option<usize>,
 }
@@ -36,6 +40,7 @@ pub(crate) struct Frame {
     find: Hsla,
     find_current: Hsla,
     header_bg: Hsla,
+    tag_bg: Hsla,
     scroll_y: Pixels,
     zoom: f32,
     focus: FocusHandle,
@@ -47,6 +52,7 @@ impl Frame {
         v: &NotesView,
         visible: Range<usize>,
         images: HashMap<PathBuf, Arc<RenderImage>>,
+        misspelled: HashMap<usize, Vec<Range<usize>>>,
         window: &Window,
         cx: &mut Context<NotesView>,
     ) -> Self {
@@ -85,6 +91,21 @@ impl Frame {
                     let b = text.map.to_display(f.end.min(full.end).max(start) - start);
                     m.found.push((a..b, v.found_current == Some(k)));
                 }
+                let to_display = |r: &Range<usize>| {
+                    let a = text.map.to_display(r.start.clamp(start, full.end) - start);
+                    let b = text.map.to_display(r.end.clamp(start, full.end) - start);
+                    a..b.max(a)
+                };
+                if let Some(info) = v.editor.parsed().lines.get(i) {
+                    for sp in &info.spans {
+                        if matches!(sp.kind, notes_engine::SpanKind::Tag(_)) {
+                            m.tags.push(to_display(&sp.range));
+                        }
+                    }
+                }
+                if let Some(words) = misspelled.get(&i) {
+                    m.misspelled.extend(words.iter().map(to_display));
+                }
                 if focused && v.caret_shown && v.mode != Mode::Reading && buf.line_of(head) == i {
                     m.caret = Some(text.map.to_display(head - start));
                 }
@@ -104,6 +125,7 @@ impl Frame {
             find: t.find_match,
             find_current: t.find_match_current,
             header_bg: t.surface,
+            tag_bg: t.accent.opacity(0.13),
             scroll_y: v.scroll_y,
             zoom: v.zoom,
             focus: v.focus.clone(),
@@ -177,6 +199,22 @@ pub(crate) fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: 
                     }
                     let at = point(origin.x, y);
                     if let Some(m) = f.marks.get(&i) {
+                        for r in &m.tags {
+                            for rect in text.rects(r.clone()) {
+                                let pad = text.line_height * 0.12;
+                                let pill = Bounds::from_corners(
+                                    point(rect.origin.x - px(3.), rect.origin.y + pad),
+                                    point(
+                                        rect.origin.x + rect.size.width + px(3.),
+                                        rect.origin.y + rect.size.height - pad,
+                                    ),
+                                );
+                                let radius = pill.size.height / 2.;
+                                window.paint_quad(
+                                    fill(offset(pill, at), f.tag_bg).corner_radii(radius),
+                                );
+                            }
+                        }
                         for (r, current) in &m.found {
                             for rect in text.rects(r.clone()) {
                                 let c = if *current { f.find_current } else { f.find };
@@ -198,6 +236,24 @@ pub(crate) fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: 
                         }
                     }
                     paint_text(text, at, window, cx);
+                    if let Some(m) = f.marks.get(&i) {
+                        for r in &m.misspelled {
+                            for rect in text.rects(r.clone()) {
+                                let under = point(
+                                    at.x + rect.origin.x,
+                                    at.y + rect.origin.y + rect.size.height
+                                        - text.line_height * 0.2,
+                                );
+                                kantor_ui::spelling::paint_squiggle(
+                                    window,
+                                    under,
+                                    rect.size.width,
+                                    f.zoom,
+                                    cx,
+                                );
+                            }
+                        }
+                    }
                     if let Some(img) = image
                         && let Some(data) = f.images.get(&img.path)
                     {

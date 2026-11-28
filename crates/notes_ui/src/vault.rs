@@ -8,12 +8,20 @@
 //! joins it. A note's views ([`crate::NotesView`]) register themselves so
 //! renames can edit open notes through their editors (one undo step each)
 //! instead of behind their backs.
+//!
+//! The folder is watched ([`notify`]: inotify, FSEvents,
+//! ReadDirectoryChangesW). Events are gathered until the folder is quiet
+//! for a moment, then the files they name are read in the background and
+//! compared with the index ([`notes_engine::watch`]): Kantor's own saves
+//! match it already and change nothing. Open notes changed outside Kantor
+//! reload, or ask first when they have unsaved edits ([`crate::disk`]).
 
 use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::*;
 use notes_engine::vault::{Splice, Vault};
+use notes_engine::watch::{self, DiskChange};
 
 use crate::NotesView;
 
@@ -28,7 +36,16 @@ pub struct VaultState {
     views: Vec<WeakEntity<NotesView>>,
     /// The last rename, for Undo Rename.
     pub last_rename: Option<RenameUndo>,
+    /// Watches the folder (dropped with the vault).
+    _watcher: Option<notify::RecommendedWatcher>,
+    _watch_task: Option<Task<()>>,
 }
+
+/// How long the folder must be quiet before changes are read (a sync
+/// client or `git checkout` writes many files in a burst).
+const QUIET: std::time::Duration = std::time::Duration::from_millis(300);
+/// Read the changes after this long even if events keep coming.
+const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// What undoes a rename: the file's move and the link splices.
 #[derive(Clone, Debug)]
@@ -38,6 +55,13 @@ pub struct RenameUndo {
     /// Per changed file (its path after the rename): the splices that put
     /// its links back, and a hash of the text they apply to.
     pub files: Vec<(PathBuf, Vec<Splice>, u64)>,
+}
+
+/// What an open note hears about its file.
+enum ViewNews {
+    Bytes(Vec<u8>),
+    Deleted,
+    Moved(PathBuf),
 }
 
 /// The app's open vaults.
@@ -94,7 +118,10 @@ pub fn open_vault(root: PathBuf, cx: &mut App) -> Entity<VaultState> {
         revision: 0,
         views: Vec::new(),
         last_rename: None,
+        _watcher: None,
+        _watch_task: None,
     });
+    entity.update(cx, |v, cx| v.watch(cx));
     cx.default_global::<Vaults>().0.push(entity.clone());
     let weak = entity.downgrade();
     let scan = cx.background_spawn(async move { Vault::scan(&root) });
@@ -151,6 +178,123 @@ impl VaultState {
             self.revision += 1;
             cx.notify();
         }
+    }
+
+    /// Start watching the folder for changes made outside Kantor. If the
+    /// system can't (too many watches, a network folder), "Read the folder
+    /// again" still works.
+    fn watch(&mut self, cx: &mut Context<Self>) {
+        use notify::Watcher as _;
+        let (tx, rx) = async_channel::unbounded::<Vec<PathBuf>>();
+        let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+            if let Ok(ev) = res
+                && !matches!(ev.kind, notify::EventKind::Access(_))
+                && !ev.paths.is_empty()
+            {
+                let _ = tx.try_send(ev.paths);
+            }
+        });
+        let root = self.index.root.clone();
+        let mut watcher = match watcher {
+            Ok(w) => w,
+            Err(e) => {
+                log::warn!("can't watch {}: {e}", root.display());
+                return;
+            }
+        };
+        if let Err(e) = watcher.watch(&root, notify::RecursiveMode::Recursive) {
+            log::warn!("can't watch {}: {e}", root.display());
+            return;
+        }
+        self._watcher = Some(watcher);
+        self._watch_task = Some(cx.spawn(async move |this, cx| {
+            while let Ok(first) = rx.recv().await {
+                let mut paths = first;
+                let began = std::time::Instant::now();
+                // Wait for a quiet moment.
+                loop {
+                    cx.background_executor().timer(QUIET).await;
+                    let mut more = false;
+                    while let Ok(p) = rx.try_recv() {
+                        paths.extend(p);
+                        more = true;
+                    }
+                    if !more || began.elapsed() > MAX_WAIT {
+                        break;
+                    }
+                }
+                paths.sort();
+                paths.dedup();
+                let root = root.clone();
+                let touched = cx
+                    .background_executor()
+                    .spawn(async move { watch::read_touched(&root, &paths) })
+                    .await;
+                let Ok(actions) = this.update(cx, |v, cx| v.apply_outside(touched, cx)) else {
+                    break;
+                };
+                cx.update(|cx| {
+                    for (view, news) in actions {
+                        view.update(cx, |v, cx| match news {
+                            ViewNews::Bytes(b) => v.changed_on_disk(b, cx),
+                            ViewNews::Deleted => v.deleted_on_disk(cx),
+                            ViewNews::Moved(p) => {
+                                v.moved_to(p);
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+            }
+        }));
+    }
+
+    /// Take changes read from disk into the index; returns what the open
+    /// views of changed notes must hear (told after this update, as a view
+    /// may read the vault).
+    fn apply_outside(
+        &mut self,
+        touched: Vec<watch::Touched>,
+        cx: &mut Context<Self>,
+    ) -> Vec<(Entity<NotesView>, ViewNews)> {
+        if self.loading {
+            // The scan in progress reads the files as they are now.
+            return Vec::new();
+        }
+        let changes = self.index.apply_disk(touched);
+        if changes.is_empty() {
+            return Vec::new();
+        }
+        self.revision += 1;
+        cx.notify();
+        let root = self.index.root.clone();
+        let mut out = Vec::new();
+        for c in changes {
+            match c {
+                DiskChange::Changed { rel, text, bom } => {
+                    if let Some(view) = self.view_of(&root.join(&rel), cx, None) {
+                        let mut bytes = Vec::with_capacity(text.len() + 3);
+                        if bom {
+                            bytes.extend_from_slice("\u{feff}".as_bytes());
+                        }
+                        bytes.extend_from_slice(text.as_bytes());
+                        out.push((view, ViewNews::Bytes(bytes)));
+                    }
+                }
+                DiskChange::Deleted { rel } => {
+                    if let Some(view) = self.view_of(&root.join(&rel), cx, None) {
+                        out.push((view, ViewNews::Deleted));
+                    }
+                }
+                DiskChange::Renamed { from, to } => {
+                    if let Some(view) = self.view_of(&root.join(&from), cx, None) {
+                        out.push((view, ViewNews::Moved(root.join(&to))));
+                    }
+                }
+                DiskChange::Created { .. } => {}
+            }
+        }
+        out
     }
 
     /// Read the whole folder again (files changed outside Kantor).
