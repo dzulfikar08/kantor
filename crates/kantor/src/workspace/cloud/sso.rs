@@ -292,7 +292,7 @@ pub fn ended(account: &CloudAccount) -> bool {
 /// What to tell the user when the sign-in has ended.
 pub fn ended_message(account: &CloudAccount) -> String {
     tf(
-        "Your sign-in to {} has ended. Your edits are kept on this computer. Sign in again in Cloud Accounts, then choose Sync Now.",
+        "Your sign-in to {} has ended. Your edits are kept on this computer and upload once you sign in again (Sign in again in the status bar or in Cloud Accounts).",
         &[&account.label()],
     )
 }

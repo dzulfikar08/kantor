@@ -280,7 +280,16 @@ impl Workspace {
                 None,
             ),
         };
-        let status = self.notices.text().unwrap_or(status);
+        // A cloud document whose sync failed keeps saying why (the sign-in
+        // ended, the server refused) until it syncs again: its own status
+        // ("Autosaved X") must not hide it once the error message was seen.
+        let notice = self.notices.text();
+        let failure = notice.is_none().then(|| self.cloud_failure()).flatten();
+        let status = match (notice, &failure) {
+            (Some(n), _) => n,
+            (None, Some(f)) => f.clone().into(),
+            (None, None) => status,
+        };
         let cloud_chip = self.render_cloud_chip(cx);
         let panes = self
             .active
@@ -335,7 +344,14 @@ impl Workspace {
             .when(panes > 1, |d| {
                 d.child(div().child(i18n::tf("{} panes", &[&panes])))
             })
-            .child(div().flex_1().min_w_0().truncate().child(status))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(failure.is_some(), |d| d.text_color(t.danger))
+                    .child(status),
+            )
             // Excel's Sum / Average / Count for a selected range.
             .when_some(summary, |d, summary| {
                 d.child(div().flex_none().text_color(t.fg).child(summary))

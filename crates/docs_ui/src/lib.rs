@@ -3291,7 +3291,13 @@ impl Render for DocsView {
             move |bounds, _, cx| {
                 let old = viewport.replace(bounds);
                 if viewport_needs_render(old, bounds) {
-                    let _ = entity.update(cx, |_, cx| cx.notify());
+                    // Deferred: a notify made while the frame is drawing
+                    // marks the view dirty but asks for no new frame (GPUI
+                    // only schedules one outside the draw), so the ruler kept
+                    // the old page origin until something else redrew.
+                    cx.defer(move |cx| {
+                        let _ = entity.update(cx, |_, cx| cx.notify());
+                    });
                 }
             },
             move |bounds, _, window, cx| {

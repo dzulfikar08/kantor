@@ -48,6 +48,15 @@ pub const ESIGN: Vault = Vault {
     file: "esign-keys.toml",
 };
 
+/// Where [`Vault::remove`] found (and deleted) a secret.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// In the system keychain.
+    pub keychain: bool,
+    /// In the 0600 fallback file ([`Vault::fallback_path`]).
+    pub file: bool,
+}
+
 /// Where a key ended up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyLocation {
@@ -115,15 +124,26 @@ impl Vault {
     }
 
     pub fn delete(&self, name: &str) {
+        self.remove(name);
+    }
+
+    /// Delete the secret for `name` and say where it was deleted from (for
+    /// messages: "deleted from the keychain" only when it was there).
+    pub fn remove(&self, name: &str) -> Removed {
+        let mut removed = Removed::default();
         if keychain_ready() {
             let (service, n) = (self.service, name.to_owned());
-            let _ = bounded("delete", CALL_WAIT, move || {
-                keyring_core::Entry::new(service, &n).and_then(|e| e.delete_credential())
-            });
+            removed.keychain = matches!(
+                bounded("delete", CALL_WAIT, move || {
+                    keyring_core::Entry::new(service, &n).and_then(|e| e.delete_credential())
+                }),
+                Some(Ok(()))
+            );
         }
         if let Some(p) = self.fallback_path() {
-            let _ = file_store(&p, name, None);
+            removed.file = file_remove(&p, name);
         }
+        removed
     }
 
     /// The fallback file's path (for messages).
@@ -237,6 +257,12 @@ fn file_load(path: &Path, provider: &str) -> Option<String> {
     keys.get(provider).cloned()
 }
 
+/// Remove one key from the fallback file: true when it was there and is
+/// gone now.
+fn file_remove(path: &Path, name: &str) -> bool {
+    file_load(path, name).is_some() && file_store(path, name, None).is_ok()
+}
+
 /// Set (`Some`) or remove (`None`) one key in the fallback file, written
 /// atomically with mode 0600.
 fn file_store(path: &Path, provider: &str, key: Option<&str>) -> Result<(), String> {
@@ -322,7 +348,8 @@ mod tests {
         file_store(&path, "openai", None).unwrap();
         assert_eq!(file_load(&path, "openai"), None);
         assert_eq!(file_load(&path, "groq").as_deref(), Some("gsk-b"));
-        file_store(&path, "groq", None).unwrap();
+        assert!(!file_remove(&path, "openai"), "not there any more");
+        assert!(file_remove(&path, "groq"));
         assert!(!path.exists(), "empty file removed");
     }
 }

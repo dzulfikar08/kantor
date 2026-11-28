@@ -754,12 +754,12 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
             return kantor_core::fsx::write_in_place(path, bytes)
                 .with_context(|| format!("can't write {}", path.display()));
         }
-        Err(e) => return Err(e).with_context(|| format!("can't write in {}", dir.display())),
+        Err(e) => return Err(kantor_core::fsx::save_error(path, &e)),
     };
-    tmp.write_all(bytes)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(path)
-        .map_err(|e| anyhow!("{}: {}", path.display(), e.error))?;
+    let fail = |e: std::io::Error| kantor_core::fsx::save_error(path, &e);
+    tmp.write_all(bytes).map_err(fail)?;
+    tmp.as_file().sync_all().map_err(fail)?;
+    tmp.persist(path).map_err(|e| fail(e.error))?;
     Ok(())
 }
 

@@ -3127,8 +3127,13 @@ impl Render for SheetsView {
             canvas(
                 move |bounds, _, cx| {
                     let old = cell.replace(bounds.size.width);
+                    // Deferred: a notify while the frame draws asks for no
+                    // new frame.
                     if (old < COMPACT_WIDTH) != (bounds.size.width < COMPACT_WIDTH) {
-                        let _ = view.update(cx, |_, cx| cx.notify());
+                        let view = view.clone();
+                        cx.defer(move |cx| {
+                            let _ = view.update(cx, |_, cx| cx.notify());
+                        });
                     }
                 },
                 |_, _, _, _| {},

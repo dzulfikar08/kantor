@@ -42,9 +42,40 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     })
 }
 
+/// What went wrong writing a file, without the temporary file's name: the
+/// `tempfile` crate adds ` at path "/dir/.tmpXXXX"` to its errors, a name
+/// the user never chose ("Permission denied (os error 13)").
+pub fn reason(err: &io::Error) -> String {
+    let text = err.to_string();
+    match text.rfind(" at path \"") {
+        Some(i) => text[..i].to_owned(),
+        None => text,
+    }
+}
+
+/// A failed save of `path` through a temporary file, told about `path`
+/// (the file the user saves) rather than the temporary file.
+pub fn save_error(path: &Path, err: &io::Error) -> anyhow::Error {
+    anyhow::anyhow!("Can't write {}: {}", path.display(), reason(err))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_save_names_the_document_not_the_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder that isn't there: making the temporary file fails.
+        let missing = dir.path().join("gone");
+        let err = tempfile::NamedTempFile::new_in(&missing).unwrap_err();
+        assert!(err.to_string().contains(" at path "), "{err}");
+        let doc = missing.join("Report.docx");
+        let text = save_error(&doc, &err).to_string();
+        assert!(text.contains("Report.docx"), "{text}");
+        assert!(!text.contains(".tmp"), "{text}");
+        assert_eq!(reason(&io::Error::other("disk full")), "disk full");
+    }
 
     #[test]
     fn writes_and_replaces() {

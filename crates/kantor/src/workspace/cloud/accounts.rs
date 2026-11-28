@@ -10,9 +10,9 @@ use gpui_kit::component::input::{self, Input, InputState};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use kantor_ai::keys::{CLOUD, KeyLocation};
+use kantor_ai::keys::{CLOUD, KeyLocation, Removed};
 use kantor_core::settings::{CloudAccount, Settings};
-use kantor_ui::i18n::{self, t, tf, tr};
+use kantor_ui::i18n::{self, t, tf, tk, tr};
 use kantor_ui::metrics::*;
 use kantor_ui::tokens;
 
@@ -49,6 +49,8 @@ pub struct AccountsPanel {
     busy: bool,
     /// Empty the form at the next render (needs the window).
     clear_form: bool,
+    /// The account whose Remove was clicked: its row asks to confirm.
+    confirm_remove: Option<String>,
     focus: FocusHandle,
 }
 
@@ -82,6 +84,7 @@ impl AccountsPanel {
             status: Status::None,
             busy: false,
             clear_form: false,
+            confirm_remove: None,
             focus: cx.focus_handle(),
         }
     }
@@ -230,6 +233,21 @@ impl AccountsPanel {
         cx.notify();
     }
 
+    /// Sign in again to `account` (its sign-in ended): the browser sign-in
+    /// of its provider or organisation. Opened from a document's "Sign in
+    /// again" in the status bar.
+    pub fn sign_in_again(&mut self, account: CloudAccount, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        match oauth::provider(&account) {
+            Some(p) => self.oauth_sign_in(p, Some(account), cx),
+            None if account.is_sso() => self.sso_sign_in(false, Some(account), cx),
+            // An app password: the form is where a new one goes.
+            None => {}
+        }
+    }
+
     /// Sign in with the organisation (`device`: with a code), for a new
     /// account or `again` for an existing one.
     fn sso_sign_in(&mut self, device: bool, again: Option<CloudAccount>, cx: &mut Context<Self>) {
@@ -335,6 +353,7 @@ impl AccountsPanel {
                     Ok((account, location)) => {
                         let mut settings = Settings::load();
                         let old = again_id.unwrap_or_else(|| account.id.clone());
+                        let signed_in = account.clone();
                         match settings.cloud.accounts.iter_mut().find(|a| a.id == old) {
                             Some(a) => *a = account,
                             None => settings.cloud.accounts.push(account),
@@ -355,6 +374,10 @@ impl AccountsPanel {
                                 ),
                             };
                             cx.emit(PanelEvent::AccountsChanged);
+                            cx.emit(PanelEvent::SignedIn {
+                                old: old.clone(),
+                                account: Box::new(signed_in),
+                            });
                         }
                     }
                 }
@@ -373,7 +396,14 @@ impl AccountsPanel {
         cx.notify();
     }
 
+    fn ask_remove(&mut self, id: String, cx: &mut Context<Self>) {
+        self.confirm_remove = Some(id);
+        self.status = Status::None;
+        cx.notify();
+    }
+
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
+        self.confirm_remove = None;
         let mut settings = Settings::load();
         let removed = settings.cloud.accounts.iter().find(|a| a.id == id).cloned();
         settings.cloud.accounts.retain(|a| a.id != id);
@@ -393,20 +423,11 @@ impl AccountsPanel {
                     Some(a) if a.is_sso() => sso::sign_out(&a),
                     _ => {}
                 }
-                CLOUD.delete(&id)
+                CLOUD.remove(&id)
             },
             |_, _, _| {},
-            move |this: &mut Self, _, cx| {
-                this.status = Status::Ok(if sso {
-                    t("Account removed: signed out, and its sign-in deleted from the keychain.")
-                        .into()
-                } else {
-                    tr(
-                        "Account removed, and its password deleted from the keychain.",
-                        "Akun dihapus, dan kata sandinya dihapus dari keychain.",
-                    )
-                    .into()
-                });
+            move |this: &mut Self, removed, cx| {
+                this.status = Status::Ok(removed_message(sso, removed));
                 cx.emit(PanelEvent::AccountsChanged);
                 cx.notify();
             },
@@ -463,6 +484,35 @@ fn test(account: &CloudAccount, password: Option<String>) -> Status {
     }
 }
 
+/// What Remove did with the account's password or sign-in: where it was
+/// actually deleted from (the system keychain, or cloud-keys.toml when
+/// there was no keychain).
+fn removed_message(sso: bool, removed: Removed) -> String {
+    let text = match (sso, removed.keychain, removed.file) {
+        (true, true, true) => tk(
+            "Account removed: signed out, and its sign-in deleted from the system keychain and from cloud-keys.toml.",
+        ),
+        (true, true, false) => {
+            tk("Account removed: signed out, and its sign-in deleted from the system keychain.")
+        }
+        (true, false, true) => tk(
+            "Account removed: signed out, and its sign-in deleted from cloud-keys.toml (no system keychain was used).",
+        ),
+        (true, false, false) => tk("Account removed and signed out. No stored sign-in was found."),
+        (false, true, true) => tk(
+            "Account removed, and its password deleted from the system keychain and from cloud-keys.toml.",
+        ),
+        (false, true, false) => {
+            tk("Account removed, and its password deleted from the system keychain.")
+        }
+        (false, false, true) => tk(
+            "Account removed, and its password deleted from cloud-keys.toml (no system keychain was used).",
+        ),
+        (false, false, false) => tk("Account removed. No stored password was found."),
+    };
+    t(text).to_owned()
+}
+
 /// A stable id from server and user (`drive.example.go.id-budi`), safe as a
 /// folder and keychain name.
 pub(super) fn account_id(server: &str, user: &str) -> String {
@@ -508,6 +558,8 @@ impl Render for AccountsPanel {
         }
         for (i, a) in self.accounts.iter().enumerate() {
             let (test_a, remove_id) = (a.clone(), a.id.clone());
+            let ended = sso::ended(a);
+            let confirming = self.confirm_remove.as_deref() == Some(a.id.as_str());
             list = list.child(
                 h_flex()
                     .id(("cloud-account", i))
@@ -540,13 +592,31 @@ impl Render for AccountsPanel {
                                     } else {
                                         a.dav_root()
                                     }),
-                            ),
+                            )
+                            // The provider refused its sign-in this run.
+                            .when(ended && !confirming, |d| {
+                                d.child(
+                                    div()
+                                        .text_size(FONT_CAPTION)
+                                        .text_color(t.danger)
+                                        .child(i18n::t(
+                                            "Sign-in ended: sign in again to sync its documents.",
+                                        )),
+                                )
+                            })
+                            .when(confirming, |d| {
+                                d.child(div().text_size(FONT_CAPTION).text_color(t.danger).child(
+                                    i18n::t(
+                                        "Remove this account? Its documents stop syncing, and its stored sign-in or password is deleted from this computer.",
+                                    ),
+                                ))
+                            }),
                     )
-                    .when(a.is_sso() || a.is_oauth(), |row| {
+                    .when((a.is_sso() || a.is_oauth()) && !confirming, |row| {
                         let again = a.clone();
                         row.child(
                             Button::new(("cloud-sso-again", i))
-                                .ghost()
+                                .map(|b| if ended { b.primary() } else { b.ghost() })
                                 .small()
                                 .label(i18n::t("Sign in again"))
                                 .disabled(self.busy)
@@ -558,25 +628,51 @@ impl Render for AccountsPanel {
                                 )),
                         )
                     })
-                    .child(
-                        Button::new(("cloud-test", i))
-                            .ghost()
-                            .small()
-                            .label(tr("Test connection", "Uji koneksi"))
-                            .disabled(self.busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.test_saved(test_a.clone(), cx)
-                            })),
-                    )
-                    .child(
-                        Button::new(("cloud-remove", i))
-                            .ghost()
-                            .small()
-                            .label(tr("Remove", "Hapus"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.remove(remove_id.clone(), cx)
-                            })),
-                    ),
+                    .when(!confirming, |row| {
+                        row.child(
+                            Button::new(("cloud-test", i))
+                                .ghost()
+                                .small()
+                                .label(tr("Test connection", "Uji koneksi"))
+                                .disabled(self.busy)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.test_saved(test_a.clone(), cx)
+                                })),
+                        )
+                        .child(
+                            Button::new(("cloud-remove", i))
+                                .ghost()
+                                .small()
+                                .label(tr("Remove", "Hapus"))
+                                .disabled(self.busy)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_remove(remove_id.clone(), cx)
+                                })),
+                        )
+                    })
+                    .when(confirming, |row| {
+                        let id = a.id.clone();
+                        row.child(
+                            Button::new(("cloud-remove-cancel", i))
+                                .ghost()
+                                .small()
+                                .label(i18n::t("Cancel"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.confirm_remove = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new(("cloud-remove-confirm", i))
+                                .danger()
+                                .small()
+                                .label(i18n::t("Remove Account"))
+                                .disabled(self.busy)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.remove(id.clone(), cx)
+                                })),
+                        )
+                    }),
             );
         }
 
@@ -833,6 +929,19 @@ impl Render for AccountsPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[std::prelude::v1::test]
+    fn remove_says_where_the_secret_was_deleted_from() {
+        let at = |keychain, file| Removed { keychain, file };
+        let file_only = removed_message(true, at(false, true));
+        assert!(file_only.contains("cloud-keys.toml"), "{file_only}");
+        assert!(!file_only.contains("system keychain."), "{file_only}");
+        let keychain = removed_message(false, at(true, false));
+        assert!(keychain.contains("system keychain"), "{keychain}");
+        assert!(!keychain.contains("cloud-keys.toml"), "{keychain}");
+        let nothing = removed_message(true, at(false, false));
+        assert!(!nothing.contains("deleted from"), "{nothing}");
+    }
 
     #[std::prelude::v1::test]
     fn account_ids_are_safe_names() {

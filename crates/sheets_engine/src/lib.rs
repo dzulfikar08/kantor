@@ -2270,15 +2270,15 @@ fn write_atomic(path: &Path, write: impl FnOnce(&mut fs::File) -> Result<()>) ->
                     .sync_all()
                     .with_context(|| format!("writing {}", path.display()));
             }
-            Err(e) => return Err(e).with_context(|| format!("creating {}", tmp.display())),
+            Err(e) => return Err(e).with_context(|| format!("writing {}", path.display())),
         };
         let write = write.take().context("written twice")?;
-        write(&mut file).with_context(|| format!("writing {}", tmp.display()))?;
+        write(&mut file).with_context(|| format!("writing {}", path.display()))?;
         file.sync_all()
-            .with_context(|| format!("writing {}", tmp.display()))?;
+            .with_context(|| format!("writing {}", path.display()))?;
         if let Some(old) = &old {
             fs::set_permissions(&tmp, old.permissions())
-                .with_context(|| format!("setting permissions of {}", tmp.display()))?;
+                .with_context(|| format!("writing {}", path.display()))?;
         }
         fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))
     })();

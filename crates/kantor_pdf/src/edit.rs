@@ -614,9 +614,10 @@ impl Pdf {
 /// then renamed over it (the old file stays whole if anything fails). An
 /// existing file's permissions are kept.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let io = |source| Error::Io {
+    // Errors name the document, not the temporary file.
+    let io = |source: std::io::Error| Error::Io {
         path: path.to_owned(),
-        source,
+        source: std::io::Error::new(source.kind(), kantor_core::fsx::reason(&source)),
     };
     let dir = match path.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
