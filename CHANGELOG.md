@@ -9,6 +9,48 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-28
+
+### Added
+
+- **Sheets: PLS-SEM, for survey research and theses.** Select the survey data and choose PLS-SEM… on the toolbar.
+  - A model tab with a path diagram: tick or drag indicators to make constructs (reflective or formative), Shift+drag
+    between constructs to draw paths. Indicators can be moved and put on any side; fit to view, zoom, auto layout,
+    undo.
+  - PLS and consistent PLS (PLSc) with path, centroid or factorial weighting; bootstrap (5,000 subsamples by default)
+    in the background with a Stop button, percentile and BCa intervals, one- or two-tailed tests.
+  - Results on the diagram (paths with p values, R², loadings) and in tables: reliability (alpha, rho_A, rho_C), AVE,
+    Fornell–Larcker, HTMT, cross-loadings, VIF, R², f², indirect and total effects, SRMR and NFI. Values past the usual
+    thresholds are flagged.
+  - Export an APA-style report (.docx, English or Indonesian) or all results (.xlsx), insert the results as a sheet,
+    or let Paparan explain them. The model is saved inside the workbook.
+  - Checked against seminr and cSEM (to 6 decimals) and SmartPLS 4 (14 textbook models, to the 3 decimals it prints).
+  - `kantor pls run|check|schema`, MCP `pls_run` and a `pls` tool for Paparan AI.
+- **Docs: citations from Zotero.** Insert Citation picks from Zotero (Better BibTeX's picker, or a search of the
+  library), Insert Bibliography, Refresh Citations and Citation Style (APA, IEEE, Harvard, Chicago, Vancouver, MLA;
+  Indonesian or English). Citations are written the way Zotero's Word plug-in writes them. Without Zotero, sources can
+  be imported from .bib, RIS or CSL-JSON into the document.
+  - Citations from Zotero, Mendeley Desktop, Mendeley Cite, Word and EndNote are shown and kept unchanged on save.
+  - `kantor docs citations list|refresh|style|import`; docs JSON takes `{cite:key@page}`, cite runs and a
+    bibliography block.
+- **Equations in Docs and Slides.** Word equations are typeset (fractions, scripts, roots, sums and integrals,
+  matrices, cases, aligned rows, accents, braces, boxes), on screen and in PDF. Insert Equation (Alt+= in Docs) takes
+  LaTeX or `a/b`-style input with a live preview and a symbol palette; double-click an equation to edit it. Equations
+  are saved as Word equations, so they stay editable in Word; unedited ones are saved unchanged. Docs and slides JSON
+  take `$…$`. Kantor's own math layout with the STIX Two Math font (about 2 MB).
+
+### Fixed
+
+- PDF export drew text with a vertical glyph offset (now: equations) upside down.
+- Slides draws tab leaders.
+
+### Known gaps
+
+- Citations have only been checked against Zotero itself and LibreOffice, not yet in Microsoft Word with Zotero's
+  plug-in. Please report anything odd.
+- PLS-SEM: no higher-order constructs, multigroup analysis, IPMA or PLSpredict yet.
+- Equations: no `\newcommand`, colours or line breaks inside long inline equations; always drawn with STIX Two Math.
+
 ## [0.29.0] - 2026-11-28
 
 ### Added
@@ -2670,7 +2712,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/dzulfikar08/kantor/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/dzulfikar08/kantor/compare/v0.28.1...v0.29.0
 [0.28.1]: https://github.com/dzulfikar08/kantor/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/dzulfikar08/kantor/compare/v0.27.0...v0.28.0
