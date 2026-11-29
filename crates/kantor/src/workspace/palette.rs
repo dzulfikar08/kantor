@@ -101,6 +101,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.save_version(window, cx),
     },
     Command {
+        title: tk("Compare with File…"),
+        detail: tk("Show what changed between another copy and this document"),
+        keys: "",
+        run: |ws, window, cx| ws.compare_with_file(window, cx),
+    },
+    Command {
         title: tk("Allow Editing"),
         detail: tk("End read-only; a cloud file takes the lock (Edit now)"),
         keys: "",

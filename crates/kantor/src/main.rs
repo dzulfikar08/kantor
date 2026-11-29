@@ -24,6 +24,7 @@ mod actions;
 mod agent;
 mod ai;
 mod cli;
+mod compare;
 mod harness;
 mod ipc;
 mod mcp;
@@ -118,7 +119,15 @@ fn main() {
         && let Some(cmd) = std::env::args().nth(1).filter(|a| {
             matches!(
                 a.as_str(),
-                "pdf" | "convert" | "slides" | "docs" | "sheets" | "agent" | "pls" | "history"
+                "pdf"
+                    | "convert"
+                    | "slides"
+                    | "docs"
+                    | "sheets"
+                    | "agent"
+                    | "pls"
+                    | "history"
+                    | "diff"
             )
         })
     {
@@ -168,6 +177,11 @@ fn main() {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         std::process::exit(cli::history::main(&args));
+    }
+    if raw.first().map(String::as_str) == Some("diff") {
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        std::process::exit(cli::diff::main(&args));
     }
     if raw.first().map(String::as_str) == Some("agent") {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
