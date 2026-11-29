@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-11-29
+
+### Added
+
+- **Kantor:** What's New shows what changed in each release, grouped by app, in English or Indonesian. Open it from Ctrl K → What's New or by clicking the version in the status bar. A dot on the version marks a release you haven't read yet, and after an update Kantor opens What's New once by itself.
+
 ## [0.31.0] - 2026-11-29
 
 ### Added
@@ -2816,7 +2822,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...v0.31.0
 [0.30.2]: https://github.com/dzulfikar08/kantor/compare/v0.30.1...v0.30.2
 [0.30.1]: https://github.com/dzulfikar08/kantor/compare/v0.30.0...v0.30.1
