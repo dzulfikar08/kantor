@@ -96,7 +96,17 @@ function thesis(t) {
               ${h.eq.map((p) => `<p>${p}</p>`).join("\n              ")}
             </div>
           </div>
-        </div>
+        </div>${
+          h.eqShot
+            ? `
+        <figure class="pap-shot thesis-eq-shot">
+          <div class="window">
+          ${picture(h.eqShot, h.eqShotAlt, false)}
+          </div>
+          <figcaption class="caption">${h.eqShotCaption}</figcaption>
+        </figure>`
+            : ""
+        }
       </div>
     </section>`;
 }

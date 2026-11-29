@@ -69,12 +69,12 @@ export const en = {
     docs: {
       name: "Docs",
       formats: [".docx", ".doc", ".rtf", ".odt"],
-      text: "Letters and reports with headings, lists, tables, pictures, headers and footers with page numbers, and page sizes such as A4, Letter and F4, landscape pages too. Comments and tracked changes, find and replace, and a word count. Opens .doc, .rtf and .odt files too, and saves them as .docx.",
+      text: "Letters and reports with headings, lists, tables, pictures, headers and footers with page numbers, and page sizes such as A4, Letter and F4, landscape pages too. Comments and tracked changes, find and replace, a word count, equations typed in LaTeX and citations from Zotero. Opens .doc, .rtf and .odt files too, and saves them as .docx.",
     },
     slides: {
       name: "Slides",
       formats: [".pptx", ".ppt", ".odp"],
-      text: "Presentations with text, shapes and pictures you can move and resize, tables and chart data you can edit, speaker notes, and a full-screen slide show. Opens .ppt and .odp files too, and saves as .pptx.",
+      text: "Presentations with text, shapes and pictures you can move and resize, tables and chart data you can edit, equations typed in LaTeX, speaker notes, and a full-screen slide show. Opens .ppt and .odp files too, and saves as .pptx.",
     },
   },
   keepH3: "Saving doesn't throw away what Kantor can't show yet",
@@ -87,6 +87,8 @@ export const en = {
     ["In English or Indonesian", "The whole app, menus to messages, is available in Indonesian. It follows your system language, and the command palette finds commands in both languages."],
     ["Your team's cloud drive", "Open and save files on Nextcloud, OpenCloud or any WebDAV server. If a colleague saved first, Kantor asks before anything is overwritten; a file someone else has open opens read-only with their name. Without internet you keep working, and it syncs when the server is back."],
     ["Spell check in English and Indonesian", "Docs and Slides underline misspelled words as you type and suggest corrections; Sheets checks your text cells with F7, as Excel does. No internet needed. Add your own words to a personal dictionary."],
+    ["Equations in LaTeX", "Type <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code> in Docs or Slides and get a properly typeset equation, saved so Word and PowerPoint can still edit it. Equations that came with a file show and print the same way. <a href=\"#thesis\">More for your thesis</a>."],
+    ["Citations with Zotero, instead of Mendeley", "Insert citations and a bibliography from your Zotero library in APA, IEEE, Harvard and about 85 other styles. A thesis written with Mendeley, Zotero, Word or EndNote keeps its citations, and your Word plug-in still works on the file. <a href=\"#thesis\">More for your thesis</a>."],
     [
       "Your work is safe",
       'While a document has unsaved changes, Kantor keeps a copy of it on your computer. After a crash or a power cut it offers to restore your changes, and nothing is written over your file until you save. Autosave can be <a href="' + GH + '#your-work-is-safe">turned on</a> too.',
@@ -197,6 +199,11 @@ export const en = {
       "With Zotero open, <strong>Insert Citation</strong> and <strong>Insert Bibliography</strong> add new ones. <strong>Citation Style</strong> switches the whole document between APA, IEEE, Harvard, Chicago, Vancouver, MLA and about 80 other styles, in Indonesian or English.",
       "No Zotero? Import a .bib, RIS or CSL-JSON file into the document and cite from that.",
     ],
+    eqShot: "eq",
+    eqShotAlt:
+      "Kantor Docs with a thesis page, section 3.2 Research model. The Equation dialog is open with the LaTeX Q^2 = 1 - \\frac{\\sum_{D} \\mathrm{SSE}_D}{\\sum_{D} \\mathrm{SSO}_D} typed in and a typeset preview below it. Under the dialog the page shows three numbered equations: composite reliability (3.1), AVE (3.2) and the effect size f squared (3.3), with body text between them.",
+    eqShotCaption:
+      "Type LaTeX, see the equation as you type, and get numbered equations that Word can still edit.",
     eqH3: "Equations in LaTeX, saved for Word",
     eq: [
       "<strong>Insert Equation</strong> takes LaTeX such as <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code>, or just a/b, and saves it as a Word equation, so it stays editable when your supervisor opens the file in Word. Double-click an equation to change it.",
@@ -272,6 +279,7 @@ export const en = {
     "Excel: charts can be inserted (column, bar, line, pie, area, scatter) and changed in a Chart panel, including charts that came with the file (combo charts with a secondary axis, 3-D charts and the Office 2016 types too); chart sheets are shown, printed and edited (their chart in the Chart panel; Rename, Delete, Move or Copy, Tab Color, Hide and Unhide from the tab), and Move Chart puts a chart on its own chart sheet and back, keeping its data link and user shapes; shapes, text boxes and groups (with the charts inside them) are shown, printed and added (a text box and a few common shapes), and their text, fill (also a picture or a pattern), outline and shadow can be changed (Format Shape); 3-D effects are drawn approximately, and text with fields or equations is shown but not edited. Sparklines (line, column and win/loss) are shown and printed but can't be made or changed yet.",
     "PLS-SEM: PLSpredict, IPMA, multigroup analysis, moderation with interaction terms and higher-order constructs aren't there yet.",
     "Citations: Word and EndNote citations are kept and listed but not restyled, footnote styles put the citation in the text, and punctuation can differ slightly from Zotero's own output, so Refresh Citations runs only when you ask.",
+    "Equations: <code>\\newcommand</code>, colours and line breaks inside long inline equations aren't supported yet, and equations are always drawn in the STIX Two Math font.",
     "PowerPoint: chart data (series and categories inserted, deleted or reordered anywhere) is edited in a panel, not on the slide; SmartArt text can be edited and its shapes moved and resized; its layout can be changed to a list, process, cycle, hierarchy, Venn, matrix, pyramid or picture layout, and items added and removed in those layouts, with Organization Chart assistants and hanging layouts (some SmartArt shows as a plain box); map charts list their values when their map data is in a form Kantor can't read, and the series of the newer chart types (waterfall, treemap…) can't be added or removed (their data can be edited).",
   ],
   reportH3: "Found a file that Kantor gets wrong?",
@@ -352,12 +360,12 @@ export const id = {
     docs: {
       name: "Docs",
       formats: [".docx", ".doc", ".rtf", ".odt"],
-      text: "Surat dan laporan dengan judul, daftar, tabel, gambar, header dan footer dengan nomor halaman, serta ukuran kertas seperti A4, Letter, dan F4, termasuk halaman lanskap. Ada komentar dan lacak perubahan, cari dan ganti, juga penghitung kata. Bisa membuka file .doc, .rtf, dan .odt, lalu menyimpannya sebagai .docx.",
+      text: "Surat dan laporan dengan judul, daftar, tabel, gambar, header dan footer dengan nomor halaman, serta ukuran kertas seperti A4, Letter, dan F4, termasuk halaman lanskap. Ada komentar dan lacak perubahan, cari dan ganti, penghitung kata, persamaan yang diketik dengan LaTeX, dan sitasi dari Zotero. Bisa membuka file .doc, .rtf, dan .odt, lalu menyimpannya sebagai .docx.",
     },
     slides: {
       name: "Slides",
       formats: [".pptx", ".ppt", ".odp"],
-      text: "Presentasi dengan teks, bentuk, dan gambar yang bisa dipindah dan diubah ukurannya, tabel dan data grafik yang bisa diedit, catatan pembicara, dan tayangan layar penuh. Bisa membuka file .ppt dan .odp, lalu menyimpannya sebagai .pptx.",
+      text: "Presentasi dengan teks, bentuk, dan gambar yang bisa dipindah dan diubah ukurannya, tabel dan data grafik yang bisa diedit, persamaan yang diketik dengan LaTeX, catatan pembicara, dan tayangan layar penuh. Bisa membuka file .ppt dan .odp, lalu menyimpannya sebagai .pptx.",
     },
   },
   keepH3: "Menyimpan tidak membuang yang belum bisa ditampilkan Kantor",
@@ -370,6 +378,8 @@ export const id = {
     ["Dalam Bahasa Indonesia atau Inggris", "Seluruh aplikasi, dari menu sampai pesan, tersedia dalam Bahasa Indonesia. Bahasanya mengikuti sistem Anda, dan palet perintah menemukan perintah dalam kedua bahasa."],
     ["Penyimpanan cloud tim Anda", "Buka dan simpan berkas di Nextcloud, OpenCloud, atau server WebDAV lain. Kalau rekan Anda sudah menyimpan lebih dulu, Kantor bertanya sebelum ada yang ditimpa; berkas yang sedang dibuka orang lain terbuka hanya-baca dengan namanya. Tanpa internet Anda tetap bisa bekerja, lalu berkas disinkronkan saat server kembali tersedia."],
     ["Cek ejaan Bahasa Indonesia dan Inggris", "Docs dan Slides menggarisbawahi kata yang salah eja saat Anda mengetik dan memberi saran perbaikan; Sheets memeriksa sel teks Anda dengan F7, seperti Excel. Tanpa perlu internet. Kata Anda sendiri bisa ditambahkan ke kamus pribadi."],
+    ["Persamaan dengan LaTeX", "Ketik <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code> di Docs atau Slides dan dapatkan persamaan dengan tata letak matematika yang rapi, tersimpan sehingga tetap bisa diedit di Word dan PowerPoint. Persamaan bawaan berkas tampil dan tercetak dengan cara yang sama. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
+    ["Sitasi dengan Zotero, pengganti Mendeley", "Sisipkan sitasi dan daftar pustaka dari pustaka Zotero Anda dengan gaya APA, IEEE, Harvard, dan sekitar 85 gaya lain. Skripsi yang ditulis dengan Mendeley, Zotero, Word, atau EndNote tetap utuh sitasinya, dan plug-in Word Anda tetap jalan di berkas itu. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     [
       "Pekerjaan Anda aman",
       'Selama dokumen punya perubahan yang belum disimpan, Kantor menyimpan salinannya di komputer Anda. Setelah aplikasi tertutup mendadak atau listrik padam, Kantor menawarkan untuk memulihkan perubahan Anda, dan file Anda tidak ditimpa sampai Anda menyimpannya. Simpan otomatis juga <a href="' + GH + '#your-work-is-safe">bisa dinyalakan</a> (bahasa Inggris).',
@@ -479,6 +489,11 @@ export const id = {
       "Selama Zotero terbuka, <strong>Sisipkan Sitasi</strong> dan <strong>Sisipkan Daftar Pustaka</strong> menambahkan yang baru. <strong>Gaya Sitasi</strong> mengganti gaya seluruh dokumen ke APA, IEEE, Harvard, Chicago, Vancouver, MLA, atau sekitar 80 gaya lain, dalam Bahasa Indonesia atau Inggris.",
       "Tidak pakai Zotero? Impor berkas .bib, RIS, atau CSL-JSON ke dokumen, lalu kutip dari situ.",
     ],
+    eqShot: "eq-id",
+    eqShotAlt:
+      "Kantor Docs dengan halaman skripsi, subbab 3.2 Model penelitian. Kotak Persamaan terbuka dengan LaTeX Q^2 = 1 - \\frac{\\sum_{D} \\mathrm{SSE}_D}{\\sum_{D} \\mathrm{SSO}_D} dan pratinjau persamaannya di bawahnya. Di bawah kotak itu, halaman menampilkan tiga persamaan bernomor: reliabilitas komposit (3.1), AVE (3.2), dan effect size f kuadrat (3.3), dengan teks di antaranya.",
+    eqShotCaption:
+      "Ketik LaTeX, lihat persamaannya saat mengetik, dan dapatkan persamaan bernomor yang tetap bisa diedit di Word.",
     eqH3: "Persamaan dengan LaTeX, tersimpan untuk Word",
     eq: [
       "<strong>Sisipkan Persamaan</strong> menerima LaTeX seperti <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code>, atau cukup a/b, lalu menyimpannya sebagai persamaan Word, jadi tetap bisa diedit saat dosen pembimbing membuka berkasnya di Word. Klik ganda persamaan untuk mengubahnya.",
@@ -554,6 +569,7 @@ export const id = {
     "Excel: grafik bisa disisipkan (kolom, batang, garis, pai, area, sebar) dan diubah lewat panel Grafik, termasuk grafik bawaan file (juga grafik kombinasi dengan sumbu sekunder, grafik 3-D, dan jenis Office 2016); chart sheet sudah ditampilkan, dicetak, dan bisa diubah (grafiknya lewat panel Grafik; Ganti Nama, Hapus, Pindah atau Salin, Warna Tab, Sembunyikan, dan Tampilkan dari tabnya), dan Pindahkan Grafik memindahkan grafik ke chart sheet sendiri dan sebaliknya, dengan tautan data dan bentuk penggunanya; bentuk (shape), kotak teks, dan grup (beserta grafik di dalamnya) sudah ditampilkan, dicetak, dan bisa ditambahkan (kotak teks dan beberapa bentuk umum), dan teks, isian (juga gambar atau pola), garis tepi, serta bayangannya bisa diubah (Format Bentuk); efek 3-D digambar secara mendekati, dan teks dengan bidang atau persamaan ditampilkan tetapi tidak bisa diedit. Sparkline (garis, kolom, dan menang/kalah) ditampilkan dan dicetak, tetapi belum bisa dibuat atau diubah.",
     "PLS-SEM: PLSpredict, IPMA, analisis multigrup, moderasi dengan suku interaksi, dan konstruk orde tinggi belum tersedia.",
     "Sitasi: sitasi Word dan EndNote tetap tersimpan dan terdaftar tetapi gayanya tidak diubah, gaya catatan kaki menaruh sitasi di dalam teks, dan tanda bacanya bisa sedikit berbeda dari keluaran Zotero sendiri, jadi Perbarui Sitasi hanya berjalan saat Anda memintanya.",
+    "Persamaan: <code>\\newcommand</code>, warna, dan pemenggalan baris di dalam persamaan sebaris yang panjang belum didukung, dan persamaan selalu digambar dengan fon STIX Two Math.",
     "PowerPoint: data grafik (termasuk menyisipkan, menghapus, atau mengurutkan ulang seri dan kategori di posisi mana pun) diedit lewat panel, bukan langsung di slide; teks SmartArt bisa diedit dan bentuknya bisa dipindah serta diubah ukurannya; tata letaknya bisa diubah ke daftar, proses, siklus, hierarki, Venn, matriks, piramida, atau tata letak gambar, dan item bisa ditambah atau dihapus pada tata letak tersebut, termasuk asisten dan tata letak menggantung pada Bagan Organisasi (sebagian SmartArt tampil sebagai kotak polos); grafik peta menampilkan daftar nilainya bila data petanya tersimpan dalam bentuk yang belum bisa dibaca Kantor, dan seri jenis grafik baru (waterfall, treemap…) belum bisa ditambah atau dihapus (datanya bisa diedit).",
   ],
   reportH3: "Menemukan file yang salah tampil di Kantor?",
