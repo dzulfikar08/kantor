@@ -1,6 +1,66 @@
 {
   "releases": [
     {
+      "version": "0.31.0",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "SPSS-style statistics for theses and surveys: Analyze in the toolbar runs descriptives, validity and reliability (Cronbach's alpha), correlations, normality tests, regression with the classical assumption tests, t-tests, ANOVA, chi-square and nonparametric tests from SPSS-like dialogs. Results use SPSS's tables and names.",
+          "id": "statistik ala SPSS untuk skripsi dan survei: Analisis di bilah alat menjalankan statistik deskriptif, uji validitas dan reliabilitas (Cronbach's alpha), korelasi, uji normalitas, regresi dengan uji asumsi klasik, uji t, ANOVA, chi-square, dan uji nonparametrik dari dialog seperti SPSS. Tabel dan namanya mengikuti SPSS."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "An Output tab next to the sheet tabs keeps every run in order, with SPSS-style tables, values past the usual thresholds marked, and a one-line interpretation in English or Indonesian. It is saved in the workbook and reopens unchanged.",
+          "id": "Tab Output di samping tab sheet menyimpan setiap analisis secara berurutan, dengan tabel ala SPSS, nilai yang melewati batas umum ditandai, dan satu kalimat interpretasi dalam bahasa Indonesia atau Inggris. Output ikut tersimpan di workbook dan terbuka lagi tanpa berubah."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Recode Likert Answers turns text answers such as Sangat Setuju ... Sangat Tidak Setuju into numbers, with reverse-coded items, and Compute Total Score adds one total per construct as formulas.",
+          "id": "Recode Jawaban Likert mengubah jawaban teks seperti Sangat Setuju sampai Sangat Tidak Setuju menjadi angka, termasuk item terbalik, dan Hitung Skor Total menambahkan satu total per variabel sebagai rumus."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Export a Word report of the results in APA style, in Indonesian or English, in the order of a thesis results chapter, or ask Paparan AI to explain the results.",
+          "id": "Ekspor laporan hasil ke Word dalam gaya APA, berbahasa Indonesia atau Inggris, dengan urutan bab hasil skripsi, atau minta Paparan AI menjelaskan hasilnya."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "The same statistics run from the command line (kantor stats run) and from the stats_run tool for AI assistants, on a workbook, a CSV file or inline data.",
+          "id": "Statistik yang sama bisa dijalankan dari command line (kantor stats run) dan dari tool stats_run untuk asisten AI, pada workbook, file CSV, atau data langsung."
+        }
+      ]
+    },
+    {
+      "version": "0.30.2",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Shapes, text boxes and groups turned by about 90 degrees are drawn upright again, as in Excel, on screen and in print.",
+          "id": "Bentuk, kotak teks, dan grup yang diputar sekitar 90 derajat kembali tampil benar seperti di Excel, di layar maupun saat dicetak."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Turned and flipped pictures are drawn turned and flipped instead of always upright, including in sheets copied with Move or Copy.",
+          "id": "Gambar yang diputar atau dibalik kini tampil diputar atau dibalik, tidak lagi selalu tegak, termasuk di sheet yang disalin dengan Pindahkan atau Salin."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Turned shapes from .ods files are placed the way Excel places them, so they also look right after saving as .xlsx.",
+          "id": "Bentuk yang diputar dari file .ods kini ditempatkan seperti di Excel, sehingga tetap benar setelah disimpan sebagai .xlsx."
+        }
+      ]
+    },
+    {
       "version": "0.30.1",
       "date": "2026-11-29",
       "notes": [
