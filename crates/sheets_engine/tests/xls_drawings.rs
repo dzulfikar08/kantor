@@ -514,3 +514,30 @@ fn ods_shapes_keep_their_size_on_default_cells() {
         );
     }
 }
+
+/// `turned.xls` (LibreOffice's save of scripts/corpus/gen_turned.py's
+/// workbook, issue #3): turned pictures keep their turn and turned shapes
+/// theirs. LibreOffice anchors turned objects by their own box, unlike
+/// Excel (OfficeArt's turned box), so anchors aren't checked here; see
+/// `xls_drawing::tests::turned_anchors_follow_drawingml`.
+#[test]
+fn xls_turned_pictures_and_shapes_keep_their_turn() {
+    let wb = Workbook::open(corpus("turned.xls")).unwrap();
+    let drawings = wb.drawings(0);
+    let by = |n: &str| {
+        drawings.iter().find(|d| d.name == n).unwrap_or_else(|| {
+            panic!(
+                "{n} in {:?}",
+                drawings.iter().map(|d| &d.name).collect::<Vec<_>>()
+            )
+        })
+    };
+    let DrawingKind::Picture { turn, .. } = &*by("Picture 90").kind else {
+        panic!("a picture")
+    };
+    assert_eq!(turn.rot, 5_400_000);
+    let DrawingKind::Shape { xml, .. } = &*by("Can 90").kind else {
+        panic!("a shape")
+    };
+    assert!(xml.contains(" rot=\"5400000\""), "{xml}");
+}

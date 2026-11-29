@@ -349,6 +349,37 @@ pub fn swaps_box(rot: i32) -> bool {
     deg > 45.0 && deg < 135.0
 }
 
+/// [`swaps_box`] by OfficeArt's rule (`.xls`): from 45° up to 135° and
+/// from 225° up to 315°, so exactly 45° and 225° swap too (LibreOffice
+/// `msdffimp.cxx`, whose angles are anticlockwise).
+pub(crate) fn officeart_swaps_box(rot: i32) -> bool {
+    let deg = (f64::from(rot) / 60_000.0).rem_euclid(180.0);
+    (45.0..135.0).contains(&deg)
+}
+
+/// `[x, y, w, h]` with its sides swapped about its centre.
+pub(crate) fn quarter_turned([x, y, w, h]: [f64; 4]) -> [f64; 4] {
+    [x + (w - h) / 2.0, y + (h - w) / 2.0, h, w]
+}
+
+impl Turn {
+    /// An OfficeArt turn (`rotation`, 16.16 fixed-point degrees,
+    /// clockwise) and the shape's `fFlipH` / `fFlipV`.
+    pub(crate) fn from_officeart(rotation: Option<u32>, flip_h: bool, flip_v: bool) -> Turn {
+        let deg = rotation.map_or(0.0, |v| f64::from(v as i32) / 65536.0);
+        Turn::from_degrees(deg, flip_h, flip_v)
+    }
+
+    /// A turn of `deg` degrees clockwise, in whole 60 000ths as written.
+    pub(crate) fn from_degrees(deg: f64, flip_h: bool, flip_v: bool) -> Turn {
+        Turn {
+            rot: ((deg * 60_000.0).round() as i64).rem_euclid(21_600_000) as i32,
+            flip_h,
+            flip_v,
+        }
+    }
+}
+
 /// An object as the file was opened.
 #[derive(Debug)]
 pub(crate) struct Object {

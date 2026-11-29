@@ -539,12 +539,15 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
         let [mut ix, mut iy, mut w, mut h] = item.rect;
         // Excel anchors a shape turned by more than 45° and less than 135°
         // (or 225° to 315°) by its box turned 90° about the centre. Only
-        // shapes carry their turn (pictures and charts are drawn upright),
+        // shapes and pictures carry their turn (charts are drawn upright),
         // and the test is on the turn as written (whole 60 000ths), so the
         // drawing swaps it back exactly when this does.
-        if matches!(item.kind, ObjectKind::Shape(_))
-            && crate::drawing::swaps_box((item.turned * 60_000.0).round() as i32)
-        {
+        let carried = match &item.kind {
+            ObjectKind::Shape(_) => (item.turned * 60_000.0).round() as i32,
+            ObjectKind::Picture { turn, .. } => turn.rot,
+            _ => 0,
+        };
+        if crate::drawing::swaps_box(carried) {
             (ix, iy) = (ix + (w - h) / 2.0, iy + (h - w) / 2.0);
             (w, h) = (h, w);
         }
@@ -660,6 +663,7 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
                 kind: ObjectKind::Group {
                     ch: r(rect),
                     members,
+                    turn: crate::drawing::Turn::default(),
                 },
                 rect,
                 turned: 0.0,
@@ -735,6 +739,7 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
                     ObjectKind::Picture {
                         blip: self.out.blips.len() - 1,
                         crop: [0.0; 4],
+                        turn: self.frame_turn(n, place),
                     },
                     (place.w, place.h),
                 ))
@@ -802,9 +807,27 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
             ObjectKind::Picture {
                 blip: self.out.blips.len() - 1,
                 crop: [0.0; 4],
+                turn: self.frame_turn(n, place),
             },
             (place.w, place.h),
         ))
+    }
+
+    /// A picture frame's turn, and its flips (its graphic style's
+    /// `style:mirror`: `horizontal`, `vertical` or both).
+    fn frame_turn(&self, n: Node<'a, 'i>, place: &Place) -> crate::drawing::Turn {
+        let mirror = self
+            .styles
+            .prop(
+                "graphic",
+                n.attribute((NS_DRAW, "style-name")),
+                "graphic-properties",
+                NS_STYLE,
+                "mirror",
+            )
+            .unwrap_or_default();
+        let has = |w: &str| mirror.split_whitespace().any(|m| m.starts_with(w));
+        crate::drawing::Turn::from_degrees(place.rot, has("horizontal"), has("vertical"))
     }
 
     /// The common part of a shape: fill, outline, rotation, text anchor.
