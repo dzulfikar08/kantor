@@ -840,3 +840,102 @@ fn shaped_pictures_draw_their_outline() {
     // `a:noFill` wins over the style.
     assert!(strokes(&mut scenes, &mut engine, "Styled none").is_empty());
 }
+
+/// Excel anchors a shape turned by 90° by its turned box (issue #3): a
+/// 100 × 50 rectangle turned 90° fills a 50 × 100 anchor, not a 100 × 50
+/// box sticking out of it.
+#[test]
+fn shapes_turned_90_degrees_fill_their_anchor() {
+    let theme = ChartTheme::new(None);
+    let builder = Builder::default();
+    let mut engine = Engine::new();
+    let sp = |rot: u32| {
+        format!(
+            r#"<xdr:sp xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" macro=""><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="{rot}"><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></xdr:spPr></xdr:sp>"#
+        )
+    };
+    let bounds = |items: &[Item]| {
+        let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for i in items {
+            if let Prim::Fill { path, .. } = &i.prim {
+                for s in &path.transformed(&i.transform).segs {
+                    if let slides_scene::Seg::Move(q) | slides_scene::Seg::Line(q) = s {
+                        b = [b[0].min(q.x), b[1].min(q.y), b[2].max(q.x), b[3].max(q.y)];
+                    }
+                }
+            }
+        }
+        b
+    };
+    let none = ShapeMedia::default();
+    for rot in [5_400_000, 16_200_000] {
+        let items = shape_items(&builder, &mut engine, &theme, &sp(rot), &none, 50.0, 100.0);
+        let b = bounds(&items);
+        for (got, want) in b.iter().zip([0.0, 0.0, 50.0, 100.0]) {
+            assert!((got - want).abs() < 0.5, "rot {rot}: {b:?}");
+        }
+    }
+    // A group turned 90°: its own box (and its members) fill the anchor
+    // turned, as the reporter's ring drawing does.
+    let group = r#"<xdr:grpSp xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="G"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/><a:chOff x="0" y="0"/><a:chExt cx="952500" cy="476250"/></a:xfrm></xdr:grpSpPr><xdr:sp macro=""><xdr:nvSpPr><xdr:cNvPr id="4" name="R"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></xdr:spPr></xdr:sp></xdr:grpSp>"#;
+    let items = shape_items(&builder, &mut engine, &theme, group, &none, 50.0, 100.0);
+    let b = bounds(&items);
+    for (got, want) in b.iter().zip([0.0, 0.0, 50.0, 100.0]) {
+        assert!((got - want).abs() < 0.5, "group: {b:?}");
+    }
+    // A turn nearer the x axis keeps the anchor as the shape's own box.
+    let items = shape_items(&builder, &mut engine, &theme, &sp(0), &none, 100.0, 50.0);
+    let b = bounds(&items);
+    for (got, want) in b.iter().zip([0.0, 0.0, 100.0, 50.0]) {
+        assert!((got - want).abs() < 0.5, "rot 0: {b:?}");
+    }
+}
+
+/// A picture turned 90° fills its anchor turned, and a flipped one is
+/// mirrored in place.
+#[test]
+fn pictures_are_turned_and_flipped() {
+    let part: Arc<str> = "p.png".into();
+    let data = Arc::new(vec![0u8; 4]);
+    let corners = |items: &[Item]| {
+        let Prim::Picture(p) = &items[0].prim else {
+            panic!("a picture");
+        };
+        let [x, y, w, h] = p.rect;
+        let t = &items[0].transform;
+        let pts = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+            .map(|(px, py)| t.apply(slides_scene::geom::p(px, py)));
+        let xs = pts.map(|q| q.x);
+        let ys = pts.map(|q| q.y);
+        let min = |v: [f32; 4]| v.iter().copied().fold(f32::MAX, f32::min);
+        let max = |v: [f32; 4]| v.iter().copied().fold(f32::MIN, f32::max);
+        ([min(xs), min(ys), max(xs), max(ys)], pts[0])
+    };
+    let build = |w, h| picture_items(&part, &data, [0.0; 4], None, w, h);
+    let turned = Turn {
+        rot: 5_400_000,
+        ..Turn::default()
+    };
+    let items = turned_items(turned, 50.0, 100.0, build);
+    let (b, _) = corners(&items);
+    for (got, want) in b.iter().zip([0.0, 0.0, 50.0, 100.0]) {
+        assert!((got - want).abs() < 0.01, "turned: {b:?}");
+    }
+    // Flipped across: the picture's top left lands at the top right.
+    let flipped = Turn {
+        flip_h: true,
+        ..Turn::default()
+    };
+    let items = turned_items(flipped, 100.0, 50.0, build);
+    let (b, top_left) = corners(&items);
+    for (got, want) in b.iter().zip([0.0, 0.0, 100.0, 50.0]) {
+        assert!((got - want).abs() < 0.01, "flipped: {b:?}");
+    }
+    assert!(
+        (top_left.x - 100.0).abs() < 0.01 && top_left.y.abs() < 0.01,
+        "{top_left:?}"
+    );
+    // Not turned: as drawn.
+    let items = turned_items(Turn::default(), 100.0, 50.0, build);
+    assert_eq!(corners(&items).0, [0.0, 0.0, 100.0, 50.0]);
+}

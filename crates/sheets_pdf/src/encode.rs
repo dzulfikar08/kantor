@@ -453,7 +453,8 @@ fn overlay_items(
             shape,
             outline,
             theme,
-        } => {
+            turn,
+        } => Arc::new(sheets_scene::turned_items(*turn, w, h, |w, h| {
             let mut items = sheets_scene::picture_items(part, data, *crop, shape.as_deref(), w, h);
             if let Some(outline) = outline {
                 let engine = engine.get_or_insert_with(|| {
@@ -473,8 +474,8 @@ fn overlay_items(
                     None,
                 ));
             }
-            Arc::new(items)
-        }
+            items
+        })),
         OverlayKind::Chart {
             key,
             hash,

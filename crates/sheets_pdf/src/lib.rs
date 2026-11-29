@@ -527,6 +527,8 @@ pub enum OverlayKind {
         shape: Option<Arc<str>>,
         outline: Option<Arc<str>>,
         theme: Option<Arc<str>>,
+        /// Its turn and flips (see `DrawingKind::Picture`).
+        turn: sheets_engine::drawing::Turn,
     },
     /// A chart with the cells' values read when the page was extracted;
     /// laid out by the encoder. `hash` identifies the data, so a chart split

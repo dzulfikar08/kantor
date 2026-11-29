@@ -104,9 +104,10 @@ pub enum SheetsEvent {
     RetryClose,
     /// `Workbook_BeforeClose` cancelled the close.
     CloseCancelled,
-    /// A PLS-SEM model's Explain results: open Paparan AI's chat with this
-    /// prompt and these files (the model, its data, the results) attached.
-    ExplainPls {
+    /// Explain results (a PLS-SEM model's, or the statistics output's):
+    /// open Paparan AI's chat with this prompt and these files (the model
+    /// or the analyses, the data, the results) attached.
+    Explain {
         prompt: String,
         files: Vec<std::path::PathBuf>,
     },

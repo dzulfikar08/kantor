@@ -536,7 +536,18 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
         let Some(item) = self.member(n) else {
             return;
         };
-        let [ix, iy, w, h] = item.rect;
+        let [mut ix, mut iy, mut w, mut h] = item.rect;
+        // Excel anchors a shape turned by more than 45° and less than 135°
+        // (or 225° to 315°) by its box turned 90° about the centre. Only
+        // shapes carry their turn (pictures and charts are drawn upright),
+        // and the test is on the turn as written (whole 60 000ths), so the
+        // drawing swaps it back exactly when this does.
+        if matches!(item.kind, ObjectKind::Shape(_))
+            && crate::drawing::swaps_box((item.turned * 60_000.0).round() as i32)
+        {
+            (ix, iy) = (ix + (w - h) / 2.0, iy + (h - w) / 2.0);
+            (w, h) = (h, w);
+        }
         let (x, y) = (origin.0 + ix, origin.1 + iy);
         let from = geometry.marker_at(x, y);
         // The end cell is only right for the outermost, unturned object.
