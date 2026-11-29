@@ -166,6 +166,12 @@ pub fn web_base() -> String {
     }
 }
 
+/// Whether this build may point to the web shop for credits. The Mac App
+/// Store build may not (App Review guideline 3.1.1: digital goods used in
+/// the app are sold only through in-app purchase), so it shows the balance
+/// without Top up links.
+pub const SELLS_CREDITS: bool = !kantor_core::APP_STORE;
+
 /// Where to buy credits: the error's link, then the account's, then the
 /// web app.
 pub fn topup_url(err_url: Option<&str>, cx: &App) -> String {
@@ -181,9 +187,10 @@ pub fn describe(e: &AiError) -> String {
         AiError::SignedOut => {
             i18n::t("Signed out of Paparan AI. Sign in again in AI Settings.").to_owned()
         }
-        AiError::InsufficientCredits { .. } => {
+        AiError::InsufficientCredits { .. } if SELLS_CREDITS => {
             i18n::t("Not enough Paparan AI credits. Top up to continue.").to_owned()
         }
+        AiError::InsufficientCredits { .. } => i18n::t("Not enough Paparan AI credits.").to_owned(),
         AiError::RateLimited {
             retry_after: Some(s),
             ..
@@ -207,7 +214,7 @@ pub enum FailAction {
 /// A failed request's message and the button to show with it.
 pub fn failure(e: &AiError, cx: &App) -> (String, Option<FailAction>) {
     let action = match e {
-        AiError::InsufficientCredits { topup_url: u, .. } => {
+        AiError::InsufficientCredits { topup_url: u, .. } if SELLS_CREDITS => {
             Some(FailAction::TopUp(topup_url(u.as_deref(), cx)))
         }
         AiError::SignedOut => Some(FailAction::SignIn),
@@ -247,6 +254,13 @@ pub fn low_credit_hint(ai: &AiSettings, cx: &App) -> Option<Div> {
     }
     let t = kantor_ui::tokens(cx);
     let url = topup_url(None, cx);
+    let top_up = SELLS_CREDITS.then(|| {
+        Button::new("paparan-low-top-up")
+            .outline()
+            .small()
+            .label(i18n::t("Top up"))
+            .on_click(move |_, _, cx| cx.open_url(&url))
+    });
     Some(
         h_flex()
             .gap(SPACE_3)
@@ -260,13 +274,7 @@ pub fn low_credit_hint(ai: &AiSettings, cx: &App) -> Option<Div> {
                         &[&me.credits.display()],
                     )),
             )
-            .child(
-                Button::new("paparan-low-top-up")
-                    .outline()
-                    .small()
-                    .label(i18n::t("Top up"))
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
-            ),
+            .children(top_up),
     )
 }
 

@@ -1,4 +1,4 @@
-//! Comparing two versions of a presentation (ADR 0009 §5, Slides).
+//! Comparing two versions of a presentation (ADR 0010 §5, Slides).
 //!
 //! [`compare`] matches the slides of an older and a newer deck and lists
 //! what changed:

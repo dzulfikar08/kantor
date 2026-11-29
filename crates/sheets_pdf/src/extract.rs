@@ -1054,6 +1054,7 @@ fn image_overlay(
             shape: None,
             outline: None,
             theme: None,
+            turn: Default::default(),
         },
     })
 }

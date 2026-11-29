@@ -1,4 +1,4 @@
-//! What an opened file is, compared with the history (ADR 0009 §4).
+//! What an opened file is, compared with the history (ADR 0010 §4).
 
 use anyhow::Result;
 

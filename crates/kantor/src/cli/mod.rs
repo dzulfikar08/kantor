@@ -14,3 +14,4 @@ pub mod render_png;
 pub mod sheets;
 pub mod slides;
 pub mod slides_check;
+pub mod stats;

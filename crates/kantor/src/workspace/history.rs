@@ -1,4 +1,4 @@
-//! Version history in the app (ADR 0009, `kantor_history`).
+//! Version history in the app (ADR 0010, `kantor_history`).
 //!
 //! Every save of a `.docx`, `.xlsx` or `.pptx` is stamped with the
 //! document's lineage IDs and kept as a version (the save hook, installed

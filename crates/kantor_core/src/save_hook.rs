@@ -1,4 +1,4 @@
-//! A hook around document saves, for the version history (ADR 0009).
+//! A hook around document saves, for the version history (ADR 0010).
 //!
 //! Docs, Sheets and Slides build the whole package in memory before writing
 //! it. They call [`before_write`] with those bytes (before any encryption)

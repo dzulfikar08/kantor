@@ -1,4 +1,4 @@
-//! Import Versions from Folder… (ADR 0009 §4): pick a folder of copies
+//! Import Versions from Folder… (ADR 0010 §4): pick a folder of copies
 //! (`Proposal.docx`, `Proposal_v2.docx`, `Proposal FINAL (1).docx`…), see
 //! the documents Kantor finds in it, and add each one's files to its
 //! version history (`kantor_history::import`). The files themselves are

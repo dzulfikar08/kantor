@@ -37,7 +37,7 @@ pub struct Settings {
     pub sheets: SheetsSettings,
     /// `[pdf]`.
     pub pdf: PdfSettings,
-    /// `[history]`: version history (ADR 0009).
+    /// `[history]`: version history (ADR 0010).
     pub history: HistorySettings,
     /// Interface language: `en` or `id`; unset follows the system language
     /// (Indonesian → `id`, anything else `en`). `KANTOR_LANG` overrides it.
@@ -301,7 +301,7 @@ impl Default for Settings {
     }
 }
 
-/// `[history]`: version history (ADR 0009).
+/// `[history]`: version history (ADR 0010).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HistorySettings {

@@ -1,6 +1,6 @@
 [package]
 name = "kantor_history"
-description = "Version history for Kantor documents (no GPUI): lineage IDs in the package, a deduplicated local store, recognising returned copies (ADR 0009)"
+description = "Version history for Kantor documents (no GPUI): lineage IDs in the package, a deduplicated local store, recognising returned copies (ADR 0010)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

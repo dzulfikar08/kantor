@@ -1,4 +1,4 @@
-//! Import versions from a folder (ADR 0009 §4, "Tidying an existing mess"):
+//! Import versions from a folder (ADR 0010 §4, "Tidying an existing mess"):
 //! a pile like `Proposal.docx`, `Proposal_v2.docx`, `Proposal FINAL.docx`,
 //! `Proposal_FINAL_revisi (1).docx` and `Copy of Proposal - fix.docx`
 //! becomes one document's history.

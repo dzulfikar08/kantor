@@ -475,3 +475,41 @@ fn pictures_keep_the_shape_they_are_cut_to() {
     assert_eq!(root.attribute("prst"), Some("roundRect"));
     assert!(oval.contains(r#"fmla="val 30000""#), "{oval}");
 }
+
+#[test]
+fn turns_are_read_and_swap_the_box_in_excels_ranges() {
+    let xfrm = |attrs: &str| {
+        let xml = format!(r#"<a:xfrm xmlns:a="{NS_A}"{attrs}/>"#);
+        let doc = Document::parse(&xml).unwrap();
+        Turn::of(Some(doc.root_element()))
+    };
+    let t = xfrm(r#" rot="5400000" flipH="1""#);
+    assert_eq!(
+        t,
+        Turn {
+            rot: 5_400_000,
+            flip_h: true,
+            flip_v: false
+        }
+    );
+    assert!(t.swaps_box());
+    assert_eq!(t.xfrm_attributes(), r#" rot="5400000" flipH="1""#);
+    assert_eq!(xfrm(r#" rot="-5400000""#).rot, 16_200_000);
+    assert!(xfrm("").is_none() && Turn::of(None).is_none());
+    // Exact diagonals keep their own box (LibreOffice tdf#142881).
+    for (deg, swaps) in [
+        (0, false),
+        (30, false),
+        (45, false),
+        (46, true),
+        (90, true),
+        (134, true),
+        (135, false),
+        (180, false),
+        (225, false),
+        (270, true),
+        (315, false),
+    ] {
+        assert_eq!(swaps_box(deg * 60_000), swaps, "{deg}°");
+    }
+}

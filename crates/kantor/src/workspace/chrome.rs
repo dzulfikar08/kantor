@@ -150,15 +150,20 @@ impl Workspace {
         let in_doc = self.active.is_some();
         let split_right = {
             let entity = entity.clone();
-            icon_button("split-right", IconName::LayoutDashboard, false, cx)
-                .tip(i18n::t("Split right"), Some("Ctrl+\\"))
-                .on_click(move |_, window, cx| {
-                    let _ = entity.update(cx, |ws, cx| ws.split_right(&SplitRight, window, cx));
-                })
+            icon_button(
+                "split-right",
+                gpui_kit::assets::IconName::Columns2,
+                false,
+                cx,
+            )
+            .tip(i18n::t("Split right"), Some("Ctrl+\\"))
+            .on_click(move |_, window, cx| {
+                let _ = entity.update(cx, |ws, cx| ws.split_right(&SplitRight, window, cx));
+            })
         };
         let split_down = {
             let entity = entity.clone();
-            icon_button("split-down", IconName::PanelBottom, false, cx)
+            icon_button("split-down", gpui_kit::assets::IconName::Rows2, false, cx)
                 .tip(i18n::t("Split down"), Some("Ctrl+Alt+\\"))
                 .on_click(move |_, window, cx| {
                     let _ = entity.update(cx, |ws, cx| ws.split_down(&SplitDown, window, cx));
@@ -393,10 +398,21 @@ impl Workspace {
                 )
             })
             .child(div().child(theme))
-            .child(
-                div()
-                    .text_color(t.fg_dim)
-                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
-            )
+            // Opens What's New; a dot while the newest release is unread.
+            .child({
+                let unread = self.whats_new.unread;
+                h_flex()
+                    .id("status-version")
+                    .flex_none()
+                    .gap(SPACE_2)
+                    .px(SPACE_3)
+                    .rounded(RADIUS_SM)
+                    .cursor_pointer()
+                    .text_color(if unread { t.fg } else { t.fg_dim })
+                    .hover(|s| s.bg(t.hover).text_color(t.fg))
+                    .when(unread, |d| d.child(dot(t.accent)))
+                    .on_click(cx.listener(|ws, _, window, cx| ws.open_whats_new(window, cx)))
+                    .child(concat!("v", env!("CARGO_PKG_VERSION")))
+            })
     }
 }

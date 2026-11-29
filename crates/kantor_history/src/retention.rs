@@ -1,4 +1,4 @@
-//! Thinning and size caps (ADR 0009 §2).
+//! Thinning and size caps (ADR 0010 §2).
 //!
 //! Named and imported versions are kept until the user deletes them. The
 //! automatic ones are thinned: every one from the last 24 hours, the newest

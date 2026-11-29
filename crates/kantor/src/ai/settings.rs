@@ -491,7 +491,14 @@ impl SettingsPanel {
                 };
                 let credits_color = if me.credits.low { t.warning } else { t.fg };
                 let topup = paparan::topup_url(None, cx);
-                let manage = me.manage_url.clone().unwrap_or_else(paparan::web_base);
+                // The App Store build may not link to the account page (it
+                // sells plans and credits); it links straight to deleting
+                // the account instead (App Review 5.1.1(v)).
+                let manage = if paparan::SELLS_CREDITS {
+                    me.manage_url.clone().unwrap_or_else(paparan::web_base)
+                } else {
+                    format!("{}/dashboard/settings#delete-account", paparan::web_base())
+                };
                 section = section
                     .child(
                         h_flex()
@@ -530,18 +537,24 @@ impl SettingsPanel {
                     .child(
                         h_flex()
                             .gap(SPACE_3)
-                            .child(
-                                Button::new("paparan-top-up")
-                                    .primary()
-                                    .small()
-                                    .label(i18n::t("Top up"))
-                                    .on_click(move |_, _, cx| cx.open_url(&topup)),
-                            )
+                            .when(paparan::SELLS_CREDITS, |d| {
+                                d.child(
+                                    Button::new("paparan-top-up")
+                                        .primary()
+                                        .small()
+                                        .label(i18n::t("Top up"))
+                                        .on_click(move |_, _, cx| cx.open_url(&topup)),
+                                )
+                            })
                             .child(
                                 Button::new("paparan-manage")
                                     .outline()
                                     .small()
-                                    .label(i18n::t("Manage account"))
+                                    .label(if paparan::SELLS_CREDITS {
+                                        i18n::t("Manage account")
+                                    } else {
+                                        i18n::t("Delete account…")
+                                    })
                                     .on_click(move |_, _, cx| cx.open_url(&manage)),
                             )
                             .child(
@@ -610,7 +623,11 @@ impl SettingsPanel {
             (Some(false), _) => {
                 section = section
                     .child(note(
-                        i18n::t("No API key needed: sign in with your Paparan account and buy credits by QRIS or virtual account."),
+                        if paparan::SELLS_CREDITS {
+                            i18n::t("No API key needed: sign in with your Paparan account and buy credits by QRIS or virtual account.")
+                        } else {
+                            i18n::t("No API key needed: sign in with your Paparan account.")
+                        },
                         cx,
                     ))
                     .child(

@@ -1,4 +1,4 @@
-//! Version history for Kantor documents (ADR 0009, `docs/decisions`).
+//! Version history for Kantor documents (ADR 0010, `docs/decisions`).
 //!
 //! * [`stamp`]: the lineage ID and short version chain Kantor writes into
 //!   every `.docx` / `.xlsx` / `.pptx` it saves (custom document properties

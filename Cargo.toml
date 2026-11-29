@@ -4,7 +4,7 @@ members = ["crates/*", "tools/fidelity"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.30.1"
+version = "0.32.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/dzulfikar08/kantor"
@@ -63,6 +63,7 @@ kantor_numfmt = { path = "crates/kantor_numfmt" }
 kantor_ooxml = { path = "crates/kantor_ooxml" }
 kantor_pdf = { path = "crates/kantor_pdf" }
 kantor_pls = { path = "crates/kantor_pls" }
+kantor_stats = { path = "crates/kantor_stats" }
 kantor_sandbox = { path = "crates/kantor_sandbox" }
 kantor_history = { path = "crates/kantor_history" }
 kantor_keystore = { path = "crates/kantor_keystore" }
@@ -132,4 +133,7 @@ opt-level = 2
 # PLS-SEM bootstraps estimate a model thousands of times: keep debug builds
 # and tests quick.
 [profile.dev.package.kantor_pls]
+opt-level = 2
+# Tukey HSD integrates the studentized range distribution numerically.
+[profile.dev.package.kantor_stats]
 opt-level = 2

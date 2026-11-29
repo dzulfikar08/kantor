@@ -132,6 +132,7 @@ pub mod script;
 pub mod script_charts;
 pub mod script_shapes;
 pub mod scripts;
+pub mod stats_output;
 pub mod tsv;
 pub mod web;
 
@@ -387,6 +388,9 @@ pub struct Workbook {
     /// PLS-SEM models set in Kantor (`None`: the file's, see
     /// [`pls_models`]).
     pls_models: Option<Vec<pls_models::PlsModel>>,
+    /// The statistics output set in Kantor (`None`: the file's; an empty
+    /// text: none), see [`stats_output`].
+    stats_output: Option<String>,
     /// The VBA project as edited in Kantor (`None`: the file's;
     /// `Some(None)`: removed), see [`Workbook::set_vba_project`].
     vba: Option<Option<std::sync::Arc<Vec<u8>>>>,
@@ -724,6 +728,7 @@ impl Workbook {
             password: None,
             scripts: None,
             pls_models: None,
+            stats_output: None,
             vba: None,
         })
     }
@@ -1017,6 +1022,7 @@ impl Workbook {
             password: None,
             scripts: None,
             pls_models: None,
+            stats_output: None,
             vba: None,
         };
         book.apply_read_panes(&panes);
@@ -1178,6 +1184,33 @@ impl Workbook {
             return;
         }
         self.pls_models = Some(models);
+        self.history.view_changed = true;
+        self.history.view_changes += 1;
+    }
+
+    /// The workbook's statistics output (the JSON text of Sheets' Output
+    /// tab, see [`stats_output`]): the one set with
+    /// [`Workbook::set_stats_output`], else the file's; `None` when there
+    /// is none.
+    pub fn stats_output(&self) -> Result<Option<String>, String> {
+        if let Some(text) = &self.stats_output {
+            return Ok((!text.is_empty()).then(|| text.clone()));
+        }
+        match self.origin_bytes() {
+            Some(bytes) => preserve::read_stats_output(&bytes),
+            None => Ok(None),
+        }
+    }
+
+    /// Replaces the workbook's statistics output (written by the next
+    /// `.xlsx`/`.xlsm` save; `None` removes it). Not an undo step; the
+    /// workbook becomes unsaved.
+    pub fn set_stats_output(&mut self, json: Option<String>) {
+        let text = json.unwrap_or_default();
+        if self.stats_output.as_ref() == Some(&text) {
+            return;
+        }
+        self.stats_output = Some(text);
         self.history.view_changed = true;
         self.history.view_changes += 1;
     }
@@ -2034,6 +2067,7 @@ impl Workbook {
             macro_enabled: false,
             scripts: self.scripts.clone(),
             pls_models: self.pls_models.clone(),
+            stats_output: self.stats_output.clone(),
             vba: self.vba_save(),
         }
     }
@@ -2077,6 +2111,9 @@ struct XlsxParts {
     scripts: Option<Vec<scripts::Script>>,
     /// The PLS-SEM models set in Kantor (`None`: the original's are carried).
     pls_models: Option<Vec<pls_models::PlsModel>>,
+    /// The statistics output set in Kantor (`None`: the original's is
+    /// carried; empty: none).
+    stats_output: Option<String>,
     /// The VBA project edited in Kantor (`None`: the original's is carried).
     vba: Option<preserve::VbaSave>,
 }
@@ -2136,6 +2173,7 @@ fn build_xlsx(
         macro_enabled: parts.macro_enabled,
         scripts: parts.scripts.as_deref(),
         pls_models: parts.pls_models.as_deref(),
+        stats_output: parts.stats_output.as_deref(),
         vba: parts.vba.as_ref(),
     };
     Ok(preserve::finish(written, original, &ctx))

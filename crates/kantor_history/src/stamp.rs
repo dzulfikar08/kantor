@@ -1,4 +1,4 @@
-//! The identity Kantor writes into every package it saves (ADR 0009 §1).
+//! The identity Kantor writes into every package it saves (ADR 0010 §1).
 //!
 //! Two places, both standard OOXML that Office keeps and ignores:
 //!

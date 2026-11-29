@@ -32,7 +32,9 @@ use std::sync::Arc;
 
 use docs_layout::Engine;
 use sheets_engine::Workbook;
-use sheets_engine::drawing::{Drawing, DrawingKey, DrawingKind, RefData, RefValue, ShapeMedia};
+use sheets_engine::drawing::{
+    Drawing, DrawingKey, DrawingKind, RefData, RefValue, ShapeMedia, Turn,
+};
 use sheets_engine::web::CellImage;
 use slides_engine::theme::{ClrMap, ColorCtx, ListStyle, Theme};
 use slides_engine::{EMU_PER_PX, Fill, Rgb, Xfrm};
@@ -352,6 +354,13 @@ pub fn shape_items_on(
     let emu = |v: f32| (v * EMU_PER_PX).round() as i64;
     let mut xfrm = Xfrm::new(0, 0, emu(w), emu(h));
     if let Some(own) = shape.xfrm {
+        // Excel anchors a shape turned by more than 45° and less than
+        // 135° (or 225° to 315°) by its box turned 90° about the centre
+        // (as OfficeArt does, see `xls_drawing::child_rect`): its own box
+        // is the anchor's with the sides swapped.
+        if sheets_engine::drawing::swaps_box(own.rot) {
+            xfrm = Xfrm::new(emu((w - h) / 2.0), emu((h - w) / 2.0), emu(h), emu(w));
+        }
         xfrm.rot = own.rot;
         xfrm.flip_h = own.flip_h;
         xfrm.flip_v = own.flip_v;
@@ -386,6 +395,36 @@ pub fn shape_items_on(
         &mut out,
     );
     out
+}
+
+/// Items drawn into an object's own box by `build` (given its width and
+/// height), placed in the object's `w` × `h` anchor with `turn`: flipped
+/// in the box, turned about its centre. A turn that swaps the box's sides
+/// (see [`Turn::swaps_box`]) builds into the anchor's height × width.
+pub fn turned_items(
+    turn: Turn,
+    w: f32,
+    h: f32,
+    build: impl FnOnce(f32, f32) -> Vec<Item>,
+) -> Vec<Item> {
+    if turn.is_none() {
+        return build(w, h);
+    }
+    let (bw, bh) = if turn.swaps_box() { (h, w) } else { (w, h) };
+    let t = Affine::translate(-bw / 2.0, -bh / 2.0)
+        .then(Affine::scale(
+            if turn.flip_h { -1.0 } else { 1.0 },
+            if turn.flip_v { -1.0 } else { 1.0 },
+        ))
+        .then(Affine::rotate((turn.rot as f32 / 60_000.0).to_radians()))
+        .then(Affine::translate(w / 2.0, h / 2.0));
+    build(bw, bh)
+        .into_iter()
+        .map(|i| Item {
+            transform: i.transform.then(t),
+            ..i
+        })
+        .collect()
 }
 
 /// The part name a chart inside a group is known by while drawn.
@@ -700,9 +739,12 @@ impl DrawingScenes {
                 crop,
                 shape,
                 outline,
+                turn,
             } => {
                 let Some(outline) = outline else {
-                    return Arc::new(picture_items(part, data, *crop, shape.as_deref(), w, h));
+                    return Arc::new(turned_items(*turn, w, h, |w, h| {
+                        picture_items(part, data, *crop, shape.as_deref(), w, h)
+                    }));
                 };
                 // Cached as a whole, so the screen keeps its prepared form.
                 let xml = picture_outline_xml(shape.as_deref(), outline);
@@ -712,6 +754,7 @@ impl DrawingScenes {
                     part.hash(&mut s);
                     data.len().hash(&mut s);
                     crop.map(f32::to_bits).hash(&mut s);
+                    turn.hash(&mut s);
                     s.finish()
                 };
                 let k = (d.key, q(w), q(h));
@@ -721,19 +764,22 @@ impl DrawingScenes {
                     return items.clone();
                 }
                 let theme = self.theme(book);
-                let mut items = picture_items(part, data, *crop, shape.as_deref(), w, h);
-                items.extend(shape_items_on(
-                    &self.shapes,
-                    engine,
-                    &theme,
-                    &xml,
-                    &ShapeMedia::default(),
-                    &[],
-                    w,
-                    h,
-                    None,
-                ));
-                let items = Arc::new(items);
+                let shapes = &self.shapes;
+                let items = Arc::new(turned_items(*turn, w, h, |w, h| {
+                    let mut items = picture_items(part, data, *crop, shape.as_deref(), w, h);
+                    items.extend(shape_items_on(
+                        shapes,
+                        engine,
+                        &theme,
+                        &xml,
+                        &ShapeMedia::default(),
+                        &[],
+                        w,
+                        h,
+                        None,
+                    ));
+                    items
+                }));
                 if self.built.len() >= MAX_BUILT {
                     self.built.clear();
                 }

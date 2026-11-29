@@ -63,11 +63,44 @@ jobs:
           curl -fsSL --retry 3 -o pls-supp.zip https://zenodo.org/api/records/20511533/files/openpls-validation-supplementary.zip/content
           unzip -q pls-supp.zip -d pls-supp
           KANTOR_PLS_SMARTPLS=$PWD/pls-supp/supplementary cargo test -p kantor_pls --test goldens -- smartpls
+      # kantor_stats against SPSS's own printed output for UCLA OARC's hsb2
+      # examples (crates/kantor_stats/tests/spss_refs.rs); the dataset is
+      # downloaded, not kept in the repository.
+      - name: statistics against SPSS reference output
+        if: matrix.arch == 'x86_64'
+        run: |
+          curl -fsSL --retry 3 -o hsb2.csv https://stats.oarc.ucla.edu/stat/data/hsb2.csv
+          KANTOR_STATS_HSB2=$PWD/hsb2.csv cargo test -p kantor_stats --test spss_refs
       # The vendored IronCalc is outside the workspace; these cover Kantor's
       # patches there (KANTOR_PATCHES.md §36 regex functions, §37 user functions).
       - name: vendored IronCalc patches
         if: matrix.arch == 'x86_64'
         run: cargo test --manifest-path vendor/ironcalc_base/Cargo.toml --lib -- regex kantor_udf test_defined_names
+
+  # kantor_stats's goldens regenerated from R with pinned packages (Posit
+  # Package Manager snapshot), then checked against the engine: the committed
+  # goldens can't drift from what tools/stats/goldens.R computes.
+  stats-goldens:
+    name: statistics goldens from R
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.3'
+          use-public-rspm: true
+      - name: R packages (car 3.1-5, nortest 1.0-4, lmtest 0.9-40, psych 2.6.9, jsonlite 2.0.0)
+        run: |
+          Rscript -e 'install.packages(c("jsonlite", "car", "nortest", "lmtest", "psych"), repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-20")'
+          Rscript -e 'for (p in c("jsonlite", "car", "nortest", "lmtest", "psych")) cat(p, format(packageVersion(p)), "\n")'
+      - name: goldens from R
+        run: KANTOR_STATS_GOLDENS=$RUNNER_TEMP/stats-goldens Rscript tools/stats/goldens.R
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: engine against the fresh goldens
+        run: KANTOR_STATS_GOLDENS=$RUNNER_TEMP/stats-goldens cargo test -p kantor_stats --test goldens
 
   # Files Kantor encrypts open in other software: msoffcrypto-tool decrypts them to the
   # same package, LibreOffice opens them with the password.
@@ -111,6 +144,20 @@ jobs:
           cache-on-failure: true
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
+
+  release-notes:
+    # changes/README.md: a branch that changes the app adds a note in changes/.
+    name: release notes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 -m unittest discover -s tools/release
+      - name: notes valid, releases.json matches Cargo.toml, app changes have a note
+        run: python3 tools/release/notes.py check --base "origin/${{ github.base_ref || 'main' }}"
+      - name: site builds (its /releases/ pages read releases.json)
+        run: node site/build.mjs
 
   deny:
     name: cargo-deny

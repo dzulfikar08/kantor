@@ -1,0 +1,140 @@
+{
+  "case": "mtcars_crosstab",
+  "sources": {
+    "R": "4.5.3",
+    "car": "3.1.5",
+    "nortest": "1.0.4",
+    "lmtest": "0.9.40",
+    "psych": "2.6.9"
+  },
+  "cases": 32,
+  "results": [
+    {
+      "analysis": "crosstab",
+      "row": "cyl",
+      "column": "am",
+      "row_categories": ["4", "6", "8"],
+      "column_categories": ["0", "1"],
+      "counts": [
+        [3, 8],
+        [4, 3],
+        [12, 2]
+      ],
+      "expected": [
+        [6.53125, 4.46875],
+        [4.15625, 2.84375],
+        [8.3125, 5.6875]
+      ],
+      "row_totals": [11, 7, 14],
+      "column_totals": [19, 13],
+      "n": 32,
+      "pearson": {
+        "value": 8.74073295125927,
+        "df": 2,
+        "sig": 0.0126466050461073
+      },
+      "likelihood_ratio": {
+        "value": 9.29480529629763,
+        "df": 2,
+        "sig": 0.0095864690553745
+      },
+      "linear_by_linear": {
+        "value": 8.46666188957759,
+        "df": 1,
+        "sig": 0.00361714620085879
+      },
+      "cells_expected_below_5": 3,
+      "min_expected": 2.84375,
+      "cramers_v": 0.522635537183277,
+      "contingency_coefficient": 0.463190354357011,
+      "phi": 0.522635537183277
+    },
+    {
+      "analysis": "crosstab",
+      "row": "vs",
+      "column": "am",
+      "row_categories": ["0", "1"],
+      "column_categories": ["0", "1"],
+      "counts": [
+        [12, 6],
+        [7, 7]
+      ],
+      "expected": [
+        [10.6875, 7.3125],
+        [8.3125, 5.6875]
+      ],
+      "row_totals": [18, 14],
+      "column_totals": [19, 13],
+      "n": 32,
+      "pearson": {
+        "value": 0.906882591093117,
+        "df": 1,
+        "sig": 0.340942914274381
+      },
+      "likelihood_ratio": {
+        "value": 0.907102162566074,
+        "df": 1,
+        "sig": 0.340884471170642
+      },
+      "linear_by_linear": {
+        "value": 0.878542510121457,
+        "df": 1,
+        "sig": 0.348601185055348
+      },
+      "cells_expected_below_5": 0,
+      "min_expected": 5.6875,
+      "cramers_v": 0.168345124585359,
+      "contingency_coefficient": 0.166009201907937,
+      "continuity_correction": {
+        "value": 0.347535505430242,
+        "df": 1,
+        "sig": 0.55551154701315
+      },
+      "fisher": {
+        "sig_two_sided": 0.47269744160178,
+        "sig_one_sided": 0.27763086198836
+      },
+      "phi": 0.168345124585359
+    },
+    {
+      "analysis": "crosstab",
+      "row": "gear",
+      "column": "carb",
+      "row_categories": ["3", "4", "5"],
+      "column_categories": ["1", "2", "3", "4", "6", "8"],
+      "counts": [
+        [3, 4, 3, 5, 0, 0],
+        [4, 4, 0, 4, 0, 0],
+        [0, 2, 0, 1, 1, 1]
+      ],
+      "expected": [
+        [3.28125, 4.6875, 1.40625, 4.6875, 0.46875, 0.46875],
+        [2.625, 3.75, 1.125, 3.75, 0.375, 0.375],
+        [1.09375, 1.5625, 0.46875, 1.5625, 0.15625, 0.15625]
+      ],
+      "row_totals": [15, 12, 5],
+      "column_totals": [7, 10, 3, 10, 1, 1],
+      "n": 32,
+      "pearson": {
+        "value": 16.5180952380952,
+        "df": 10,
+        "sig": 0.0857309160789438
+      },
+      "likelihood_ratio": {
+        "value": 15.3073683547529,
+        "df": 10,
+        "sig": 0.121251111759746
+      },
+      "linear_by_linear": {
+        "value": 2.32859350850077,
+        "df": 1,
+        "sig": 0.127016595996634
+      },
+      "cells_expected_below_5": 18,
+      "min_expected": 0.15625,
+      "cramers_v": 0.508030745226348,
+      "contingency_coefficient": 0.583482871476561,
+      "phi": 0.718463970001611
+    }
+  ]
+}

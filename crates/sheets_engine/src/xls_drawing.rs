@@ -153,6 +153,53 @@ impl Geometry {
     }
 }
 
+/// Excel's grid of the sheet in its own px (scale 1), for turning anchors
+/// (`.xls` sheets have 256 columns and 65 536 rows).
+impl crate::drawing::SheetGeometry for Geometry {
+    fn col_left(&self, col: u32) -> f64 {
+        (0..col).map(|c| self.col_px(c)).sum()
+    }
+    fn col_width(&self, col: u32) -> f64 {
+        self.col_px(col)
+    }
+    fn row_top(&self, row: u32) -> f64 {
+        let fallback = self.row_px(u32::MAX);
+        let custom: f64 = self
+            .rows
+            .iter()
+            .filter(|(r, _)| **r < row)
+            .map(|(_, px)| px - fallback)
+            .sum();
+        f64::from(row) * fallback + custom
+    }
+    fn row_height(&self, row: u32) -> f64 {
+        self.row_px(row)
+    }
+    fn col_at(&self, x: f64) -> u32 {
+        let mut left = 0.0;
+        for c in 0..255 {
+            left += self.col_px(c);
+            if x < left {
+                return c;
+            }
+        }
+        255
+    }
+    fn row_at(&self, y: f64) -> u32 {
+        let mut top = 0.0;
+        for r in 0..65_535 {
+            top += self.row_px(r);
+            if y < top {
+                return r;
+            }
+        }
+        65_535
+    }
+    fn scale(&self) -> (f64, f64) {
+        (1.0, 1.0)
+    }
+}
+
 /// One OfficeArt record: instance, type and body.
 struct Art<'a> {
     inst: u16,
@@ -380,6 +427,18 @@ fn properties(r: &Art<'_>, shape: &mut Shape) {
     shape.hidden = prop(0x03BF).is_some_and(|op| op & 0x0002_0000 != 0 && op & 0x2 != 0);
 }
 
+impl Shape {
+    /// Its turn (`rotation`, 0x0004) and flips (`fFlipH`, `fFlipV` of the
+    /// `OfficeArtFSP`).
+    fn turn(&self) -> crate::drawing::Turn {
+        crate::drawing::Turn::from_officeart(
+            self.props.get(&0x04).copied(),
+            self.flags & 0x40 != 0,
+            self.flags & 0x80 != 0,
+        )
+    }
+}
+
 /// An object of a sheet, read.
 pub(crate) struct Object {
     pub anchor: Anchor,
@@ -390,19 +449,21 @@ pub(crate) struct Object {
 }
 
 pub(crate) enum ObjectKind {
-    /// Index into the BLIP store.
+    /// Index into the BLIP store, and its turn and flips.
     Picture {
         blip: usize,
         crop: [f32; 4],
+        turn: crate::drawing::Turn,
     },
     Chart(Box<Chart>),
     /// A shape, line or text box (`.ods`).
     Shape(Box<crate::ods_drawing::Shape>),
     /// A group: its own coordinates (`[x, y, w, h]`, which its members'
-    /// rectangles are in) and members.
+    /// rectangles are in), members, and its turn and flips.
     Group {
         ch: [i64; 4],
         members: Vec<Member>,
+        turn: crate::drawing::Turn,
     },
 }
 
@@ -490,8 +551,14 @@ pub(crate) fn sheet_objects(
         let Some(kind) = b.kind(i, skipped) else {
             continue;
         };
+        // Charts are written upright: they carry no turn.
+        let file_rot = shape.turn().rot;
+        let carried = match kind {
+            ObjectKind::Chart(_) => 0,
+            _ => file_rot,
+        };
         out.push(Object {
-            anchor: geometry.anchor(&anchor),
+            anchor: drawingml_anchor(geometry.anchor(&anchor), file_rot, carried, geometry),
             name: shape.name.clone(),
             descr: shape.descr.clone(),
             hidden: shape.hidden,
@@ -568,6 +635,7 @@ impl Build<'_> {
             return Some(ObjectKind::Group {
                 ch: [l, t, (r - l).max(1), (b - t).max(1)],
                 members,
+                turn: shape.turn(),
             });
         }
         let ot = obj.ot.unwrap_or(u16::MAX);
@@ -578,6 +646,7 @@ impl Build<'_> {
                     Some((b, Blip::Image { .. })) => ObjectKind::Picture {
                         blip: b,
                         crop: shape.crop,
+                        turn: shape.turn(),
                     },
                     _ => {
                         skipped.pictures += 1;
@@ -611,6 +680,19 @@ impl Build<'_> {
             }
         })
     }
+}
+
+/// A sheet object's anchor as DrawingML has it. OfficeArt anchors an
+/// object turned by `file_rot` (60 000ths) from 45° up to 135° (or 225° up
+/// to 315°) by its box turned a quarter; DrawingML, which the object is
+/// written as, more than 45° and less than 135° by the turn it `carried`
+/// into the drawing. Where the two differ (exactly 45° and 225°, or an
+/// object written without its turn), the box is turned back.
+fn drawingml_anchor(anchor: Anchor, file_rot: i32, carried: i32, g: &Geometry) -> Anchor {
+    if crate::drawing::officeart_swaps_box(file_rot) == crate::drawing::swaps_box(carried) {
+        return anchor;
+    }
+    anchor.with_rect(crate::drawing::quarter_turned(anchor.rect(g)), g)
 }
 
 /// A child anchor (left, top, right, bottom) as `[x, y, w, h]`. OfficeArt
@@ -2062,8 +2144,15 @@ impl Parts {
                 h.max(0)
             )
         };
+        let turned_xfrm = |r: Option<[i64; 4]>, turn: &crate::drawing::Turn| {
+            xfrm(r).replacen(
+                "<a:xfrm>",
+                &format!("<a:xfrm{}>", turn.xfrm_attributes()),
+                1,
+            )
+        };
         Some(match kind {
-            ObjectKind::Picture { blip, crop } => {
+            ObjectKind::Picture { blip, crop, turn } => {
                 let Some(Some(Blip::Image { ext, data: bytes })) = blips.get(*blip) else {
                     return None;
                 };
@@ -2101,7 +2190,7 @@ impl Parts {
                 format!(
                     "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" name=\"{}\"{descr}{hidden}/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r=\"{NS_R}\" r:embed=\"{rid}\"/>{src}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>",
                     esc(&name),
-                    xfrm(el.rect)
+                    turned_xfrm(el.rect, turn)
                 )
             }
             ObjectKind::Chart(chart) => {
@@ -2143,7 +2232,7 @@ impl Parts {
                     None => shape.xml(id, &name, &descr, hidden),
                 }
             }
-            ObjectKind::Group { ch, members } => {
+            ObjectKind::Group { ch, members, turn } => {
                 let name = el
                     .name
                     .map(str::to_owned)
@@ -2153,8 +2242,9 @@ impl Parts {
                 // its child space.
                 let [x, y, w, h] = el.rect.unwrap_or(*ch);
                 let mut out = format!(
-                    "<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"{id}\" name=\"{}\"{descr}{hidden}/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/><a:chOff x=\"{cx}\" y=\"{cy}\"/><a:chExt cx=\"{}\" cy=\"{}\"/></a:xfrm></xdr:grpSpPr>",
+                    "<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"{id}\" name=\"{}\"{descr}{hidden}/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm{}><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/><a:chOff x=\"{cx}\" y=\"{cy}\"/><a:chExt cx=\"{}\" cy=\"{}\"/></a:xfrm></xdr:grpSpPr>",
                     esc(&name),
+                    turn.xfrm_attributes(),
                     w.max(0),
                     h.max(0),
                     cw.max(0),
@@ -2538,6 +2628,52 @@ mod tests {
         let style = crate::chart_style::read(&xml).unwrap();
         assert!(style.labels[0].value);
         assert_eq!(style.axes[1].0.log_base, Some(10.0));
+    }
+
+    #[test]
+    fn turned_anchors_follow_drawingml() {
+        use crate::drawing::SheetGeometry as _;
+        let g = Geometry::default();
+        // Rows are 20 px, columns 64 px.
+        assert_eq!((g.col_left(3), g.row_top(5)), (192.0, 100.0));
+        assert_eq!((g.col_at(191.0), g.row_at(100.0)), (2, 5));
+        let tall = [64.0, 100.0, 80.0, 160.0];
+        let anchor = Anchor::TwoCell {
+            from: Marker::default(),
+            to: Marker::default(),
+            edit_as: EditAs::OneCell,
+        }
+        .with_rect(tall, &g);
+        let rect = |rot_deg: i32, carried_deg: i32| {
+            drawingml_anchor(anchor, rot_deg * 60_000, carried_deg * 60_000, &g).rect(&g)
+        };
+        let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.5);
+        let wide = [24.0, 140.0, 160.0, 80.0];
+        // Both rules swap (90°, 270°) or neither does (30°): as read.
+        for deg in [90, 270, 30, 0] {
+            assert!(close(rect(deg, deg), tall), "{deg}°: {:?}", rect(deg, deg));
+        }
+        // OfficeArt swaps exactly 45° and 225°, DrawingML doesn't.
+        for deg in [45, 225] {
+            assert!(close(rect(deg, deg), wide), "{deg}°: {:?}", rect(deg, deg));
+        }
+        // A chart turned 90° in the file is written upright.
+        assert!(close(rect(90, 0), wide), "{:?}", rect(90, 0));
+        // 135° and 315°: neither rule swaps.
+        assert!(close(rect(135, 135), tall));
+    }
+
+    #[test]
+    fn officeart_turns() {
+        use crate::drawing::Turn;
+        // 16.16 fixed point, clockwise; negative turns wrap.
+        let t = Turn::from_officeart(Some(90 << 16), true, false);
+        assert_eq!((t.rot, t.flip_h, t.flip_v), (5_400_000, true, false));
+        assert_eq!(
+            Turn::from_officeart(Some((-90i32 << 16) as u32), false, true).rot,
+            16_200_000
+        );
+        assert!(Turn::from_officeart(None, false, false).is_none());
     }
 
     #[test]

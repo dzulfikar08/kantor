@@ -19,6 +19,11 @@ CLOUDFLARE_ACCOUNT_ID=b7e6f8457bd39fa37a7eea5249799754 wrangler pages deploy sit
 
 `site/dist` is not committed; always build before deploying.
 
+**Release notes** (`/releases/`, `/id/releases/`) are built from `releases/releases.json` at the
+repository root, the same file the app's What's New page embeds. `tools/release/notes.py release`
+adds each release to it (see `changes/README.md`); redeploy the site after a release so the pages
+show it.
+
 **Windows downloads** are behind `WINDOWS_RELEASED` at the top of `build.mjs`. Until the first
 release with `Kantor-Setup-{x64,arm64}.exe` and `Kantor-{x64,arm64}.zip` is published, the Windows
 card says "not available yet". After that release, set it to `true`, rebuild and redeploy: the

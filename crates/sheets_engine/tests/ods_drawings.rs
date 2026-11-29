@@ -248,3 +248,96 @@ fn ods_drawings_save_to_xlsx_and_reopen() {
         assert_eq!(before, after, "{file}");
     }
 }
+
+/// `shapes.ods` with the turned arrow's transform replaced by `transform`.
+fn shapes_with_turn(transform: &str, dir: &Path) -> PathBuf {
+    const OLD: &str = "skewX (-0.0532325421858271) rotate (-0.550825911929411) translate (0.353937007874016in -0.254330708661417in)";
+    let src = std::fs::read(corpus("shapes.ods")).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(src)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let name = f.name().unwrap().into_owned();
+        let mut b = Vec::new();
+        f.read_to_end(&mut b).unwrap();
+        if name == "content.xml" {
+            let s = String::from_utf8(b).unwrap();
+            assert!(s.contains(OLD));
+            b = s.replace(OLD, transform).into_bytes();
+        }
+        out.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut out, &b).unwrap();
+    }
+    let path = dir.join(format!("turn{}.ods", transform.len()));
+    std::fs::write(&path, out.finish().unwrap().into_inner()).unwrap();
+    path
+}
+
+/// A shape turned 90° is anchored by its box turned a quarter, as Excel
+/// anchors it (issue #3): the 2 in × 0.93 in arrow covers more rows than
+/// columns once turned.
+#[test]
+fn ods_shapes_turned_90_degrees_get_excels_anchor() {
+    let dir = tempfile::tempdir().unwrap();
+    let spans = |transform: &str| {
+        let wb = Workbook::open(shapes_with_turn(transform, dir.path())).unwrap();
+        let d = wb
+            .drawings(0)
+            .into_iter()
+            .find(|d| d.name == "Turned arrow")
+            .unwrap();
+        let ((c1, r1), (c2, r2)) = corners(&d.anchor);
+        (c2 - c1, r2 - r1, shape_xml(&d).to_owned())
+    };
+    let (flat_cols, flat_rows, _) = spans("rotate (-0.0001) translate (3in 1in)");
+    let (cols, rows, xml) = spans("rotate (-1.5707963267949) translate (3in 1in)");
+    assert!(xml.contains(" rot=\"5400000\""), "{xml}");
+    assert!(
+        rows > flat_rows + 3 && cols <= flat_cols,
+        "turned {cols}×{rows}, flat {flat_cols}×{flat_rows}"
+    );
+}
+
+/// `turned.ods` (scripts/corpus/gen_turned.py, issue #3): shapes and
+/// pictures turned 90° are anchored by their turned box and keep their
+/// turn; a mirrored picture is flipped.
+#[test]
+fn ods_turned_shapes_and_pictures() {
+    let wb = Workbook::open(corpus("turned.ods")).unwrap();
+    let drawings = wb.drawings(0);
+    let by = |n: &str| {
+        drawings
+            .iter()
+            .find(|d| d.name == n)
+            .unwrap_or_else(|| panic!("{n}"))
+    };
+    let spans = |d: &Drawing| {
+        let ((c1, r1), (c2, r2)) = corners(&d.anchor);
+        (c2 - c1, r2 - r1)
+    };
+    // 1.67 in × 0.85 in turned 90°: about 1 column across, 8 rows down.
+    let can = by("Can 90");
+    assert!(
+        shape_xml(can).contains(" rot=\"5400000\""),
+        "{}",
+        shape_xml(can)
+    );
+    let (cols, rows) = spans(can);
+    assert!(cols <= 2 && rows >= 6, "Can 90 spans {cols}×{rows}");
+    let pic = by("Picture 90");
+    let DrawingKind::Picture { turn, .. } = &*pic.kind else {
+        panic!("{:?}", pic.kind)
+    };
+    assert_eq!((turn.rot, turn.flip_h), (5_400_000, false));
+    let (cols, rows) = spans(pic);
+    assert!(cols <= 2 && rows >= 5, "Picture 90 spans {cols}×{rows}");
+    let flipped = by("Picture flipped");
+    let DrawingKind::Picture { turn, .. } = &*flipped.kind else {
+        panic!("{:?}", flipped.kind)
+    };
+    assert_eq!((turn.rot, turn.flip_h, turn.flip_v), (0, true, false));
+    // Turned 30°: its own box (1.36 in × 0.42 in), not swapped.
+    let (cols, rows) = spans(by("Arrow 30"));
+    assert!(cols >= 1 && rows <= 3, "Arrow 30 spans {cols}×{rows}");
+}

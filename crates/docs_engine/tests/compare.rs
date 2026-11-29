@@ -1,5 +1,5 @@
 //! Comparing two versions of a document and showing the differences as
-//! tracked changes (ADR 0009, "5. Compare").
+//! tracked changes (ADR 0010, "5. Compare").
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

@@ -1,4 +1,4 @@
-# 0009: Version history, document lineage and compare
+# 0010: Version history, document lineage and compare
 
 - **Status:** proposed (2026-11-29); phases 1 and 2 built on branch `t3/version-history` (see Implementation notes). Phases 1 and 2 below are the scope of this record; phases 3–5 are listed so the data model leaves room for them, and get their own records.
 - **Decides:** how Kantor keeps earlier versions of a document, recognises copies of the same document that come back by email or WhatsApp, and shows what changed between two versions (Docs, Sheets, Slides; Notes and PDF partly, see below).

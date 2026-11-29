@@ -1,4 +1,4 @@
-//! Comparing two workbooks (ADR 0009, "5. Compare"): what changed from
+//! Comparing two workbooks (ADR 0010, "5. Compare"): what changed from
 //! `old` to `new`, as a [`WorkbookDiff`] the app draws and the CLI prints
 //! (it is serde-serializable), and a [`comparison_workbook`]: the newer
 //! workbook with changed cells marked and a `Changes` sheet listing them.

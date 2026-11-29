@@ -1,0 +1,1942 @@
+{
+  "releases": [
+    {
+      "version": "0.32.0",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "What's New shows what changed in each release, grouped by app, in English or Indonesian. Open it from Ctrl K → What's New or by clicking the version in the status bar. A dot on the version marks a release you haven't read yet, and after an update Kantor opens What's New once by itself.",
+          "id": "Yang Baru menampilkan perubahan di setiap rilis, dikelompokkan per aplikasi, dalam bahasa Indonesia atau Inggris. Buka dari Ctrl K → Yang Baru atau dengan mengeklik versi di bilah status. Titik pada versi menandai rilis yang belum Anda baca, dan setelah pembaruan Kantor membuka Yang Baru sekali secara otomatis."
+        }
+      ]
+    },
+    {
+      "version": "0.31.0",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "SPSS-style statistics for theses and surveys: Analyze in the toolbar runs descriptives, validity and reliability (Cronbach's alpha), correlations, normality tests, regression with the classical assumption tests, t-tests, ANOVA, chi-square and nonparametric tests from SPSS-like dialogs. Results use SPSS's tables and names.",
+          "id": "statistik ala SPSS untuk skripsi dan survei: Analisis di bilah alat menjalankan statistik deskriptif, uji validitas dan reliabilitas (Cronbach's alpha), korelasi, uji normalitas, regresi dengan uji asumsi klasik, uji t, ANOVA, chi-square, dan uji nonparametrik dari dialog seperti SPSS. Tabel dan namanya mengikuti SPSS."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "An Output tab next to the sheet tabs keeps every run in order, with SPSS-style tables, values past the usual thresholds marked, and a one-line interpretation in English or Indonesian. It is saved in the workbook and reopens unchanged.",
+          "id": "Tab Output di samping tab sheet menyimpan setiap analisis secara berurutan, dengan tabel ala SPSS, nilai yang melewati batas umum ditandai, dan satu kalimat interpretasi dalam bahasa Indonesia atau Inggris. Output ikut tersimpan di workbook dan terbuka lagi tanpa berubah."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Recode Likert Answers turns text answers such as Sangat Setuju ... Sangat Tidak Setuju into numbers, with reverse-coded items, and Compute Total Score adds one total per construct as formulas.",
+          "id": "Recode Jawaban Likert mengubah jawaban teks seperti Sangat Setuju sampai Sangat Tidak Setuju menjadi angka, termasuk item terbalik, dan Hitung Skor Total menambahkan satu total per variabel sebagai rumus."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Export a Word report of the results in APA style, in Indonesian or English, in the order of a thesis results chapter, or ask Paparan AI to explain the results.",
+          "id": "Ekspor laporan hasil ke Word dalam gaya APA, berbahasa Indonesia atau Inggris, dengan urutan bab hasil skripsi, atau minta Paparan AI menjelaskan hasilnya."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "The same statistics run from the command line (kantor stats run) and from the stats_run tool for AI assistants, on a workbook, a CSV file or inline data.",
+          "id": "Statistik yang sama bisa dijalankan dari command line (kantor stats run) dan dari tool stats_run untuk asisten AI, pada workbook, file CSV, atau data langsung."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "On wide windows a note sits on a page, with the margins beside the text in the same colour as the desk behind pages in Docs.",
+          "id": "Di jendela lebar, catatan tampil seperti halaman, dengan margin di samping teks berwarna sama seperti latar di belakang halaman Docs."
+        },
+        {
+          "app": "notes",
+          "type": "fix",
+          "en": "The Files pane draws only the rows on screen, so big vaults scroll smoothly.",
+          "id": "Panel Files hanya menggambar baris yang terlihat di layar, sehingga vault besar bisa digulir dengan lancar."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The split right and split down buttons in the title bar now show two columns and two rows, so they no longer look like the panel buttons beside them.",
+          "id": "Tombol bagi ke kanan dan bagi ke bawah di bilah judul kini menampilkan dua kolom dan dua baris, sehingga tidak lagi mirip tombol panel di sebelahnya."
+        }
+      ]
+    },
+    {
+      "version": "0.30.2",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Shapes, text boxes and groups turned by about 90 degrees are drawn upright again, as in Excel, on screen and in print.",
+          "id": "Bentuk, kotak teks, dan grup yang diputar sekitar 90 derajat kembali tampil benar seperti di Excel, di layar maupun saat dicetak."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Turned and flipped pictures are drawn turned and flipped instead of always upright, including in sheets copied with Move or Copy.",
+          "id": "Gambar yang diputar atau dibalik kini tampil diputar atau dibalik, tidak lagi selalu tegak, termasuk di sheet yang disalin dengan Pindahkan atau Salin."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Turned shapes from .ods files are placed the way Excel places them, so they also look right after saving as .xlsx.",
+          "id": "Bentuk yang diputar dari file .ods kini ditempatkan seperti di Excel, sehingga tetap benar setelah disimpan sebagai .xlsx."
+        }
+      ]
+    },
+    {
+      "version": "0.30.1",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Save to Cloud now works on a new document in Docs, Sheets and Slides that was never saved on this computer: it goes straight to the cloud and the tab switches to the cloud copy.",
+          "id": "Simpan ke Cloud kini dapat dipakai untuk dokumen baru di Docs, Sheets, dan Slides yang belum pernah disimpan di komputer ini: dokumen langsung disimpan ke cloud dan tabnya beralih ke salinan cloud."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "When a OneDrive, Google Drive or single sign-on account's sign-in ends, the status bar offers Sign in again, and waiting edits upload by themselves afterwards. Cloud Accounts marks such accounts, asks before removing one, and says where its sign-in was deleted from.",
+          "id": "Saat sesi masuk akun OneDrive, Google Drive, atau masuk tunggal berakhir, bilah status menawarkan Masuk lagi, lalu perubahan yang tertunda diunggah dengan sendirinya. Akun Cloud menandai akun tersebut, meminta konfirmasi sebelum menghapus akun, dan menyebutkan tempat data masuknya dihapus."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "With no cloud account yet, Open from Cloud lists the providers you can sign in to: Google Drive, OneDrive, Nextcloud, OpenCloud and WebDAV.",
+          "id": "Jika belum ada akun cloud, Buka dari Cloud kini menampilkan layanan yang dapat Anda gunakan: Google Drive, OneDrive, Nextcloud, OpenCloud, dan WebDAV."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Fixed several cloud saving problems: a failed sync keeps its reason in the status bar, a failed save names the document instead of a temporary file, and autosave works again after reloading the server's version in a conflict.",
+          "id": "Memperbaiki beberapa masalah penyimpanan cloud: alasan sinkronisasi yang gagal tetap tampil di bilah status, penyimpanan yang gagal kini menyebut nama dokumen, bukan berkas sementara, dan simpan otomatis kembali berjalan setelah memuat ulang versi server saat terjadi konflik."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "The ruler no longer sits off to the left of the page in a tab opened by Save to Cloud or by reloading the server's version. The same fix covers Slides, Notes and the Sheets toolbar.",
+          "id": "Penggaris tidak lagi bergeser ke kiri halaman pada tab yang dibuka lewat Simpan ke Cloud atau saat memuat ulang versi server. Perbaikan yang sama berlaku untuk Slides, Notes, dan bilah alat Sheets."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Notes now has spell check, with the same red underline, suggestions, Ignore All and Add to Dictionary as Docs. Code, links, front matter and tags are not checked.",
+          "id": "Notes kini memiliki pemeriksa ejaan, dengan garis bawah merah, saran, Abaikan Semua, dan Tambahkan ke Kamus seperti di Docs. Kode, tautan, front matter, dan tag tidak diperiksa."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Notes understands #tags and nested tags: they show as pills, a new Tags tab lists them as a tree with counts, typing # suggests existing tags, and you can search with tag:#name. Front matter aliases work as other names in links.",
+          "id": "Notes kini mengenali #tag dan tag bertingkat: tag tampil sebagai label, tab Tag baru menampilkannya sebagai pohon beserta jumlah catatan, mengetik # menampilkan saran tag, dan Anda dapat mencari dengan tag:#nama. Alias di front matter berfungsi sebagai nama lain dalam tautan."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Changes made outside Kantor (a sync client, git, another editor) now show up by themselves in the vault. An open note reloads quietly, or offers to reload or keep yours if you have unsaved edits.",
+          "id": "Perubahan yang dibuat di luar Kantor (aplikasi sinkronisasi, git, atau editor lain) kini langsung muncul di vault. Catatan yang terbuka dimuat ulang dengan sendirinya, atau menawarkan pilihan memuat ulang atau mempertahankan versi Anda jika ada perubahan yang belum disimpan."
+        },
+        {
+          "app": "notes",
+          "type": "fix",
+          "en": "Autosave no longer refuses a note that was reloaded after it changed outside Kantor.",
+          "id": "Simpan otomatis tidak lagi menolak catatan yang dimuat ulang setelah diubah di luar Kantor."
+        }
+      ]
+    },
+    {
+      "version": "0.30.0",
+      "date": "2026-11-28",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Citations from Zotero: Insert Citation, Insert Bibliography, Refresh Citations and Citation Style (APA, IEEE, Harvard, Chicago, Vancouver, MLA, in English or Indonesian). Without Zotero, import sources from .bib, RIS or CSL-JSON. Citations from Mendeley, Word and EndNote are kept on save.",
+          "id": "Sitasi dari Zotero: Sisipkan Sitasi, Sisipkan Daftar Pustaka, Perbarui Sitasi, dan Gaya Sitasi (APA, IEEE, Harvard, Chicago, Vancouver, MLA, dalam bahasa Inggris atau Indonesia). Tanpa Zotero, sumber dapat diimpor dari .bib, RIS, atau CSL-JSON. Sitasi dari Mendeley, Word, dan EndNote tetap utuh saat disimpan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Equations in Docs and Slides: Word equations are displayed properly on screen and in PDF. Insert Equation (Alt+= in Docs) takes LaTeX or simple input with a live preview and symbol palette, and equations stay editable in Word.",
+          "id": "Persamaan di Docs dan Slides: persamaan Word kini tampil dengan benar di layar dan di PDF. Sisipkan Persamaan (Alt+= di Docs) menerima LaTeX atau input sederhana dengan pratinjau langsung dan palet simbol, dan persamaan tetap dapat diedit di Word."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "PLS-SEM for survey research and theses: build the model as a path diagram, run PLS or consistent PLS with bootstrapping, and see reliability, validity, R², effects and fit flagged against the usual thresholds. Results match SmartPLS 4.",
+          "id": "PLS-SEM untuk riset survei dan skripsi: susun model sebagai diagram jalur, jalankan PLS atau PLS konsisten dengan bootstrap, lalu lihat reliabilitas, validitas, R², efek, dan kecocokan model yang ditandai sesuai ambang yang umum. Hasilnya sesuai dengan SmartPLS 4."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Export PLS-SEM results as an APA-style report (.docx, English or Indonesian) or a workbook, insert them as a sheet, or ask Paparan AI to explain them. The model is saved inside the workbook.",
+          "id": "Hasil PLS-SEM dapat diekspor sebagai laporan bergaya APA (.docx, bahasa Inggris atau Indonesia) atau buku kerja, disisipkan sebagai lembar, atau dijelaskan oleh Paparan AI. Model disimpan di dalam buku kerja."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "Slides now draws tab leaders.",
+          "id": "Slides kini menampilkan garis penuntun tab."
+        },
+        {
+          "app": "pdf",
+          "type": "fix",
+          "en": "PDF export no longer draws some characters, such as those in equations, upside down.",
+          "id": "Ekspor PDF tidak lagi menampilkan beberapa karakter, misalnya pada persamaan, secara terbalik."
+        }
+      ]
+    },
+    {
+      "version": "0.29.0",
+      "date": "2026-11-28",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Documents with many pictures use far less memory: scrolling a 1,100-page thesis now settles at about 720 MB instead of 1.1 GB. Printing and PDF export still use full-quality pictures.",
+          "id": "Dokumen dengan banyak gambar kini memakai memori jauh lebih sedikit: menggulir skripsi 1.100 halaman kini sekitar 720 MB, sebelumnya 1,1 GB. Cetak dan ekspor PDF tetap memakai gambar berkualitas penuh."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Open a folder of notes as a vault, with a file tree beside the note. Obsidian folders open as vaults by themselves.",
+          "id": "Buka folder catatan sebagai vault, dengan pohon berkas di samping catatan. Folder Obsidian langsung terbuka sebagai vault."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Wiki links between notes, with [[ completion and links to notes that don't exist yet. Backlinks show which notes link here, and renaming a note updates every link to it (with Undo).",
+          "id": "Tautan wiki antarcatatan, dengan saran saat mengetik [[ dan tautan ke catatan yang belum ada. Tautan balik menunjukkan catatan mana saja yang menautkan ke catatan ini, dan mengganti nama catatan memperbarui semua tautan ke catatan tersebut (dapat diurungkan)."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Search the whole vault with Ctrl+Shift+F, and see every note and link in a graph view (Ctrl+G) that you can pan, zoom and click through.",
+          "id": "Cari di seluruh vault dengan Ctrl+Shift+F, dan lihat semua catatan serta tautan dalam tampilan grafik (Ctrl+G) yang dapat digeser, diperbesar, dan diklik."
+        },
+        {
+          "app": "notes",
+          "type": "fix",
+          "en": "The caret blinks, italic text shows slanted, and Save as Word Document keeps formatting in quotes, tables and checked tasks. Make Slides now includes the note's pictures and tables.",
+          "id": "Kursor kini berkedip, teks miring tampil miring, dan Simpan sebagai Dokumen Word mempertahankan format di kutipan, tabel, dan tugas yang dicentang. Buat Slide kini menyertakan gambar dan tabel dari catatan."
+        }
+      ]
+    },
+    {
+      "version": "0.28.1",
+      "date": "2026-11-28",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The privacy policy now explains what Kantor can reach in Google Drive and OneDrive and how to remove its access.",
+          "id": "Kebijakan privasi kini menjelaskan apa saja yang dapat diakses Kantor di Google Drive dan OneDrive serta cara mencabut aksesnya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Long documents are fast. On 1,100-page documents, typing now shows in under 50 ms (was up to 5 s), and Enter, paste and undo take under 60 ms. The first page opens in about a second while the rest loads in the background.",
+          "id": "Dokumen panjang kini cepat. Pada dokumen 1.100 halaman, ketikan kini muncul dalam waktu kurang dari 50 ms (sebelumnya hingga 5 detik), dan Enter, tempel, serta urungkan butuh kurang dari 60 ms. Halaman pertama terbuka dalam sekitar satu detik sementara sisanya dimuat di latar belakang."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Scrolling, Find and Save stay smooth in long documents: Find and Save run in the background, and a long reviewed document no longer takes about 45 seconds to save.",
+          "id": "Menggulir, Cari, dan Simpan tetap lancar di dokumen panjang: Cari dan Simpan berjalan di latar belakang, dan dokumen panjang yang penuh revisi tidak lagi butuh sekitar 45 detik untuk disimpan."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Pressing Enter in the Find bar no longer also splits the paragraph at the selected match.",
+          "id": "Menekan Enter di bilah Cari tidak lagi ikut memecah paragraf pada hasil yang dipilih."
+        }
+      ]
+    },
+    {
+      "version": "0.28.0",
+      "date": "2026-11-28",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Macro Editor (Alt+F11): see and edit the workbook's modules with colours, line numbers and Find, add or rename modules, and press F5 to run the Sub under the cursor. Saving new VBA in a .xlsx offers .xlsm, as Excel does.",
+          "id": "Editor Makro (Alt+F11): lihat dan edit modul buku kerja dengan pewarnaan, nomor baris, dan Cari, tambahkan atau ganti nama modul, lalu tekan F5 untuk menjalankan Sub di posisi kursor. Menyimpan VBA baru di .xlsx akan menawarkan .xlsm, seperti di Excel."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "VBA macros now handle events (Workbook_Open, Worksheet_Change, BeforeSave and more), UserForms saved by Excel show as real dialogs, and macros can work with charts, shapes, pivot tables, tables, comments, other workbooks and PDF export.",
+          "id": "Makro VBA kini mendukung event (Workbook_Open, Worksheet_Change, BeforeSave, dan lainnya), UserForm dari Excel tampil sebagai dialog sungguhan, dan makro dapat mengolah bagan, bentuk, PivotTable, tabel, komentar, buku kerja lain, serta ekspor PDF."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "JavaScript macros work on the same objects as VBA, are kept inside the workbook (even a plain .xlsx), and run with the same Enable Content and one-step undo.",
+          "id": "Makro JavaScript bekerja dengan objek yang sama seperti VBA, disimpan di dalam buku kerja (termasuk .xlsx biasa), dan dijalankan dengan Aktifkan Konten serta urungkan sekali langkah yang sama."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "A macro that writes one formula over several cells now adjusts relative references per cell, as Excel does.",
+          "id": "Makro yang menulis satu rumus ke beberapa sel kini menyesuaikan referensi relatif untuk setiap sel, seperti di Excel."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "New app: Notes, a Markdown editor with Obsidian-style live preview, Source Mode and Reading View (Ctrl+E). Unedited notes save byte for byte, pasted pictures are saved next to the note, and autosave and recovery work as in the other apps.",
+          "id": "Aplikasi baru: Notes, editor Markdown dengan pratinjau langsung seperti Obsidian, Mode Sumber, dan Tampilan Baca (Ctrl+E). Catatan yang tidak diubah disimpan persis seperti aslinya, gambar yang ditempel disimpan di samping catatan, dan simpan otomatis serta pemulihan berjalan seperti di aplikasi lain."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "Turn a note into a Word document, a PDF or a slide deck with one slide per heading.",
+          "id": "Ubah catatan menjadi dokumen Word, PDF, atau slide dengan satu slide untuk setiap judul."
+        }
+      ]
+    },
+    {
+      "version": "0.27.0",
+      "date": "2026-11-27",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Connect OneDrive and Google Drive accounts, save documents to the cloud, and let cloud documents save automatically.",
+          "id": "Hubungkan akun OneDrive dan Google Drive, simpan dokumen ke cloud, dan biarkan dokumen cloud tersimpan otomatis."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets runs VBA macros. Macros start off until you choose Enable Content; Macros (Alt+F8) lists and runs them, a whole run undoes with one Undo, and buttons with a macro assigned run it on click. VBA functions used in cells calculate too.",
+          "id": "Sheets kini dapat menjalankan makro VBA. Makro nonaktif sampai Anda memilih Aktifkan Konten; Makro (Alt+F8) menampilkan dan menjalankannya, satu kali jalan dapat dibatalkan dengan sekali Urungkan, dan tombol yang diberi makro menjalankannya saat diklik. Fungsi VBA di dalam sel juga dihitung."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "REGEXTEST, REGEXEXTRACT and REGEXREPLACE accept Excel's optional arguments and work over ranges, and formulas that call an unknown function keep its name's capitalisation.",
+          "id": "REGEXTEST, REGEXEXTRACT, dan REGEXREPLACE kini menerima argumen opsional seperti di Excel dan dapat dipakai pada rentang, dan rumus yang memanggil fungsi tak dikenal mempertahankan huruf besar/kecil namanya."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI can read a workbook's macros (but never runs them), and a command-line tool lists and runs macros.",
+          "id": "Paparan AI dapat membaca makro buku kerja (tetapi tidak pernah menjalankannya), dan tersedia alat baris perintah untuk menampilkan dan menjalankan makro."
+        }
+      ]
+    },
+    {
+      "version": "0.26.2",
+      "date": "2026-11-27",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Accept All and Reject All now also resolve tracked changes inside text boxes, and the change counts include them.",
+          "id": "Terima Semua dan Tolak Semua kini juga menyelesaikan perubahan terlacak di dalam kotak teks, dan jumlah perubahan ikut menghitungnya."
+        }
+      ]
+    },
+    {
+      "version": "0.26.1",
+      "date": "2026-11-27",
+      "notes": [
+        {
+          "app": "paparan",
+          "type": "fix",
+          "en": "Find and replace in the documents command-line and AI tools now also reaches text boxes, footnotes and endnotes, with Track Changes when asked.",
+          "id": "Cari dan ganti pada alat baris perintah dan alat AI untuk dokumen kini juga menjangkau kotak teks, catatan kaki, dan catatan akhir, dengan Lacak Perubahan bila diminta."
+        }
+      ]
+    },
+    {
+      "version": "0.26.0",
+      "date": "2026-11-27",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Dates typed with month names, such as \"15 Des 2026\" or \"Dec 15, 2026\", become real dates, as in Excel. Indonesian month names work with the Indonesian interface; text like \"Mei Ling\" stays text.",
+          "id": "Tanggal yang diketik dengan nama bulan, misalnya \"15 Des 2026\" atau \"Dec 15, 2026\", kini menjadi tanggal sungguhan seperti di Excel. Nama bulan bahasa Indonesia berlaku dengan antarmuka bahasa Indonesia; teks seperti \"Mei Ling\" tetap menjadi teks."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "AutoFit Column Width counts bold text from table styles, pivot totals and conditional formatting, and a number too wide for its column shows rounded or as #### instead of cut off, as in Excel.",
+          "id": "Paskan Otomatis Lebar Kolom kini memperhitungkan teks tebal dari gaya tabel, total PivotTable, dan pemformatan bersyarat, dan angka yang terlalu lebar untuk kolomnya ditampilkan dibulatkan atau sebagai #### alih-alih terpotong, seperti di Excel."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "In Indonesian, the formula bar shows Indonesian month names, and new sheets are named Lembar1, Lembar2 and so on.",
+          "id": "Dalam bahasa Indonesia, bilah rumus kini menampilkan nama bulan bahasa Indonesia, dan lembar baru diberi nama Lembar1, Lembar2, dan seterusnya."
+        },
+        {
+          "app": "paparan",
+          "type": "fix",
+          "en": "The AI and command-line document tools now track paragraph replacements, insertions and deletions as tracked changes, and find and replace also covers headers and footers, as Word's Replace All does.",
+          "id": "Alat dokumen untuk AI dan baris perintah kini mencatat penggantian, penyisipan, dan penghapusan paragraf sebagai perubahan terlacak, dan cari dan ganti juga menjangkau header dan footer, seperti Ganti Semua di Word."
+        }
+      ]
+    },
+    {
+      "version": "0.25.2",
+      "date": "2026-11-26",
+      "notes": [
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI jobs cost less and need fewer rebuilds: the agent keeps its plan between steps, sees every problem in a failed build at once, and can copy your data from a CSV file into a workbook without retyping it.",
+          "id": "Tugas Paparan AI kini lebih hemat dan lebih jarang perlu dibangun ulang: agen mengingat rencananya antarlangkah, melihat semua masalah dari build yang gagal sekaligus, dan dapat menyalin data Anda dari berkas CSV ke buku kerja tanpa mengetik ulang."
+        },
+        {
+          "app": "paparan",
+          "type": "fix",
+          "en": "Paparan AI no longer mistakes page numbers on preview sheets for document text, and no longer records its reasoning twice with some servers.",
+          "id": "Paparan AI tidak lagi mengira nomor halaman pada lembar pratinjau sebagai teks dokumen, dan tidak lagi mencatat penalarannya dua kali pada server tertentu."
+        }
+      ]
+    },
+    {
+      "version": "0.25.1",
+      "date": "2026-11-26",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "New charts have a white chart area with a light border, as in Excel, so their text stays readable on the dark grid.",
+          "id": "Bagan baru kini memiliki area bagan putih dengan garis tepi tipis, seperti di Excel, sehingga teksnya tetap terbaca di kisi yang gelap."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI jobs always finish: at the step or credit limit they hand over the files that pass their check, and warnings no longer hold a job up.",
+          "id": "Tugas Paparan AI kini selalu selesai: saat mencapai batas langkah atau kredit, tugas menyerahkan berkas yang lolos pemeriksaan, dan peringatan tidak lagi menahan tugas."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI jobs cost less and spending limits are respected within a step. In Paparan AI Chat a request can spend up to 500 credits, and usage is shown in credits.",
+          "id": "Tugas Paparan AI kini lebih hemat dan batas pengeluaran dipatuhi di dalam setiap langkah. Di Paparan AI Chat, satu permintaan dapat memakai hingga 500 kredit, dan pemakaian ditampilkan dalam kredit."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI answers in your language: an Indonesian request gets Indonesian notes and summaries, and an English request gets English documents even from Indonesian data.",
+          "id": "Paparan AI kini menjawab dalam bahasa Anda: permintaan berbahasa Indonesia mendapat catatan dan ringkasan berbahasa Indonesia, dan permintaan berbahasa Inggris menghasilkan dokumen berbahasa Inggris meskipun datanya berbahasa Indonesia."
+        },
+        {
+          "app": "paparan",
+          "type": "fix",
+          "en": "With your own key or Ollama, Paparan AI Chat explains that decks, documents and workbooks need Paparan AI and offers Sign in, instead of showing an error.",
+          "id": "Dengan kunci API sendiri atau Ollama, Paparan AI Chat kini menjelaskan bahwa slide, dokumen, dan buku kerja memerlukan Paparan AI dan menawarkan Masuk, alih-alih menampilkan kesalahan."
+        }
+      ]
+    },
+    {
+      "version": "0.25.0",
+      "date": "2026-11-26",
+      "notes": [
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI Chat: describe a deck, document or workbook, attach your files, and an agent builds it in Kantor, checks it, looks at the pages and hands back the file. Each step is shown, follow-ups continue the same job, and your attached files are never overwritten.",
+          "id": "Paparan AI Chat: jelaskan slide, dokumen, atau buku kerja yang Anda inginkan, lampirkan berkas, lalu agen akan membuatnya di Kantor, memeriksanya, melihat halamannya, dan menyerahkan berkasnya. Setiap langkah ditampilkan, permintaan lanjutan meneruskan tugas yang sama, dan berkas lampiran Anda tidak pernah ditimpa."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Chat jobs run on Paparan AI with credits, or on your own OpenAI-compatible key or Ollama. The same agent can also run from a terminal.",
+          "id": "Tugas chat berjalan di Paparan AI dengan kredit, atau dengan kunci API sendiri yang kompatibel dengan OpenAI maupun Ollama. Agen yang sama juga dapat dijalankan dari terminal."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "The workbook check now finds text cut off when printed, numbers shown as ####, content outside the print area, charts split by page breaks and unsorted bar charts.",
+          "id": "Pemeriksaan buku kerja kini menemukan teks yang terpotong saat dicetak, angka yang tampil sebagai ####, konten di luar area cetak, bagan yang terbelah oleh hentian halaman, dan bagan batang yang tidak terurut."
+        },
+        {
+          "app": "paparan",
+          "type": "fix",
+          "en": "Deck jobs no longer fail to load the deck skill, and the device list shows your computer's name correctly.",
+          "id": "Tugas slide tidak lagi gagal memuat keahlian slide, dan daftar perangkat kini menampilkan nama komputer Anda dengan benar."
+        }
+      ]
+    },
+    {
+      "version": "0.24.0",
+      "date": "2026-11-25",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Light mode: Kantor Light and Kantor Dark themes, plus Follow System, which switches with your system's light or dark setting. Follow System is now the default (Omarchy keeps following its own theme).",
+          "id": "Mode terang: tema Kantor Light dan Kantor Dark, serta Ikuti Sistem yang beralih mengikuti pengaturan terang atau gelap sistem Anda. Ikuti Sistem kini menjadi bawaan (Omarchy tetap mengikuti temanya sendiri)."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Status colours such as warnings, unsaved dots and sync states are easier to read in light themes, and on macOS the title bar matches the theme.",
+          "id": "Warna status seperti peringatan, titik belum disimpan, dan status sinkronisasi kini lebih mudah dibaca di tema terang, dan di macOS bilah judul menyesuaikan tema."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Command-line conversion can render .pptx, .docx and .xlsx files to PNG pages, or all pages on one contact sheet.",
+          "id": "Konversi lewat baris perintah kini dapat merender berkas .pptx, .docx, dan .xlsx menjadi halaman PNG, atau semua halaman dalam satu lembar pratinjau."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Headings stay with the paragraph after them, and inline charts and table cell shading now appear in PDF and PNG output.",
+          "id": "Judul kini tetap bersama paragraf sesudahnya, dan bagan sebaris serta arsiran sel tabel kini tampil di hasil PDF dan PNG."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Charts made from data show values with their number format on the axis and labels (5,200,000 instead of 5200000), in Kantor and in Excel.",
+          "id": "Bagan yang dibuat dari data kini menampilkan nilai dengan format angkanya pada sumbu dan label (5,200,000, bukan 5200000), di Kantor maupun di Excel."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "A real slide show (F5): fullscreen slides on one display and a presenter view on the other, with the next slide, speaker notes, timer, slide strip and PowerPoint's keyboard shortcuts.",
+          "id": "Peragaan slide sungguhan (F5): slide layar penuh di satu layar dan tampilan penyaji di layar lain, lengkap dengan slide berikutnya, catatan pembicara, pengatur waktu, deretan slide, dan pintasan keyboard PowerPoint."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "During a slide show, use a laser pointer, pen, highlighter and eraser; ink shows in both windows and stays on its slide until the show ends.",
+          "id": "Selama peragaan slide, Anda dapat memakai penunjuk laser, pena, stabilo, dan penghapus; coretan tampil di kedua jendela dan tetap di slide-nya sampai peragaan selesai."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "The slide show plays transitions (fade, push, wipe, split, cover and more) and click-by-click animations, and the presenter view shows what the next click will bring.",
+          "id": "Peragaan slide kini memutar transisi (pudar, dorong, sapu, belah, tutup, dan lainnya) serta animasi per klik, dan tampilan penyaji menunjukkan apa yang muncul pada klik berikutnya."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "The Speaker notes button has its icon again.",
+          "id": "Tombol Catatan Pembicara kembali memiliki ikon."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI, a hosted AI provider: sign in with a Paparan account and use every AI feature without an API key, paid with credits. Your own API key and Ollama stay free.",
+          "id": "Paparan AI, penyedia AI yang siap pakai: masuk dengan akun Paparan dan gunakan semua fitur AI tanpa kunci API, dibayar dengan kredit. Kunci API sendiri dan Ollama tetap gratis."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "AI agents can now build and check designed slide decks, Word documents and Excel workbooks from the command line or MCP, including charts, tables, styles and checks for layout and formula problems.",
+          "id": "Agen AI kini dapat membuat dan memeriksa slide, dokumen Word, dan buku kerja Excel yang tertata rapi lewat baris perintah atau MCP, termasuk bagan, tabel, gaya, serta pemeriksaan masalah tata letak dan rumus."
+        }
+      ]
+    },
+    {
+      "version": "0.23.0",
+      "date": "2026-11-23",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Password-protected Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) and OpenDocument files open after you type the password, and stay protected with the same password when saved. kantor convert handles them too. Old .doc, .xls and .ppt encryption is not supported yet.",
+          "id": "Berkas Word, Excel dan PowerPoint (.docx, .xlsx, .pptx) serta OpenDocument yang dilindungi kata sandi kini dapat dibuka setelah Anda memasukkan kata sandinya, dan tetap terlindungi dengan kata sandi yang sama saat disimpan. kantor convert juga mendukungnya. Enkripsi .doc, .xls dan .ppt lama belum didukung."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "AI clients connected through the MCP server can open password-protected documents by passing the password.",
+          "id": "Klien AI yang terhubung lewat server MCP kini dapat membuka dokumen yang dilindungi kata sandi dengan menyertakan kata sandinya."
+        }
+      ]
+    },
+    {
+      "version": "0.22.0",
+      "date": "2026-11-23",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "OpenDocument text and presentation files open from Open With and convert with kantor convert to .docx, .pptx or PDF.",
+          "id": "Berkas teks dan presentasi OpenDocument kini dapat dibuka lewat Open With dan dikonversi dengan kantor convert ke .docx, .pptx atau PDF."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Docs opens OpenDocument text (.odt, .ott, .fodt) from LibreOffice, OpenOffice and Google Docs as an unsaved copy that saves as .docx, keeping text, styles, lists, tables, headers and footers, pictures, footnotes, comments and tracked changes.",
+          "id": "Docs kini dapat membuka teks OpenDocument (.odt, .ott, .fodt) dari LibreOffice, OpenOffice dan Google Docs sebagai salinan yang disimpan ke .docx, lengkap dengan teks, gaya, daftar, tabel, header dan footer, gambar, catatan kaki, komentar, dan perubahan terlacak."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Slides opens OpenDocument presentations (.odp, .otp) as an unsaved copy that saves as .pptx, with masters, placeholders, shapes, fills, pictures, tables, groups, speaker notes and hidden slides. Anything left out is shown in the status bar.",
+          "id": "Slides kini dapat membuka presentasi OpenDocument (.odp, .otp) sebagai salinan yang disimpan ke .pptx, lengkap dengan master, placeholder, bentuk, isian, gambar, tabel, grup, catatan pembicara, dan slide tersembunyi. Bagian yang tidak terbawa ditampilkan di bilah status."
+        }
+      ]
+    },
+    {
+      "version": "0.21.1",
+      "date": "2026-11-21",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Mail merge now matches Word: an Address Block with a country rule puts the name on its own line, and a Russian Greeting Line for a recipient without a title says \"Уважаемый(ая)\".",
+          "id": "Gabung surat kini sama dengan Word: Address Block dengan aturan negara menaruh nama di barisnya sendiri, dan Greeting Line berbahasa Rusia untuk penerima tanpa gelar menulis \"Уважаемый(ая)\"."
+        }
+      ]
+    },
+    {
+      "version": "0.21.0",
+      "date": "2026-11-21",
+      "notes": [
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Sign with Provider now signs password-protected PDFs, in the app and in Batch, and the signed copy keeps its password.",
+          "id": "Sign with Provider kini dapat menandatangani PDF yang dilindungi kata sandi, di aplikasi maupun di Batch, dan salinan yang ditandatangani tetap memakai kata sandinya."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Add e-Meterai can stamp a password-protected PDF as an unprotected copy using the owner password, while the original stays protected. Files are checked before anything is sent, so no e-Meterai is spent on a request that would fail.",
+          "id": "Add e-Meterai kini dapat membubuhkan e-Meterai pada PDF yang dilindungi kata sandi sebagai salinan tanpa kata sandi, menggunakan kata sandi pemilik, sementara berkas aslinya tetap terlindungi. Berkas diperiksa sebelum dikirim, sehingga tidak ada e-Meterai yang terbuang untuk permintaan yang akan gagal."
+        }
+      ]
+    },
+    {
+      "version": "0.20.0",
+      "date": "2026-11-21",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Mail merge gets Address Block and Greeting Line, as in Word, with previews and addresses laid out by each recipient's country. Match Fields recognises your list's columns, Indonesian names like Nama, Alamat and Kota included.",
+          "id": "Gabung surat kini memiliki Address Block dan Greeting Line seperti di Word, dengan pratinjau dan format alamat sesuai negara tiap penerima. Match Fields mengenali kolom daftar Anda, termasuk nama kolom berbahasa Indonesia seperti Nama, Alamat dan Kota."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Fixed several mail merge problems: Word templates in other languages lost field matches, line breaks in Address Block formats and multi-line values were dropped, CSV phone numbers starting with + became formulas, and merged pictures got duplicate ids.",
+          "id": "Memperbaiki beberapa masalah gabung surat: templat Word berbahasa lain kehilangan pencocokan kolom, baris baru pada format Address Block dan nilai multi-baris hilang, nomor telepon CSV yang diawali + menjadi rumus, dan gambar hasil gabung memiliki id ganda."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Password-protected PDFs can be signed with your certificate, in the app, from the command line and in Batch, and keep their password and encryption. The signature checker checks protected PDFs too.",
+          "id": "PDF yang dilindungi kata sandi kini dapat ditandatangani dengan sertifikat Anda, di aplikasi, dari baris perintah, maupun di Batch, dan tetap memakai kata sandi serta enkripsinya. Pemeriksa tanda tangan juga dapat memeriksa PDF yang terlindungi."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Batch takes a password for protected files, one for all or each file's own from a table. Passwords are never saved.",
+          "id": "Batch kini menerima kata sandi untuk berkas yang terlindungi, satu untuk semua atau masing-masing dari tabel. Kata sandi tidak pernah disimpan."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Add e-Meterai stamps an Indonesian e-Meterai through your VIDA or Mekari Sign account, and Sign with Provider makes a certified signature through Xignature, sending only the document's hash. Set up accounts in e-Sign Providers; credentials stay in the system keychain.",
+          "id": "Add e-Meterai kini membubuhkan e-Meterai melalui akun VIDA atau Mekari Sign Anda, dan Sign with Provider membuat tanda tangan elektronik tersertifikasi melalui Xignature dengan hanya mengirim hash dokumen. Atur akun di e-Sign Providers; kredensial disimpan di keychain sistem."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Batch has Add e-Meterai and Sign with Provider steps, and the same works from the command line.",
+          "id": "Batch kini memiliki langkah Add e-Meterai dan Sign with Provider, yang juga tersedia dari baris perintah."
+        },
+        {
+          "app": "pdf",
+          "type": "fix",
+          "en": "Fixed the signature checker wrongly reporting a change (and an invalid earlier signature) when a visible signature was added on a page with a named destination. Add e-Meterai now refuses files it can't stamp before sending them to the provider.",
+          "id": "Memperbaiki pemeriksa tanda tangan yang keliru melaporkan perubahan (dan tanda tangan sebelumnya tidak valid) saat tanda tangan terlihat ditambahkan pada halaman yang memiliki tujuan bernama. Add e-Meterai kini menolak berkas yang tidak dapat dibubuhi sebelum mengirimnya ke penyedia."
+        }
+      ]
+    },
+    {
+      "version": "0.19.0",
+      "date": "2026-11-20",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Mail merge, as in Word's Mailings tab: pick recipients from a spreadsheet or CSV, filter and sort them, insert merge fields, preview each record, then merge into one document, one .docx or PDF per person, or print. Word's merge fields and rules work, and templates open in Word with their recipients.",
+          "id": "Gabung surat seperti tab Mailings di Word: pilih penerima dari spreadsheet atau CSV, filter dan urutkan, sisipkan kolom gabung, pratinjau tiap data, lalu gabungkan ke satu dokumen, satu .docx atau PDF per orang, atau langsung cetak. Kolom dan aturan gabung Word berfungsi, dan templat terbuka di Word beserta penerimanya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "kantor docs merge runs a mail merge from the command line, with sheet, filter and sort options.",
+          "id": "kantor docs merge menjalankan gabung surat dari baris perintah, dengan opsi sheet, filter dan urutan."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Number formats in fields now show # places without a digit as spaces, as Word does.",
+          "id": "Format angka dalam kolom kini menampilkan tempat # tanpa digit sebagai spasi, seperti Word."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "kantor sheets merge fills {{Field}} placeholders in a workbook from each row of a table, giving one .xlsx or PDF per row.",
+          "id": "kantor sheets merge mengisi placeholder {{Field}} dalam workbook dari tiap baris tabel, menghasilkan satu .xlsx atau PDF per baris."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "kantor slides merge fills {{Field}} placeholders in a presentation per row, for certificates and name cards, as .pptx or PDF.",
+          "id": "kantor slides merge mengisi placeholder {{Field}} dalam presentasi per baris, cocok untuk sertifikat dan kartu nama, dalam bentuk .pptx atau PDF."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Sign with Certificate signs a PDF with your own certificate (.p12/.pfx file, USB token or smart card, or the system store), as Acrobat does: visible or invisible, with time stamp and long-term validation, keeping earlier signatures valid. kantor pdf sign does it from the command line.",
+          "id": "Sign with Certificate menandatangani PDF dengan sertifikat Anda sendiri (berkas .p12/.pfx, token USB atau smart card, atau penyimpanan sistem) seperti Acrobat: terlihat atau tidak, dengan stempel waktu dan validasi jangka panjang, tanpa membatalkan tanda tangan sebelumnya. kantor pdf sign melakukannya dari baris perintah."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Tools > Batch runs the same steps on many PDFs: place a stamp or signature picture, fill forms from a table, add page numbers or a watermark, flatten, and sign with your certificate. Originals are never overwritten and signed files stay valid. Also from the command line.",
+          "id": "Alat > Batch menjalankan langkah yang sama pada banyak PDF: menempatkan stempel atau gambar tanda tangan, mengisi formulir dari tabel, menambahkan nomor halaman atau watermark, meratakan anotasi, dan menandatangani dengan sertifikat. Berkas asli tidak pernah ditimpa dan tanda tangan tetap valid. Juga tersedia dari baris perintah."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "The signature checker trusts BSrE's root, so Indonesian government documents signed through BSrE show a trusted certificate chain.",
+          "id": "Pemeriksa tanda tangan kini memercayai root BSrE, sehingga dokumen pemerintah Indonesia yang ditandatangani melalui BSrE menampilkan rantai sertifikat tepercaya."
+        },
+        {
+          "app": "pdf",
+          "type": "fix",
+          "en": "Fixed saves onto damaged or signed PDFs that other readers could not follow, or that signature checkers flagged as suspicious changes.",
+          "id": "Memperbaiki penyimpanan pada PDF rusak atau bertanda tangan yang tidak dapat dibaca dengan benar oleh aplikasi lain, atau dianggap perubahan mencurigakan oleh pemeriksa tanda tangan."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "The MCP server's mail merge tool lets AI agents run mail merges in Docs, Sheets and Slides.",
+          "id": "Alat gabung surat di server MCP kini memungkinkan agen AI menjalankan gabung surat di Docs, Sheets dan Slides."
+        }
+      ]
+    },
+    {
+      "version": "0.18.0",
+      "date": "2026-11-20",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Bold and other weights of fonts installed only as variable fonts (Inter, Plus Jakarta Sans) now show on screen and in PDFs in Docs, Sheets and Slides, and font names like \"Inter SemiBold\" pick the right weight.",
+          "id": "Huruf tebal dan ketebalan lain dari font yang hanya terpasang sebagai font variabel (Inter, Plus Jakarta Sans) kini tampil di layar dan di PDF pada Docs, Sheets dan Slides, dan nama font seperti \"Inter SemiBold\" memakai ketebalan yang tepat."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "New presentations include the Title Only and Blank layouts, as in PowerPoint.",
+          "id": "Presentasi baru kini memiliki layout Title Only dan Blank, seperti PowerPoint."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "kantor slides build turns a JSON description into a full .pptx deck with shapes, text, pictures, tables and backgrounds, without opening a window. kantor slides list and edit inspect and change existing files.",
+          "id": "kantor slides build mengubah deskripsi JSON menjadi presentasi .pptx lengkap dengan bentuk, teks, gambar, tabel dan latar, tanpa membuka jendela. kantor slides list dan edit dapat memeriksa dan mengubah berkas yang ada."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Comment on PDFs: highlight, underline and strike out text, sticky notes, text boxes, pen, shapes and arrows. The Comments panel lists everyone's comments with replies and status, and comments from Acrobat can be edited too.",
+          "id": "Kini Anda dapat memberi komentar pada PDF: stabilo, garis bawah dan coret teks, catatan tempel, kotak teks, pena, bentuk dan panah. Panel Komentar menampilkan semua komentar beserta balasan dan statusnya, dan komentar dari Acrobat juga dapat diedit."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Fill in PDF forms (text fields, check boxes, radio buttons, drop-downs, list boxes), and use Fill & Sign to add text, dates, marks and a drawn, typed or picture signature.",
+          "id": "Kini Anda dapat mengisi formulir PDF (kolom teks, kotak centang, tombol radio, menu tarik-turun, kotak daftar), dan memakai Fill & Sign untuk menambahkan teks, tanggal, tanda, serta tanda tangan yang digambar, diketik atau dari gambar."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Add Image / Stamp places a picture such as a company stamp with a transparent background, on one page or many. Your signatures and stamps are remembered in My Signatures & Stamps.",
+          "id": "Add Image / Stamp menempatkan gambar seperti stempel perusahaan berlatar transparan, pada satu atau banyak halaman. Tanda tangan dan stempel Anda disimpan di My Signatures & Stamps."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Digitally signed PDFs, such as ones with an e-Meterai, stay valid when you add comments, stamps or form entries. Changes that would break a signature are saved as a copy after a warning.",
+          "id": "PDF bertanda tangan digital, misalnya yang memiliki e-Meterai, tetap valid saat Anda menambahkan komentar, stempel atau isian formulir. Perubahan yang akan merusak tanda tangan disimpan sebagai salinan setelah peringatan."
+        },
+        {
+          "app": "pdf",
+          "type": "fix",
+          "en": "Fixed PDFs from some generators losing everything drawn on a page when saved.",
+          "id": "Memperbaiki PDF dari beberapa aplikasi yang kehilangan seluruh isi halamannya saat disimpan."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "AI agents can build and edit decks through new MCP tools that add shapes, pictures, tables and backgrounds, group and restack shapes, and write a whole presentation at once.",
+          "id": "Agen AI kini dapat membuat dan mengedit presentasi lewat alat MCP baru untuk menambahkan bentuk, gambar, tabel dan latar, mengelompokkan dan mengatur urutan bentuk, serta menulis seluruh presentasi sekaligus."
+        }
+      ]
+    },
+    {
+      "version": "0.17.0",
+      "date": "2026-11-19",
+      "notes": [
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Kantor gets a fourth app, a PDF viewer: open PDFs from the system, File > Open or by dragging, zoom, search, select and copy text, follow links, see thumbnails and bookmarks, and print. Password-protected PDFs ask for the password.",
+          "id": "Kantor kini memiliki aplikasi keempat, penampil PDF: buka PDF dari sistem, Berkas > Buka atau dengan menyeret, perbesar, cari, pilih dan salin teks, ikuti tautan, lihat thumbnail dan bookmark, lalu cetak. PDF yang dilindungi kata sandi akan meminta kata sandinya."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Page tools: reorder, rotate, delete, duplicate, extract and insert pages, plus Combine Files, Split Document, Add Page Numbers, Watermark and Reduce File Size, all with Undo and safe saves.",
+          "id": "Alat halaman: urutkan ulang, putar, hapus, duplikat, ekstrak dan sisipkan halaman, serta Combine Files, Split Document, Add Page Numbers, Watermark dan Reduce File Size, semuanya dengan Urungkan dan penyimpanan yang aman."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Signed PDFs are checked when they open, like Acrobat's signature panel: who signed, when, whether the document changed since and whether the certificate is trusted, with Indonesia's root CA built in. kantor pdf verify gives the same report for scripts.",
+          "id": "PDF bertanda tangan kini diperiksa saat dibuka, seperti panel tanda tangan Acrobat: siapa penandatangannya, kapan, apakah dokumen berubah sejak itu, dan apakah sertifikatnya tepercaya, dengan Root CA Indonesia sudah tersedia. kantor pdf verify memberi laporan yang sama untuk skrip."
+        },
+        {
+          "app": "pdf",
+          "type": "feat",
+          "en": "Arabic and Hebrew text is searched and copied in reading order, and text drawn twice for a bold effect is copied once.",
+          "id": "Teks Arab dan Ibrani kini dicari dan disalin sesuai urutan baca, dan teks yang digambar dua kali untuk efek tebal disalin satu kali saja."
+        }
+      ]
+    },
+    {
+      "version": "0.16.0",
+      "date": "2026-11-19",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor opens files from the system: Open With, double-click, the Dock icon on macOS, and several selected files at once on Linux.",
+          "id": "Kantor kini dapat membuka berkas dari sistem: Open With, klik ganda, ikon Dock di macOS, dan beberapa berkas sekaligus di Linux."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Drag files onto a Kantor window to open them in tabs. A PNG or JPEG dropped on a document or presentation is inserted as a picture, and a file Kantor can't open gets a clear message.",
+          "id": "Seret berkas ke jendela Kantor untuk membukanya di tab. PNG atau JPEG yang dijatuhkan ke dokumen atau presentasi disisipkan sebagai gambar, dan berkas yang tidak dapat dibuka akan menampilkan pesan yang jelas."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Pictures and shapes with Square, Tight or Through wrapping that don't fit at the bottom of a page now move to the next page with their paragraph, as in Word 2013 and later. Older compatibility-mode documents keep the old layout.",
+          "id": "Gambar dan bentuk dengan wrapping Square, Tight atau Through yang tidak muat di bagian bawah halaman kini pindah ke halaman berikutnya bersama paragrafnya, seperti Word 2013 ke atas. Dokumen dengan mode kompatibilitas lama tetap memakai tata letak lama."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "SmartArt in the text gets Layout Options to make it floating or put it back in line, and inline SmartArt and pictures can be dragged to another spot in the text, as in Word.",
+          "id": "SmartArt dalam teks kini memiliki Layout Options untuk menjadikannya mengambang atau mengembalikannya sebaris, dan SmartArt serta gambar sebaris dapat diseret ke posisi lain dalam teks, seperti Word."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Saving a workbook now keeps its own theme, so fonts and the styles of pictures, shapes and charts no longer change in Excel after a save. Picture-style borders are drawn, and names pointing at a deleted sheet keep their cell part.",
+          "id": "Menyimpan workbook kini mempertahankan temanya sendiri, sehingga font dan gaya gambar, bentuk serta bagan tidak lagi berubah di Excel setelah disimpan. Batas dari gaya gambar kini digambar, dan nama yang merujuk sheet terhapus tetap menyimpan bagian selnya."
+        }
+      ]
+    },
+    {
+      "version": "0.15.0",
+      "date": "2026-11-19",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Pattern fills no longer show faint seams at display scales like 125% and 150%, in Docs, Sheets and Slides. On Linux, the first mouse-wheel notch after the pointer enters the window now scrolls.",
+          "id": "Isian pola tidak lagi menampilkan garis samar pada skala tampilan seperti 125% dan 150%, di Docs, Sheets dan Slides. Di Linux, putaran roda tetikus pertama setelah penunjuk masuk ke jendela kini menggulir."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Docs draws pictures inside SmartArt picture layouts, cuts pictures in the text to their shape with a border along it, and draws SmartArt placed in line with the text, which can now be selected, edited and resized.",
+          "id": "Docs kini menggambar foto di dalam layout SmartArt bergambar, memotong gambar dalam teks sesuai bentuknya beserta garis tepinya, dan menggambar SmartArt yang sebaris dengan teks, yang kini dapat dipilih, diedit dan diubah ukurannya."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Fixed Top and Bottom objects running off the page (they now move to the next page as in Word), slow scrolling and PDF export with shadowed pictures, and some SmartArt captions printing as black boxes.",
+          "id": "Memperbaiki objek Top and Bottom yang keluar dari halaman (kini pindah ke halaman berikutnya seperti Word), gulir dan ekspor PDF yang lambat pada gambar berbayangan, serta beberapa keterangan SmartArt yang tercetak sebagai kotak hitam."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Formulas pointing at a deleted sheet now show #REF! as in Excel. Picture borders follow the picture's shape, and sheets copied with Move or Copy keep their pictures' shapes and outlines.",
+          "id": "Rumus yang merujuk sheet terhapus kini menampilkan #REF! seperti Excel. Batas gambar mengikuti bentuk gambarnya, dan sheet yang disalin dengan Move or Copy tetap mempertahankan bentuk dan garis tepi gambarnya."
+        }
+      ]
+    },
+    {
+      "version": "0.14.0",
+      "date": "2026-11-18",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Pictures cut to a shape show only inside that shape on screen in every app, pattern fills stay upright on turned shapes, and rows and buttons no longer light up beside an open menu.",
+          "id": "Gambar yang dipotong sesuai bentuk kini hanya tampil di dalam bentuknya di semua aplikasi, isian pola tetap tegak pada bentuk yang diputar, dan baris serta tombol tidak lagi menyala di samping menu yang terbuka."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "In a section with columns, the ruler shows the space between columns; drag its edges to change widths and spacing.",
+          "id": "Pada bagian berkolom, penggaris kini menampilkan jarak antarkolom; seret tepinya untuk mengubah lebar dan jaraknya."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Columns now lay out footnotes at their column's width and drop extra space at the top of each column, as Word does. Exact line spacing keeps its height with tall inline pictures.",
+          "id": "Kolom kini menata catatan kaki selebar kolomnya dan menghapus spasi berlebih di bagian atas tiap kolom, seperti Word. Spasi baris Exactly tetap mempertahankan tingginya meski berisi gambar sebaris yang tinggi."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets uses Excel's cell sizes (64 px columns, 20 px rows), so shapes, pictures and charts keep their proportions and cover the same cells as in Excel, while scrolling stays smooth.",
+          "id": "Sheets kini memakai ukuran sel Excel (kolom 64 px, baris 20 px), sehingga bentuk, gambar dan bagan mempertahankan proporsinya dan menutupi sel yang sama seperti di Excel, dengan gulir tetap lancar."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets draws sparklines, chart sheets zoom, and average rules in conditional formatting offer all of Excel's choices. .xlsb files bring Excel 2010 data bars and icon sets.",
+          "id": "Sheets kini menggambar sparkline, sheet bagan dapat diperbesar, dan aturan rata-rata pada pemformatan bersyarat menyediakan semua pilihan Excel. Berkas .xlsb kini membawa data bar dan set ikon Excel 2010."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed Ctrl+mouse wheel scrolling instead of zooming, cell editing in the grid's default font instead of the cell's, dialog cards not closing with Escape, and more .ods and .xls formulas importing as plain values.",
+          "id": "Memperbaiki Ctrl+roda tetikus yang menggulir alih-alih memperbesar, pengeditan sel yang memakai font bawaan grid alih-alih font sel, kartu dialog yang tidak tertutup dengan Escape, serta lebih banyak rumus .ods dan .xls yang diimpor hanya sebagai nilai."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "SmartArt gets the Circular Picture Callout layout in Slides and Docs, which resizes, takes new items and mirrors for right-to-left.",
+          "id": "SmartArt kini memiliki layout Circular Picture Callout di Slides dan Docs, yang dapat diubah ukurannya, ditambah item, dan dicerminkan untuk kanan-ke-kiri."
+        }
+      ]
+    },
+    {
+      "version": "0.13.0",
+      "date": "2026-11-18",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Pattern fills are drawn in shapes, text boxes and charts in all three apps, and charts inside grouped shapes are drawn and kept.",
+          "id": "Isian pola kini digambar pada bentuk, kotak teks dan bagan di ketiga aplikasi, dan bagan di dalam bentuk yang dikelompokkan kini digambar dan dipertahankan."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Menus and dialog cards no longer leave a stale hover highlight beside them, and unchecked checkboxes are easier to see in dark themes.",
+          "id": "Menu dan kartu dialog tidak lagi meninggalkan sorotan di sampingnya, dan kotak centang yang tidak dicentang lebih mudah terlihat di tema gelap."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Docs lays out section columns as Word does, with a Columns button, a More Columns dialog, column breaks (Ctrl+Shift+Enter) and indexes in columns. .doc and .rtf files keep their columns.",
+          "id": "Docs kini menata kolom bagian seperti Word, dengan tombol Kolom, dialog More Columns, pemisah kolom (Ctrl+Shift+Enter) dan indeks berkolom. Berkas .doc dan .rtf tetap mempertahankan kolomnya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets gets zoom from 10% to 400%, saved with each sheet, using the slider, Ctrl+mouse wheel or Ctrl+= and Ctrl+-. Page Break Preview opens at 60% as in Excel.",
+          "id": "Sheets kini dapat diperbesar dari 10% hingga 400%, tersimpan per sheet, lewat penggeser, Ctrl+roda tetikus atau Ctrl+= dan Ctrl+-. Page Break Preview terbuka di 60% seperti Excel."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Imports bring .xlsb conditional formatting, .xls formulas with 3-D references, and .ods custom shapes and arcs. Format Shape offers 48 pattern fills.",
+          "id": "Impor kini membawa pemformatan bersyarat .xlsb, rumus .xls dengan referensi 3-D, serta bentuk kustom dan busur .ods. Format Shape menyediakan 48 isian pola."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Manage Rules shows previews of icon sets, data bars and colour scales, and .ods shapes keep their size.",
+          "id": "Manage Rules kini menampilkan pratinjau set ikon, data bar dan skala warna, dan bentuk dari .ods tetap mempertahankan ukurannya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Organization Chart SmartArt places assistants and hanging layouts as PowerPoint does, and six more picture layouts are laid out again when resized or edited, in Slides and Docs.",
+          "id": "SmartArt Organization Chart kini menempatkan asisten dan layout menggantung seperti PowerPoint, dan enam layout bergambar lainnya kini ditata ulang saat diubah ukuran atau diedit, di Slides dan Docs."
+        }
+      ]
+    },
+    {
+      "version": "0.12.0",
+      "date": "2026-11-17",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The Linux AppImages and tarballs now run on older systems: Ubuntu 22.04, Debian 12, RHEL 9, Fedora 35 or later (glibc 2.34 instead of 2.39).",
+          "id": "AppImage dan tarball Linux kini berjalan di sistem yang lebih lama: Ubuntu 22.04, Debian 12, RHEL 9, Fedora 35 atau yang lebih baru (glibc 2.34, sebelumnya 2.39)."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "WMF, EMF, Mac PICT and BMP pictures are now drawn in Docs, Slides and Sheets instead of an empty box, including in .doc, .ppt, .xls, .ods and .rtf imports. They go into PDFs as sharp vector graphics and load in the background.",
+          "id": "Gambar WMF, EMF, Mac PICT, dan BMP kini tampil di Docs, Slides, dan Sheets, tidak lagi berupa kotak kosong, termasuk saat mengimpor .doc, .ppt, .xls, .ods, dan .rtf. Di PDF, gambar ini tetap tajam sebagai grafik vektor dan dimuat di latar belakang."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "3-D charts are now drawn in real 3-D in every app, on screen and in PDFs: boxes, ribbons, slabs, tilted pies and surface meshes, with data labels and cylinder, cone and pyramid shapes. Date axes space their points by date.",
+          "id": "Bagan 3-D kini digambar benar-benar 3-D di semua aplikasi, di layar maupun di PDF: kotak, pita, lempeng, pai miring, dan permukaan jala, lengkap dengan label data serta bentuk silinder, kerucut, dan piramida. Sumbu tanggal kini memberi jarak titik sesuai tanggal."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Text boxes with pictures and tables are edited in place, and you can insert pictures and tables into a text box. Boxes set to Resize shape to fit text grow or shrink as you type, with the text around them rewrapping live.",
+          "id": "Kotak teks yang berisi gambar dan tabel kini dapat diedit langsung, dan Anda dapat menyisipkan gambar serta tabel ke dalam kotak teks. Kotak dengan opsi ubah ukuran agar pas dengan teks kini membesar atau mengecil saat Anda mengetik, dan teks di sekitarnya ikut menyesuaikan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "More Word fields are worked out by F9: formulas (including SUM(ABOVE) in tables), IF, COMPARE, STYLEREF (each page's own heading in headers), LISTNUM, SET and indexes. Tables of contents can use bookmarks or TC entries, and Ctrl+F9 types a field's code in the text.",
+          "id": "Lebih banyak bidang Word kini dihitung dengan F9: rumus (termasuk jumlah tabel seperti SUM(ABOVE)), IF, COMPARE, STYLEREF (judul tiap halaman di header), LISTNUM, SET, dan indeks dengan judul huruf. Daftar isi dapat memakai bookmark atau entri TC, dan Ctrl+F9 kini memungkinkan Anda mengetik kode bidang langsung di teks."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Shadows are drawn blurred, 3-D bevels and extrusions are approximated, and Through wrapping lets text into the hollows of a picture's wrap outline.",
+          "id": "Bayangan kini digambar buram seperti aslinya, efek bevel dan ekstrusi 3-D ditampilkan mendekati aslinya, dan pembungkusan Through kini mengalirkan teks ke celah garis bungkus gambar."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Word 97-2003 .doc files now bring in floating objects in headers and footers, grouped and freeform shapes, curved shapes, nested tables, comment dates and tracked changes you can accept or reject.",
+          "id": "Berkas Word 97-2003 (.doc) kini membawa objek mengambang di header dan footer, bentuk grup dan bentuk bebas, bentuk melengkung, tabel bersarang, tanggal komentar, serta perubahan terlacak yang dapat Anda terima atau tolak."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "3-D references such as =SUM(Jan:Mar!B2) work as in Excel: SUM, AVERAGE, COUNT, MAX, MIN and similar functions read the same cells on every sheet in the range, and the reference follows sheets that are inserted, moved, renamed or deleted.",
+          "id": "Referensi 3-D seperti =SUM(Jan:Mar!B2) kini berfungsi seperti di Excel: SUM, AVERAGE, COUNT, MAX, MIN, dan fungsi sejenis membaca sel yang sama di setiap lembar dalam rentang, dan referensinya ikut menyesuaikan saat lembar disisipkan, dipindahkan, diganti nama, atau dihapus."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Workbooks with macros (.xlsm) keep their macros when saved. Kantor doesn't run them and tells you so, and Save As .xlsx warns that the macros would be lost and offers .xlsm instead.",
+          "id": "Buku kerja bermakro (.xlsm) kini tetap menyimpan makronya saat disimpan. Kantor tidak menjalankan makro tersebut dan memberi tahu Anda, dan Simpan Sebagai .xlsx akan memperingatkan bahwa makro akan hilang serta menawarkan .xlsm sebagai gantinya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Filter by colour, icon, top or bottom N, above or below average and dynamic dates like this week or last month. Custom Sort sorts by colour or icon, and Custom Lists lets you sort by your own lists and continue them with the fill handle.",
+          "id": "Kini Anda dapat memfilter menurut warna, ikon, N teratas atau terbawah, di atas atau di bawah rata-rata, dan tanggal dinamis seperti minggu ini atau bulan lalu. Urutan Kustom dapat mengurutkan menurut warna atau ikon, dan Daftar Kustom memungkinkan Anda mengurutkan dengan daftar sendiri serta melanjutkannya dengan gagang isi."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "The conditional formatting editor now covers icon set thresholds and icons (including No Cell Icon), every data bar option, number formats, borders and Text that is equal to rules.",
+          "id": "Editor pemformatan bersyarat kini mencakup ambang dan ikon set ikon (termasuk tanpa ikon sel), semua opsi bilah data, format angka, batas, dan aturan teks yang sama dengan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Page Break Preview shows the pages a sheet prints on. Drag a page break to move or remove it, or drag the outline to set the print area. The view and zoom are saved with each sheet.",
+          "id": "Pratinjau Hentian Halaman kini menampilkan halaman tempat lembar akan dicetak. Seret hentian halaman untuk memindahkan atau menghapusnya, atau seret garis tepinya untuk mengatur area cetak. Tampilan dan zoom disimpan untuk tiap lembar."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "The Chart panel makes combo charts (with a secondary axis) and 3-D charts, formats data label text and sets date axes. Waterfall, funnel, treemap and similar charts can change title, legend and type, and Move Chart keeps a chart's links and drawn shapes.",
+          "id": "Panel Bagan kini dapat membuat bagan kombinasi (tiap seri dengan jenisnya sendiri, dengan sumbu sekunder) dan bagan 3-D, memformat teks label data, serta mengatur sumbu tanggal. Bagan air terjun, corong, treemap, dan sejenisnya kini dapat diubah judul, legenda, dan jenisnya, dan Pindahkan Bagan tetap mempertahankan tautan serta bentuk yang digambar di bagan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Shapes show picture fills, outer shadows and 3-D effects, and Format Shape can set picture fills and shadows. Shape text linked to a cell shows the cell's current value.",
+          "id": "Bentuk kini menampilkan isian gambar, bayangan luar, dan efek 3-D, dan Format Bentuk dapat mengatur isian gambar serta bayangan. Teks bentuk yang tertaut ke sel kini menampilkan nilai sel terkini."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Pivot calculated items can name items by position (Region[2]), a pivot field can have two filters at once, a table's own formats from the file are drawn, and notes printed as displayed keep their formatting.",
+          "id": "Item terhitung pivot kini dapat menyebut item menurut posisinya (Region[2]), satu bidang pivot dapat memiliki dua filter sekaligus, format bawaan tabel dari berkas kini ditampilkan, dan catatan yang dicetak seperti tampilannya tetap mempertahankan formatnya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Imports bring much more: .xls files bring shapes, groups, more chart types and combo charts; .xlsb files bring formatting, charts, pictures, names and validation; .ods files bring freehand shapes, form controls and more pictures. Excel 5/95 files and patterned fills keep their formatting.",
+          "id": "Impor kini membawa jauh lebih banyak: berkas .xls membawa bentuk, grup, lebih banyak jenis bagan, dan bagan kombinasi; berkas .xlsb membawa format, bagan, gambar, nama, dan validasi; berkas .ods membawa bentuk bebas, kontrol formulir, dan lebih banyak gambar. Berkas Excel 5/95 dan isian berpola kini tetap mempertahankan formatnya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Change Layout for SmartArt (also in Docs) switches between lists, processes, cycles, hierarchies, Venn, matrix and pyramid layouts, keeping the text. More layouts are laid out again when resized and take new items, and box & whisker chart series can be added, removed and reordered.",
+          "id": "Ubah Tata Letak untuk SmartArt (juga di Docs) kini dapat beralih antara tata letak daftar, proses, siklus, hierarki, Venn, matriks, dan piramida dengan teks tetap terjaga. Lebih banyak tata letak kini disusun ulang saat diubah ukurannya dan dapat ditambah item, dan seri bagan kotak dan garis kini dapat ditambah, dihapus, dan diurutkan ulang."
+        }
+      ]
+    },
+    {
+      "version": "0.11.0",
+      "date": "2026-11-17",
+      "notes": [
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Text boxes are edited in place, as in Word: double-click one and type with the normal editor, with fonts, styles, lists, undo and Track Changes. Press Esc or click outside to go back. Shapes in groups work the same way.",
+          "id": "Kotak teks kini diedit langsung seperti di Word: klik dua kali lalu ketik dengan editor biasa, lengkap dengan font, gaya, daftar, Urungkan, dan Lacak Perubahan. Tekan Esc atau klik di luar untuk kembali. Bentuk di dalam grup juga dapat diedit dengan cara yang sama."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "A list started in a header, footer, note or text box now shows its bullets or numbers in Word.",
+          "id": "Memperbaiki daftar yang dibuat di header, footer, catatan, atau kotak teks agar poin atau nomornya tampil di Word."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Insert Timeline adds a timeline for a PivotTable's date fields, and Timeline Settings changes its caption, parts and style. Drag the timeline's scroll bar, and see the dates you are selecting as you drag.",
+          "id": "Sisipkan Timeline kini menambahkan timeline untuk bidang tanggal PivotTable, dan Pengaturan Timeline dapat mengubah judul, bagian yang ditampilkan, dan gayanya. Bilah gulir timeline dapat diseret, dan tanggal yang dipilih tampil saat Anda menyeret."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Waterfall, funnel, treemap, sunburst, histogram, Pareto and box & whisker charts can be moved, resized and deleted, and the Chart panel changes their data range.",
+          "id": "Bagan air terjun, corong, treemap, sunburst, histogram, Pareto, serta kotak dan garis kini dapat dipindahkan, diubah ukurannya, dan dihapus, dan rentang datanya dapat diubah di panel Bagan."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Waterfall, treemap and other newer chart types now follow rows and columns inserted or deleted before a save.",
+          "id": "Memperbaiki bagan air terjun, treemap, dan jenis bagan baru lainnya agar ikut menyesuaikan saat baris dan kolom disisipkan atau dihapus sebelum disimpan."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "The data of waterfall, funnel, treemap, sunburst, histogram, Pareto and box & whisker charts is edited in the chart data panel like other charts.",
+          "id": "Data bagan air terjun, corong, treemap, sunburst, histogram, Pareto, serta kotak dan garis kini dapat diedit di panel data bagan seperti bagan lainnya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "SmartArt text shrinks to fit its shapes when the SmartArt is laid out again (also in Docs), and Labeled Hierarchy SmartArt now supports Add Shape and Delete.",
+          "id": "Teks SmartArt kini mengecil agar pas dengan bentuknya saat SmartArt disusun ulang (juga di Docs), dan SmartArt Labeled Hierarchy kini mendukung tambah bentuk dan hapus."
+        }
+      ]
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-11-17",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Map charts (Excel's filled region maps) are drawn in Sheets, Docs and Slides, on screen and in PDFs, with colour scales, legends and region labels. When the map data can't be read, the chart lists its values instead of showing an empty box.",
+          "id": "Bagan peta (peta wilayah berwarna dari Excel) kini tampil di Sheets, Docs, dan Slides, di layar maupun di PDF, lengkap dengan skala warna, legenda, dan label wilayah. Jika data petanya tidak dapat dibaca, bagan menampilkan daftar nilainya, bukan kotak kosong."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Quitting Kantor in any way now releases the locks on open cloud files, so others no longer see them locked. Closing a cloud document with Save waits for the upload instead of warning Not synced too early.",
+          "id": "Memperbaiki kunci berkas cloud yang tertahan: keluar dari Kantor dengan cara apa pun kini melepaskan kuncinya, sehingga orang lain tidak lagi melihat berkas terkunci. Menutup dokumen cloud dengan Simpan kini menunggu unggahan selesai, tanpa peringatan belum tersinkron yang terlalu dini."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Fixed cloud sign-in problems: Sign in again now ends the old session, and a system keychain that doesn't answer no longer stalls signing in or opening files. Signing in also shows what it is doing after the browser step.",
+          "id": "Memperbaiki masalah masuk ke akun cloud: Masuk lagi kini mengakhiri sesi lama, dan keychain sistem yang tidak merespons tidak lagi menghambat proses masuk atau membuka berkas. Proses masuk kini juga menampilkan langkah yang sedang berjalan setelah tahap peramban."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Track Changes now records merging cells across columns, splitting cells and field code edits. Insert and Delete Column work in tables with merged cells.",
+          "id": "Lacak Perubahan kini mencatat penggabungan sel antarkolom, pemisahan sel, dan pengeditan kode bidang. Sisipkan dan Hapus Kolom kini berfungsi di tabel yang memiliki sel gabungan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "SmartArt items can be added and removed, and common layouts and hierarchies are laid out again when resized. Shapes show gradient fills, glows and soft edges, and objects in headers and footers can be selected, moved and resized.",
+          "id": "Item SmartArt kini dapat ditambah dan dihapus, dan tata letak umum serta hierarki disusun ulang saat diubah ukurannya. Bentuk kini menampilkan isian gradasi, cahaya, dan tepi lembut, dan objek di header serta footer dapat dipilih, dipindahkan, dan diubah ukurannya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Insert Slicer adds slicers for PivotTables and tables, and Slicer Settings changes their caption, sorting, style and columns. Timelines now filter their PivotTables, and slicers and timelines print and export to PDF.",
+          "id": "Sisipkan Slicer kini menambahkan slicer untuk PivotTable dan tabel, dan Pengaturan Slicer dapat mengubah judul, urutan, gaya, dan kolomnya. Timeline kini memfilter PivotTable-nya, dan slicer serta timeline ikut tercetak dan diekspor ke PDF."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "SmartArt hierarchies such as Organization Chart are laid out again when resized, and Add Shape (after, before, above, below) and Delete work as in PowerPoint.",
+          "id": "Hierarki SmartArt seperti Organization Chart kini disusun ulang saat diubah ukurannya, dan tambah bentuk (setelah, sebelum, di atas, di bawah) serta hapus berfungsi seperti di PowerPoint."
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-11-16",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Cloud drives can sign in with your organisation's single sign-on instead of an app password, in the browser or with a code on another device. Drives using your organisation's own certificate work once it is installed on the computer.",
+          "id": "Drive cloud kini dapat masuk dengan masuk tunggal (SSO) organisasi Anda, bukan kata sandi aplikasi, melalui peramban atau dengan kode di perangkat lain. Drive yang memakai sertifikat milik organisasi kini dapat digunakan setelah sertifikatnya dipasang di komputer."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Waterfall, funnel, treemap, sunburst, histogram, Pareto, box & whisker, surface, pie of pie and bar of pie charts are now drawn in Slides, Sheets and Docs instead of a placeholder.",
+          "id": "Bagan air terjun, corong, treemap, sunburst, histogram, Pareto, kotak dan garis, permukaan, pai dari pai, dan batang dari pai kini tampil di Slides, Sheets, dan Docs, tidak lagi berupa tempat penampung."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "A cloud file that was open when Kantor crashed now opens editable again instead of being locked by yourself.",
+          "id": "Memperbaiki berkas cloud yang sedang terbuka saat Kantor mogok agar dapat diedit lagi, tidak lagi terkunci oleh diri Anda sendiri."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "SmartArt and text in grouped shapes are drawn and can be edited with a double-click, and radar, bubble, stock and 3-D charts are drawn too.",
+          "id": "SmartArt dan teks di dalam bentuk grup kini tampil dan dapat diedit dengan klik dua kali, dan bagan radar, gelembung, saham, serta 3-D kini juga ditampilkan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Tables: Merge Cells and Split Cells, Table Properties for alignment and indent, and centred or right-aligned tables placed as in Word. Track Changes covers column inserts and deletes, merges down a column and table formatting.",
+          "id": "Tabel: Gabungkan Sel dan Pisahkan Sel, Properti Tabel untuk perataan dan indentasi, serta tabel rata tengah atau rata kanan kini ditempatkan seperti di Word. Lacak Perubahan kini mencakup penyisipan dan penghapusan kolom, penggabungan sel ke bawah, dan format tabel."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Field codes are typed directly in the text when codes are shown (Alt+F9), and nested fields show their own codes in braces, as in Word.",
+          "id": "Kode bidang kini diketik langsung di teks saat kode ditampilkan (Alt+F9), dan bidang bersarang menampilkan kodenya sendiri dalam kurung kurawal, seperti di Word."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Fixed text running under the corners of turned pictures, a page reference left behind when rejecting a tracked table of contents line, and the text popover always being titled Text box.",
+          "id": "Memperbaiki teks yang masuk ke bawah sudut gambar yang diputar, referensi halaman yang tertinggal saat menolak baris daftar isi terlacak, dan judul popover teks yang selalu bertuliskan Kotak teks."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "IMAGE and WEBSERVICE formulas download from the internet, as in Excel. Workbooks that download ask first with an Allow or Block bar, and IMAGE pictures are drawn in their cells and saved in the file to show offline.",
+          "id": "Rumus IMAGE dan WEBSERVICE kini mengunduh dari internet, seperti di Excel. Buku kerja yang melakukan unduhan akan meminta izin terlebih dahulu melalui bilah Izinkan atau Blokir, dan gambar IMAGE ditampilkan di selnya serta disimpan di berkas agar tetap tampil saat luring."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Create your own table styles and PivotTable styles with New Table Style and New PivotTable Style, and add calculated items to pivot tables. Slicers in files can now be clicked to filter.",
+          "id": "Kini Anda dapat membuat gaya tabel dan gaya PivotTable sendiri dengan Gaya Tabel Baru dan Gaya PivotTable Baru, serta menambahkan item terhitung ke PivotTable. Slicer di dalam berkas kini dapat diklik untuk memfilter."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Long text overflows into empty neighbouring cells, as in Excel. Numbers follow your regional format, so the Indonesian interface shows 1.234,50 and accepts typed numbers that way.",
+          "id": "Teks panjang kini meluber ke sel kosong di sebelahnya, seperti di Excel. Angka mengikuti format regional Anda, sehingga antarmuka bahasa Indonesia menampilkan 1.234,50 dan menerima angka yang diketik dengan format tersebut."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Excel 97-2003 .xls files bring their Excel 2007 conditional formats (colour scales, data bars, icon sets and template rules), and compact pivot tables and indented cells are drawn indented.",
+          "id": "Berkas Excel 97-2003 (.xls) kini membawa pemformatan bersyarat Excel 2007 (skala warna, bilah data, set ikon, dan aturan templat), dan PivotTable ringkas serta sel berindentasi kini ditampilkan menjorok."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Workbooks with their own table styles no longer need repairing in Excel after saving, and reversed icon sets from .ods or .xls files keep their order.",
+          "id": "Memperbaiki buku kerja dengan gaya tabel sendiri agar tidak perlu diperbaiki di Excel setelah disimpan, dan set ikon terbalik dari berkas .ods atau .xls kini tetap mempertahankan urutannya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "SmartArt in common layouts is laid out again when resized instead of being stretched, and items can be added with Add Shape After or Before and removed with Delete. SmartArt shapes can also be turned with their handle.",
+          "id": "SmartArt dengan tata letak umum kini disusun ulang saat diubah ukurannya, tidak lagi diregangkan, dan item dapat ditambah dengan Tambahkan Bentuk Setelahnya atau Sebelumnya serta dihapus dengan Delete. Bentuk SmartArt juga dapat diputar dengan gagangnya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "East Asian vertical text uses the font's vertical glyph forms, so brackets, the long vowel mark and punctuation are drawn upright as in PowerPoint.",
+          "id": "Teks vertikal Asia Timur kini memakai bentuk glif vertikal dari font, sehingga tanda kurung, tanda vokal panjang, dan tanda baca tampil tegak seperti di PowerPoint."
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-11-16",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Strict Open XML files now open in Docs, Sheets and Slides instead of being refused, and are saved in the standard format every Office version opens.",
+          "id": "Berkas Strict Open XML kini dapat dibuka di Docs, Sheets, dan Slides, tidak lagi ditolak, dan disimpan dalam format standar yang dapat dibuka semua versi Office."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Floating pictures, shapes, text boxes, groups and charts from Word are laid out with text wrapping around them. Select, move, resize or delete them, and pick Layout Options from the button beside them, as in Word.",
+          "id": "Gambar, bentuk, kotak teks, grup, dan bagan mengambang dari Word kini ditata dengan teks yang membungkus di sekelilingnya. Anda dapat memilih, memindahkan, mengubah ukuran, atau menghapusnya, serta memilih Opsi Tata Letak dari tombol di sampingnya, seperti di Word."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Headers, footers, footnotes and endnotes are edited right on the page. A Header & Footer bar sets different first and odd or even pages and page numbers, and Format Page Numbers sets the numbering style. Long footnotes continue on the next page.",
+          "id": "Header, footer, catatan kaki, dan catatan akhir kini diedit langsung di halaman. Bilah Header & Footer mengatur halaman pertama berbeda, halaman ganjil dan genap, serta nomor halaman, dan Format Nomor Halaman mengatur gaya penomoran. Catatan kaki yang panjang kini berlanjut ke halaman berikutnya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Word fields show their results: tables of contents, cross-references, captions and dates. F9 and Update Table refresh them, Alt+F9 shows field codes, and Insert Field, Insert Bookmark and Insert Cross-reference are new. Such files now save in place.",
+          "id": "Bidang Word kini menampilkan hasilnya: daftar isi, referensi silang, keterangan, dan tanggal. F9 dan Perbarui Tabel menyegarkannya, Alt+F9 menampilkan kode bidang, dan kini ada Sisipkan Bidang, Sisipkan Bookmark, serta Sisipkan Referensi Silang. Berkas seperti ini kini dapat disimpan langsung tanpa nama baru."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Comments can be replied to, resolved and reopened, with threads that round-trip with Word 365.",
+          "id": "Komentar kini dapat dibalas, diselesaikan, dan dibuka kembali, dengan utas yang tetap utuh saat dibuka di Word 365."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Track Changes now covers formatting (shown in balloons), table rows, floating objects, Replace All, field updates, and headers, footers and notes. Changed lines get a change bar, and Next change goes through headers and notes too.",
+          "id": "Lacak Perubahan kini mencakup format (ditampilkan dalam balon), baris tabel, objek mengambang, Ganti Semua, pembaruan bidang, serta header, footer, dan catatan. Baris yang berubah diberi bilah perubahan, dan Perubahan berikutnya kini juga menelusuri header dan catatan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Ctrl+click follows hyperlinks, tab stops past the right margin work as in Word, and Word 97-2003 .doc files bring in floating pictures, shapes, text boxes and comments.",
+          "id": "Ctrl+klik kini membuka hyperlink, tab stop di luar margin kanan berfungsi seperti di Word, dan berkas Word 97-2003 (.doc) kini membawa gambar, bentuk, dan kotak teks mengambang serta komentar."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Fixed .docx files from some tools being saved damaged, an empty page after a page break at the end of a paragraph, and comment lines drawn too low after closing the Header & Footer bar.",
+          "id": "Memperbaiki berkas .docx dari beberapa alat yang tersimpan rusak, halaman kosong setelah hentian halaman di akhir paragraf, dan garis komentar yang tergambar terlalu rendah setelah bilah Header & Footer ditutup."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Shapes, text boxes, lines and buttons are drawn as in Excel and print with the sheet. Insert them from the Shapes menu, style them with Format Shape and format their text. Notes are drawn in their own boxes, which you can move, resize and format.",
+          "id": "Bentuk, kotak teks, garis, dan tombol kini ditampilkan seperti di Excel dan ikut tercetak. Sisipkan dari menu Bentuk, atur tampilannya dengan Format Bentuk, dan format teksnya. Catatan kini tampil di kotaknya sendiri yang dapat dipindahkan, diubah ukurannya, dan diformat."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "The Chart panel sets data labels and axis options, Move Chart puts a chart on its own chart sheet, Shift+F11 inserts a sheet, and Move or Copy brings charts, pictures, tables and shapes to the copy. Radar, bubble and stock charts are drawn too.",
+          "id": "Panel Bagan kini mengatur label data dan opsi sumbu, Pindahkan Bagan dapat menaruh bagan di lembar bagannya sendiri, Shift+F11 menyisipkan lembar, dan Pindahkan atau Salin membawa bagan, gambar, tabel, serta bentuk ke salinannya. Bagan radar, gelembung, dan saham kini juga ditampilkan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Pivot tables can group dates, numbers and selected items, add calculated fields, show values as percentages, differences, running totals or ranks, set subtotals and filters per field, and use any of the 84 built-in styles.",
+          "id": "PivotTable kini dapat mengelompokkan tanggal, angka, dan item terpilih, menambahkan bidang terhitung, menampilkan nilai sebagai persentase, selisih, total berjalan, atau peringkat, mengatur subtotal dan filter per bidang, serta memakai salah satu dari 84 gaya bawaan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "New functions: FORECAST.ETS and its companions with Excel's exact results, EUROCONVERT and FILTERXML, and GROUPBY and PIVOTBY with several functions at once. Cube, RTD, STOCKHISTORY and similar functions keep Excel's saved results.",
+          "id": "Fungsi baru: FORECAST.ETS beserta fungsi pendampingnya dengan hasil yang sama persis dengan Excel, EUROCONVERT dan FILTERXML, serta GROUPBY dan PIVOTBY dengan beberapa fungsi sekaligus. Fungsi kubus, RTD, STOCKHISTORY, dan sejenisnya kini mempertahankan hasil yang disimpan Excel."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Printing gains Insert Page Break, different first and odd or even page headers, printed notes and patterned fills. Sorts are remembered and reapplied, typed times like 9:30 PM are real times, and conditional formatting draws borders and data bar options.",
+          "id": "Pencetakan kini mendukung Sisipkan Hentian Halaman, header halaman pertama serta ganjil dan genap yang berbeda, pencetakan catatan, dan isian berpola. Pengurutan kini diingat dan dapat diterapkan ulang, waktu yang diketik seperti 9:30 PM menjadi nilai waktu, dan pemformatan bersyarat kini menampilkan batas serta opsi bilah data."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "OpenDocument .ods files open with their pictures, charts, shapes, defined names and page setup, and frozen rows taller than the window no longer stop the sheet from scrolling.",
+          "id": "Berkas OpenDocument (.ods) kini terbuka beserta gambar, bagan, bentuk, nama yang ditentukan, dan pengaturan halamannya, dan baris beku yang lebih tinggi dari jendela tidak lagi menghalangi lembar untuk digulir."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed workbooks from some non-Microsoft tools and indented .ods files not opening, table formulas lost after renaming or copying a sheet, spell check wrapping around without asking, and Manage Rules moving the wrong rule.",
+          "id": "Memperbaiki buku kerja dari beberapa alat non-Microsoft dan berkas .ods berindentasi yang tidak dapat dibuka, rumus tabel yang hilang setelah mengganti nama tabel atau menyalin lembar, pemeriksa ejaan yang kembali ke awal tanpa bertanya, dan Kelola Aturan yang memindahkan aturan yang salah."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Groups are edited as in PowerPoint: select a shape inside a group, and Group, Ungroup and Regroup from the right-click menu. Tables, charts and SmartArt can be moved, resized, copied and pasted.",
+          "id": "Grup kini diedit seperti di PowerPoint: pilih bentuk di dalam grup, lalu Kelompokkan, Pisahkan Grup, dan Kelompokkan Ulang dari menu klik kanan. Tabel, bagan, dan SmartArt kini dapat dipindahkan, diubah ukurannya, disalin, dan ditempel."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Table cells are typed into on the slide, with Tab to the next cell, draggable column and row borders, lists in cells, and rows and columns added to tables with merged cells.",
+          "id": "Sel tabel kini dapat diketik langsung di slide, dengan Tab untuk pindah ke sel berikutnya, batas kolom dan baris yang dapat diseret, daftar di dalam sel, serta penambahan baris dan kolom di tabel dengan sel gabungan."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "SmartArt text is edited in place and its shapes can be recoloured, moved and resized, or turned into ordinary shapes with Convert to Shapes. Chart data can add, delete and reorder categories and series.",
+          "id": "Teks SmartArt kini diedit langsung, dan bentuknya dapat diubah warnanya, dipindahkan, dan diubah ukurannya, atau diubah menjadi bentuk biasa dengan Konversi ke Bentuk. Data bagan kini dapat menambah, menghapus, dan mengurutkan ulang kategori serta seri."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Turned and vertical text, including East Asian vertical text, is drawn on screen as in PowerPoint, and radar, bubble and stock charts are drawn instead of a placeholder.",
+          "id": "Teks yang diputar dan teks vertikal, termasuk teks vertikal Asia Timur, kini tampil di layar seperti di PowerPoint, dan bagan radar, gelembung, serta saham kini ditampilkan, tidak lagi berupa tempat penampung."
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-11-15",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Strict Open XML workbooks and documents, and Word 6/95 documents, are now named as such when Kantor can't open them, instead of showing a confusing error.",
+          "id": "Buku kerja dan dokumen Strict Open XML, serta dokumen Word 6/95, kini disebut dengan jelas saat Kantor tidak dapat membukanya, bukan lagi pesan kesalahan yang membingungkan."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Tab stops work as in Word: left, center, right, decimal and bar tabs with dotted or lined leaders, so a table of contents from Word lines up properly. Set, move and remove stops on the ruler or in the new Tabs dialog.",
+          "id": "Tab stop kini bekerja seperti di Word: tab kiri, tengah, kanan, desimal, dan bar dengan garis pengarah titik atau garis, sehingga daftar isi dari Word tampil rapi. Atur, pindahkan, dan hapus tab stop di Penggaris atau di dialog Tab yang baru."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Fixed the first line of a Word table of contents showing blank and being lost on save, and documents with empty section settings no longer save as files Word reports as damaged.",
+          "id": "Memperbaiki baris pertama daftar isi dari Word yang tampil kosong dan hilang saat disimpan. Dokumen dengan pengaturan bagian kosong juga tidak lagi tersimpan sebagai berkas yang dianggap rusak oleh Word."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheet tabs work like Excel's: insert, delete, rename, move or copy, set a tab colour, hide and unhide sheets from a right-click menu, or add one with the + button. Renaming or deleting a sheet updates the formulas that refer to it.",
+          "id": "Tab lembar kini bekerja seperti di Excel: sisipkan, hapus, ganti nama, pindahkan atau salin, beri warna tab, sembunyikan, dan tampilkan lembar dari menu klik kanan, atau tambahkan lewat tombol +. Rumus yang merujuk ke lembar ikut diperbarui saat lembar diganti nama atau dihapus."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Chart sheets can be edited in place: change the chart type, title, legend, axis titles, series colours and data range, and rename, move, hide or delete the chart sheet from its tab.",
+          "id": "Lembar bagan kini dapat diedit langsung: ubah jenis bagan, judul, legenda, judul sumbu, warna seri, dan rentang data, serta ganti nama, pindahkan, sembunyikan, atau hapus lembar bagan dari tabnya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Notes now move with their cells when you sort, cut and paste, copy and paste, or use the fill handle, as in Excel.",
+          "id": "Catatan kini ikut berpindah bersama selnya saat Anda mengurutkan, memotong dan menempel, menyalin dan menempel, atau memakai gagang isian, seperti di Excel."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "After testing hundreds of real-world files, workbooks Kantor refused or crashed on now open, an unreadable file shows a message instead of closing Kantor, and .ods files with whole-row formatting open in seconds instead of minutes.",
+          "id": "Setelah menguji ratusan berkas nyata, buku kerja yang sebelumnya ditolak atau membuat Kantor tertutup kini dapat dibuka. Berkas yang tidak terbaca kini menampilkan pesan, dan berkas .ods dengan format seluruh baris terbuka dalam hitungan detik, bukan menit."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "Some .ppt decks with grouped shapes are now saved as .pptx files that PowerPoint opens without asking to repair them.",
+          "id": "Beberapa presentasi .ppt dengan bentuk yang dikelompokkan kini tersimpan sebagai .pptx yang dapat dibuka PowerPoint tanpa perlu diperbaiki."
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-11-14",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Open and save files on Nextcloud, OpenCloud or any WebDAV server. Kantor catches conflicts instead of overwriting a colleague's work, opens files someone else is editing as read-only with their name, and lets you keep working offline until the server is back.",
+          "id": "Buka dan simpan berkas di Nextcloud, OpenCloud, atau server WebDAV mana pun. Kantor mendeteksi konflik agar pekerjaan rekan tidak tertimpa, membuka berkas yang sedang diedit orang lain sebagai Hanya Baca beserta namanya, dan Anda tetap dapat bekerja offline sampai server kembali tersedia."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The whole interface is now available in Indonesian, following your system language or the language setting. The command palette finds commands in both languages.",
+          "id": "Seluruh antarmuka kini tersedia dalam bahasa Indonesia, mengikuti bahasa sistem atau pengaturan bahasa. Palet perintah dapat menemukan perintah dalam kedua bahasa."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Make Read-Only and Allow Editing in the command palette lock a document against changes while you can still select, copy, find, print and export.",
+          "id": "Perintah Jadikan Hanya Baca dan Izinkan Pengeditan di palet perintah mengunci dokumen dari perubahan, sementara Anda tetap dapat memilih, menyalin, mencari, mencetak, dan mengekspor."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Indonesian spell check catches far more everyday typos, and suggestions put the likely fix first for swapped letters or a missing or extra double letter.",
+          "id": "Pemeriksaan ejaan bahasa Indonesia kini menangkap jauh lebih banyak salah ketik sehari-hari, dan saran ejaan menempatkan perbaikan yang paling mungkin di urutan pertama untuk huruf tertukar atau huruf ganda yang kurang atau berlebih."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Up and Down no longer get stuck on wrapped lines, and clicking right of a wrapped line puts the caret at that line's end.",
+          "id": "Tombol Atas dan Bawah tidak lagi tersangkut di baris yang terbungkus, dan mengklik di sebelah kanan baris terbungkus kini menempatkan kursor di akhir baris tersebut."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Notes are shown as in Excel and can be added, edited, shown, hidden and deleted (Shift+F2 or the new right-click cell menu). Review > Spelling (F7) checks the text in cells.",
+          "id": "Catatan kini tampil seperti di Excel dan dapat ditambahkan, diedit, ditampilkan, disembunyikan, dan dihapus (Shift+F2 atau menu klik kanan sel yang baru). Tinjau > Ejaan (F7) memeriksa teks di sel."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Excel 97-2003 (.xls) files now bring their pictures, charts, chart sheets, notes, data validation and conditional formatting, and keep them when saved as .xlsx.",
+          "id": "Berkas Excel 97-2003 (.xls) kini membawa gambar, bagan, lembar bagan, catatan, validasi data, dan pemformatan bersyarat, dan semuanya tetap ada saat disimpan sebagai .xlsx."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "OpenDocument spreadsheets (.ods) open with their formatting, notes, data validation and conditional formatting, and keep them when saved as .xlsx.",
+          "id": "Spreadsheet OpenDocument (.ods) kini terbuka lengkap dengan format, catatan, validasi data, dan pemformatan bersyarat, dan semuanya tetap ada saat disimpan sebagai .xlsx."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Chart sheets from Excel files appear among the sheet tabs, and print and export each on its own page.",
+          "id": "Lembar bagan dari berkas Excel kini tampil di antara tab lembar, dan dicetak serta diekspor masing-masing di halamannya sendiri."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "PivotTables made with the Indonesian interface keep their Indonesian labels after saving and reopening, also in Excel and LibreOffice.",
+          "id": "PivotTable yang dibuat dengan antarmuka bahasa Indonesia tetap memakai label bahasa Indonesia setelah disimpan dan dibuka kembali, juga di Excel dan LibreOffice."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Filling formulas down big ranges is several times faster, criteria functions such as SUMIF and COUNTIF recalculate faster, and recovery copies of big workbooks no longer pause your typing.",
+          "id": "Mengisi rumus ke bawah pada rentang besar kini beberapa kali lebih cepat, fungsi kriteria seperti SUMIF dan COUNTIF dihitung ulang lebih cepat, dan salinan pemulihan buku kerja besar tidak lagi membuat ketikan Anda tersendat."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed notes landing on the wrong cells after a save, notes from files made by other tools failing to open, conditional formatting from .xls files applied in reverse order, and chart value labels drawn over the bars.",
+          "id": "Memperbaiki catatan yang berpindah ke sel yang salah setelah disimpan, catatan dari berkas buatan alat lain yang gagal dibuka, pemformatan bersyarat dari berkas .xls yang diterapkan dengan urutan terbalik, dan label nilai bagan yang menimpa batang."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "The table and chart data editor keeps the chart selected after Apply, Tab and Shift+Tab move between cells, Escape closes it, and Backspace in an empty cell no longer deletes the chart.",
+          "id": "Editor data tabel dan bagan kini tetap memilih bagan setelah Terapkan, Tab dan Shift+Tab berpindah antar sel, Escape menutupnya, dan Backspace di sel kosong tidak lagi menghapus bagan."
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-11-13",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Docs and Slides check spelling offline in English and Indonesian as you type, with suggestions, Ignore All and Add to Dictionary on right-click. Right-clicking the page or slide also offers Cut, Copy and Paste.",
+          "id": "Docs dan Slides kini memeriksa ejaan secara offline dalam bahasa Inggris dan Indonesia saat Anda mengetik, dengan saran, Abaikan Semua, dan Tambahkan ke Kamus lewat klik kanan. Klik kanan pada halaman atau slide juga menawarkan Potong, Salin, dan Tempel."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Files saved by Kantor now pass Microsoft's Open XML validator, so Excel and Word no longer offer to repair them.",
+          "id": "Berkas yang disimpan Kantor kini lolos validator Open XML dari Microsoft, sehingga Excel dan Word tidak lagi menawarkan untuk memperbaikinya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Open Word 97-2003 documents and templates (.doc, .dot) and .rtf files with their formatting, tables, headers and pictures. They open as a copy and save as .docx, leaving the original untouched.",
+          "id": "Buka dokumen dan templat Word 97-2003 (.doc, .dot) serta berkas .rtf lengkap dengan format, tabel, header, dan gambarnya. Berkas dibuka sebagai salinan dan disimpan sebagai .docx tanpa mengubah aslinya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Track Changes (Ctrl+Shift+E) records your typing and deletions under your name, and each change can be accepted or rejected, including paragraph breaks.",
+          "id": "Lacak Perubahan (Ctrl+Shift+E) mencatat ketikan dan penghapusan Anda atas nama Anda, dan setiap perubahan dapat diterima atau ditolak, termasuk pemisah paragraf."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Footnotes and endnotes are shown with their numbers and can be added (Ctrl+Alt+F, Ctrl+Alt+D), edited and deleted. Table rows taller than the page now break across pages, and header rows repeat on each page.",
+          "id": "Catatan kaki dan catatan akhir kini tampil dengan nomornya dan dapat ditambahkan (Ctrl+Alt+F, Ctrl+Alt+D), diedit, dan dihapus. Baris tabel yang lebih tinggi dari halaman kini terpotong ke halaman berikutnya, dan baris header diulang di setiap halaman."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Excel 97-2003 files (.xls, .xlt) now open looking as they do in Excel: fonts, colours, borders, number formats, merged cells, column widths, frozen panes, named ranges and page setup.",
+          "id": "Berkas Excel 97-2003 (.xls, .xlt) kini terbuka seperti tampilannya di Excel: font, warna, batas, format angka, sel gabungan, lebar kolom, panel beku, rentang bernama, dan pengaturan halaman."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Print preview: Page Setup and Print (Ctrl+P) show the pages exactly as they will print, updating as you change settings.",
+          "id": "Pratinjau cetak: Pengaturan Halaman dan Cetak (Ctrl+P) kini menampilkan halaman persis seperti hasil cetaknya, dan langsung diperbarui saat pengaturan diubah."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "The Chart panel now edits charts that came with the file too, and adds axis titles and a colour for each series.",
+          "id": "Panel Bagan kini juga dapat mengedit bagan yang berasal dari berkas, serta menambahkan judul sumbu dan warna untuk setiap seri."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Big workbooks are much faster: opening is about 2.5x quicker, sorting 90,000 rows takes a blink, and filling or editing a cell recalculates only what depends on it.",
+          "id": "Buku kerja besar kini jauh lebih cepat: membuka sekitar 2,5 kali lebih cepat, mengurutkan 90.000 baris hanya sekejap, dan mengisi atau mengedit sel hanya menghitung ulang bagian yang bergantung padanya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Freeze Panes works from what is on screen, as in Excel, so you can freeze a scrolled sheet.",
+          "id": "Bekukan Panel kini bekerja berdasarkan tampilan di layar, seperti di Excel, sehingga lembar yang sudah digulir pun dapat dibekukan."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Keyboard navigation now skips hidden and filtered rows and columns, and a quick click on a chart or picture no longer leaves it stuck to the pointer.",
+          "id": "Navigasi keyboard kini melewati baris dan kolom yang tersembunyi atau terfilter, dan klik cepat pada bagan atau gambar tidak lagi membuatnya menempel pada penunjuk."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Open PowerPoint 97-2003 presentations (.ppt, .pps, .pot) with their slides, masters, text, shapes, pictures, tables and speaker notes. They open as a copy and save as .pptx.",
+          "id": "Buka presentasi PowerPoint 97-2003 (.ppt, .pps, .pot) lengkap dengan slide, master, teks, bentuk, gambar, tabel, dan catatan pembicara. Berkas dibuka sebagai salinan dan disimpan sebagai .pptx."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "The chart data panel can now add and remove series, and the chart's data stays in step for PowerPoint's Edit Data.",
+          "id": "Panel data bagan kini dapat menambah dan menghapus seri, dan data bagan tetap sinkron dengan Edit Data di PowerPoint."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "Centred and right-aligned text in text boxes that don't wrap is no longer drawn far off the slide.",
+          "id": "Teks rata tengah dan rata kanan di kotak teks yang tidak membungkus teks tidak lagi tergambar jauh di luar slide."
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-11-12",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor now runs on Windows 10 and 11 (x64 and Arm), with an installer that needs no administrator rights, a portable zip, Open With entries, in-app updates and the command line.",
+          "id": "Kantor kini berjalan di Windows 10 dan 11 (x64 dan Arm), dengan installer tanpa hak administrator, versi portabel dalam zip, entri Buka Dengan, pembaruan di dalam aplikasi, dan baris perintah."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Your work survives crashes: unsaved documents get recovery copies, and after a crash or power cut Kantor offers to restore them.",
+          "id": "Pekerjaan Anda kini aman dari crash: dokumen yang belum disimpan mendapat salinan pemulihan, dan setelah crash atau listrik padam Kantor menawarkan untuk memulihkannya."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Autosave (off by default) saves named .xlsx, .docx and .pptx files after you stop typing. Turn it on from the status bar or the command palette.",
+          "id": "Simpan Otomatis (nonaktif secara bawaan) menyimpan berkas .xlsx, .docx, dan .pptx yang sudah bernama setelah Anda berhenti mengetik. Aktifkan dari bilah status atau palet perintah."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "Saving a Docs or Slides file now keeps its original file permissions.",
+          "id": "Menyimpan berkas Docs atau Slides kini mempertahankan izin berkas aslinya."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Print with Ctrl+P. Headers and footers are shown, printed and editable (double-click the page margin), and page numbers can be added to the footer.",
+          "id": "Cetak dengan Ctrl+P. Header dan footer kini tampil, ikut tercetak, dan dapat diedit (klik dua kali di margin halaman), dan nomor halaman dapat ditambahkan ke footer."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Comments from Word show beside the page and can be added (Ctrl+Alt+M), edited and deleted. Tracked changes show in each author's colour and can be accepted or rejected.",
+          "id": "Komentar dari Word tampil di samping halaman dan dapat ditambahkan (Ctrl+Alt+M), diedit, dan dihapus. Perubahan terlacak tampil dengan warna tiap penulis dan dapat diterima atau ditolak."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Each section keeps its own paper size, orientation and margins, so a landscape appendix works in a portrait report, and you can insert section breaks. Tabs now line text up at the document's tab stops.",
+          "id": "Setiap bagian kini memiliki ukuran kertas, orientasi, dan margin sendiri, sehingga lampiran lanskap dapat dipakai di laporan potret, dan Anda dapat menyisipkan pemisah bagian. Tab kini meratakan teks sesuai tab stop dokumen."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Page Setup with Excel's paper, margins, header and footer, and print area options, plus Set Print Area and Clear Print Area.",
+          "id": "Pengaturan Halaman dengan opsi kertas, margin, header dan footer, serta area cetak seperti di Excel, ditambah Atur Area Cetak dan Hapus Area Cetak."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Create charts with Insert Chart (column, bar, line, pie, area, scatter and stacked types) and change them in the Chart panel.",
+          "id": "Buat bagan dengan Sisipkan Bagan (kolom, batang, garis, pai, area, sebar, dan jenis bertumpuk) lalu ubah di panel Bagan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Data Validation and Conditional Formatting can now be created and edited, with Excel's rule types, data bars, colour scales, icon sets and Manage Rules.",
+          "id": "Validasi Data dan Pemformatan Bersyarat kini dapat dibuat dan diedit, dengan jenis aturan seperti di Excel, bilah data, skala warna, set ikon, dan Kelola Aturan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Format as Table (Ctrl+T) with Excel's built-in styles, and a Table Design panel for header and total rows, banding, filter buttons and Convert to Range.",
+          "id": "Format sebagai Tabel (Ctrl+T) dengan gaya bawaan seperti di Excel, serta panel Desain Tabel untuk baris header dan total, pita warna, tombol filter, dan Konversi ke Rentang."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Frozen rows stay in place while you scroll, and rows and columns can be hidden and unhidden (Ctrl+9, Ctrl+0 and their Shift versions).",
+          "id": "Baris yang dibekukan kini tetap di tempat saat Anda menggulir, dan baris serta kolom dapat disembunyikan dan ditampilkan kembali (Ctrl+9, Ctrl+0, dan versi Shift-nya)."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "No more freezes on big workbooks: Save runs in the background while you keep working, and typing and conditional formatting stay quick.",
+          "id": "Tidak ada lagi jeda pada buku kerja besar: Simpan berjalan di latar belakang sementara Anda tetap bekerja, dan mengetik serta pemformatan bersyarat tetap cepat."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed table total rows not read from files, print titles losing part of their range on save, and hidden columns taking up space on the grid.",
+          "id": "Memperbaiki baris total tabel yang tidak terbaca dari berkas, judul cetak yang kehilangan sebagian rentangnya saat disimpan, dan kolom tersembunyi yang tetap memakan tempat di kisi."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Print slides, notes pages or handouts with 1 to 9 slides per page (Ctrl+P).",
+          "id": "Cetak slide, halaman catatan, atau handout berisi 1 hingga 9 slide per halaman (Ctrl+P)."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Double-click a table or chart to edit its cells: add or delete rows and columns, fill cells with colour, and change chart categories, series names and values.",
+          "id": "Klik dua kali tabel atau bagan untuk mengedit selnya: tambah atau hapus baris dan kolom, beri warna sel, serta ubah kategori, nama seri, dan nilai bagan."
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-11-11",
+      "notes": [
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "You can now create pivot tables: Insert PivotTable picks the table, selection or surrounding data as the source and places the pivot on a new sheet or at a cell you choose. It works in any workbook, including .csv, .ods or .xls imports.",
+          "id": "Kini Anda dapat membuat PivotTable: Sisipkan PivotTable memakai tabel, pilihan, atau data di sekitar sel aktif sebagai sumber, lalu menaruh pivot di sheet baru atau di sel pilihan Anda. Fitur ini bekerja di workbook apa pun, termasuk workbook baru dan impor .csv, .ods, atau .xls."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "New PivotTable Fields panel for new pivots and those from files: drag fields between Filters, Columns, Rows and Values, change how values are summarised and formatted, pick items to show, and switch layout, subtotals and grand totals. Every change is one undo step.",
+          "id": "Panel Bidang PivotTable baru untuk pivot baru maupun dari berkas: seret bidang ke Filter, Kolom, Baris, dan Nilai, ubah cara nilai diringkas dan diformat, pilih item yang ditampilkan, serta atur tata letak, subtotal, dan total keseluruhan. Setiap perubahan dapat diurungkan dalam satu langkah."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Delete PivotTable removes the pivot at the active cell. Pivots made in Kantor are saved so that Excel rebuilds them from their source when it opens the file, and Kantor reads them back with refresh and GETPIVOTDATA working.",
+          "id": "Hapus PivotTable menghapus pivot di sel aktif. Pivot buatan Kantor disimpan agar Excel menyusunnya ulang dari sumbernya saat berkas dibuka, dan Kantor membacanya kembali lengkap dengan refresh dan GETPIVOTDATA."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed pivot tables swapping the grand total row and column when only one of them was on, and showing a wrong total for an item above a nested Values field.",
+          "id": "Memperbaiki PivotTable yang menukar baris dan kolom total keseluruhan saat hanya salah satunya aktif, serta menampilkan total yang salah untuk item di atas bidang Nilai bertingkat."
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-11-11",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor can now update itself. The DMG, AppImage and install-script versions check for updates once a day (or via Check for Updates), download in the background, verify the update and install it when you restart. You can turn this off in the settings file.",
+          "id": "Kantor kini dapat memperbarui dirinya sendiri. Versi DMG, AppImage, dan skrip instalasi memeriksa pembaruan sekali sehari (atau lewat Periksa Pembaruan), mengunduhnya di latar belakang, memverifikasinya, lalu memasangnya saat Anda memulai ulang. Fitur ini dapat dimatikan di berkas pengaturan."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Every download now includes the licence texts of all the open-source components inside Kantor. On Linux, bold text no longer looks regular when the system UI font is a variable font.",
+          "id": "Setiap unduhan kini menyertakan teks lisensi semua komponen sumber terbuka di dalam Kantor. Di Linux, teks tebal tidak lagi tampak biasa saat font UI sistem berupa font variabel."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Print and Export as PDF lay out workbooks the way Excel does: paper size, orientation, scaling and fit to page, margins, print areas, print titles, page breaks, headers and footers, with formatting, charts and pictures. kantor convert can now turn spreadsheets into PDF too.",
+          "id": "Cetak dan Ekspor sebagai PDF kini menata workbook seperti Excel: ukuran kertas, orientasi, skala dan muat ke halaman, margin, Area Cetak, judul cetak, hentian halaman, header dan footer, lengkap dengan format, Pemformatan Bersyarat, bagan, dan gambar. kantor convert kini juga dapat mengubah spreadsheet menjadi PDF."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Workbooks look like they do in Excel: cell fills, text colours, fonts, borders, wrapped text, merged cells, per-row heights, conditional formatting (colour scales, data bars, icon sets) and Excel number formats, including Indonesian Rupiah and date formats. Rows can be resized and auto-fitted.",
+          "id": "Workbook kini tampil seperti di Excel: isian sel, warna teks, font, batas, Bungkus Teks, sel gabungan, tinggi tiap baris, Pemformatan Bersyarat (skala warna, bilah data, set ikon), dan format angka Excel termasuk format Rupiah dan tanggal Indonesia. Tinggi baris dapat diubah dan disesuaikan otomatis."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "New formatting tools in the toolbar and command palette: fill and text colour, bigger or smaller font, borders, Wrap Text, Merge & Center and vertical alignment. Ctrl+Home and Ctrl+End jump to the start and end of your data.",
+          "id": "Alat format baru di toolbar dan palet perintah: warna isian dan teks, perbesar atau perkecil font, batas, Bungkus Teks, Gabung & Tengahkan, dan perataan vertikal. Ctrl+Home dan Ctrl+End melompat ke awal dan akhir data Anda."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Excel tables are drawn with their style, grow as you type below them, and structured references like Sales[Units] now work. Sort A to Z, Custom Sort and AutoFilter (Ctrl+Shift+L) let you sort and filter by values or conditions, even on 90,000-row tables.",
+          "id": "Tabel Excel kini tampil dengan gayanya, bertambah saat Anda mengetik di bawahnya, dan referensi terstruktur seperti Sales[Units] kini berfungsi. Urutkan dari A ke Z, Urutan Kustom, dan Filter (Ctrl+Shift+L) memungkinkan pengurutan dan penyaringan berdasarkan nilai atau kondisi, bahkan di tabel 90.000 baris."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Data validation from Excel files works: list cells get a drop-down (also Alt+Down), input messages appear, and invalid entries bring up the rule's error alert. Circle Invalid Data marks cells that break their rules.",
+          "id": "Validasi Data dari berkas Excel kini berfungsi: sel daftar memiliki menu tarik-turun (juga Alt+Down), pesan input muncul, dan entri yang tidak valid memunculkan peringatan sesuai aturannya. Lingkari Data Tidak Valid menandai sel yang melanggar aturan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Charts and pictures on worksheets are now shown over the grid and update live with your data. You can select, move, resize and delete them.",
+          "id": "Bagan dan gambar di lembar kerja kini tampil di atas grid dan diperbarui langsung mengikuti data Anda. Anda dapat memilih, memindahkan, mengubah ukuran, dan menghapusnya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Pivot tables are now kept when you save, drawn with their style, and can be refreshed with Alt+F5 (or Ctrl+Alt+F5 for all). GETPIVOTDATA works, and slicers and timelines are kept in the file.",
+          "id": "PivotTable kini tetap ada saat disimpan, tampil dengan gayanya, dan dapat di-refresh dengan Alt+F5 (atau Ctrl+Alt+F5 untuk semuanya). GETPIVOTDATA berfungsi, dan slicer serta timeline tetap tersimpan di berkas."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "New functions: AGGREGATE, GROUPBY, PIVOTBY, BAHTTEXT, USDOLLAR, DBCS, JIS and PHONETIC, and a function name can be passed where a LAMBDA is expected. Formula autocomplete now lists every function. Big workbooks use about a third less memory.",
+          "id": "Fungsi baru: AGGREGATE, GROUPBY, PIVOTBY, BAHTTEXT, USDOLLAR, DBCS, JIS, dan PHONETIC, serta nama fungsi kini dapat dipakai di tempat LAMBDA. Pelengkapan rumus kini menampilkan semua fungsi. Workbook besar memakai sekitar sepertiga lebih sedikit memori."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Fixed COUNT over arrays, SUBTOTAL with hidden rows, styled empty cells showing 0, thin seams in merged and filled cells at 125% scaling, and formula reference colours that were hard to tell apart in some themes.",
+          "id": "Memperbaiki COUNT pada array, SUBTOTAL dengan baris tersembunyi, sel kosong bergaya yang menampilkan 0, garis tipis di sel gabungan dan berisi pada skala 125%, serta warna referensi rumus yang sulit dibedakan di beberapa tema."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Chart number formats now follow the locale in the file, so Rupiah and other local formats use the right separators.",
+          "id": "Format angka bagan kini mengikuti lokal di berkas, sehingga Rupiah dan format lokal lain memakai pemisah yang benar."
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-11-10",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor now runs on macOS as a signed, notarised universal app, and on Linux as AppImages for x86_64 and ARM. Release downloads keep stable names, and the install script can now uninstall.",
+          "id": "Kantor kini berjalan di macOS sebagai aplikasi universal yang ditandatangani dan dinotarisasi, serta di Linux sebagai AppImage untuk x86_64 dan ARM. Nama unduhan rilis kini tetap, dan skrip instalasi kini dapat menghapus pemasangan."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Find and Replace (Ctrl+F, Ctrl+H) works in Docs, Sheets and Slides. New documents are named Untitled, and every toolbar button shows a tooltip with its shortcut. The command palette also responds faster.",
+          "id": "Cari dan Ganti (Ctrl+F, Ctrl+H) kini tersedia di Docs, Sheets, dan Slides. Dokumen baru diberi nama Untitled, dan setiap tombol toolbar menampilkan tooltip beserta pintasannya. Palet perintah juga kini lebih responsif."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "New command line tools: kantor convert turns .docx and .pptx into PDF and converts between spreadsheet formats without opening a window, and kantor pdf can merge, split, rotate, watermark, number and compress PDF files.",
+          "id": "Alat baris perintah baru: kantor convert mengubah .docx dan .pptx menjadi PDF serta mengonversi antarformat spreadsheet tanpa membuka jendela, dan kantor pdf dapat menggabungkan, memisahkan, memutar, memberi watermark, menomori, dan mengompres berkas PDF."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Docs arrives: open, edit and save .docx with formatting, headings, lists, tables and pictures, page setup and a ruler, a word count, and Export as PDF. Parts it can't show yet are kept untouched so Word files save safely.",
+          "id": "Docs hadir: buka, edit, dan simpan .docx dengan format, judul, daftar, tabel, dan gambar, Pengaturan Halaman dan Penggaris, jumlah kata, serta Ekspor sebagai PDF. Bagian yang belum dapat ditampilkan tetap utuh sehingga berkas Word aman disimpan."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "The ruler now uses the theme's colours instead of paper white.",
+          "id": "Penggaris kini memakai warna tema, bukan putih kertas."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Big workbooks open in the background and switch to manual calculation (F9 to recalculate) when very large. Lookup-heavy workbooks recalculate far faster: one real workbook went from over 10 minutes to about 3 seconds.",
+          "id": "Workbook besar kini dibuka di latar belakang dan beralih ke Penghitungan manual (F9 untuk menghitung ulang) bila sangat besar. Workbook yang banyak memakai pencarian dihitung jauh lebih cepat: satu workbook nyata turun dari lebih dari 10 menit menjadi sekitar 3 detik."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets editing gets closer to Excel: click cells to insert references while typing a formula, F4 for absolute references, function suggestions, the fill handle, Ctrl+D and Ctrl+R, inserting and deleting rows and columns, Freeze Panes, and Average, Count and Sum in the status bar.",
+          "id": "Pengeditan di Sheets kini jauh lebih mirip Excel: klik sel untuk menyisipkan referensi saat mengetik rumus, F4 untuk referensi absolut, saran fungsi, gagang isian, Ctrl+D dan Ctrl+R, sisipkan dan hapus baris atau kolom, Bekukan Panel, serta Rata-rata, Hitungan, dan Jumlah di bilah status."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Approximate lookups such as VLOOKUP and MATCH on sorted data now stop at the last filled cell, as in Excel, instead of returning 0 from a blank row.",
+          "id": "Pencarian perkiraan seperti VLOOKUP dan MATCH pada data terurut kini berhenti di sel terisi terakhir seperti di Excel, tidak lagi menghasilkan 0 dari baris kosong."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Slides arrives: create or open .pptx files that look like they do in PowerPoint, including all preset shapes, gradients, tables, SmartArt and charts. Reorder slides, edit text, lists and speaker notes, add shapes and pictures, rotate, copy and paste, zoom, and present with F5.",
+          "id": "Slides hadir: buat atau buka berkas .pptx yang tampil seperti di PowerPoint, termasuk semua bentuk bawaan, gradien, tabel, SmartArt, dan bagan. Atur urutan slide, edit teks, daftar, dan Catatan Pembicara, sisipkan bentuk dan gambar, putar, salin dan tempel, perbesar, lalu presentasikan dengan F5."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Export as PDF writes one page per slide, with gradients, rotated text and embedded fonts, and runs in the background.",
+          "id": "Ekspor sebagai PDF menghasilkan satu halaman per slide, lengkap dengan gradien, teks berputar, dan font tersemat, serta berjalan di latar belakang."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Optional AI features, off by default: choose a provider (Anthropic, OpenAI, Gemini, Ollama and others) and your API key is kept in the system keychain. Docs can rewrite or translate a selection, and Sheets can suggest or explain formulas.",
+          "id": "Fitur AI opsional, nonaktif secara bawaan: pilih penyedia (Anthropic, OpenAI, Gemini, Ollama, dan lainnya), dan kunci API Anda disimpan di keychain sistem. Docs dapat menulis ulang atau menerjemahkan teks terpilih, dan Sheets dapat menyarankan atau menjelaskan rumus."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "AI agents such as Claude Code, Claude Desktop and Cursor can now work with your open documents through Kantor's MCP server: reading and editing cells, paragraphs and slides, with each change one undo step.",
+          "id": "Agen AI seperti Claude Code, Claude Desktop, dan Cursor kini dapat bekerja dengan dokumen yang sedang terbuka lewat server MCP Kantor: membaca dan mengedit sel, paragraf, dan slide, dengan setiap perubahan dapat diurungkan dalam satu langkah."
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-11-07",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The first release of Kantor for Linux: one app with a Home screen, document tabs, split panes, a sidebar, a command palette (Ctrl+K), Omarchy and Ghostty themes, and a UI font picker. Your open tabs and recent files are restored on the next launch.",
+          "id": "Rilis pertama Kantor untuk Linux: satu aplikasi dengan layar Beranda, tab dokumen, panel terbagi, sidebar, palet perintah (Ctrl+K), tema Omarchy dan Ghostty, serta pemilih font UI. Tab yang terbuka dan berkas terbaru dipulihkan saat aplikasi dibuka lagi."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor asks before closing anything with unsaved changes, and can be installed with a one-line install script.",
+          "id": "Kantor bertanya sebelum menutup apa pun yang memiliki perubahan belum disimpan, dan dapat dipasang dengan skrip instalasi satu baris."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets is the first app: open, edit and save .xlsx with live formulas and multiple sheets, open and save CSV and TSV, and import .ods, .xls and .xlsb. Parts Kantor doesn't edit yet, such as comments and charts, are kept on save.",
+          "id": "Sheets menjadi aplikasi pertama: buka, edit, dan simpan .xlsx dengan rumus yang langsung dihitung dan banyak sheet, buka dan simpan CSV serta TSV, dan impor .ods, .xls, serta .xlsb. Bagian yang belum dapat diedit, seperti komentar dan bagan, tetap terjaga saat disimpan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Excel-style editing with a formula bar and in-cell editor, undo and redo, range selection, copy and paste with other apps, bold, italic, underline, alignment, number formats (including Rupiah) and column widths.",
+          "id": "Pengeditan ala Excel dengan bilah rumus dan editor di dalam sel, urungkan dan ulangi, pemilihan rentang, salin dan tempel dengan aplikasi lain, tebal, miring, garis bawah, perataan, format angka (termasuk Rupiah), dan lebar kolom."
+        }
+      ]
+    }
+  ]
+}

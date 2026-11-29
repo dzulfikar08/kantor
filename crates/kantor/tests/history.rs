@@ -1,4 +1,4 @@
-//! Version history end to end (ADR 0009): real files saved through the
+//! Version history end to end (ADR 0010): real files saved through the
 //! Docs, Sheets and Slides engines with the app's save hook installed keep
 //! their stamp across reopening and saving again, and `kantor history` reads
 //! the store they make.

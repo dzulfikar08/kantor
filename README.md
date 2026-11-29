@@ -40,7 +40,7 @@ Real screenshots of the current build on Linux, in the light or dark theme to ma
 
   Most file managers can also mark the file as executable (Properties → Permissions) and open it with a double-click. The AppImage needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9, Fedora 35, current Arch or later) and FUSE 3; without FUSE, run it with `--appimage-extract-and-run`. It doesn't add a launcher to your app menu; the install script below does.
 
-The same files are on every [GitHub Release](https://github.com/dzulfikar08/kantor/releases/latest): `Kantor.dmg`, `Kantor-x86_64.AppImage`, `Kantor-aarch64.AppImage`, plus versioned copies and `SHA256SUMS`. Changes per release: [CHANGELOG.md](CHANGELOG.md).
+The same files are on every [GitHub Release](https://github.com/dzulfikar08/kantor/releases/latest): `Kantor.dmg`, `Kantor-x86_64.AppImage`, `Kantor-aarch64.AppImage`, plus versioned copies and `SHA256SUMS`. What changed in each release: [kantor.paparanai.id/releases](https://kantor.paparanai.id/releases/) (also in the app: `Ctrl K` → *What's New*); the developer changelog is [CHANGELOG.md](CHANGELOG.md).
 
 **From a terminal** (Linux or macOS, no compiling, no sudo):
 

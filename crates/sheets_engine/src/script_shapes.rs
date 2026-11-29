@@ -416,6 +416,7 @@ impl Workbook {
                         descr: String::new(),
                         shape: None,
                         outline: None,
+                        turn: Default::default(),
                     })
                 }),
                 shape: shape.map(|make| {
@@ -575,6 +576,7 @@ impl Workbook {
                             descr,
                             shape: p.shape.clone(),
                             outline: p.outline.clone(),
+                            turn: p.turn,
                         }));
                     }
                 });

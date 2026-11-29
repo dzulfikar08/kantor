@@ -1,4 +1,4 @@
-//! Comparing two versions of a document (ADR 0009, "5. Compare").
+//! Comparing two versions of a document (ADR 0010, "5. Compare").
 //!
 //! [`compare`] lists what changed from an older document to a newer one;
 //! [`redline`] turns that list into a copy of the newer document in which

@@ -1,4 +1,4 @@
-//! `kantor history`: the version history from the command line (ADR 0009).
+//! `kantor history`: the version history from the command line (ADR 0010).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

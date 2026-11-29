@@ -1,4 +1,4 @@
-//! Comparing two versions of a document (ADR 0009 §5), for the app's
+//! Comparing two versions of a document (ADR 0010 §5), for the app's
 //! Compare commands and `kantor diff`: the changes as text and JSON, and a
 //! comparison file to open read-only (Docs: the newer document with the
 //! differences as tracked changes; Sheets: the newer workbook with changed

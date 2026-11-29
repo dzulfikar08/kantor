@@ -1,4 +1,4 @@
-//! The version history tools (ADR 0009) for agents: `history_list` and
+//! The version history tools (ADR 0010) for agents: `history_list` and
 //! `history_compare` over MCP (`mcp/client.rs`), `history` and `compare` in
 //! Paparan AI's work folder (`harness`). Read-only on the history store:
 //! nothing here restores, names or deletes versions.

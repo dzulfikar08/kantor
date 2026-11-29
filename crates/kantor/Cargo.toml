@@ -34,7 +34,7 @@ kantor_cloud.workspace = true
 kantor_core.workspace = true
 # Password-protected Office files (kantor convert --password).
 kantor_crypt.workspace = true
-# Version history: lineage stamps, the local store (ADR 0009).
+# Version history: lineage stamps, the local store (ADR 0010).
 kantor_history.workspace = true
 # `kantor pdf emeterai` / `sign --provider` / `providers`.
 kantor_esign.workspace = true
@@ -44,6 +44,8 @@ kantor_sandbox.workspace = true
 kantor_pdf.workspace = true
 # `kantor pls` and the MCP tool `pls_run`: PLS-SEM.
 kantor_pls.workspace = true
+# `kantor stats` and the MCP tool `stats_run`: SPSS-style statistics.
+kantor_stats.workspace = true
 kantor_theme.workspace = true
 kantor_ui.workspace = true
 kantor_update.workspace = true

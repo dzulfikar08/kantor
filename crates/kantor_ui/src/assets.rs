@@ -91,6 +91,8 @@ icon_assets!(
         ChartColumn,
         // AI
         Sparkles,
+        // What's New
+        Megaphone,
         X,
         // Cloud storage
         Cloud,
@@ -141,6 +143,9 @@ icon_assets!(
         // Sheets: PLS-SEM model tab
         Save,
         Pencil,
+        // Sheets: Analyze (statistics) and its Output tab
+        ChartNoAxesCombined,
+        ScrollText,
     ]
 );
 

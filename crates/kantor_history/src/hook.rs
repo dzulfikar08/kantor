@@ -196,7 +196,7 @@ impl kantor_core::save_hook::SaveHook for HistoryHook {
             return bytes;
         }
         // A document started from a template, or a template saved from a
-        // document, begins a history of its own (ADR 0009, copies).
+        // document, begins a history of its own (ADR 0010, copies).
         let template = is_template_path(path);
         let prior = self
             .prior(path, stamp::read(&bytes))

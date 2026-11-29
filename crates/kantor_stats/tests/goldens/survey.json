@@ -1,0 +1,1233 @@
+{
+  "case": "survey",
+  "sources": {
+    "R": "4.5.3",
+    "car": "3.1.5",
+    "nortest": "1.0.4",
+    "lmtest": "0.9.40",
+    "psych": "2.6.9"
+  },
+  "cases": 160,
+  "results": [
+    {
+      "analysis": "validity",
+      "n": 155,
+      "df": 153,
+      "alpha": 0.05,
+      "r_table": 0.157718022844534,
+      "criterion": "pearson",
+      "items": [
+        {
+          "item": "X1_1",
+          "r": 0.842359113558078,
+          "sig": 6.38336017522582e-43,
+          "corrected_r": 0.719156265269373,
+          "valid": true
+        },
+        {
+          "item": "X1_2",
+          "r": 0.768333587796996,
+          "sig": 1.87110248528897e-31,
+          "corrected_r": 0.616607737952548,
+          "valid": true
+        },
+        {
+          "item": "X1_3",
+          "r": 0.737412544096311,
+          "sig": 7.34326147743945e-28,
+          "corrected_r": 0.551479313734163,
+          "valid": true
+        },
+        {
+          "item": "X1_4",
+          "r": 0.662193285257811,
+          "sig": 6.45122453215485e-21,
+          "corrected_r": 0.469458996010812,
+          "valid": true
+        },
+        {
+          "item": "X1_5",
+          "r": 0.604834498232105,
+          "sig": 7.78982189738954e-17,
+          "corrected_r": 0.383309228314017,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "analysis": "validity",
+      "n": 155,
+      "df": 153,
+      "alpha": 0.05,
+      "r_table": 0.157718022844534,
+      "criterion": "corrected",
+      "items": [
+        {
+          "item": "Y_1",
+          "r": 0.82260568856238,
+          "sig": 2.39465894391142e-39,
+          "corrected_r": 0.706517362302101,
+          "valid": true
+        },
+        {
+          "item": "Y_2",
+          "r": 0.764353557720318,
+          "sig": 5.82607631410857e-31,
+          "corrected_r": 0.626894946444283,
+          "valid": true
+        },
+        {
+          "item": "Y_3",
+          "r": 0.792620335284692,
+          "sig": 1.07806531854781e-34,
+          "corrected_r": 0.649356777613135,
+          "valid": true
+        },
+        {
+          "item": "Y_4",
+          "r": 0.748407485566458,
+          "sig": 4.44745369535353e-29,
+          "corrected_r": 0.597719195947255,
+          "valid": true
+        },
+        {
+          "item": "Y_5",
+          "r": 0.761715619843303,
+          "sig": 1.22176585419057e-30,
+          "corrected_r": 0.613316133265243,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "analysis": "reliability",
+      "n": 155,
+      "excluded": 5,
+      "items_count": 5,
+      "alpha": 0.772809783512176,
+      "alpha_standardized": 0.771899026018016,
+      "mean_inter_item_r": 0.403627616353226,
+      "item_statistics": [
+        {
+          "item": "X1_1",
+          "mean": 3.14193548387097,
+          "sd": 1.12491679159769,
+          "n": 155
+        },
+        {
+          "item": "X1_2",
+          "mean": 3.18709677419355,
+          "sd": 1.05551794865108,
+          "n": 155
+        },
+        {
+          "item": "X1_3",
+          "mean": 3.05161290322581,
+          "sd": 1.14978003761474,
+          "n": 155
+        },
+        {
+          "item": "X1_4",
+          "mean": 3.12903225806452,
+          "sd": 1.0426594208004,
+          "n": 155
+        },
+        {
+          "item": "X1_5",
+          "mean": 3.2258064516129,
+          "sd": 1.08441370296529,
+          "n": 155
+        }
+      ],
+      "item_total": [
+        {
+          "item": "X1_1",
+          "scale_mean_if_deleted": 12.5935483870968,
+          "scale_variance_if_deleted": 9.39865940511102,
+          "corrected_item_total_r": 0.719156265269373,
+          "squared_multiple_r": 0.531299508332847,
+          "alpha_if_deleted": 0.666684496269156
+        },
+        {
+          "item": "X1_2",
+          "scale_mean_if_deleted": 12.5483870967742,
+          "scale_variance_if_deleted": 10.3271889400922,
+          "corrected_item_total_r": 0.616607737952548,
+          "squared_multiple_r": 0.423491097718912,
+          "alpha_if_deleted": 0.707086933592958
+        },
+        {
+          "item": "X1_3",
+          "scale_mean_if_deleted": 12.6838709677419,
+          "scale_variance_if_deleted": 10.2435693338919,
+          "corrected_item_total_r": 0.551479313734163,
+          "squared_multiple_r": 0.330529843611532,
+          "alpha_if_deleted": 0.729032557099662
+        },
+        {
+          "item": "X1_4",
+          "scale_mean_if_deleted": 12.6064516129032,
+          "scale_variance_if_deleted": 11.2532048596565,
+          "corrected_item_total_r": 0.469458996010812,
+          "squared_multiple_r": 0.272955305016989,
+          "alpha_if_deleted": 0.755423519747047
+        },
+        {
+          "item": "X1_5",
+          "scale_mean_if_deleted": 12.5096774193548,
+          "scale_variance_if_deleted": 11.6151654796816,
+          "corrected_item_total_r": 0.383309228314017,
+          "squared_multiple_r": 0.184549697396187,
+          "alpha_if_deleted": 0.783628008973721
+        }
+      ],
+      "scale": {
+        "mean": 15.7354838709677,
+        "variance": 15.6243820695434,
+        "sd": 3.95276891173053,
+        "items": 5
+      }
+    },
+    {
+      "analysis": "reliability",
+      "n": 158,
+      "excluded": 2,
+      "items_count": 4,
+      "alpha": 0.669967310927037,
+      "alpha_standardized": 0.672166027113864,
+      "mean_inter_item_r": 0.338878435554275,
+      "item_statistics": [
+        {
+          "item": "X2_1",
+          "mean": 3.15822784810127,
+          "sd": 0.993752150332067,
+          "n": 158
+        },
+        {
+          "item": "X2_2",
+          "mean": 3.13924050632911,
+          "sd": 1.02496452901421,
+          "n": 158
+        },
+        {
+          "item": "X2_3",
+          "mean": 3.08860759493671,
+          "sd": 1.09066535431414,
+          "n": 158
+        },
+        {
+          "item": "X2_4",
+          "mean": 3.12025316455696,
+          "sd": 0.992696866751093,
+          "n": 158
+        }
+      ],
+      "item_total": [
+        {
+          "item": "X2_1",
+          "scale_mean_if_deleted": 9.34810126582278,
+          "scale_variance_if_deleted": 5.31117471579457,
+          "corrected_item_total_r": 0.473625595006286,
+          "squared_multiple_r": 0.232215743658069,
+          "alpha_if_deleted": 0.589029138741091
+        },
+        {
+          "item": "X2_2",
+          "scale_mean_if_deleted": 9.36708860759494,
+          "scale_variance_if_deleted": 5.08731758445537,
+          "corrected_item_total_r": 0.503985331291804,
+          "squared_multiple_r": 0.259713469378847,
+          "alpha_if_deleted": 0.567521949982567
+        },
+        {
+          "item": "X2_3",
+          "scale_mean_if_deleted": 9.41772151898734,
+          "scale_variance_if_deleted": 5.34032089010723,
+          "corrected_item_total_r": 0.384505476096579,
+          "squared_multiple_r": 0.148824999208338,
+          "alpha_if_deleted": 0.650741288725165
+        },
+        {
+          "item": "X2_4",
+          "scale_mean_if_deleted": 9.38607594936709,
+          "scale_variance_if_deleted": 5.41050552285737,
+          "corrected_item_total_r": 0.448701693639541,
+          "squared_multiple_r": 0.208810440098417,
+          "alpha_if_deleted": 0.60517237525426
+        }
+      ],
+      "scale": {
+        "mean": 12.506329113924,
+        "variance": 8.4681125534145,
+        "sd": 2.91000215694327,
+        "items": 4
+      }
+    },
+    {
+      "analysis": "reliability",
+      "n": 155,
+      "excluded": 5,
+      "items_count": 5,
+      "alpha": 0.836729617831553,
+      "alpha_standardized": 0.836980190129137,
+      "mean_inter_item_r": 0.506622303655865,
+      "item_statistics": [
+        {
+          "item": "Y_1",
+          "mean": 2.98709677419355,
+          "sd": 1.10481294634798,
+          "n": 155
+        },
+        {
+          "item": "Y_2",
+          "mean": 3.10322580645161,
+          "sd": 1.06401709748729,
+          "n": 155
+        },
+        {
+          "item": "Y_3",
+          "mean": 2.98709677419355,
+          "sd": 1.17874628960148,
+          "n": 155
+        },
+        {
+          "item": "Y_4",
+          "mean": 3.05806451612903,
+          "sd": 1.10040553137149,
+          "n": 155
+        },
+        {
+          "item": "Y_5",
+          "mean": 3.12903225806452,
+          "sd": 1.12070060079175,
+          "n": 155
+        }
+      ],
+      "item_total": [
+        {
+          "item": "Y_1",
+          "scale_mean_if_deleted": 12.2774193548387,
+          "scale_variance_if_deleted": 12.1238374528697,
+          "corrected_item_total_r": 0.706517362302101,
+          "squared_multiple_r": 0.507621888198599,
+          "alpha_if_deleted": 0.784724045943966
+        },
+        {
+          "item": "Y_2",
+          "scale_mean_if_deleted": 12.1612903225806,
+          "scale_variance_if_deleted": 12.863426895685,
+          "corrected_item_total_r": 0.626894946444283,
+          "squared_multiple_r": 0.402082841389727,
+          "alpha_if_deleted": 0.807095478477989
+        },
+        {
+          "item": "Y_3",
+          "scale_mean_if_deleted": 12.2774193548387,
+          "scale_variance_if_deleted": 12.0718894009217,
+          "corrected_item_total_r": 0.649356777613135,
+          "squared_multiple_r": 0.437929214441579,
+          "alpha_if_deleted": 0.801010563722428
+        },
+        {
+          "item": "Y_4",
+          "scale_mean_if_deleted": 12.2064516129032,
+          "scale_variance_if_deleted": 12.8532048596565,
+          "corrected_item_total_r": 0.597719195947256,
+          "squared_multiple_r": 0.360647358778311,
+          "alpha_if_deleted": 0.814847167265308
+        },
+        {
+          "item": "Y_5",
+          "scale_mean_if_deleted": 12.1354838709677,
+          "scale_variance_if_deleted": 12.6373690825304,
+          "corrected_item_total_r": 0.613316133265243,
+          "squared_multiple_r": 0.388768514953732,
+          "alpha_if_deleted": 0.81074785460605
+        }
+      ],
+      "scale": {
+        "mean": 15.2645161290323,
+        "variance": 18.7802262253875,
+        "sd": 4.3336158373104,
+        "items": 5
+      }
+    },
+    {
+      "analysis": "descriptives",
+      "variables": [
+        {
+          "variable": "X1",
+          "n": 155,
+          "missing": 5,
+          "minimum": 6,
+          "maximum": 25,
+          "range": 19,
+          "sum": 2439,
+          "mean": 15.7354838709677,
+          "se_mean": 0.317494039258686,
+          "median": 16,
+          "sd": 3.95276891173053,
+          "variance": 15.6243820695434,
+          "skewness": -0.0422582390320488,
+          "se_skewness": 0.194879105094893,
+          "kurtosis": -0.257575975594552,
+          "se_kurtosis": 0.387379065007402
+        },
+        {
+          "variable": "X2",
+          "n": 158,
+          "missing": 2,
+          "minimum": 5,
+          "maximum": 20,
+          "range": 15,
+          "sum": 1976,
+          "mean": 12.506329113924,
+          "se_mean": 0.231507341292331,
+          "median": 12,
+          "sd": 2.91000215694327,
+          "variance": 8.4681125534145,
+          "skewness": 0.135608851160562,
+          "se_skewness": 0.193054618360747,
+          "kurtosis": -0.255953173865544,
+          "se_kurtosis": 0.383794660405941
+        },
+        {
+          "variable": "Y",
+          "n": 155,
+          "missing": 5,
+          "minimum": 6,
+          "maximum": 24,
+          "range": 18,
+          "sum": 2366,
+          "mean": 15.2645161290323,
+          "se_mean": 0.34808440045657,
+          "median": 15,
+          "sd": 4.3336158373104,
+          "variance": 18.7802262253875,
+          "skewness": -0.0131697878067204,
+          "se_skewness": 0.194879105094893,
+          "kurtosis": -0.652887075929936,
+          "se_kurtosis": 0.387379065007402
+        },
+        {
+          "variable": "age",
+          "n": 156,
+          "missing": 4,
+          "minimum": 16,
+          "maximum": 47,
+          "range": 31,
+          "sum": 4798,
+          "mean": 30.7564102564103,
+          "se_mean": 0.480072006150617,
+          "median": 31,
+          "sd": 5.99609743499542,
+          "variance": 35.9531844499586,
+          "skewness": 0.13710666552025,
+          "se_skewness": 0.194265206765249,
+          "kurtosis": -0.313673443033717,
+          "se_kurtosis": 0.386173121106575
+        }
+      ],
+      "valid_n_listwise": 145
+    },
+    {
+      "analysis": "frequencies",
+      "tables": [
+        {
+          "variable": "gender",
+          "rows": [
+            {
+              "value": "Laki-laki",
+              "frequency": 85,
+              "percent": 53.125,
+              "valid_percent": 53.125,
+              "cumulative_percent": 53.125
+            },
+            {
+              "value": "Perempuan",
+              "frequency": 75,
+              "percent": 46.875,
+              "valid_percent": 46.875,
+              "cumulative_percent": 100
+            }
+          ],
+          "valid": 160,
+          "missing": 0,
+          "total": 160
+        },
+        {
+          "variable": "education",
+          "rows": [
+            {
+              "value": "D3",
+              "frequency": 30,
+              "percent": 18.75,
+              "valid_percent": 18.75,
+              "cumulative_percent": 18.75
+            },
+            {
+              "value": "S1",
+              "frequency": 58,
+              "percent": 36.25,
+              "valid_percent": 36.25,
+              "cumulative_percent": 55
+            },
+            {
+              "value": "S2",
+              "frequency": 23,
+              "percent": 14.375,
+              "valid_percent": 14.375,
+              "cumulative_percent": 69.375
+            },
+            {
+              "value": "SMA",
+              "frequency": 49,
+              "percent": 30.625,
+              "valid_percent": 30.625,
+              "cumulative_percent": 100
+            }
+          ],
+          "valid": 160,
+          "missing": 0,
+          "total": 160
+        },
+        {
+          "variable": "Y_2",
+          "rows": [
+            {
+              "value": "1",
+              "frequency": 10,
+              "percent": 6.25,
+              "valid_percent": 6.36942675159236,
+              "cumulative_percent": 6.36942675159236
+            },
+            {
+              "value": "2",
+              "frequency": 34,
+              "percent": 21.25,
+              "valid_percent": 21.656050955414,
+              "cumulative_percent": 28.0254777070064
+            },
+            {
+              "value": "3",
+              "frequency": 60,
+              "percent": 37.5,
+              "valid_percent": 38.2165605095541,
+              "cumulative_percent": 66.2420382165605
+            },
+            {
+              "value": "4",
+              "frequency": 36,
+              "percent": 22.5,
+              "valid_percent": 22.9299363057325,
+              "cumulative_percent": 89.171974522293
+            },
+            {
+              "value": "5",
+              "frequency": 17,
+              "percent": 10.625,
+              "valid_percent": 10.828025477707,
+              "cumulative_percent": 100
+            }
+          ],
+          "valid": 157,
+          "missing": 3,
+          "total": 160
+        }
+      ]
+    },
+    {
+      "analysis": "regression",
+      "dependent": "Y",
+      "predictors": ["X1", "X2"],
+      "excluded": [],
+      "n": 149,
+      "summary": {
+        "r": 0.498214854788985,
+        "r_square": 0.24821804153241,
+        "adjusted_r_square": 0.237919658539703,
+        "se_estimate": 3.83524862907451,
+        "durbin_watson": 2.04999292362899
+      },
+      "anova": {
+        "regression_ss": 709.057325191427,
+        "regression_df": 2,
+        "regression_ms": 354.528662595713,
+        "residual_ss": 2147.53327883542,
+        "residual_df": 146,
+        "residual_ms": 14.7091320468179,
+        "total_ss": 2856.59060402685,
+        "total_df": 148,
+        "f": 24.1026228785817,
+        "sig": 9.0096648884988e-10
+      },
+      "coefficients": [
+        {
+          "term": "(Constant)",
+          "b": 4.53045569271623,
+          "se": 1.58147335671845,
+          "t": 2.86470567048749,
+          "sig": 0.00479012234918436,
+          "ci_lower": 1.40491769630984,
+          "ci_upper": 7.65599368912261
+        },
+        {
+          "term": "X1",
+          "b": 0.312893866294705,
+          "se": 0.0850722870599299,
+          "t": 3.67797642579286,
+          "sig": 0.0003297914661478,
+          "ci_lower": 0.144761621437456,
+          "ci_upper": 0.481026111151955,
+          "beta": 0.285206472150718,
+          "vif": 1.16778213609907,
+          "tolerance": 0.856324111396721
+        },
+        {
+          "term": "X2",
+          "b": 0.468083475831256,
+          "se": 0.115427266354301,
+          "t": 4.05522447698351,
+          "sig": 8.12036744751415e-05,
+          "ci_lower": 0.239959299550292,
+          "ci_upper": 0.69620765211222,
+          "beta": 0.314459945623601,
+          "vif": 1.16778213609907,
+          "tolerance": 0.856324111396721
+        }
+      ],
+      "residual_statistics": {
+        "predicted_min": 9.5292136117667,
+        "predicted_max": 21.714471866709,
+        "predicted_mean": 15.2885906040268,
+        "predicted_sd": 2.18881883053738,
+        "residual_min": -10.8709035571951,
+        "residual_max": 9.56087038316029,
+        "residual_sd": 3.80924664364638
+      },
+      "residual_normality": {
+        "n": 149,
+        "mean": -8.4116624925721e-17,
+        "sd": 3.80924664364638,
+        "ks_statistic": 0.0518179249273384,
+        "ks_df": 149,
+        "ks_z": 0.63251838251747,
+        "ks_asymp_sig": 0.818528006121814,
+        "sw_statistic": 0.992700525796833,
+        "sw_sig": 0.649169018400868
+      },
+      "glejser": {
+        "coefficients": [
+          {
+            "term": "(Constant)",
+            "b": 1.83028082568146,
+            "se": 0.96856252957943,
+            "t": 1.88968783097175,
+            "sig": 0.0607821593010076,
+            "ci_lower": -0.0839335208552283,
+            "ci_upper": 3.74449517221816
+          },
+          {
+            "term": "X1",
+            "b": 0.0449086140015884,
+            "se": 0.052101939752465,
+            "t": 0.861937467490616,
+            "sig": 0.390135414880967,
+            "ci_lower": -0.0580628282241042,
+            "ci_upper": 0.147880056227281,
+            "vif": 1.16778213609907,
+            "tolerance": 0.856324111396721
+          },
+          {
+            "term": "X2",
+            "b": 0.0365226023057818,
+            "se": 0.0706926389923772,
+            "t": 0.516639395930884,
+            "sig": 0.606189595417691,
+            "ci_lower": -0.103190487578572,
+            "ci_upper": 0.176235692190135,
+            "vif": 1.16778213609907,
+            "tolerance": 0.856324111396721
+          }
+        ],
+        "f": 0.786757643454093,
+        "sig": 0.457239378927248,
+        "r_square": 0.0106625859243713
+      },
+      "breusch_pagan": {
+        "chi_square": 1.53024305022049,
+        "df": 2,
+        "sig": 0.465277384653019,
+        "koenker_chi_square": 1.53723698089222,
+        "koenker_sig": 0.46365316733833,
+        "f": 0.760994147319696,
+        "f_sig": 0.469045744707792
+      }
+    },
+    {
+      "analysis": "correlation",
+      "method": "spearman",
+      "missing": "listwise",
+      "variables": ["X1", "X2", "Y", "age"],
+      "r": [
+        [1, 0.337088130315808, 0.402132397533887, 0.0579481234692592],
+        [0.337088130315808, 1, 0.401734146919134, 0.0789475475512962],
+        [0.402132397533887, 0.401734146919134, 1, 0.0595282308604354],
+        [0.0579481234692592, 0.0789475475512962, 0.0595282308604354, 1]
+      ],
+      "sig": [
+        [null, 3.38404169512637e-05, 5.33908684293377e-07, 0.488729806001093],
+        [3.38404169512637e-05, null, 5.49189451949228e-07, 0.345220423625973],
+        [5.33908684293377e-07, 5.49189451949228e-07, null, 0.476934400381547],
+        [0.488729806001093, 0.345220423625973, 0.476934400381547, null]
+      ],
+      "n": [
+        [145, 145, 145, 145],
+        [145, 145, 145, 145],
+        [145, 145, 145, 145],
+        [145, 145, 145, 145]
+      ]
+    },
+    {
+      "analysis": "correlation",
+      "method": "pearson",
+      "missing": "pairwise",
+      "variables": ["X1", "X2", "Y", "age"],
+      "r": [
+        [1, 0.373928398403902, 0.401210298701954, 0.0668539489533007],
+        [0.373928398403902, 1, 0.41477510329087, 0.0508684492583717],
+        [0.401210298701954, 0.41477510329087, 1, 0.0651180331890738],
+        [0.0668539489533007, 0.0508684492583717, 0.0651180331890738, 1]
+      ],
+      "sig": [
+        [null, 1.92463142753095e-06, 3.30210359323755e-07, 0.41472814423545],
+        [1.92463142753095e-06, null, 9.79387798410159e-08, 0.530971594874549],
+        [3.30210359323755e-07, 9.79387798410159e-08, null, 0.426975418599705],
+        [0.41472814423545, 0.530971594874549, 0.426975418599705, null]
+      ],
+      "n": [
+        [155, 153, 151, 151],
+        [153, 158, 153, 154],
+        [151, 153, 155, 151],
+        [151, 154, 151, 156]
+      ]
+    },
+    {
+      "analysis": "crosstab",
+      "row": "gender",
+      "column": "education",
+      "row_categories": ["Laki-laki", "Perempuan"],
+      "column_categories": ["D3", "S1", "S2", "SMA"],
+      "counts": [
+        [17, 31, 12, 25],
+        [13, 27, 11, 24]
+      ],
+      "expected": [
+        [15.9375, 30.8125, 12.21875, 26.03125],
+        [14.0625, 27.1875, 10.78125, 22.96875]
+      ],
+      "row_totals": [85, 75],
+      "column_totals": [30, 58, 23, 49],
+      "n": 160,
+      "pearson": {
+        "value": 0.249054696341305,
+        "df": 3,
+        "sig": 0.969306690417371
+      },
+      "likelihood_ratio": {
+        "value": 0.249500101139718,
+        "df": 3,
+        "sig": 0.969228369730209
+      },
+      "linear_by_linear": {
+        "value": 0.226204513301883,
+        "df": 1,
+        "sig": 0.63435251856924
+      },
+      "cells_expected_below_5": 0,
+      "min_expected": 10.78125,
+      "cramers_v": 0.0394536671569723,
+      "contingency_coefficient": 0.0394229963303837,
+      "phi": 0.0394536671569723
+    },
+    {
+      "analysis": "independent_t",
+      "group": "gender",
+      "groups": ["Laki-laki", "Perempuan"],
+      "tests": [
+        {
+          "variable": "Y",
+          "group_statistics": [
+            {
+              "group": "Laki-laki",
+              "n": 83,
+              "mean": 14.9638554216867,
+              "sd": 3.90261258062493,
+              "se_mean": 0.428367381938751
+            },
+            {
+              "group": "Perempuan",
+              "n": 72,
+              "mean": 15.6111111111111,
+              "sd": 4.78717640190681,
+              "se_mean": 0.564174149420753
+            }
+          ],
+          "levene": {
+            "f": 6.76495286865553,
+            "df1": 1,
+            "df2": 153,
+            "sig": 0.0102085170063819
+          },
+          "equal_variances": {
+            "t": -0.926971526641099,
+            "df": 153,
+            "sig": 0.355401261713652,
+            "sig_one_sided": 0.177700630856826,
+            "mean_difference": -0.647255689424364,
+            "se_difference": 0.698247649277545,
+            "ci_lower": -2.02670698281226,
+            "ci_upper": 0.732195603963531
+          },
+          "unequal_variances": {
+            "t": -0.913722682498982,
+            "df": 137.028389557404,
+            "sig": 0.362467512100096,
+            "sig_one_sided": 0.181233756050048,
+            "mean_difference": -0.647255689424364,
+            "se_difference": 0.708372137215807,
+            "ci_lower": -2.04801027762409,
+            "ci_upper": 0.75349889877536
+          },
+          "cohen_d": -0.149288704390028
+        },
+        {
+          "variable": "X1",
+          "group_statistics": [
+            {
+              "group": "Laki-laki",
+              "n": 83,
+              "mean": 15.6385542168675,
+              "sd": 3.91550486808849,
+              "se_mean": 0.429782494331763
+            },
+            {
+              "group": "Perempuan",
+              "n": 72,
+              "mean": 15.8472222222222,
+              "sd": 4.01987920154228,
+              "se_mean": 0.473747307160218
+            }
+          ],
+          "levene": {
+            "f": 0.327313321067467,
+            "df1": 1,
+            "df2": 153,
+            "sig": 0.568085046041122
+          },
+          "equal_variances": {
+            "t": -0.326836684071631,
+            "df": 153,
+            "sig": 0.744238108404781,
+            "sig_one_sided": 0.37211905420239,
+            "mean_difference": -0.208668005354751,
+            "se_difference": 0.638447321014363,
+            "ci_lower": -1.46997834939177,
+            "ci_upper": 1.05264233868227
+          },
+          "unequal_variances": {
+            "t": -0.326223205206808,
+            "df": 148.730862648222,
+            "sig": 0.744714055644937,
+            "sig_one_sided": 0.372357027822468,
+            "mean_difference": -0.208668005354751,
+            "se_difference": 0.639647952764324,
+            "ci_lower": -1.47263951496209,
+            "ci_upper": 1.05530350425259
+          },
+          "cohen_d": -0.0526370268232394
+        }
+      ]
+    },
+    {
+      "analysis": "anova",
+      "group": "education",
+      "tests": [
+        {
+          "variable": "Y",
+          "descriptives": [
+            {
+              "group": "D3",
+              "n": 28,
+              "mean": 16,
+              "sd": 4.82278542538016,
+              "se": 0.911420775870196,
+              "ci_lower": 14.1299190387154,
+              "ci_upper": 17.8700809612846,
+              "minimum": 6,
+              "maximum": 23
+            },
+            {
+              "group": "S1",
+              "n": 56,
+              "mean": 15.2857142857143,
+              "sd": 3.58133690484071,
+              "se": 0.478576274447263,
+              "ci_lower": 14.3266259995023,
+              "ci_upper": 16.2448025719263,
+              "minimum": 8,
+              "maximum": 24
+            },
+            {
+              "group": "S2",
+              "n": 23,
+              "mean": 13.304347826087,
+              "sd": 4.72358475783243,
+              "se": 0.984935508028359,
+              "ci_lower": 11.2617166023646,
+              "ci_upper": 15.3469790498093,
+              "minimum": 6,
+              "maximum": 24
+            },
+            {
+              "group": "SMA",
+              "n": 48,
+              "mean": 15.75,
+              "sd": 4.50295411309963,
+              "se": 0.649945442336651,
+              "ci_lower": 14.4424784219373,
+              "ci_upper": 17.0575215780627,
+              "minimum": 7,
+              "maximum": 24
+            },
+            {
+              "group": "Total",
+              "n": 155,
+              "mean": 15.2645161290323,
+              "sd": 4.3336158373104,
+              "se": 0.34808440045657,
+              "ci_lower": 14.5768795526726,
+              "ci_upper": 15.9521527053919,
+              "minimum": 6,
+              "maximum": 24
+            }
+          ],
+          "levene": {
+            "f": 1.64522410243454,
+            "df1": 3,
+            "df2": 151,
+            "sig": 0.181358202409025
+          },
+          "levene_median": {
+            "f": 1.61759634685797,
+            "df1": 3,
+            "df2": 151,
+            "sig": 0.187663349983124
+          },
+          "between_ss": 114.856702063715,
+          "between_df": 3,
+          "between_ms": 38.2855673545716,
+          "within_ss": 2777.29813664596,
+          "within_df": 151,
+          "within_ms": 18.3927028916951,
+          "total_ss": 2892.15483870968,
+          "total_df": 154,
+          "f": 2.08156286653544,
+          "sig": 0.105032944601599,
+          "eta_squared": 0.0397131925740731,
+          "tukey": [
+            {
+              "group_i": "D3",
+              "group_j": "S1",
+              "mean_difference": 0.714285714285714,
+              "se": 0.992634559743893,
+              "sig": 0.889171912943521,
+              "ci_lower": -1.86445027373636,
+              "ci_upper": 3.29302170230779
+            },
+            {
+              "group_i": "D3",
+              "group_j": "S2",
+              "mean_difference": 2.69565217391304,
+              "se": 1.20688233915055,
+              "sig": 0.118914129282892,
+              "ci_lower": -0.439671788692845,
+              "ci_upper": 5.83097613651893
+            },
+            {
+              "group_i": "D3",
+              "group_j": "SMA",
+              "mean_difference": 0.25,
+              "se": 1.01983506331937,
+              "sig": 0.994803291954482,
+              "ci_lower": -2.39939937242055,
+              "ci_upper": 2.89939937242055
+            },
+            {
+              "group_i": "S1",
+              "group_j": "D3",
+              "mean_difference": -0.714285714285714,
+              "se": 0.992634559743893,
+              "sig": 0.889171912943521,
+              "ci_lower": -3.29302170230779,
+              "ci_upper": 1.86445027373636
+            },
+            {
+              "group_i": "S1",
+              "group_j": "S2",
+              "mean_difference": 1.98136645962733,
+              "se": 1.06213175147319,
+              "sig": 0.247369648964317,
+              "ci_lower": -0.777914228979268,
+              "ci_upper": 4.74064714823393
+            },
+            {
+              "group_i": "S1",
+              "group_j": "SMA",
+              "mean_difference": -0.464285714285714,
+              "se": 0.843577165000116,
+              "sig": 0.94632259204801,
+              "ci_lower": -2.65578990150713,
+              "ci_upper": 1.7272184729357
+            },
+            {
+              "group_i": "S2",
+              "group_j": "D3",
+              "mean_difference": -2.69565217391304,
+              "se": 1.20688233915055,
+              "sig": 0.118914129282892,
+              "ci_lower": -5.83097613651893,
+              "ci_upper": 0.439671788692845
+            },
+            {
+              "group_i": "S2",
+              "group_j": "S1",
+              "mean_difference": -1.98136645962733,
+              "se": 1.06213175147319,
+              "sig": 0.247369648964317,
+              "ci_lower": -4.74064714823393,
+              "ci_upper": 0.777914228979268
+            },
+            {
+              "group_i": "S2",
+              "group_j": "SMA",
+              "mean_difference": -2.44565217391304,
+              "se": 1.08759553358092,
+              "sig": 0.115030316108107,
+              "ci_lower": -5.27108446954137,
+              "ci_upper": 0.379780121715277
+            },
+            {
+              "group_i": "SMA",
+              "group_j": "D3",
+              "mean_difference": -0.25,
+              "se": 1.01983506331937,
+              "sig": 0.994803291954482,
+              "ci_lower": -2.89939937242055,
+              "ci_upper": 2.39939937242055
+            },
+            {
+              "group_i": "SMA",
+              "group_j": "S1",
+              "mean_difference": 0.464285714285714,
+              "se": 0.843577165000116,
+              "sig": 0.94632259204801,
+              "ci_lower": -1.7272184729357,
+              "ci_upper": 2.65578990150713
+            },
+            {
+              "group_i": "SMA",
+              "group_j": "S2",
+              "mean_difference": 2.44565217391304,
+              "se": 1.08759553358092,
+              "sig": 0.115030316108107,
+              "ci_lower": -0.379780121715277,
+              "ci_upper": 5.27108446954137
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "analysis": "mann_whitney",
+      "group": "gender",
+      "tests": [
+        {
+          "variable": "X1",
+          "ranks": [
+            {
+              "group": "Laki-laki",
+              "n": 83,
+              "mean_rank": 77.5180722891566,
+              "sum_of_ranks": 6434
+            },
+            {
+              "group": "Perempuan",
+              "n": 72,
+              "mean_rank": 78.5555555555556,
+              "sum_of_ranks": 5656
+            }
+          ],
+          "u": 2948,
+          "w": 5656,
+          "z": -0.144021842230418,
+          "sig": 0.885483221840831
+        }
+      ]
+    },
+    {
+      "analysis": "kruskal_wallis",
+      "group": "education",
+      "tests": [
+        {
+          "variable": "Y",
+          "ranks": [
+            {
+              "group": "D3",
+              "n": 28,
+              "mean_rank": 86.2678571428571,
+              "sum_of_ranks": 2415.5
+            },
+            {
+              "group": "S1",
+              "n": 56,
+              "mean_rank": 77.7053571428571,
+              "sum_of_ranks": 4351.5
+            },
+            {
+              "group": "S2",
+              "n": 23,
+              "mean_rank": 59.5652173913044,
+              "sum_of_ranks": 1370
+            },
+            {
+              "group": "SMA",
+              "n": 48,
+              "mean_rank": 82.3541666666667,
+              "sum_of_ranks": 3953
+            }
+          ],
+          "h": 5.30969875595171,
+          "df": 3,
+          "sig": 0.150474290120237
+        }
+      ]
+    },
+    {
+      "analysis": "normality",
+      "tests": [
+        {
+          "variable": "X1",
+          "n": 81,
+          "mean": 15.6543209876543,
+          "sd": 3.9596732624901,
+          "ks_statistic": 0.0886960862556406,
+          "ks_df": 81,
+          "ks_z": 0.798264776300766,
+          "ks_asymp_sig": 0.546968232360284,
+          "sw_statistic": 0.980589570154551,
+          "sw_sig": 0.257364934274788,
+          "sw_df": 81,
+          "group": "Laki-laki"
+        },
+        {
+          "variable": "X1",
+          "n": 68,
+          "mean": 15.75,
+          "sd": 4.08628941633236,
+          "ks_statistic": 0.087755983309146,
+          "ks_df": 68,
+          "ks_z": 0.723654376927099,
+          "ks_asymp_sig": 0.671582184446779,
+          "sw_statistic": 0.976816580245063,
+          "sw_sig": 0.235479590884445,
+          "sw_df": 68,
+          "group": "Perempuan"
+        },
+        {
+          "variable": "X2",
+          "n": 81,
+          "mean": 12.0864197530864,
+          "sd": 2.81157220636514,
+          "ks_statistic": 0.119539297865269,
+          "ks_df": 81,
+          "ks_z": 1.07585368078742,
+          "ks_asymp_sig": 0.197357351813363,
+          "ks_sig": 0.00603315641285949,
+          "sw_statistic": 0.983750591647928,
+          "sw_sig": 0.396759838144604,
+          "sw_df": 81,
+          "group": "Laki-laki"
+        },
+        {
+          "variable": "X2",
+          "n": 68,
+          "mean": 12.9705882352941,
+          "sd": 3.06141411201305,
+          "ks_statistic": 0.109687182971079,
+          "ks_df": 68,
+          "ks_z": 0.904503682332422,
+          "ks_asymp_sig": 0.386542457736178,
+          "ks_sig": 0.0413228472830684,
+          "sw_statistic": 0.976989715884994,
+          "sw_sig": 0.240515590949614,
+          "sw_df": 68,
+          "group": "Perempuan"
+        },
+        {
+          "variable": "Y",
+          "n": 81,
+          "mean": 14.9135802469136,
+          "sd": 3.93763104818175,
+          "ks_statistic": 0.102517390722744,
+          "ks_df": 81,
+          "ks_z": 0.922656516504697,
+          "ks_asymp_sig": 0.362217788893183,
+          "ks_sig": 0.0348551909271279,
+          "sw_statistic": 0.98415399698038,
+          "sw_sig": 0.418152510475366,
+          "sw_df": 81,
+          "group": "Laki-laki"
+        },
+        {
+          "variable": "Y",
+          "n": 68,
+          "mean": 15.7352941176471,
+          "sd": 4.87337465307343,
+          "ks_statistic": 0.120106893638477,
+          "ks_df": 68,
+          "ks_z": 0.990426817672532,
+          "ks_asymp_sig": 0.280403378167646,
+          "ks_sig": 0.0163721942995694,
+          "sw_statistic": 0.958887261146665,
+          "sw_sig": 0.0247267872144924,
+          "sw_df": 68,
+          "group": "Perempuan"
+        }
+      ]
+    },
+    {
+      "analysis": "one_sample_t",
+      "test_value": 15,
+      "tests": [
+        {
+          "variable": "Y",
+          "group": "Y",
+          "n": 155,
+          "mean": 15.2645161290323,
+          "sd": 4.3336158373104,
+          "se_mean": 0.34808440045657,
+          "t": 0.759919515741874,
+          "df": 154,
+          "sig": 0.448464467984638,
+          "sig_one_sided": 0.224232233992319,
+          "mean_difference": 0.264516129032257,
+          "se_difference": 0.34808440045657,
+          "ci_lower": -0.423120447327355,
+          "ci_upper": 0.952152705391869,
+          "cohen_d": 0.06103820434541
+        }
+      ]
+    }
+  ]
+}

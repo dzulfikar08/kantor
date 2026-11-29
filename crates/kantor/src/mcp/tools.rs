@@ -16,11 +16,11 @@ type Spec = (
 );
 
 fn document() -> Value {
-    json!({"type": "integer", "description": "Document id from list_documents. Default: the document in front."})
+    json!({"type": "integer", "description": "Id from list_documents; default: the one in front."})
 }
 
 fn sheet() -> Value {
-    json!({"type": ["string", "integer"], "description": "Sheet name, or its number counting from 1. Default: the sheet on screen."})
+    json!({"type": ["string", "integer"], "description": "Sheet name or number from 1; default: the one on screen."})
 }
 
 fn slide_no() -> Value {
@@ -804,6 +804,26 @@ const SPECS: &[Spec] = &[
             })
         },
         &["model", "data"],
+        false,
+    ),
+    (
+        "stats_run",
+        "Run statistics",
+        "SPSS-style statistics (docs/stats-json.md) on `data`, a file path or {names, rows}: `analyses` [{analysis: validity|reliability|descriptives|regression|independent_t|anova|crosstab|mann_whitney|…, …}]; `recode` turns Likert text into numbers, `scores` adds totals.",
+        || {
+            json!({
+                "data": {"type": ["string", "object"]},
+                "sheet": {"type": ["string", "integer"]},
+                "range": {"type": "string"},
+                "analyses": {"type": "array"},
+                "recode": {"type": "array"},
+                "scores": {"type": "array"},
+                "missing_values": {"type": "array"},
+                "alpha": {"type": "number"},
+                "results_json": {"type": "string"},
+            })
+        },
+        &["data"],
         false,
     ),
     (

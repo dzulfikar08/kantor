@@ -32,6 +32,7 @@ pub mod slides_components;
 pub mod slides_icons;
 pub mod slides_schema;
 pub mod slides_style;
+pub mod stats;
 
 use std::path::PathBuf;
 

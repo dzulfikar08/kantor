@@ -1,4 +1,4 @@
-//! The local history store (ADR 0009 §2).
+//! The local history store (ADR 0010 §2).
 //!
 //! ```text
 //! <root>/                       <data dir>/history by default
