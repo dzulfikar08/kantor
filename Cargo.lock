@@ -4340,6 +4340,7 @@ dependencies = [
  "kantor_history",
  "kantor_math",
  "kantor_merge",
+ "kantor_metafile",
  "kantor_pdf",
  "kantor_pls",
  "kantor_sandbox",

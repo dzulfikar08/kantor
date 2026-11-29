@@ -714,7 +714,7 @@ const SPECS: &[Spec] = &[
     (
         "slides_build",
         "Build a .pptx from JSON",
-        "Write a new .pptx from a deck description without opening it: slide size, theme fonts and colours, then each slide's layout, title, bullets, background, elements (as slides_add_elements) and notes. The same JSON as `kantor slides build deck.json -o deck.pptx`. The same deck always gives the same file. open=true then opens it in Kantor.",
+        "Write a new .pptx from a deck description without opening it: slide size, theme fonts and colours, then each slide's layout, title, bullets, background, elements (as slides_add_elements) and notes. The same JSON as `kantor slides build deck.json -o deck.pptx`. The same deck always gives the same file. Or, with `from_thesis` instead of `deck`, a thesis defense deck (sidang) made from a skripsi/tesis .docx: cover, background, research questions, objectives, theory, hypotheses, method, results (its tables, figures, charts, equations), conclusion, suggestions, notes from its text (as `kantor slides from-thesis`). open=true then opens it in Kantor.",
         || {
             json!({
                 "deck": {"type": "object", "description": "The deck: {size, units, theme, text, background, slides: [{layout, title, bullets, background, elements, notes}]}; see the schema (kantor slides schema) or docs/slides-json.md."},
@@ -722,9 +722,13 @@ const SPECS: &[Spec] = &[
                 "base_dir": {"type": "string", "description": "Folder that relative picture paths start from (default: they must be absolute)."},
                 "overwrite": {"type": "boolean", "default": false, "description": "Replace an existing file."},
                 "open": {"type": "boolean", "default": false, "description": "Open the new file in Kantor."},
+                "from_thesis": {"type": "string", "description": "Instead of `deck`: absolute path of a thesis .docx to make defense slides from."},
+                "lang": {"type": "string", "enum": ["id", "en"], "description": "from_thesis: the slides' language (default: the thesis's)."},
+                "look": {"type": "string", "enum": ["editorial", "swiss", "mono"], "description": "from_thesis: the look (default editorial)."},
+                "slides": {"type": "integer", "minimum": 6, "maximum": 40, "description": "from_thesis: about how many slides (default 15, for 10 to 15 minutes)."},
             })
         },
-        &["deck", "path"],
+        &["path"],
         false,
     ),
     (

@@ -7,6 +7,7 @@
 //! kantor slides edit deck.pptx add_shape '{"slide": 2, "type": "shape", ...}'
 //! kantor slides edit deck.pptx -o out.pptx --ops ops.json
 //! kantor slides schema > slides-deck.schema.json
+//! kantor slides from-thesis skripsi.docx -o sidang.pptx [--lang id] [--look swiss] [--slides 15]
 //! ```
 //!
 //! The JSON is the MCP slides tools' (see `agent/slides_author.rs` and
@@ -29,6 +30,7 @@ pub const USAGE: &str = "usage: kantor slides build DECK.json -o OUT.pptx [-f] [
     \x20      kantor slides edit FILE.pptx [-o OUT.pptx] [-f] --ops OPS.json\n\
     \x20      kantor slides schema\n\
     \x20      kantor slides merge TEMPLATE.pptx DATA -o DIR [options]\n\
+    \x20      kantor slides from-thesis THESIS.docx -o OUT.pptx [options]\n\
     \n\
     Build and change presentations without opening a window, with the JSON\n\
     of Kantor's MCP slides tools (docs/slides-json.md).\n\
@@ -66,6 +68,16 @@ pub const USAGE: &str = "usage: kantor slides build DECK.json -o OUT.pptx [-f] [
     \x20 merge    one presentation per record of a workbook or CSV file,\n\
     \x20          {{Field}} in the slides' text filled in (kantor slides\n\
     \x20          merge --help)\n\
+    \x20 from-thesis  defense slides (sidang) from a skripsi, tesis or thesis\n\
+    \x20          .docx: cover, background, research questions, objectives,\n\
+    \x20          theory, hypotheses, method, results (the thesis's tables,\n\
+    \x20          figures, charts and equations), conclusion, suggestions;\n\
+    \x20          short bullets, the thesis's paragraphs in the notes.\n\
+    \x20          --lang id|en (default: the thesis's), --look editorial|swiss|\n\
+    \x20          mono, --slides N (6 to 40, default 15), --profile ID|FILE\n\
+    \x20          (thesis format: skripsi, tesis, thesis or a .json; default the\n\
+    \x20          document's own), --outline prints what was read as JSON\n\
+    \x20          (no -o needed), --deck prints the deck JSON\n\
     \n\
     Options:\n\
     \x20 -o, --output FILE   the .pptx to write\n\
@@ -178,6 +190,9 @@ pub fn main(args: &[OsString]) -> i32 {
     };
     if cmd == "merge" {
         return super::merge::main(super::merge::App::Slides, &args[1..]);
+    }
+    if cmd == "from-thesis" && !args.iter().any(|a| a == "-h" || a == "--help") {
+        return from_thesis(&args[1..]);
     }
     if matches!(cmd, "-h" | "--help" | "help") || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
@@ -386,4 +401,100 @@ fn edit(o: &Opts) -> Outcome {
     write_file(&out, &p.to_bytes()?)?;
     println!("saved {}", out.display());
     Ok(Ok(()))
+}
+
+/// `kantor slides from-thesis THESIS.docx -o OUT.pptx [options]`.
+fn from_thesis(args: &[OsString]) -> i32 {
+    use crate::agent::slides_thesis::{self, Options};
+    let usage = |msg: &str| {
+        eprintln!("kantor slides from-thesis: {msg}\n\n{USAGE}");
+        2
+    };
+    let mut opts = Options::default();
+    let (mut file, mut output, mut profile) = (None, None, None);
+    let (mut force, mut outline, mut deck, mut check) = (false, false, false, false);
+    let mut it = args.iter().map(|a| a.to_string_lossy().into_owned());
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-o" | "--output" => output = it.next().map(PathBuf::from),
+            "-f" | "--force" => force = true,
+            "--lang" => opts.lang = it.next(),
+            "--look" => opts.look = it.next().unwrap_or_default(),
+            "--slides" => match it.next().and_then(|n| n.parse().ok()) {
+                Some(n) => opts.slides = n,
+                None => return usage("--slides needs a number"),
+            },
+            "--profile" => profile = it.next(),
+            "--outline" => outline = true,
+            "--deck" => deck = true,
+            "--check" => check = true,
+            s if s.starts_with('-') => return usage(&format!("unknown option {s}")),
+            _ if file.is_none() => file = Some(a),
+            _ => return usage("from-thesis takes one THESIS.docx"),
+        }
+    }
+    let Some(file) = file else {
+        return usage("from-thesis needs a THESIS.docx");
+    };
+    if let Err(e) = opts.validate() {
+        return usage(&format!("{e:#}"));
+    }
+    if !outline && !deck && output.is_none() {
+        return usage("from-thesis needs -o OUT.pptx (or --outline, --deck)");
+    }
+    if let Some(out) = &output
+        && !is_pptx(out)
+    {
+        return usage("the output must be a .pptx file");
+    }
+    let run = || -> Result<()> {
+        let path = Path::new(&file);
+        if !path.is_file() {
+            bail!("{file} is not a file");
+        }
+        let doc = docs_engine::Document::open(path)?;
+        let profile = match profile.as_deref() {
+            Some(p) => crate::agent::docs_thesis::profile_for(&doc, Some(p))?,
+            None => slides_thesis::profile_of(&doc),
+        };
+        if output.is_none() {
+            let made = slides_thesis::make(&doc, &profile, &opts)?;
+            let v = if outline {
+                serde_json::to_value(&made.outline)?
+            } else {
+                made.deck
+            };
+            println!("{}", serde_json::to_string_pretty(&v)?);
+            return Ok(());
+        }
+        let out = output.as_ref().context("no output")?;
+        if out.exists() && !force {
+            bail!("{} exists (use -f to overwrite)", out.display());
+        }
+        let (p, made) = slides_thesis::build(&doc, &profile, &opts)?;
+        let bytes = p.to_bytes()?;
+        write_file(out, &bytes)?;
+        if outline || deck {
+            let v = if outline {
+                serde_json::to_value(&made.outline)?
+            } else {
+                made.deck
+            };
+            println!("{}", serde_json::to_string_pretty(&v)?);
+            eprintln!("{file} -> {} ({} slides)", out.display(), p.len());
+        } else {
+            println!("{file} -> {} ({} slides)", out.display(), p.len());
+        }
+        Ok(())
+    };
+    match run() {
+        Ok(()) => match (&output, check) {
+            (Some(out), true) => super::slides_check::run(out, false, None),
+            _ => 0,
+        },
+        Err(e) => {
+            eprintln!("kantor slides from-thesis: {e:#}");
+            1
+        }
+    }
 }

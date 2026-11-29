@@ -353,6 +353,10 @@ impl Workspace {
                     docs_ui::DocsEvent::OpenMerged(doc) => {
                         ws.open_merged((**doc).clone(), window, cx)
                     }
+                    // Make Defense Slides: a new deck in a Slides tab.
+                    docs_ui::DocsEvent::MakeDefenseSlides(req) => {
+                        ws.make_defense_slides(req, window, cx)
+                    }
                 }),
             ],
             DocView::Slides(e) => {
@@ -554,6 +558,76 @@ impl Workspace {
                     Err(e) => {
                         ws.message =
                             tf("Can't make the thesis template: {}", &[&format!("{e:#}")]).into();
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Make Defense Slides: the deck built from the thesis in the
+    /// background, then opened untitled in a new Slides tab.
+    fn make_defense_slides(
+        &mut self,
+        req: &docs_ui::DefenseRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::agent::slides_thesis;
+        let opts = slides_thesis::Options {
+            lang: Some(req.lang.clone()),
+            look: req.look.clone(),
+            slides: req
+                .slides
+                .clamp(slides_thesis::MIN_SLIDES, slides_thesis::MAX_SLIDES),
+        };
+        let doc = req.doc.clone();
+        let name = if req.name.is_empty() {
+            t("Defense slides").to_owned()
+        } else {
+            tf("{} - defense slides", &[&req.name])
+        };
+        self.message = t("Making defense slides…").into();
+        cx.notify();
+        let task = cx.background_spawn(async move {
+            let profile = slides_thesis::profile_of(&doc);
+            let (pres, _) = slides_thesis::build(&doc, &profile, &opts)?;
+            let n = pres.len();
+            anyhow::Ok((pres.to_bytes()?, n))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let built = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let opened = built.and_then(|(bytes, n)| {
+                    let pres =
+                        slides_engine::Presentation::open_recovered(bytes, None, Vec::new())?;
+                    Ok((pres, n))
+                });
+                match opened {
+                    Ok((pres, n)) => {
+                        ws.message = SharedString::default();
+                        let status = tf(
+                            "{} slides made from the thesis: a first draft to polish",
+                            &[&n],
+                        );
+                        let view =
+                            DocView::Slides(cx.new(|cx| {
+                                slides_ui::SlidesView::new_made(pres, status, window, cx)
+                            }));
+                        view.set_untitled_name(format!("{name}.pptx"), cx);
+                        let pane = ws.insert_doc(view, window, cx);
+                        let id = ws.alloc_id();
+                        ws.tabs.push(Tab {
+                            id,
+                            layout: Layout::Leaf(pane),
+                            focused: pane,
+                        });
+                        ws.activate(Some(ws.tabs.len() - 1), window, cx);
+                    }
+                    Err(e) => {
+                        ws.message =
+                            tf("Can't make defense slides: {}", &[&format!("{e:#}")]).into();
                         cx.notify();
                     }
                 }
