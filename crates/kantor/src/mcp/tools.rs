@@ -478,11 +478,12 @@ const SPECS: &[Spec] = &[
     (
         "docs_check",
         "Check a .docx file",
-        "Lay a Word file out as Kantor draws it and report problems with paragraph ids and pages (as `kantor docs check --json`): empty or skipped heading levels, headings made by hand, direct formatting, broken cross-references, a stale table of contents, caption numbers, pictures without alt text, tables without a header row, text past cells or margins, headings alone at a page bottom, mixed fonts, placeholder text (TBD, [Name], Lorem), double spaces, open comments and tracked changes, low contrast, fonts not installed. With `outline`, also the document's outline (as `kantor docs list`).",
+        "Lay a Word file out as Kantor draws it and report problems with paragraph ids and pages (as `kantor docs check --json`): empty or skipped heading levels, headings made by hand, direct formatting, broken cross-references, a stale table of contents, caption numbers, pictures without alt text, tables without a header row, text past cells or margins, headings alone at a page bottom, mixed fonts, placeholder text (TBD, [Name], Lorem), double spaces, open comments and tracked changes, low contrast, fonts not installed. With `outline`, also the document's outline (as `kantor docs list`). `thesis`: check a skripsi/tesis against a thesis format instead.",
         || {
             json!({
                 "path": {"type": "string", "description": "Absolute path of the .docx (~ allowed)."},
                 "outline": {"type": "boolean", "default": false, "description": "Also return the outline: sections, headings with ids, tables, pictures, fields, comments, changes, pages."},
+                "thesis": {"description": "skripsi, tesis, thesis, a profile .json, or true (the document's).", "anyOf": [{"type": "string"}, {"type": "boolean"}]},
             })
         },
         &["path"],

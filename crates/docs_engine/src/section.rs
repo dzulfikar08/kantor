@@ -610,6 +610,11 @@ pub(crate) struct HfState {
     pub notes: Vec<crate::notes::Note>,
     /// `w:defaultTabStop` (twips).
     pub default_tab: u32,
+    /// Styles and the style definitions Kantor changed (thesis format).
+    pub styles: crate::style::StyleSheet,
+    pub style_edits: Arc<Vec<crate::style_edit::StyleEdit>>,
+    /// The thesis format profile (see [`crate::thesis`]).
+    pub thesis: Option<Option<Arc<crate::thesis::Profile>>>,
 }
 
 impl Document {
@@ -745,6 +750,14 @@ impl Document {
         self.track = s.track;
         self.notes = s.notes;
         self.default_tab = s.default_tab;
+        if self.styles != s.styles {
+            self.styles = s.styles;
+            for st in &mut self.stories {
+                st.doc.styles = self.styles.clone();
+            }
+        }
+        self.style_edits = s.style_edits;
+        self.thesis = s.thesis;
     }
 
     pub(crate) fn side_state(&self) -> HfState {
@@ -757,6 +770,9 @@ impl Document {
             track: self.track,
             notes: self.notes.clone(),
             default_tab: self.default_tab,
+            styles: self.styles.clone(),
+            style_edits: self.style_edits.clone(),
+            thesis: self.thesis.clone(),
         }
     }
 
@@ -1238,7 +1254,7 @@ impl Document {
 
 /// A header or footer paragraph holding `line` (`{PAGE}`, `{PAGES}` and
 /// `{SECTIONPAGES}` become page number fields).
-fn hf_line(
+pub(crate) fn hf_line(
     line: &str,
     run_props: &RunProps,
     para_props: &crate::model::ParaProps,

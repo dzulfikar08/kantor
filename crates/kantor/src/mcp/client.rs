@@ -292,7 +292,31 @@ pub fn check_doc(args: &Value) -> Result<Value, String> {
     let run = || -> anyhow::Result<Value> {
         let path = crate::agent::path_arg(crate::agent::req_str(args, "path")?)?;
         let doc = crate::agent::docs_edit::open(&path)?;
-        let mut out = crate::agent::docs_check::check(&doc).json();
+        // A thesis format: `thesis` is a profile id, a profile file, or
+        // true for the document's own.
+        let thesis = match args.get("thesis") {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => None,
+            Some(Value::Bool(true)) => Some(None),
+            Some(Value::String(s)) => Some(Some(s.clone())),
+            Some(_) => anyhow::bail!(
+                "`thesis` is true or a profile (skripsi, tesis, thesis, a .json file)"
+            ),
+        };
+        let mut out = match thesis {
+            Some(p) => {
+                let p = p.map(|p| {
+                    if p.ends_with(".json") {
+                        crate::agent::path_arg(&p).map(|x| x.display().to_string())
+                    } else {
+                        Ok(p)
+                    }
+                });
+                let p = p.transpose()?;
+                let profile = crate::agent::docs_thesis::profile_for(&doc, p.as_deref())?;
+                crate::agent::docs_thesis::report(&doc, &profile)
+            }
+            None => crate::agent::docs_check::check(&doc).json(),
+        };
         out["file"] = json!(path.display().to_string());
         if crate::agent::opt_bool(args, "outline")? == Some(true) {
             out["outline"] = crate::agent::docs_list::outline(&doc);

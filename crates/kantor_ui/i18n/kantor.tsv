@@ -887,3 +887,24 @@ Sheets · the workbook's statistics output, as SPSS's Output Viewer	Sheets · ou
 Not enough Paparan AI credits.	Kredit Paparan AI tidak cukup.
 No API key needed: sign in with your Paparan account.	Tanpa kunci API: masuk dengan akun Paparan Anda.
 Delete account…	Hapus akun…
+# New Thesis, thesis format commands
+Apply Thesis Format	Terapkan Format Skripsi
+Can't make the thesis template: {}	Templat skripsi tidak dapat dibuat: {}
+Check Thesis Format	Periksa Format Skripsi
+Docs · an English thesis template: chapters 1–5, references	Docs · templat thesis berbahasa Inggris: bab 1–5, daftar pustaka
+Docs · edit, save, import or export the thesis format (pedoman) this document follows	Docs · ubah, simpan, impor, atau ekspor format skripsi (pedoman) yang diikuti dokumen ini
+Docs · fill the thesis title page: title, name, NIM, program, faculty, university, logo	Docs · isi halaman judul skripsi: judul, nama, NIM, program studi, fakultas, universitas, logo
+Docs · margins, fonts, spacing, headings, captions, citations, page numbers against the campus guide; Fix and Fix All	Docs · margin, font, spasi, judul, keterangan, sitasi, dan nomor halaman dibandingkan dengan pedoman kampus; Perbaiki dan Perbaiki Semua
+Docs · page setup, styles, BAB headings, captions, sections and page numbers as the guide says (one undo step)	Docs · pengaturan halaman, gaya, judul BAB, keterangan, bagian, dan nomor halaman sesuai pedoman (satu langkah batal)
+Docs · template: title page, approval, preface, abstracts, contents, BAB I–V, bibliography, appendices	Docs · templat: halaman judul, pengesahan, kata pengantar, abstrak, daftar isi, BAB I–V, daftar pustaka, lampiran
+Docs · the master's thesis template, 1.5 line spacing	Docs · templat tesis S2, spasi 1,5
+Making the thesis template…	Membuat templat skripsi…
+New Thesis (English)…	Thesis Baru (Bahasa Inggris)…
+New Thesis (Skripsi)…	Skripsi Baru…
+New Thesis (Tesis)…	Tesis Baru…
+New thesis from the template:	Skripsi atau tesis baru dari templat:
+Skripsi	Skripsi
+Tesis	Tesis
+Thesis (English)	Thesis (bahasa Inggris)
+Thesis Format…	Format Skripsi…
+Title Page Details…	Data Halaman Judul…

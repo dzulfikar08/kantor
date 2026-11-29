@@ -33,6 +33,7 @@ tempfile.workspace = true
 # keeps it base64-encoded in content control tags.
 serde_json.workspace = true
 # Compare results (`compare::DocDiff`) for the CLI and MCP.
+# Thesis format profiles (JSON files and the document's custom XML part).
 serde.workspace = true
 base64.workspace = true
 # CSL formatting, reference imports (see docs/decisions/0007-citations.md).

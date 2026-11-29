@@ -294,7 +294,8 @@ fn blocks_defs() -> Vec<(&'static str, Value)> {
                 "start": {"type": "integer"}, "format": {"type": "string", "enum": ["decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"]}}},
             "columns": {"type": "integer", "minimum": 1, "maximum": 6},
             "start": {"type": "string", "enum": ["next_page", "continuous", "odd_page", "even_page"]},
-            "first_page_header": {"type": "boolean"}}),
+            "first_page_header": {"type": "boolean"},
+            "first_header": hf(), "first_footer": hf()}),
                 &[],
             ),
         ),
@@ -360,7 +361,7 @@ fn defs() -> Map<String, Value> {
 /// The document schema (`kantor docs build`).
 pub fn document() -> Value {
     let props = json!({
-        "preset": {"type": "string", "enum": super::docs_look::PRESETS, "description": "report (serif headings, calm), proposal (sans, sections on new pages, cover band), letter (no cover or numbering). Default report."},
+        "preset": {"type": "string", "enum": super::docs_look::PRESETS, "description": "report (serif headings, calm), proposal (sans, sections on new pages, cover band), letter (no cover or numbering), skripsi / tesis / thesis (a thesis guide's format: Times New Roman 12, double or 1.5 spacing, 4-4-3-3 cm margins, chapters centred on new pages, captions per chapter). Default report."},
         "lang": {"type": "string", "description": "Language tag (en-US default; id-ID gives Indonesian labels)."},
         "accent": {"type": "string", "description": "The brand colour #RRGGBB: headings, numbers, rules, chart series; tints follow it."},
         "fonts": {"type": "object", "additionalProperties": false, "properties": {"heading": {"type": "string"}, "body": {"type": "string"}, "mono": {"type": "string"}}},
@@ -374,7 +375,8 @@ pub fn document() -> Value {
         "footer": r("header_footer"),
         "page": r("page"),
         "labels": {"type": "object", "additionalProperties": false, "properties": {
-            "figure": {"type": "string"}, "table": {"type": "string"}, "contents": {"type": "string"}, "figures": {"type": "string"}, "tables": {"type": "string"}, "bibliography": {"type": "string"}}},
+            "figure": {"type": "string"}, "table": {"type": "string"}, "contents": {"type": "string"}, "figures": {"type": "string"}, "tables": {"type": "string"}, "bibliography": {"type": "string"},
+            "chapter": {"type": "string", "description": "The word chapter headings start with (BAB, CHAPTER): captions are then numbered per chapter (Tabel 4.1)."}}},
         "numbered_headings": {"type": "boolean"},
         "first_page_header": {"type": "boolean", "description": "false: no header or footer on the body's first page (letters)."},
         "markdown": {"type": "boolean", "description": "Read **bold**, *italic*, [link](url), [^note], {ref:id}, {cite:key} in strings (default true)."},

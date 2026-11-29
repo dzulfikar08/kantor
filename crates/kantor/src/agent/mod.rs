@@ -13,6 +13,7 @@ pub mod docs_look;
 pub mod docs_pkg;
 pub mod docs_schema;
 pub mod history;
+pub mod docs_thesis;
 pub mod notes_convert;
 pub mod pls;
 pub mod sheets;

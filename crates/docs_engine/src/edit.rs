@@ -769,7 +769,7 @@ fn doc_pr_ids(xml: &str) -> u32 {
 }
 
 /// A `w:tcPr` with its `w:tcW` set to `w` twips.
-fn with_tcw(tc_pr: Option<&str>, w: u32) -> String {
+pub(crate) fn with_tcw(tc_pr: Option<&str>, w: u32) -> String {
     // A tracked property change keeps the old width it holds.
     if let Some(x) = tc_pr
         && let Some(i) = x.find("<w:tcPrChange")

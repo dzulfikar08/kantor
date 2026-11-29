@@ -402,7 +402,7 @@ fn attr(e: &BytesStart, name: &[u8]) -> Option<String> {
 // ── properties ────────────────────────────────────────────────────────────
 
 /// How a property element was handled.
-enum Prop {
+pub(crate) enum Prop {
     /// Fully held by the model.
     Modelled,
     /// Keep the XML verbatim (the model may hold part of it too).
@@ -452,7 +452,7 @@ pub(crate) fn cell_margins(el: &El) -> CellMargins {
 }
 
 /// A `w:rPr` child.
-fn run_prop(xml: &str, p: &mut RunProps) -> Prop {
+pub(crate) fn run_prop(xml: &str, p: &mut RunProps) -> Prop {
     let Some(el) = xml::parse(xml) else {
         return Prop::Keep;
     };
@@ -583,7 +583,7 @@ fn child_elements(xml: &str) -> Vec<String> {
 }
 
 /// A `w:pPr` child (not the mark's `w:rPr`, handled by the caller).
-fn para_prop(xml: &str, p: &mut ParaProps) -> Prop {
+pub(crate) fn para_prop(xml: &str, p: &mut ParaProps) -> Prop {
     let Some(el) = xml::parse(xml) else {
         return Prop::Keep;
     };
@@ -4023,6 +4023,19 @@ fn write_into(doc: &Document, pkg: &Package) -> anyhow::Result<Vec<u8>> {
             overrides: &mut overrides,
         },
     )?;
+    // Style definitions changed in Kantor, and the thesis format profile.
+    crate::style_edit::write_styles(doc, pkg, &mut replace);
+    crate::thesis::store::write_part(
+        doc,
+        pkg,
+        crate::cite_edit::PartSink {
+            replace: &mut replace,
+            add: &mut add,
+            doc_rels: &mut new_rels,
+            root_rels: &mut root_rels,
+            overrides: &mut overrides,
+        },
+    );
     if !root_rels.is_empty() {
         let name = "_rels/.rels";
         let rels = zip_text(&mut src, name)?.unwrap_or_else(|| {

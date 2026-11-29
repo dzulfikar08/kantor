@@ -475,3 +475,139 @@ Equation number	Nomor persamaan
 Equation: {}	Persamaan: {}
 Equation saved as an Office equation (editable in Word)	Persamaan disimpan sebagai persamaan Office (dapat diedit di Word)
 Type LaTeX such as \frac{a}{b}, or a/b	Ketik LaTeX seperti \frac{a}{b}, atau a/b
+# Thesis format (docs_ui/thesis.rs)
+A figure without a caption	Gambar tanpa keterangan
+A list of tables or figures doesn't match the captions: update it	Daftar tabel atau gambar tidak sesuai dengan keterangannya: perbarui daftar tersebut
+A table without a caption	Tabel tanpa keterangan
+All of it is one step: Ctrl+Z undoes it	Semua ini satu langkah: Ctrl+Z membatalkannya
+An empty heading	Judul kosong
+Apply Format	Terapkan Format
+Bibliography	Daftar Pustaka
+Body text that isn't justified	Teks isi yang tidak rata kiri-kanan
+Captions	Keterangan
+Captions numbered with fields: {}	Keterangan yang dinomori dengan bidang: {}
+Chapter numbers	Nomor bab
+Chapter word	Kata bab
+Chapter's first page	Halaman pertama bab
+Chapters on a new page	Bab di halaman baru
+Citation style	Gaya sitasi
+Citations	Sitasi
+Contents and lists	Daftar isi dan daftar lain
+Decimals are written with a comma {} time{s} and with a point {} time{s} (for example {})	Desimal ditulis dengan koma {} kali dan dengan titik {} kali (misalnya {})
+Export…	Ekspor…
+Faculty	Fakultas
+Figure label	Label gambar
+Fill In	Isi
+First-line indent (cm)	Inden baris pertama (cm)
+First-line indent {} cm instead of {} cm	Inden baris pertama {} cm, seharusnya {} cm
+Fix	Perbaiki
+Fix all	Perbaiki semua
+Font and paragraphs	Font dan paragraf
+Format: {}	Format: {}
+Front matter	Bagian awal
+Headings set: {}	Judul yang diatur: {}
+Import a thesis format (.json)	Impor format skripsi (.json)
+Import…	Impor…
+Later	Nanti
+Line spacing {} instead of {}	Spasi baris {}, seharusnya {}
+Logo	Logo
+Logo…	Logo…
+Margins (cm)	Margin (cm)
+New thesis: fill in the title page, then write each chapter	Skripsi baru: isi halaman judul, lalu tulis setiap bab
+No list of figures field	Tidak ada bidang daftar gambar
+No list of tables field	Tidak ada bidang daftar tabel
+No problems found: the document follows the format	Tidak ada masalah: dokumen sudah sesuai dengan format
+No table of contents field	Tidak ada bidang daftar isi
+No thesis profile is saved in this document yet: checked against {}	Belum ada format skripsi yang tersimpan di dokumen ini: diperiksa dengan {}
+None (the placeholder stays)	Tidak ada (penanda tetap ada)
+Not a thesis format file: {}	Bukan berkas format skripsi: {}
+Not exported: {}	Tidak diekspor: {}
+Not saved: {}	Tidak disimpan: {}
+Nothing to fix there	Tidak ada yang perlu diperbaiki di sana
+Numbered per chapter (4.1)	Dinomori per bab (4.1)
+Page numbers should start again at 1 (1, 2, 3) on the first chapter	Nomor halaman seharusnya dimulai lagi dari 1 (1, 2, 3) pada bab pertama
+Page setup	Pengaturan halaman
+Page setup: {} cm margins on {} paper ({} section{s} changed)	Pengaturan halaman: margin {} cm pada kertas {} ({} bagian diubah)
+Pages after a chapter's first should have their number at the {}	Halaman selain halaman pertama bab seharusnya bernomor di {}
+Paragraphs whose fonts, spacing or indents were reset: {}	Paragraf yang font, spasi, atau indennya diatur ulang: {}
+Profile	Format
+Save to My Formats	Simpan ke Format Saya
+Saved to your thesis formats: {}	Disimpan ke format skripsi Anda: {}
+Section {}: margins are {} cm; the guide asks for {} cm	Bagian {}: margin {} cm; pedoman meminta {} cm
+Section {}: the paper is {} cm; the guide asks for {}	Bagian {}: kertas {} cm; pedoman meminta {}
+Sections and page numbers set: i, ii, iii before the first chapter, 1, 2, 3 from it	Bagian dan nomor halaman diatur: i, ii, iii sebelum bab pertama, 1, 2, 3 mulai bab pertama
+Size (pt)	Ukuran (pt)
+Sources are cited but there is no bibliography ({})	Ada sumber yang dikutip tetapi tidak ada daftar pustaka ({})
+Student number (NIM)	Nomor induk mahasiswa (NIM)
+Study program	Program studi
+Styles: {} {} pt, line spacing {} ({} style{s} set)	Gaya: {} {} pt, spasi baris {} ({} gaya diatur)
+Table captions above	Keterangan tabel di atas
+Table label	Label tabel
+Tables and figures	Tabel dan gambar
+Tables of contents and lists added: {}	Daftar isi dan daftar lain yang ditambahkan: {}
+Template text left: {}	Teks templat masih tersisa: {}
+Text in {} instead of {}	Teks dengan font {}, seharusnya {}
+Text in {} pt instead of {} pt	Teks berukuran {} pt, seharusnya {} pt
+The document already follows this format	Dokumen sudah sesuai dengan format ini
+The document changed since this check	Dokumen berubah sejak pemeriksaan ini
+The first page of a chapter should have its number at the {}	Halaman pertama bab seharusnya bernomor di {}
+The front matter should be numbered {}	Bagian awal seharusnya dinomori {}
+The pages have no page numbers	Halaman tidak memiliki nomor halaman
+The table of contents doesn't match the headings: update it	Daftar isi tidak sesuai dengan judul: perbarui daftar isi
+The university's logo (PNG or JPEG)	Logo universitas (PNG atau JPEG)
+These fill the title page, the approval page and the statement of originality	Isian ini mengisi halaman judul, lembar pengesahan, dan pernyataan keaslian
+Thesis Format	Format Skripsi
+Thesis Format Applied	Format Skripsi Diterapkan
+Thesis Format Check	Pemeriksaan Format Skripsi
+Thesis format exported to {}	Format skripsi diekspor ke {}
+Thesis format imported: {}	Format skripsi diimpor: {}
+Thesis format saved in this document	Format skripsi disimpan di dokumen ini
+Title Page Details	Data Halaman Judul
+Title page filled in: {} places	Halaman judul diisi: {} tempat
+Two spaces in a row	Dua spasi berturut-turut
+Typing	Pengetikan
+University	Universitas
+Use for This Document	Pakai untuk Dokumen Ini
+Year	Tahun
+Your campus's writing guide (pedoman): the checker and Apply Format follow it. It is saved in the document, so whoever opens it checks against the same rules.	Pedoman penulisan kampus Anda: pemeriksaan dan Terapkan Format mengikutinya. Format disimpan di dokumen, sehingga siapa pun yang membukanya memeriksa dengan aturan yang sama.
+bottom centre	tengah bawah
+bottom left	kiri bawah
+bottom right	kanan bawah
+top centre	tengah atas
+top left	kiri atas
+top right	kanan atas
+{} fixed: undo with Ctrl+Z	{} diperbaiki: batalkan dengan Ctrl+Z
+{} isn't mentioned in the text	{} tidak disebut dalam teks
+{} should be numbered {}	{} seharusnya bernomor {}
+{} · {} findings	{} · {} temuan
+“{}” doesn't start on a new page	“{}” tidak dimulai di halaman baru
+“{}” has no entry in the bibliography	“{}” tidak ada di daftar pustaka
+“{}” is Heading {} but should be Heading {}	“{}” memakai Judul {} padahal seharusnya Judul {}
+“{}” is above its figure; figure captions go below	“{}” berada di atas gambarnya; keterangan gambar ada di bawah
+“{}” is below its table; table captions go above	“{}” berada di bawah tabelnya; keterangan tabel ada di atas
+“{}” is never cited in the text	“{}” tidak pernah dikutip dalam teks
+“{}” is numbered by hand: the numbers won't follow when tables or figures move	“{}” dinomori secara manual: nomornya tidak ikut berubah saat tabel atau gambar dipindahkan
+“{}” is typed as a heading but isn't one: use Heading {}	“{}” diketik seperti judul tetapi bukan judul: gunakan Judul {}
+“{}” isn't centred, bold and in capitals	“{}” tidak rata tengah, tebal, dan huruf kapital
+“{}” isn't in the Caption style	“{}” tidak memakai gaya Keterangan
+“{}”: the number should be {}	“{}”: nomornya seharusnya {}
+“{}” is above its table; table captions go below	“{}” ada di atas tabelnya; keterangan tabel diletakkan di bawah
+“{}” is below its figure; figure captions go above	“{}” ada di bawah gambarnya; keterangan gambar diletakkan di atas
+A table is {} cm wide; the text area is {} cm	Sebuah tabel selebar {} cm; bidang teks {} cm
+A picture is {} cm wide; the text area is {} cm	Sebuah gambar selebar {} cm; bidang teks {} cm
+Equation {} should be numbered {}	Persamaan {} seharusnya bernomor {}
+Equation {}: its number isn't at the right margin (use a right tab or Word's equation number)	Persamaan {}: nomornya tidak di margin kanan (gunakan tab kanan atau nomor persamaan Word)
+“{}”: the appendix number should be {}	“{}”: nomor lampirannya seharusnya {}
+The bibliography isn't in alphabetical order (from “{}”)	Daftar pustaka tidak urut abjad (mulai dari “{}”)
+Captions moved to their side of the table or figure: {}	Keterangan yang dipindah ke sisi tabel atau gambarnya: {}
+Tables and pictures fitted to the text width: {}	Tabel dan gambar yang disesuaikan dengan lebar teks: {}
+Header left as it is (Kantor can't edit it): “{}”	Header dibiarkan apa adanya (Kantor tidak dapat mengeditnya): “{}”
+Footer left as it is (Kantor can't edit it): “{}”	Footer dibiarkan apa adanya (Kantor tidak dapat mengeditnya): “{}”
+Header kept: its page number is part of “{}”, so it wasn't moved	Header dipertahankan: nomor halamannya bagian dari “{}”, jadi tidak dipindah
+Footer kept: its page number is part of “{}”, so it wasn't moved	Footer dipertahankan: nomor halamannya bagian dari “{}”, jadi tidak dipindah
+Header kept: “{}” (only the page number was placed)	Header dipertahankan: “{}” (hanya nomor halaman yang diatur)
+Footer kept: “{}” (only the page number was placed)	Footer dipertahankan: “{}” (hanya nomor halaman yang diatur)
+A blank line	Satu baris kosong
+Appendices	Lampiran
+Line spacing in an entry	Spasi baris dalam satu entri
+Between entries	Antarentri
