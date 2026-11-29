@@ -175,7 +175,11 @@ pub(crate) fn analyze_menu(
 }
 
 /// The Analyze button (the toolbar's and the Output tab's).
-pub(crate) fn analyze_button(id: &'static str, view: &WeakEntity<SheetsView>, _cx: &App) -> Button {
+pub(crate) fn analyze_button(
+    id: &'static str,
+    view: &WeakEntity<SheetsView>,
+    _cx: &App,
+) -> impl IntoElement + use<> {
     let view = view.clone();
     Button::new(id)
         .ghost()
