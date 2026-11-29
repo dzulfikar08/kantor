@@ -34,10 +34,7 @@ impl Default for Policy {
 /// The automatic versions thinning drops at `now` (IDs).
 pub fn thin(versions: &[Version], now: u64) -> Vec<String> {
     let newest = versions.iter().max_by_key(|v| v.time).map(|v| v.id.clone());
-    let mut auto: Vec<&Version> = versions
-        .iter()
-        .filter(|v| v.kind == Kind::Auto && Some(&v.id) != newest.as_ref())
-        .collect();
+    let mut auto: Vec<&Version> = versions.iter().filter(|v| v.kind == Kind::Auto).collect();
     // Newest first, so the first one seen in each bucket is kept.
     auto.sort_by_key(|v| std::cmp::Reverse(v.time));
     let mut buckets = HashSet::new();
@@ -53,7 +50,8 @@ pub fn thin(versions: &[Version], now: u64) -> Vec<String> {
             // Weeks counted from a Monday (1970-01-05).
             ('w', (v.time + 3 * DAY) / (7 * DAY))
         };
-        if !buckets.insert(bucket) {
+        // The newest version fills its bucket but is never dropped.
+        if !buckets.insert(bucket) && Some(&v.id) != newest.as_ref() {
             drop.push(v.id.clone());
         }
     }

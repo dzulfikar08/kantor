@@ -550,7 +550,7 @@ impl Workspace {
             cx,
             move |name, _, cx| {
                 let (store, lineage, vid) = (store.clone(), m.lineage.clone(), version.id.clone());
-                let _ = ws.update(cx, |ws, cx| {
+                let _ = ws.update(cx, |_, cx| {
                     let task =
                         cx.background_spawn(
                             async move { store.set_label(&lineage, &vid, Some(name)) },
@@ -912,6 +912,9 @@ impl Workspace {
     }
 }
 
+/// What [`ask_name`] calls with the name.
+type NameDone = Rc<dyn Fn(String, &mut Window, &mut App)>;
+
 /// Ask for a name (`initial` filled in); `done` gets the trimmed name, not
 /// called on Cancel.
 fn ask_name(
@@ -922,7 +925,7 @@ fn ask_name(
     cx: &mut App,
     done: impl Fn(String, &mut Window, &mut App) + 'static,
 ) {
-    let done: Rc<dyn Fn(String, &mut Window, &mut App)> = Rc::new(done);
+    let done: NameDone = Rc::new(done);
     let input = cx.new(|cx| {
         let mut s = InputState::new(window, cx).placeholder(tr("Version name", "Nama versi"));
         s.set_value(initial, window, cx);
