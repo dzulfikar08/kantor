@@ -17,6 +17,7 @@ mod chrome;
 mod closing;
 mod cloud;
 mod doc;
+mod history;
 mod home;
 mod macro_books;
 mod naming;
@@ -172,6 +173,8 @@ pub struct Workspace {
     recovery: recovery::Recovery,
     /// Cloud documents and panels (see `cloud`).
     cloud: cloud::Cloud,
+    /// Version history (see `history`).
+    history: history::History,
     /// The focus when the window last rendered: a change (a gpui-kit menu
     /// opening or closing) redraws once more for `overlay::menu_shield`.
     last_focus: Option<FocusHandle>,
@@ -210,6 +213,7 @@ impl Workspace {
             updates: update::Updates::default(),
             recovery: recovery::Recovery::default(),
             cloud: cloud::Cloud::default(),
+            history: history::History::default(),
             last_focus: None,
             pending_close: None,
         };
@@ -230,6 +234,8 @@ impl Workspace {
                     .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
             }),
         });
+
+        this.init_history(cx);
 
         // Started for documents (`kantor a.xlsx`, Open With): those open
         // instead of the last session's tabs.
@@ -303,6 +309,8 @@ impl Workspace {
         }
         let doc = Self::doc_entry(id, view, window, cx);
         self.docs.insert(id, doc);
+        // Is it a copy of a document with a history? (Background.)
+        self.history_check(id, true, cx);
         id
     }
 
@@ -409,6 +417,7 @@ impl Workspace {
         self.docs.insert(pane, doc);
         // What autosave compares against is the file just read.
         self.recovery_reloaded(pane, path);
+        self.history_check(pane, false, cx);
         self.activate(self.active, window, cx);
     }
 
@@ -743,6 +752,7 @@ impl Workspace {
                 self.docs.remove(&pane);
                 self.forget_recovery(pane, cx);
                 self.forget_cloud(pane);
+                self.forget_history(pane);
                 self.activate(Some(ti), window, cx);
             }
             None => self.remove_tab(ti, window, cx),
@@ -787,6 +797,7 @@ impl Workspace {
             self.docs.remove(&pane);
             self.forget_recovery(pane, cx);
             self.forget_cloud(pane);
+            self.forget_history(pane);
         }
         let next = match self.active {
             _ if self.tabs.is_empty() => None,

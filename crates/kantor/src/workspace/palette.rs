@@ -89,6 +89,18 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, _, cx| ws.make_read_only(cx),
     },
     Command {
+        title: tk("Version History"),
+        detail: tk("Earlier versions of this document: open, restore or name them"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_version_history(cx),
+    },
+    Command {
+        title: tk("Save Version…"),
+        detail: tk("Save now and keep this version under a name"),
+        keys: "",
+        run: |ws, window, cx| ws.save_version(window, cx),
+    },
+    Command {
         title: tk("Allow Editing"),
         detail: tk("End read-only; a cloud file takes the lock (Edit now)"),
         keys: "",

@@ -34,6 +34,9 @@ pub(super) enum ReadOnly {
     /// A PDF signature's signed revision (Signatures panel: View Signed
     /// Version): never editable.
     SignedVersion,
+    /// An earlier version from the version history (`title` saved `when`),
+    /// opened to look at or copy from: never editable (Save As keeps a copy).
+    OldVersion { title: String, when: String },
 }
 
 impl ReadOnly {
@@ -57,6 +60,7 @@ impl ReadOnly {
                 "Versi bertanda tangan dari dokumen ini, persis seperti saat ditandatangani. Hanya baca.",
             )
             .into(),
+            Self::OldVersion { title, when } => fill_old_version(title, when),
             Self::Locked { owner, free: true } => format!(
                 "{owner} {}",
                 tr(
@@ -187,7 +191,7 @@ impl Workspace {
         match self.read_only(pane) {
             Some(ReadOnly::Manual) => self.set_read_only(pane, None, cx),
             Some(ReadOnly::Locked { .. }) => self.edit_now(pane, window, cx),
-            Some(ReadOnly::SignedVersion) | None => {}
+            Some(ReadOnly::SignedVersion | ReadOnly::OldVersion { .. }) | None => {}
         }
     }
 
@@ -204,9 +208,9 @@ impl Workspace {
             ReadOnly::Locked { free: true, .. } => (tr("Edit now", "Edit sekarang"), t.success),
             ReadOnly::Locked { .. } => (tr("Check again", "Periksa lagi"), t.warning),
             ReadOnly::Manual => (tr("Allow Editing", "Izinkan Pengeditan"), t.warning),
-            ReadOnly::SignedVersion => ("", t.info),
+            ReadOnly::SignedVersion | ReadOnly::OldVersion { .. } => ("", t.info),
         };
-        let has_action = ro != ReadOnly::SignedVersion;
+        let has_action = !matches!(ro, ReadOnly::SignedVersion | ReadOnly::OldVersion { .. });
         Some(
             h_flex()
                 .flex_none()
@@ -256,4 +260,15 @@ impl Workspace {
                 }),
         )
     }
+}
+
+/// The banner of an earlier version opened from the version history.
+fn fill_old_version(title: &str, when: &str) -> String {
+    kantor_ui::i18n::fill(
+        tr(
+            "An earlier version of “{}”, saved {}. Read-only: Save As keeps a copy of it.",
+            "Versi lama dari “{}”, disimpan {}. Hanya baca: Simpan Sebagai menyimpan salinannya.",
+        ),
+        &[&title, &when],
+    )
 }

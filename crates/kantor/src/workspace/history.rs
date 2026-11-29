@@ -1,0 +1,985 @@
+//! Version history in the app (ADR 0009, `kantor_history`).
+//!
+//! Every save of a `.docx`, `.xlsx` or `.pptx` is stamped with the
+//! document's lineage IDs and kept as a version (the save hook, installed
+//! once per process). Here: the Version History panel (in the inspector's
+//! place), Save Version…, opening an earlier version read-only, restoring
+//! one, and the bar over a document that is an older copy, a newer copy
+//! saved elsewhere, or a copy changed in another program.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogDescription, DialogFooter};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use kantor_core::layout::PaneId;
+use kantor_core::settings::Settings;
+use kantor_history::hook::HistoryHook;
+use kantor_history::retention::Policy;
+use kantor_history::stamp::{self, Stamp};
+use kantor_history::{Kind, Manifest, NewVersion, Recognition, Store, Version, id};
+use kantor_ui::components::section_label;
+use kantor_ui::i18n::{fill, tr};
+use kantor_ui::metrics::*;
+use kantor_ui::tokens;
+
+use super::Workspace;
+use super::read_only::ReadOnly;
+
+/// The process's hook (one per process, shared by every window).
+static HOOK: OnceLock<Option<HistoryHook>> = OnceLock::new();
+
+fn shared_hook() -> Option<HistoryHook> {
+    HOOK.get_or_init(|| {
+        if std::env::var_os("KANTOR_NO_HISTORY").is_some() {
+            return None;
+        }
+        let store = Store::open_default()?;
+        let hook = HistoryHook::new(store, Policy::default());
+        hook.set_author(Some(Settings::load().author_name()));
+        hook.install();
+        Some(hook)
+    })
+    .clone()
+}
+
+/// The version history's state in a window.
+#[derive(Default)]
+pub(super) struct History {
+    hook: Option<HistoryHook>,
+    docs: HashMap<PaneId, DocHistory>,
+    /// The version row picked in the panel.
+    selected: Option<String>,
+}
+
+#[derive(Clone, Default)]
+struct DocHistory {
+    path: PathBuf,
+    /// The version the file on disk is (its stamp's head).
+    head: Option<String>,
+    manifest: Option<Manifest>,
+    bar: Option<Bar>,
+}
+
+/// What the bar over a document says.
+#[derive(Clone)]
+enum Bar {
+    Older { newest: Version },
+    NewerCopy { base: Option<Version>, stamp: Stamp },
+    Edited { since: Version },
+}
+
+/// Earlier versions opened read-only are written here.
+fn versions_dir() -> Option<PathBuf> {
+    Some(kantor_core::dirs::cache_dir()?.join("versions"))
+}
+
+fn is_version_copy(path: &Path) -> bool {
+    versions_dir().is_some_and(|d| path.starts_with(d))
+}
+
+/// A version's time as the user reads it: `14:20` today, `Yesterday 14:20`,
+/// `28 Nov 2026, 14:20`.
+fn when(secs: u64) -> String {
+    use chrono::{Datelike as _, Local, TimeZone as _};
+    let Some(t) = Local.timestamp_opt(secs as i64, 0).single() else {
+        return String::new();
+    };
+    let today = Local::now().date_naive();
+    let time = t.format("%H:%M").to_string();
+    let date = t.date_naive();
+    if date == today {
+        time
+    } else if today.pred_opt() == Some(date) {
+        format!("{} {time}", tr("Yesterday", "Kemarin"))
+    } else if date.year() == today.year() {
+        format!("{}, {time}", t.format("%-d %b"))
+    } else {
+        format!("{}, {time}", t.format("%-d %b %Y"))
+    }
+}
+
+/// The day heading of a version in the panel.
+fn day_heading(secs: u64) -> String {
+    use chrono::{Local, TimeZone as _};
+    let Some(t) = Local.timestamp_opt(secs as i64, 0).single() else {
+        return String::new();
+    };
+    let today = Local::now().date_naive();
+    let date = t.date_naive();
+    if date == today {
+        tr("Today", "Hari ini").into()
+    } else if today.pred_opt() == Some(date) {
+        tr("Yesterday", "Kemarin").into()
+    } else {
+        t.format("%-d %B %Y").to_string()
+    }
+}
+
+fn kind_text(v: &Version) -> &'static str {
+    match v.kind {
+        Kind::Auto => tr("Saved", "Disimpan"),
+        Kind::Named => tr("Saved version", "Versi disimpan"),
+        Kind::Imported => tr("Added from a copy", "Ditambahkan dari salinan"),
+    }
+}
+
+impl Workspace {
+    pub(super) fn init_history(&mut self, cx: &mut Context<Self>) {
+        let Some(hook) = shared_hook() else {
+            return;
+        };
+        let (tx, rx) = async_channel::unbounded::<PathBuf>();
+        hook.on_saved(move |s| {
+            let _ = tx.send_blocking(s.path.clone());
+        });
+        cx.spawn(async move |this, cx| {
+            while let Ok(path) = rx.recv().await {
+                if this
+                    .update(cx, |ws, cx| ws.history_saved(&path, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        self.history.hook = Some(hook);
+    }
+
+    fn history_store(&self) -> Option<Store> {
+        self.history.hook.as_ref().map(|h| h.store().clone())
+    }
+
+    fn focused_pane_id(&self) -> Option<PaneId> {
+        Some(self.tabs.get(self.active?)?.focused)
+    }
+
+    /// A version was kept for `path`: panes showing it reload their history.
+    fn history_saved(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let panes: Vec<PaneId> = self
+            .docs
+            .iter()
+            .filter(|(_, d)| d.view.path(cx).as_deref() == Some(path))
+            .map(|(p, _)| *p)
+            .collect();
+        for pane in panes {
+            // The user's own save: nothing to tell about this file.
+            if let Some(h) = self.history.docs.get_mut(&pane) {
+                h.bar = None;
+            }
+            self.history_check(pane, false, cx);
+        }
+    }
+
+    /// Read `pane`'s file against the history (in the background): its
+    /// versions for the panel, and, when `tell`, the bar.
+    pub(super) fn history_check(&mut self, pane: PaneId, tell: bool, cx: &mut Context<Self>) {
+        let Some(store) = self.history_store() else {
+            return;
+        };
+        let Some(path) = self.docs.get(&pane).and_then(|d| d.view.path(cx)) else {
+            return;
+        };
+        if !kantor_history::is_ooxml_path(&path) || is_version_copy(&path) {
+            return;
+        }
+        let read = path.clone();
+        let task = cx.background_spawn(async move {
+            let bytes = std::fs::read(&read).ok()?;
+            let head = stamp::read(&bytes).and_then(|s| s.head().map(|l| l.version.clone()));
+            let rec = kantor_history::recognize(&store, &bytes).ok()?;
+            Some((head, rec))
+        });
+        cx.spawn(async move |this, cx| {
+            let Some((head, rec)) = task.await else {
+                return;
+            };
+            let _ = this.update(cx, |ws, cx| {
+                let still = ws
+                    .docs
+                    .get(&pane)
+                    .is_some_and(|d| d.view.path(cx).as_deref() == Some(path.as_path()));
+                if !still {
+                    return;
+                }
+                let old_version = matches!(ws.read_only(pane), Some(ReadOnly::OldVersion { .. }));
+                let entry = ws.history.docs.entry(pane).or_default();
+                entry.path = path;
+                entry.head = head;
+                entry.manifest = rec.manifest().cloned();
+                if tell && !old_version {
+                    entry.bar = match rec {
+                        Recognition::Older { newest, .. } => Some(Bar::Older { newest }),
+                        Recognition::NewerCopy { base, stamp, .. } => {
+                            Some(Bar::NewerCopy { base, stamp })
+                        }
+                        Recognition::EditedElsewhere { since, .. } => Some(Bar::Edited { since }),
+                        _ => None,
+                    };
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn forget_history(&mut self, pane: PaneId) {
+        self.history.docs.remove(&pane);
+    }
+
+    /// Palette: Version History (the inspector shows the history).
+    pub(super) fn toggle_version_history(&mut self, cx: &mut Context<Self>) {
+        if self.ui.inspector_open && self.ui.inspector_history {
+            self.ui.inspector_open = false;
+        } else {
+            self.ui.inspector_open = true;
+            self.ui.inspector_history = true;
+            if let Some(pane) = self.focused_pane_id() {
+                self.history_check(pane, false, cx);
+            }
+        }
+        self.persist(cx);
+        cx.notify();
+    }
+
+    /// The inspector shows the document's details again.
+    pub(super) fn show_details(&mut self, cx: &mut Context<Self>) {
+        self.ui.inspector_history = false;
+        self.persist(cx);
+        cx.notify();
+    }
+
+    fn history_unavailable(&mut self, cx: &mut Context<Self>) {
+        self.notice(
+            tr(
+                "Version history is kept for .docx, .xlsx and .pptx files saved in Kantor.",
+                "Riwayat versi disimpan untuk berkas .docx, .xlsx dan .pptx yang disimpan di Kantor.",
+            )
+            .into(),
+            cx,
+        );
+    }
+
+    /// Palette: Save Version… (asks for a name, then saves with it).
+    pub(super) fn save_version(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.history.hook.is_none() || self.refuse_if_read_only(cx) {
+            return;
+        }
+        let Some(pane) = self.focused_pane_id() else {
+            return;
+        };
+        let Some(doc) = self.docs.get(&pane) else {
+            return;
+        };
+        if let Some(path) = doc.view.path(cx)
+            && !kantor_history::is_ooxml_path(&path)
+        {
+            self.history_unavailable(cx);
+            return;
+        }
+        let ws = cx.entity().downgrade();
+        ask_name(
+            tr("Save Version", "Simpan Versi"),
+            tr(
+                "Name this version, like “Sent to client” or “Before the director’s review”. The name stays on this computer; it isn’t written into the file.",
+                "Beri nama versi ini, misalnya “Dikirim ke klien” atau “Sebelum ditinjau direktur”. Nama ini hanya tersimpan di komputer ini, tidak ditulis ke dalam berkas.",
+            ),
+            String::new(),
+            window,
+            cx,
+            move |name, window, cx| {
+                let _ = ws.update(cx, |ws, cx| ws.save_version_named(pane, name, window, cx));
+            },
+        );
+    }
+
+    fn save_version_named(
+        &mut self,
+        pane: PaneId,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(hook), Some(doc)) = (self.history.hook.clone(), self.docs.get(&pane)) else {
+            return;
+        };
+        let view = doc.view.clone();
+        let path = view.path(cx);
+        // Saved and kept already: name the version the file is.
+        if let Some(path) = &path
+            && !view.is_dirty(cx)
+            && let Some(h) = self.history.docs.get(&pane)
+            && let (Some(head), Some(m)) = (&h.head, &h.manifest)
+            && m.version(head).is_some()
+        {
+            let (store, lineage, head) = (hook.store().clone(), m.lineage.clone(), head.clone());
+            let task =
+                cx.background_spawn(async move { store.set_label(&lineage, &head, Some(name)) });
+            let path = path.clone();
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                let _ = this.update(cx, |ws, cx| match result {
+                    Ok(()) => {
+                        ws.notice(tr("Version saved.", "Versi disimpan.").into(), cx);
+                        ws.history_saved(&path, cx);
+                    }
+                    Err(e) => ws.notice(format!("{e:#}"), cx),
+                });
+            })
+            .detach();
+            return;
+        }
+        // Otherwise the save makes the version (Save As first for a new
+        // document: the label waits for the path it gets).
+        match &path {
+            Some(path) => hook.label_next_save(path, name),
+            None => {
+                self.notice(
+                    tr(
+                        "Save the document first, then save a version.",
+                        "Simpan dokumen dulu, lalu simpan versinya.",
+                    )
+                    .into(),
+                    cx,
+                );
+                view.save_as(window, cx);
+                return;
+            }
+        }
+        view.save(window, cx);
+    }
+
+    /// Write version `version` of the focused document's history to a file
+    /// and open it read-only.
+    fn open_version(
+        &mut self,
+        pane: PaneId,
+        version: Version,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(store), Some(h)) = (self.history_store(), self.history.docs.get(&pane)) else {
+            return;
+        };
+        let Some(m) = h.manifest.clone() else { return };
+        let ext = h
+            .path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "docx".into());
+        let stem = h
+            .path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Document".into());
+        let label = when(version.time).replace(':', ".");
+        let Some(dir) = versions_dir().map(|d| d.join(&m.lineage)) else {
+            return;
+        };
+        let file = dir.join(format!("{stem} ({label}).{ext}"));
+        let vid = version.id.clone();
+        let lineage = m.lineage.clone();
+        let target = file.clone();
+        let task = cx.background_spawn(async move {
+            let bytes = store.read(&lineage, &vid)?;
+            std::fs::create_dir_all(&dir)?;
+            kantor_core::fsx::write_atomic(&target, &bytes)?;
+            anyhow::Ok(())
+        });
+        let title = m.title.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| match result {
+                Ok(()) => {
+                    ws.open_paths(None, vec![file.clone()], window, cx);
+                    if let Some((_, pane)) = ws.find_path(&file, cx) {
+                        ws.set_read_only(
+                            pane,
+                            Some(ReadOnly::OldVersion {
+                                title,
+                                when: when(version.time),
+                            }),
+                            cx,
+                        );
+                    }
+                }
+                Err(e) => ws.notice(format!("{e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Put version `version` back as the document's content. The current
+    /// file stays in the history; the restored content is saved as a new
+    /// version on top, so nothing is lost.
+    fn restore_version(
+        &mut self,
+        pane: PaneId,
+        version: Version,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.docs.get(&pane) else {
+            return;
+        };
+        if doc.view.is_dirty(cx) {
+            self.notice(
+                tr(
+                    "Save or discard your changes first.",
+                    "Simpan atau buang perubahan Anda dulu.",
+                )
+                .into(),
+                cx,
+            );
+            return;
+        }
+        if self.cloud_autosaves(pane).is_some() {
+            self.notice(
+                tr(
+                    "Restoring isn't available for cloud documents yet: open the version and use Save As.",
+                    "Pemulihan belum tersedia untuk dokumen cloud: buka versinya lalu gunakan Simpan Sebagai.",
+                )
+                .into(),
+                cx,
+            );
+            return;
+        }
+        let (Some(hook), Some(h)) = (self.history.hook.clone(), self.history.docs.get(&pane))
+        else {
+            return;
+        };
+        let Some(m) = h.manifest.clone() else { return };
+        let path = h.path.clone();
+        let restored_from = when(version.time);
+        let label = fill(
+            tr("Restored from {}", "Dipulihkan dari {}"),
+            &[&restored_from],
+        );
+        let author = Settings::load().author_name();
+        let task = cx.background_spawn(async move {
+            let store = hook.store();
+            let bytes = store.read(&m.lineage, &version.id)?;
+            if !stamp::is_zip(&bytes) {
+                anyhow::bail!(
+                    "{}",
+                    tr(
+                        "Restoring isn't available for password-protected documents yet: open the version and use Save As.",
+                        "Pemulihan belum tersedia untuk dokumen berkata sandi: buka versinya lalu gunakan Simpan Sebagai.",
+                    )
+                );
+            }
+            // A new version on top of the file as it is now.
+            let prior = stamp::read_file(&path)
+                .filter(|s| s.lineage == m.lineage)
+                .or_else(|| stamp::read(&bytes));
+            let next = Stamp::next(prior.as_ref(), &id::today());
+            let out = stamp::write(&bytes, &next).unwrap_or(bytes);
+            kantor_core::fsx::write_atomic(&path, &out)?;
+            let head = next.head().cloned();
+            store.add(
+                &next.lineage,
+                &m.title,
+                &out,
+                NewVersion {
+                    id: head.as_ref().map(|h| h.version.clone()),
+                    parent: head.and_then(|h| h.parent),
+                    time: id::now_secs(),
+                    author: Some(author),
+                    label: Some(label),
+                    kind: Kind::Named,
+                    path: Some(path.clone()),
+                },
+            )?;
+            anyhow::Ok(path)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| match result {
+                Ok(path) => {
+                    ws.reload_view(pane, window, cx);
+                    ws.history_saved(&path, cx);
+                    ws.notice(
+                        fill(
+                            tr("Restored the version of {}.", "Versi {} dipulihkan."),
+                            &[&restored_from],
+                        ),
+                        cx,
+                    );
+                }
+                Err(e) => ws.notice(format!("{e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Rename (or name) a version.
+    fn name_version(
+        &mut self,
+        pane: PaneId,
+        version: Version,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(store), Some(m)) = (
+            self.history_store(),
+            self.history
+                .docs
+                .get(&pane)
+                .and_then(|h| h.manifest.clone()),
+        ) else {
+            return;
+        };
+        let ws = cx.entity().downgrade();
+        ask_name(
+            tr("Name Version", "Beri Nama Versi"),
+            tr(
+                "Named versions are kept until you delete them. An empty name lets the version be thinned out like other automatic ones.",
+                "Versi bernama disimpan sampai Anda menghapusnya. Nama kosong membuat versi ini dapat dirampingkan seperti versi otomatis lainnya.",
+            ),
+            version.label.clone().unwrap_or_default(),
+            window,
+            cx,
+            move |name, _, cx| {
+                let (store, lineage, vid) = (store.clone(), m.lineage.clone(), version.id.clone());
+                let _ = ws.update(cx, |ws, cx| {
+                    let task =
+                        cx.background_spawn(
+                            async move { store.set_label(&lineage, &vid, Some(name)) },
+                        );
+                    cx.spawn(async move |this, cx| {
+                        let result = task.await;
+                        let _ = this.update(cx, |ws, cx| {
+                            if let Err(e) = result {
+                                ws.notice(format!("{e:#}"), cx);
+                            }
+                            ws.history_check(pane, false, cx);
+                        });
+                    })
+                    .detach();
+                });
+            },
+        );
+    }
+
+    /// The bar's Add to History: keep the file as it is as a version.
+    fn add_to_history(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        let (Some(store), Some(h)) = (self.history_store(), self.history.docs.get(&pane).cloned())
+        else {
+            return;
+        };
+        let (Some(bar), Some(m)) = (h.bar.clone(), h.manifest.clone()) else {
+            return;
+        };
+        let (id, parent) = match &bar {
+            Bar::NewerCopy { base, stamp } => (
+                stamp.head().map(|l| l.version.clone()),
+                stamp
+                    .head()
+                    .and_then(|l| l.parent.clone())
+                    .or_else(|| base.as_ref().map(|b| b.id.clone())),
+            ),
+            Bar::Edited { since } => (None, Some(since.id.clone())),
+            Bar::Older { .. } => return,
+        };
+        let author = Settings::load().author_name();
+        let path = h.path.clone();
+        let title = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let task = cx.background_spawn(async move {
+            let bytes = std::fs::read(&path)?;
+            store.add(
+                &m.lineage,
+                &title,
+                &bytes,
+                NewVersion {
+                    id,
+                    parent,
+                    time: id::now_secs(),
+                    author: Some(author),
+                    label: None,
+                    kind: Kind::Imported,
+                    path: Some(path.clone()),
+                },
+            )
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |ws, cx| {
+                match result {
+                    Ok(_) => ws.notice(
+                        tr(
+                            "Added to the version history.",
+                            "Ditambahkan ke riwayat versi.",
+                        )
+                        .into(),
+                        cx,
+                    ),
+                    Err(e) => ws.notice(format!("{e:#}"), cx),
+                }
+                if let Some(h) = ws.history.docs.get_mut(&pane) {
+                    h.bar = None;
+                }
+                ws.history_check(pane, false, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The bar's Open Newest.
+    fn open_newest(
+        &mut self,
+        pane: PaneId,
+        newest: Version,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The newest version is still where it was saved: open that file.
+        if let Some(p) = newest.path.as_deref().map(PathBuf::from)
+            && p.is_file()
+            && std::fs::read(&p).is_ok_and(|b| id::sha256(&b) == newest.sha256)
+        {
+            self.open_paths(None, vec![p], window, cx);
+            return;
+        }
+        self.open_version(pane, newest, window, cx);
+    }
+
+    fn dismiss_history_bar(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        if let Some(h) = self.history.docs.get_mut(&pane) {
+            h.bar = None;
+            cx.notify();
+        }
+    }
+
+    /// The bar over `pane` (an older copy, a newer copy, changed elsewhere).
+    pub(super) fn render_history_bar(&self, pane: PaneId, cx: &mut Context<Self>) -> Option<Div> {
+        let bar = self.history.docs.get(&pane)?.bar.clone()?;
+        let t = tokens(cx);
+        let title = self
+            .history
+            .docs
+            .get(&pane)
+            .and_then(|h| h.manifest.as_ref())
+            .map(|m| m.title.clone())
+            .unwrap_or_default();
+        let (text, action): (String, Option<&'static str>) = match &bar {
+            Bar::Older { newest } => (
+                fill(
+                    tr(
+                        "A newer version of this document exists (saved {}).",
+                        "Ada versi yang lebih baru dari dokumen ini (disimpan {}).",
+                    ),
+                    &[&when(newest.time)],
+                ),
+                Some(tr("Open Newest", "Buka yang Terbaru")),
+            ),
+            Bar::NewerCopy { .. } => (
+                fill(
+                    tr(
+                        "This is a newer copy of “{}”, saved in Kantor elsewhere.",
+                        "Ini salinan yang lebih baru dari “{}”, disimpan di Kantor lain.",
+                    ),
+                    &[&title],
+                ),
+                Some(tr("Add to History", "Tambahkan ke Riwayat")),
+            ),
+            Bar::Edited { since } => (
+                fill(
+                    tr(
+                        "Changed in another program since the version saved {}.",
+                        "Diubah di program lain sejak versi yang disimpan {}.",
+                    ),
+                    &[&when(since.time)],
+                ),
+                Some(tr("Add to History", "Tambahkan ke Riwayat")),
+            ),
+        };
+        let ws = cx.entity().downgrade();
+        let ws2 = ws.clone();
+        Some(
+            h_flex()
+                .flex_none()
+                .w_full()
+                .px(SPACE_6)
+                .py(SPACE_3)
+                .gap(SPACE_4)
+                .bg(t.info.opacity(0.14))
+                .border_b_1()
+                .border_color(t.info.opacity(0.4))
+                .text_size(FONT_SMALL)
+                .text_color(t.fg)
+                .child(div().flex_1().min_w_0().child(text))
+                .when_some(action, |d, label| {
+                    d.child(
+                        Button::new(("history-bar-action", pane as usize))
+                            .small()
+                            .primary()
+                            .label(label)
+                            .on_click(move |_, window, cx| {
+                                let bar = bar.clone();
+                                let _ = ws.update(cx, |ws, cx| match bar {
+                                    Bar::Older { newest } => {
+                                        ws.open_newest(pane, newest, window, cx)
+                                    }
+                                    _ => ws.add_to_history(pane, cx),
+                                });
+                            }),
+                    )
+                })
+                .child(
+                    Button::new(("history-bar-dismiss", pane as usize))
+                        .small()
+                        .ghost()
+                        .label(tr("Dismiss", "Tutup"))
+                        .on_click(move |_, _, cx| {
+                            let _ = ws2.update(cx, |ws, cx| ws.dismiss_history_bar(pane, cx));
+                        }),
+                ),
+        )
+    }
+
+    /// The Version History panel's body, for the focused document.
+    pub(super) fn render_history_body(&self, cx: &mut Context<Self>) -> Div {
+        let t = tokens(cx);
+        let ws = cx.entity().downgrade();
+        let note =
+            |text: &'static str| div().text_size(FONT_SMALL).text_color(t.fg_dim).child(text);
+        if self.history.hook.is_none() {
+            return v_flex().child(note(tr(
+                "Version history is off.",
+                "Riwayat versi dimatikan.",
+            )));
+        }
+        let Some(pane) = self.focused_pane_id() else {
+            return v_flex().child(note(tr(
+                "Open a document to see its versions here.",
+                "Buka dokumen untuk melihat versinya di sini.",
+            )));
+        };
+        let path = self.docs.get(&pane).and_then(|d| d.view.path(cx));
+        if path
+            .as_deref()
+            .is_some_and(|p| !kantor_history::is_ooxml_path(p))
+        {
+            return v_flex().child(note(tr(
+                "Version history is kept for .docx, .xlsx and .pptx files saved in Kantor.",
+                "Riwayat versi disimpan untuk berkas .docx, .xlsx dan .pptx yang disimpan di Kantor.",
+            )));
+        }
+        let save_button = {
+            let ws = ws.clone();
+            Button::new("history-save-version")
+                .small()
+                .outline()
+                .label(tr("Save Version…", "Simpan Versi…"))
+                .on_click(move |_, window, cx| {
+                    let _ = ws.update(cx, |ws, cx| ws.save_version(window, cx));
+                })
+        };
+        let h = self.history.docs.get(&pane);
+        let versions: Vec<Version> = h
+            .and_then(|h| h.manifest.as_ref())
+            .map(|m| m.versions.iter().rev().cloned().collect())
+            .unwrap_or_default();
+        let head = h.and_then(|h| h.head.clone());
+        let mut list = v_flex().gap(SPACE_1);
+        if versions.is_empty() {
+            list = list.child(note(tr(
+                "No versions yet. Each save keeps one; Save Version… keeps one with a name.",
+                "Belum ada versi. Setiap penyimpanan menyimpan satu; Simpan Versi… menyimpan satu dengan nama.",
+            )));
+        }
+        let mut last_day = String::new();
+        for v in versions {
+            let day = day_heading(v.time);
+            if day != last_day {
+                list = list.child(
+                    div()
+                        .pt(SPACE_4)
+                        .pb(SPACE_1)
+                        .child(section_label(day.clone(), cx)),
+                );
+                last_day = day;
+            }
+            let selected = self.history.selected.as_deref() == Some(v.id.as_str());
+            let current = head.as_deref() == Some(v.id.as_str());
+            let title = v.label.clone().unwrap_or_else(|| kind_text(&v).to_owned());
+            let mut meta = when(v.time);
+            if let Some(a) = &v.author {
+                meta.push_str(" · ");
+                meta.push_str(a);
+            }
+            if current {
+                meta.push_str(" · ");
+                meta.push_str(tr("this file", "berkas ini"));
+            }
+            let pick = {
+                let (ws, id) = (ws.clone(), v.id.clone());
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    let id = id.clone();
+                    let _ = ws.update(cx, |ws, cx| {
+                        ws.history.selected = Some(id);
+                        cx.notify();
+                    });
+                }
+            };
+            let row = v_flex()
+                .id(SharedString::from(format!("version-{}", v.id)))
+                .px(SPACE_4)
+                .py(SPACE_2)
+                .gap(SPACE_1)
+                .rounded(RADIUS_MD)
+                .cursor_pointer()
+                .when_else(
+                    selected,
+                    |d| d.bg(t.selected),
+                    |d| d.hover(|s| s.bg(t.hover)),
+                )
+                .on_click(pick)
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t.fg)
+                        .when(v.kind == Kind::Named, |d| {
+                            d.font_weight(FontWeight::SEMIBOLD)
+                        })
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(FONT_CAPTION)
+                        .text_color(t.fg_dim)
+                        .child(meta),
+                )
+                .when(selected, |d| {
+                    let button = |id: &'static str,
+                                  label: &'static str,
+                                  f: fn(
+                        &mut Workspace,
+                        PaneId,
+                        Version,
+                        &mut Window,
+                        &mut Context<Workspace>,
+                    )| {
+                        let (ws, v) = (ws.clone(), v.clone());
+                        Button::new(SharedString::from(format!("{id}-{}", v.id)))
+                            .xsmall()
+                            .outline()
+                            .label(label)
+                            .on_click(move |_, window, cx| {
+                                let v = v.clone();
+                                let _ = ws.update(cx, |ws, cx| f(ws, pane, v, window, cx));
+                            })
+                    };
+                    d.child(
+                        h_flex()
+                            .pt(SPACE_2)
+                            .gap(SPACE_2)
+                            .flex_wrap()
+                            .child(button(
+                                "version-open",
+                                tr("Open", "Buka"),
+                                Workspace::open_version,
+                            ))
+                            .when(!current, |d| {
+                                d.child(button(
+                                    "version-restore",
+                                    tr("Restore", "Pulihkan"),
+                                    Workspace::restore_version,
+                                ))
+                            })
+                            .child(button(
+                                "version-name",
+                                tr("Name…", "Beri Nama…"),
+                                Workspace::name_version,
+                            )),
+                    )
+                });
+            list = list.child(row);
+        }
+        v_flex().gap(SPACE_5).child(save_button).child(list)
+    }
+}
+
+/// Ask for a name (`initial` filled in); `done` gets the trimmed name, not
+/// called on Cancel.
+fn ask_name(
+    title: &'static str,
+    detail: &'static str,
+    initial: String,
+    window: &mut Window,
+    cx: &mut App,
+    done: impl Fn(String, &mut Window, &mut App) + 'static,
+) {
+    let done: Rc<dyn Fn(String, &mut Window, &mut App)> = Rc::new(done);
+    let input = cx.new(|cx| {
+        let mut s = InputState::new(window, cx).placeholder(tr("Version name", "Nama versi"));
+        s.set_value(initial, window, cx);
+        s
+    });
+    let finished = Rc::new(RefCell::new(false));
+    let submit = {
+        let (input, done, finished) = (input.clone(), done.clone(), finished.clone());
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            if *finished.borrow() {
+                return;
+            }
+            *finished.borrow_mut() = true;
+            let name = input.read(cx).value().trim().to_owned();
+            window.close_dialog(cx);
+            let done = done.clone();
+            window.defer(cx, move |window, cx| done(name, window, cx));
+        })
+    };
+    let sub = window.subscribe(&input, cx, {
+        let submit = submit.clone();
+        move |_, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                submit(window, cx);
+            }
+        }
+    });
+    input.update(cx, |i, cx| i.focus(window, cx));
+    window.open_dialog(cx, move |dialog, _, _| {
+        let _keep = &sub;
+        let ok = {
+            let submit = submit.clone();
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| submit(window, cx)
+        };
+        dialog
+            .w(px(440.))
+            .title(title)
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(DialogDescription::new().child(detail))
+                    .child(Input::new(&input).cleanable(false)),
+            )
+            .footer(
+                DialogFooter::new()
+                    .child(
+                        Button::new("version-name-cancel")
+                            .outline()
+                            .label(tr("Cancel", "Batal"))
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("version-name-ok")
+                            .primary()
+                            .label(tr("Save", "Simpan"))
+                            .on_click(ok),
+                    ),
+            )
+    });
+}
