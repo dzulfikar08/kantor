@@ -22,6 +22,24 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
   - Likert answers are recoded on the way in: "Sangat Setuju" ... "Sangat Tidak Setuju", SS/S/N/TS/STS, frequency and
     satisfaction scales, English answers or a custom map, with reverse-coded items; `scores` adds the totals.
   - Checked against R to 10^-6 and against SPSS's own printed output for the UCLA hsb2 examples.
+  - **Sheets: Analyze** (toolbar, command palette) runs them from SPSS-like dialogs: the data's columns on the left,
+    Dependent, Independent(s), Grouping Variable, Items and the other boxes on the right (arrow buttons, double click
+    or drag), the analysis' options below, the last choices kept per workbook. Menus follow SPSS (Descriptive
+    Statistics, Scale, Correlate, Regression, Compare Means, Nonparametric Tests, Crosstabs), regression has check
+    boxes for the assumption tests, and **Uji Asumsi Klasik** runs normality of residuals, VIF, Glejser and
+    Durbin-Watson in one go.
+  - **Output tab** in the sheet tab bar, like SPSS's Output Viewer: the runs in order with an outline, SPSS-style
+    tables (Sig. printed as `.000`, footnotes such as "a. Dependent Variable: Y"), values past the usual thresholds
+    marked (invalid items, alpha below 0.60, VIF of 10 or more), and an interpretation line per test in English or
+    Indonesian ("Data berdistribusi normal karena Sig. 0,200 > 0,05"). Numbers use the workbook locale's decimal
+    mark. The output is saved in the workbook with the data each analysis ran on, so it reopens unchanged.
+  - **Recode Likert Answers** finds the scale of the text answers, writes numbers (with reverse-coded items) to a new
+    sheet or new columns; **Compute Total Score** proposes one total per construct (X1_1, X1_2 ... → X1) as formulas.
+    Both are one undo step.
+  - Tables can be copied, inserted as a new sheet or exported as a workbook; **Export ▸ Report** writes an APA-style
+    .docx in Indonesian or English in the order of a thesis' results chapter (validity, reliability, respondents,
+    descriptives, classical assumptions, regression with t, F and R², other tests, hypotheses accepted or rejected).
+    **Explain results** hands the analyses and their data to Paparan AI.
 
 ## [0.30.1] - 2026-11-29
 

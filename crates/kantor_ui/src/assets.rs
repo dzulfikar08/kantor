@@ -141,6 +141,9 @@ icon_assets!(
         // Sheets: PLS-SEM model tab
         Save,
         Pencil,
+        // Sheets: Analyze (statistics) and its Output tab
+        ChartNoAxesCombined,
+        ScrollText,
     ]
 );
 

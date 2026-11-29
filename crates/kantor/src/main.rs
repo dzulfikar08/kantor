@@ -211,6 +211,10 @@ fn main() {
             write: agent::pls::write_for_ui,
             summary: agent::pls::summary_text,
         });
+        cx.set_global(sheets_ui::stats::StatsHooks {
+            write_docx: agent::stats::write_docx_for_ui,
+            write_xlsx: agent::stats::write_xlsx_for_ui,
+        });
         docs_ui::init(cx);
         slides_ui::init(cx);
         pdf_ui::init(cx);

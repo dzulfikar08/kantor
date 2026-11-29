@@ -1108,9 +1108,113 @@ pub fn prepared_csv(table: &Table, spec: &Spec) -> Result<String> {
     Ok(out)
 }
 
+/// The Sheets Output tab's report (docs JSON from
+/// `sheets_ui::stats::report`) as a .docx.
+pub fn write_docx_for_ui(doc: &Value, path: &Path) -> Result<()> {
+    let built = super::docs_author::build(doc, None)?;
+    crate::cli::slides::write_file(path, &built.bytes)
+}
+
+/// The Sheets Output tab's tables (sheets JSON) as a .xlsx.
+pub fn write_xlsx_for_ui(book: &Value, path: &Path) -> Result<()> {
+    let wb = super::sheets_author::build(book, None)?;
+    crate::cli::slides::write_file(path, &super::sheets_author::to_bytes(&wb)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Output tab's report and workbook build with the app's builders.
+    #[std::prelude::v1::test]
+    fn output_tab_report_and_workbook_build() {
+        use kantor_ui::i18n::Lang;
+        use sheets_ui::stats::{fmt::Fmt, log, render, report};
+        let rows: Vec<Vec<Cell>> = (0..60)
+            .map(|i| {
+                let x1 = (i % 5 + 1) as f64;
+                let x2 = ((i * 3) % 5 + 1) as f64;
+                let y = 2.0 + 0.6 * x1 + 0.3 * x2 + ((i * 7) % 4) as f64 * 0.4;
+                let g = if i % 3 == 0 { "Perempuan" } else { "Laki-laki" };
+                vec![
+                    Cell::Num(x1),
+                    Cell::Num(x2),
+                    Cell::Num(y),
+                    Cell::Text(g.into()),
+                ]
+            })
+            .collect();
+        let data = Table::from_rows(
+            vec!["X1".into(), "X2".into(), "Y".into(), "gender".into()],
+            rows,
+        );
+        let mut out = log::OutputLog::default();
+        let reg: kantor_stats::Analysis = serde_json::from_value(json!(
+            {"analysis": "regression", "dependent": "Y", "independents": ["X1", "X2"]}
+        ))
+        .unwrap();
+        out.add(
+            log::Kind::ClassicalAssumptions,
+            reg.clone(),
+            None,
+            vec![],
+            log::Show::default(),
+            "Data!A1:D61",
+            &data,
+            0,
+        );
+        out.add(
+            log::Kind::Regression,
+            reg,
+            None,
+            vec![],
+            log::Show::default(),
+            "Data!A1:D61",
+            &data,
+            0,
+        );
+        let t: kantor_stats::Analysis = serde_json::from_value(json!(
+            {"analysis": "independent_t", "variables": ["Y"], "group": "gender"}
+        ))
+        .unwrap();
+        out.add(
+            log::Kind::IndependentT,
+            t,
+            None,
+            vec![],
+            log::Show::default(),
+            "Data!A1:D61",
+            &data,
+            0,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        for id in [true, false] {
+            let f = Fmt::new(if id { Lang::Id } else { Lang::En }, id);
+            let runs: Vec<(log::Kind, render::Rendered)> = (0..out.runs.len())
+                .map(|i| {
+                    (
+                        out.runs[i].kind,
+                        render::render(&out.runs[i], &out.compute(i), &f),
+                    )
+                })
+                .collect();
+            let doc = report::report_doc(&runs, &f, None);
+            let path = dir.path().join(format!("report-{id}.docx"));
+            write_docx_for_ui(&doc, &path).unwrap();
+            assert!(std::fs::metadata(&path).unwrap().len() > 4000);
+            if !id {
+                let sheets: Vec<report::SheetRun> = runs
+                    .iter()
+                    .map(|(_, r)| (r.title.clone(), r.tables.clone(), vec![]))
+                    .collect();
+                let book = report::results_book(&sheets);
+                let xlsx = dir.path().join("output.xlsx");
+                write_xlsx_for_ui(&book, &xlsx).unwrap();
+                let wb = Workbook::open(&xlsx).unwrap();
+                assert_eq!(wb.sheet_names().len(), 3);
+            }
+        }
+    }
 
     #[std::prelude::v1::test]
     fn runs_inline_data_and_prints_tables() {

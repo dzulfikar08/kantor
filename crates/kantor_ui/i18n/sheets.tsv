@@ -1561,4 +1561,294 @@ Model deleted	Model dihapus
 PLS Results	Hasil PLS
 Inserted the results	Hasil disisipkan
 Delete Model	Hapus Model
-This file type can't keep PLS-SEM models: save the workbook as .xlsx	Jenis berkas ini tidak bisa menyimpan model PLS-SEM: simpan buku kerjanya sebagai .xlsx
+This file type can't keep PLS-SEM models or statistics output: save the workbook as .xlsx	Jenis berkas ini tidak bisa menyimpan model PLS-SEM atau output statistik: simpan buku kerjanya sebagai .xlsx
+
+# Statistics: Analyze menu, dialogs, Recode, Compute, the Output tab, reports
+Heteroscedasticity (Glejser)	Heteroskedastisitas (Glejser)
+Runs the regression for its classical assumption tests: normality of residuals (Kolmogorov-Smirnov), multicollinearity (Tolerance and VIF), heteroscedasticity (Glejser) and autocorrelation (Durbin-Watson).	Menjalankan regresi untuk uji asumsi klasiknya: normalitas residual (Kolmogorov-Smirnov), multikolinearitas (Tolerance dan VIF), heteroskedastisitas (Glejser) dan autokorelasi (Durbin-Watson).
+Test value	Nilai uji
+Define groups	Tentukan kelompok
+Post hoc: Tukey HSD	Post hoc: Tukey HSD
+Missing value codes	Kode data hilang
+{} variables	{} variabel
+Data: {} · {} cases	Data: {} · {} kasus
+Variables in the data:	Variabel dalam data:
+Reset	Atur Ulang
+The significance level is a number between 0 and 1, such as 0.05	Taraf signifikansi berupa angka antara 0 dan 1, misalnya 0,05
+Missing value codes are numbers separated by spaces or semicolons, such as 9; -99	Kode data hilang berupa angka yang dipisahkan spasi atau titik koma, misalnya 9; -99
+Move at least one variable into Variables	Pindahkan minimal satu variabel ke Variabel
+Move at least one variable into Dependent List	Pindahkan minimal satu variabel ke Daftar Dependen
+Move at least two items into Items	Pindahkan minimal dua item ke Item
+Move at least two variables into Variables	Pindahkan minimal dua variabel ke Variabel
+Move the dependent variable (Y) into Dependent	Pindahkan variabel dependen (Y) ke Dependen
+Move at least one independent variable (X) into Independent(s)	Pindahkan minimal satu variabel independen (X) ke Independen
+Move at least one variable into Test Variable(s)	Pindahkan minimal satu variabel ke Variabel Uji
+Type the test value, such as 3	Ketik nilai uji, misalnya 3
+Variables	Variabel
+Move the grouping variable into Grouping Variable	Pindahkan variabel pengelompok ke Variabel Pengelompok
+Test Variable(s)	Variabel Uji
+Type two different group values (Group 1 and Group 2)	Ketik dua nilai kelompok yang berbeda (Kelompok 1 dan Kelompok 2)
+Dependent List	Daftar Dependen
+Items	Item
+Move the grouping variable into Factor	Pindahkan variabel pengelompok ke Faktor
+Dependent	Dependen
+Independent(s)	Independen
+Pick two variables (before and after), then move them into Paired Variables	Pilih dua variabel (sebelum dan sesudah), lalu pindahkan ke Variabel Berpasangan
+Factor	Faktor
+Move a variable into Row and one into Column	Pindahkan satu variabel ke Baris dan satu ke Kolom
+Grouping Variable	Variabel Pengelompok
+Paired Variables	Variabel Berpasangan
+e.g. 9; -99	mis. 9; -99
+Group 1	Kelompok 1
+Group 2	Kelompok 2
+Move into {}	Pindahkan ke {}
+Move back	Kembalikan
+Item validity by	Validitas item dengan
+Pearson r with the total	r Pearson dengan skor total
+Corrected item-total r	r item-total terkoreksi
+Exclude cases pairwise	Kecualikan kasus pairwise
+Exclude cases listwise	Kecualikan kasus listwise
+Assumption tests	Uji asumsi
+Normality of residuals	Normalitas residual
+Multicollinearity (VIF)	Multikolinearitas (VIF)
+Descriptives	Deskriptif
+Frequencies	Frekuensi
+Normality Test	Uji Normalitas
+Validity Test	Uji Validitas
+Reliability Test	Uji Reliabilitas
+Bivariate Correlation	Korelasi Bivariat
+Linear Regression	Regresi Linear
+Classical Assumption Tests	Uji Asumsi Klasik
+One-Sample T Test	Uji T Satu Sampel
+Independent-Samples T Test	Uji T Sampel Independen
+Paired-Samples T Test	Uji T Sampel Berpasangan
+One-Way ANOVA	ANOVA Satu Arah
+Mann-Whitney U Test	Uji Mann-Whitney U
+Wilcoxon Signed-Rank Test	Uji Peringkat Bertanda Wilcoxon
+Kruskal-Wallis Test	Uji Kruskal-Wallis
+Crosstabs (Chi-Square)	Tabulasi Silang (Chi-Square)
+Descriptive Statistics	Statistik Deskriptif
+Correlate	Korelasi
+Regression	Regresi
+Compare Means	Uji Beda Rata-rata
+Nonparametric Tests	Uji Nonparametrik
+Crosstabs	Tabulasi Silang
+Analyze	Analisis
+Statistics as SPSS: descriptives, validity, reliability, assumption tests, regression, t-tests, ANOVA, chi-square	Statistik seperti SPSS: deskriptif, validitas, reliabilitas, uji asumsi, regresi, uji t, ANOVA, chi-square
+Select the survey data with its header row (one column per variable), then choose the command again	Pilih data survei beserta baris judulnya (satu kolom per variabel), lalu pilih perintahnya lagi
+{} added to the output	{} ditambahkan ke output
+Output deleted	Output dihapus
+Output cleared	Output dikosongkan
+Inserted the output	Output disisipkan
+Write the interpretation of these SPSS-style results for the results chapter of a thesis, in the order a thesis reports them: validity and reliability, the respondents and descriptive statistics, the classical assumption tests, the regression (t test, F test, R Square) and the hypotheses accepted or rejected. output.json holds each analysis' spec, results and interpretation lines, data.csv the data they ran on; the stats_run tool can run them again.	Tuliskan interpretasi hasil bergaya SPSS ini untuk bab hasil penelitian skripsi, sesuai urutan yang lazim: validitas dan reliabilitas, responden dan statistik deskriptif, uji asumsi klasik, regresi (uji t, uji F, R Square) serta hipotesis yang diterima atau ditolak. output.json berisi spesifikasi, hasil dan baris interpretasi tiap analisis, data.csv berisi datanya; alat stats_run dapat menjalankannya lagi.
+{} coded	{} kode
+The columns at the right of the data aren't empty: choose A new sheet	Kolom di kanan data tidak kosong: pilih Lembar baru
+Recoded {} columns	{} kolom di-recode
+{} answers aren't on the scale and were left empty	{} jawaban tidak ada di skala dan dibiarkan kosong
+The columns at the right of the data aren't empty	Kolom di kanan data tidak kosong
+Computed {} total scores	{} skor total dihitung
+e.g. X1	mis. X1
+Answers on the scale	Jawaban sesuai skala
+Reverse-coded	Dibalik (reverse)
+numbers	angka
+{} of {} text answers	{} dari {} jawaban teks
+Agreement, 5 points (SS … STS)	Persetujuan, 5 poin (SS … STS)
+Agreement, 4 points (SS, S, TS, STS)	Persetujuan, 4 poin (SS, S, TS, STS)
+Frequency (Selalu … Tidak Pernah)	Frekuensi (Selalu … Tidak Pernah)
+Satisfaction (Sangat Puas … Sangat Tidak Puas)	Kepuasan (Sangat Puas … Sangat Tidak Puas)
+Recode Likert Answers	Recode Jawaban Likert
+Data: {} · {} cases. Text answers become numbers; answers not on the scale become empty cells.	Data: {} · {} kasus. Jawaban teks menjadi angka; jawaban di luar skala menjadi sel kosong.
+Select all text columns	Pilih semua kolom teks
+Select none	Kosongkan pilihan
+Scale:	Skala:
+Write to	Tulis ke
+A new sheet	Lembar baru
+New columns at the right	Kolom baru di kanan
+Recode	Recode
+No scores yet: tick a construct's items on the left, type its name and press Add.	Belum ada skor: centang item suatu konstruk di kiri, ketik namanya lalu tekan Tambah.
+Compute Total Score	Hitung Skor Total
+Data: {}. Each score becomes a column at the right of the data, a formula that stays empty when an item is.	Data: {}. Tiap skor menjadi kolom di kanan data, berupa rumus yang kosong bila ada item yang kosong.
+Items:	Item:
+Score name	Nama skor
+Scores to compute:	Skor yang dihitung:
+Score	Skor
+Sum of the items	Jumlah item
+Mean of the items	Rata-rata item
+Compute	Hitung
+Type the score's name, such as X1	Ketik nama skor, misalnya X1
+Tick at least two items for the score	Centang minimal dua item untuk skor ini
+There is a column called {} already	Sudah ada kolom bernama {}
+Multicollinearity: {} has Tolerance {} > 0.10 and VIF {} < 10, so there is no multicollinearity	Multikolinearitas: {} memiliki Tolerance {} > 0,10 dan VIF {} < 10 sehingga tidak terjadi multikolinearitas
+Multicollinearity: {} has Tolerance {} and VIF {} past the limits (0.10 and 10): multicollinearity	Multikolinearitas: {} memiliki Tolerance {} dan VIF {} yang melewati batas (0,10 dan 10) sehingga terjadi multikolinearitas
+Heteroscedasticity Test (Glejser): Coefficients	Uji Heteroskedastisitas (Glejser): Coefficients
+Heteroscedasticity: {} has Sig. {} > {}, so there is no heteroscedasticity	Heteroskedastisitas: {} memiliki Sig. {} > {} sehingga tidak terjadi heteroskedastisitas
+Heteroscedasticity: {} has Sig. {} < {}: heteroscedasticity	Heteroskedastisitas: {} memiliki Sig. {} < {} sehingga terjadi heteroskedastisitas
+Autocorrelation: Durbin-Watson {} lies between 1.5 and 2.5, so there is no autocorrelation (rule of thumb; the exact test compares it with dU of the Durbin-Watson table for n = {} and k = {}: dU < DW < 4 − dU)	Autokorelasi: Durbin-Watson {} berada di antara 1,5 dan 2,5 sehingga tidak terjadi autokorelasi (rule of thumb; uji pastinya membandingkan dengan dU tabel Durbin-Watson untuk n = {} dan k = {}: dU < DW < 4 − dU)
+Autocorrelation: Durbin-Watson {} lies outside 1.5 to 2.5, so there may be autocorrelation (compare it with the Durbin-Watson table for n = {} and k = {})	Autokorelasi: Durbin-Watson {} berada di luar 1,5 sampai 2,5 sehingga mungkin terjadi autokorelasi (bandingkan dengan tabel Durbin-Watson untuk n = {} dan k = {})
+Regression equation: {}	Persamaan regresi: {}
+F test: F = {}, Sig. {} < {}: {} together have a significant effect on {}	Uji F: F = {}, Sig. {} < {} sehingga {} secara simultan berpengaruh signifikan terhadap {}
+F test: F = {}, Sig. {} > {}: {} together have no significant effect on {}	Uji F: F = {}, Sig. {} > {} sehingga {} secara simultan tidak berpengaruh signifikan terhadap {}
+negative	negatif
+positive	positif
+t test: {} has a significant {} effect on {} (t = {}, Sig. {} < {})	Uji t: {} berpengaruh {} dan signifikan terhadap {} (t = {}, Sig. {} < {})
+t test: {} has no significant effect on {} (t = {}, Sig. {} > {})	Uji t: {} tidak berpengaruh signifikan terhadap {} (t = {}, Sig. {} > {})
+{} has a significant effect on {}	{} berpengaruh signifikan terhadap {}
+{} together have a significant effect on {}	{} secara simultan berpengaruh signifikan terhadap {}
+Coefficient of determination: R Square = {}, so {} explain {}% of the variance of {} (Adjusted R Square {})	Koefisien determinasi: R Square = {}, artinya {} menjelaskan {}% variasi {} (Adjusted R Square {})
+{}% Confidence Interval of the Difference	Interval Kepercayaan {}% dari Selisih
+One-Sample Statistics	Statistik Satu Sampel
+One-Sample Test	Uji Satu Sampel
+Test Value = {}	Nilai Uji = {}
+{}: the mean {} differs significantly from {} (t = {}, Sig. {} < {})	{}: rata-rata {} berbeda signifikan dari {} (t = {}, Sig. {} < {})
+{}: the mean {} does not differ significantly from {} (t = {}, Sig. {} > {})	{}: rata-rata {} tidak berbeda signifikan dari {} (t = {}, Sig. {} > {})
+Group Statistics	Statistik Kelompok
+Independent Samples Test	Uji Sampel Independen
+Equal variances assumed	Diasumsikan varians sama
+Equal variances not assumed	Tidak diasumsikan varians sama
+{}: Levene's test Sig. {} > {}, so the variances are equal: read the row "Equal variances assumed"	{}: uji Levene Sig. {} > {} sehingga varians sama: baca baris "Diasumsikan varians sama"
+{}: Levene's test Sig. {} < {}, so the variances differ: read the row "Equal variances not assumed"	{}: uji Levene Sig. {} < {} sehingga varians berbeda: baca baris "Tidak diasumsikan varians sama"
+There is a significant difference in {} between {} (mean {}) and {} (mean {}): Sig. (2-tailed) {} < {}	Terdapat perbedaan {} yang signifikan antara {} (rata-rata {}) dan {} (rata-rata {}): Sig. (2-tailed) {} < {}
+There is no significant difference in {} between {} (mean {}) and {} (mean {}): Sig. (2-tailed) {} > {}	Tidak terdapat perbedaan {} yang signifikan antara {} (rata-rata {}) dan {} (rata-rata {}): Sig. (2-tailed) {} > {}
+There is a difference in {} between {} and {}	Terdapat perbedaan {} antara {} dan {}
+Paired Samples Statistics	Statistik Sampel Berpasangan
+Paired Samples Correlations	Korelasi Sampel Berpasangan
+Paired Samples Test	Uji Sampel Berpasangan
+Pair {}	Pasangan {}
+{} (mean {}) and {} (mean {}) differ significantly (t = {}, Sig. (2-tailed) {} < {})	{} (rata-rata {}) dan {} (rata-rata {}) berbeda signifikan (t = {}, Sig. (2-tailed) {} < {})
+{} (mean {}) and {} (mean {}) do not differ significantly (t = {}, Sig. (2-tailed) {} > {})	{} (rata-rata {}) dan {} (rata-rata {}) tidak berbeda signifikan (t = {}, Sig. (2-tailed) {} > {})
+There is a difference between {} and {}	Terdapat perbedaan antara {} dan {}
+{}% Confidence Interval for Mean	Interval Kepercayaan {}% untuk Rata-rata
+Test of Homogeneity of Variances	Uji Homogenitas Varians
+Multiple Comparisons (Tukey HSD)	Perbandingan Berganda (Tukey HSD)
+{}% Confidence Interval	Interval Kepercayaan {}%
+Dependent Variable	Variabel Dependen
+{}: Levene Sig. {} > {}, so the groups' variances are equal (homogeneous)	{}: Levene Sig. {} > {} sehingga varians antarkelompok sama (homogen)
+{}: Levene Sig. {} < {}, so the groups' variances differ (not homogeneous)	{}: Levene Sig. {} < {} sehingga varians antarkelompok berbeda (tidak homogen)
+{}: the means of the {} groups of {} differ significantly (F = {}, Sig. {} < {})	{}: rata-rata {} kelompok {} berbeda signifikan (F = {}, Sig. {} < {})
+{}: the means of the {} groups of {} do not differ significantly (F = {}, Sig. {} > {})	{}: rata-rata {} kelompok {} tidak berbeda signifikan (F = {}, Sig. {} > {})
+There is a difference in {} between the groups of {}	Terdapat perbedaan {} antarkelompok {}
+*. The mean difference is significant at the {} level.	*. Selisih rata-rata signifikan pada taraf {}.
+{} * {} Crosstabulation	Tabulasi Silang {} * {}
+Chi-Square Tests	Uji Chi-Square
+{} cells ({}%) have expected count less than 5. The minimum expected count is {}.	{} sel ({}%) memiliki frekuensi harapan kurang dari 5. Frekuensi harapan minimum adalah {}.
+b. Computed only for a 2x2 table	b. Hanya dihitung untuk tabel 2x2
+Symmetric Measures	Ukuran Simetris
+There is a significant association between {} and {} (Pearson Chi-Square = {}, Sig. {} < {})	Terdapat hubungan yang signifikan antara {} dan {} (Pearson Chi-Square = {}, Sig. {} < {})
+There is no significant association between {} and {} (Pearson Chi-Square = {}, Sig. {} > {})	Tidak terdapat hubungan yang signifikan antara {} dan {} (Pearson Chi-Square = {}, Sig. {} > {})
+{}% of the cells have an expected count below 5 (more than 20%): read Fisher's exact test, or merge categories	{}% sel memiliki frekuensi harapan di bawah 5 (lebih dari 20%): gunakan uji eksak Fisher, atau gabungkan kategori
+There is an association between {} and {}	Terdapat hubungan antara {} dan {}
+Ranks	Peringkat
+Grouping Variable: {}	Variabel Pengelompok: {}
+{} differs significantly between {} and {} (U = {}, Asymp. Sig. {} < {})	{} berbeda signifikan antara {} dan {} (U = {}, Asymp. Sig. {} < {})
+{} does not differ significantly between {} and {} (U = {}, Asymp. Sig. {} > {})	{} tidak berbeda signifikan antara {} dan {} (U = {}, Asymp. Sig. {} > {})
+a. Wilcoxon Signed Ranks Test	a. Uji Peringkat Bertanda Wilcoxon
+b. Based on negative ranks.	b. Berdasarkan peringkat negatif.
+b. Based on positive ranks.	b. Berdasarkan peringkat positif.
+{} and {} differ significantly (Z = {}, Asymp. Sig. {} < {})	{} dan {} berbeda signifikan (Z = {}, Asymp. Sig. {} < {})
+{} and {} do not differ significantly (Z = {}, Asymp. Sig. {} > {})	{} dan {} tidak berbeda signifikan (Z = {}, Asymp. Sig. {} > {})
+a. Kruskal Wallis Test	a. Uji Kruskal Wallis
+{} differs significantly between the groups of {} (H = {}, Asymp. Sig. {} < {})	{} berbeda signifikan antarkelompok {} (H = {}, Asymp. Sig. {} < {})
+{} does not differ significantly between the groups of {} (H = {}, Asymp. Sig. {} > {})	{} tidak berbeda signifikan antarkelompok {} (H = {}, Asymp. Sig. {} > {})
+There is no column called {}	Tidak ada kolom bernama {}
+{}: {} cell(s) hold text and were read as missing values (recode Likert answers first)	{}: {} sel berisi teks dan dibaca sebagai data hilang (recode jawaban Likert dulu)
+{}: {} valid case(s); at least {} are needed	{}: {} kasus valid; minimal {} diperlukan
+{} has the same value in every case	{} bernilai sama di semua kasus
+Choose the variables first	Pilih variabelnya dulu
+{} has {} group(s); this test compares exactly two: type the two group values	{} memiliki {} kelompok; uji ini membandingkan tepat dua: ketik dua nilai kelompoknya
+{} has {} group(s); at least two are needed	{} memiliki {} kelompok; minimal dua diperlukan
+{} has no cases with the value {}	{} tidak memiliki kasus dengan nilai {}
+{} was left out of the regression: tolerance {} is below 0.0001 (a linear combination of the other predictors)	{} dikeluarkan dari regresi: tolerance {} di bawah 0,0001 (kombinasi linear dari prediktor lain)
+No predictor could enter the regression	Tidak ada prediktor yang dapat masuk ke regresi
+Cronbach's alpha is negative: check for items that should be reverse-coded	Cronbach's Alpha negatif: periksa item yang seharusnya dibalik (reverse)
+{}: Shapiro-Wilk needs 3 to 5000 cases ({} given)	{}: Shapiro-Wilk memerlukan 3 sampai 5000 kasus ({} tersedia)
+{} cell(s) ({}%) have an expected count below 5; the minimum expected count is {}	{} sel ({}%) memiliki frekuensi harapan di bawah 5; frekuensi harapan minimum adalah {}
+{}: the answer "{}" ({} time(s)) isn't on the scale and was read as missing	{}: jawaban "{}" ({} kali) tidak ada di skala dan dibaca sebagai data hilang
+{} and {} are equal in every case	{} dan {} sama di semua kasus
+Group {} has only one case	Kelompok {} hanya memiliki satu kasus
+{} case(s) are too few for {} predictor(s)	{} kasus terlalu sedikit untuk {} prediktor
+{}: can't reverse-code without the scale's range	{}: tidak dapat dibalik tanpa rentang skala
+Statistic	Statistik
+{}: mean {} (SD {}), from {} to {}, N = {}	{}: rata-rata {} (SD {}), dari {} sampai {}, N = {}
+Frequency	Frekuensi
+Valid Percent	Persen Valid
+Cumulative Percent	Persen Kumulatif
+Missing	Hilang
+The largest group of {} is {}: {} of {} respondents ({}%)	Kelompok terbesar pada {} adalah {}: {} dari {} responden ({}%)
+Item Validity	Hasil Uji Validitas
+Item	Item
+r calculated	r hitung
+r table	r tabel
+Decision	Keterangan
+Not valid	Tidak valid
+r table: two-tailed, α = {}, df = N − 2 = {} (N = {})	r tabel: dua sisi, α = {}, df = N − 2 = {} (N = {})
+All {} items are valid: every r calculated is above the r table ({})	Semua {} item valid: setiap r hitung lebih besar dari r tabel ({})
+{} of {} items are valid	{} dari {} item valid
+{} is not valid: r calculated {} ≤ r table {}; leave it out and run the test again	{} tidak valid: r hitung {} ≤ r tabel {}; keluarkan item ini lalu uji ulang
+Reliability Statistics	Statistik Reliabilitas
+{} valid cases, {} excluded (listwise deletion)	{} kasus valid, {} dikecualikan (listwise)
+Item-Total Statistics	Statistik Item-Total
+Cronbach's Alpha {} > {}: the items are reliable	Cronbach's Alpha {} > {} sehingga instrumen reliabel
+Some supervisors ask for the stricter {}; this alpha is below it	Sebagian pembimbing memakai batas yang lebih ketat, {}; alpha ini di bawahnya
+Cronbach's Alpha {} < {}: the items are not reliable	Cronbach's Alpha {} < {} sehingga instrumen tidak reliabel
+Correlations	Korelasi
+**. Correlation is significant at the 0.01 level (2-tailed).	**. Korelasi signifikan pada taraf 0,01 (2 sisi).
+*. Correlation is significant at the 0.05 level (2-tailed).	*. Korelasi signifikan pada taraf 0,05 (2 sisi).
+{} and {} are significantly correlated: r = {}, Sig. {} < {}	{} dan {} berkorelasi signifikan: r = {}, Sig. {} < {}
+{} and {} are not significantly correlated: r = {}, Sig. {} > {}	{} dan {} tidak berkorelasi signifikan: r = {}, Sig. {} > {}
+Tests of Normality	Uji Normalitas
+{} is normally distributed: {} Sig. {} > {}	{} berdistribusi normal: {} Sig. {} > {}
+{} is not normally distributed: {} Sig. {} < {}	{} tidak berdistribusi normal: {} Sig. {} < {}
+*. This is a lower bound of the true significance.	*. Ini adalah batas bawah dari signifikansi sebenarnya.
+a. Lilliefors Significance Correction	a. Koreksi Signifikansi Lilliefors
+Predictors: {}	Prediktor: {}
+Dependent Variable: {}	Variabel Dependen: {}
+Autocorrelation Test: Model Summary	Uji Autokorelasi: Model Summary
+Model Summary	Model Summary (Koefisien Determinasi)
+Coefficients	Coefficients (Uji t)
+{} was left out: tolerance {} (a linear combination of the other predictors)	{} dikeluarkan: tolerance {} (kombinasi linear dari prediktor lain)
+Normality Test: One-Sample Kolmogorov-Smirnov Test	Uji Normalitas: One-Sample Kolmogorov-Smirnov Test
+Asymp. Sig. without the Lilliefors correction (SPSS 16–20)	Asymp. Sig. tanpa koreksi Lilliefors (SPSS 16–20)
+a. Test distribution is Normal.	a. Distribusi uji adalah Normal.
+b. Calculated from data.	b. Dihitung dari data.
+c. Lilliefors Significance Correction.	c. Koreksi Signifikansi Lilliefors.
+d. This is a lower bound of the true significance.	d. Ini adalah batas bawah dari signifikansi sebenarnya.
+Normality: the residuals are normally distributed because Sig. {} > {}	Normalitas: data berdistribusi normal karena Sig. {} > {}
+Normality: the residuals are not normally distributed because Sig. {} < {}	Normalitas: data tidak berdistribusi normal karena Sig. {} < {}
+Multicollinearity Test: Coefficients	Uji Multikolinearitas: Coefficients
+Results of the Data Analysis	Hasil Analisis Data
+Note.	Catatan.
+Hypothesis Testing	Pengujian Hipotesis
+A hypothesis is accepted when the test's significance is below the significance level.	Hipotesis diterima bila signifikansi uji lebih kecil dari taraf signifikansi.
+Accepted	Diterima
+Rejected	Ditolak
+Summary of hypothesis testing	Ringkasan pengujian hipotesis
+Hypothesis	Hipotesis
+Statement	Pernyataan
+H{} is accepted: {}.	H{} diterima: {}.
+H{} is rejected: it is not shown that {}.	H{} ditolak: tidak terbukti bahwa {}.
+Respondent Characteristics	Karakteristik Responden
+Multiple Linear Regression Analysis	Analisis Regresi Linear Berganda
+Correlation Analysis	Analisis Korelasi
+Difference Tests	Uji Beda
+An item is valid when its correlation with the total score (r calculated) is above the r table at the significance level used.	Item dinyatakan valid bila korelasinya dengan skor total (r hitung) lebih besar dari r tabel pada taraf signifikansi yang digunakan.
+A variable's items are reliable when Cronbach's Alpha is above 0.60.	Item suatu variabel dinyatakan reliabel bila Cronbach's Alpha lebih besar dari 0,60.
+The respondents are described by the following characteristics.	Gambaran responden berdasarkan karakteristiknya adalah sebagai berikut.
+The variables' descriptive statistics are as follows.	Statistik deskriptif variabel penelitian adalah sebagai berikut.
+Data are normally distributed when the significance of the normality test is above the significance level.	Data berdistribusi normal bila signifikansi uji normalitas lebih besar dari taraf signifikansi.
+Before the regression is interpreted, the classical assumptions are tested: normality of residuals, multicollinearity, heteroscedasticity and autocorrelation.	Sebelum regresi diinterpretasikan, dilakukan uji asumsi klasik: normalitas residual, multikolinearitas, heteroskedastisitas dan autokorelasi.
+Multiple linear regression tests the effect of the independent variables on the dependent variable: the t test (each variable), the F test (together) and the coefficient of determination (R Square).	Regresi linear berganda menguji pengaruh variabel independen terhadap variabel dependen: uji t (parsial), uji F (simultan) dan koefisien determinasi (R Square).
+The correlations between the variables are as follows.	Korelasi antarvariabel adalah sebagai berikut.
+The difference tests give the following results.	Hasil uji beda adalah sebagai berikut.
+The association between the categorical variables is tested with chi-square.	Hubungan antarvariabel kategori diuji dengan chi-square.
+Output	Output
+Clear Output	Kosongkan Output
+Data: {}	Data: {}
+Delete this output	Hapus output ini
+Interpretation	Interpretasi
+Note: {}	Catatan: {}
+Report in Indonesian (.docx)…	Laporan berbahasa Indonesia (.docx)…
+Report in English (.docx)…	Laporan berbahasa Inggris (.docx)…
+All tables as a workbook (.xlsx)…	Semua tabel sebagai buku kerja (.xlsx)…
+No output yet	Belum ada output
+Choose an analysis from Analyze: its tables appear here, in the order you run them, and are saved with the workbook.	Pilih analisis dari Analisis: tabelnya muncul di sini sesuai urutan dijalankan dan disimpan bersama buku kerja.
+Output contents	Daftar isi output
