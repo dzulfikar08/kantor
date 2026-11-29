@@ -7948,6 +7948,8 @@ dependencies = [
  "kantor_metafile",
  "kantor_ooxml",
  "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
  "tempfile",
  "zip 9.4.1",
 ]
