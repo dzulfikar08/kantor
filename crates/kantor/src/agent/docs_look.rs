@@ -278,7 +278,12 @@ pub fn preset(name: &str) -> Result<Value> {
                        "accent2": "#7F7F7F", "accent3": "#A5A5A5", "accent4": "#404040",
                        "accent5": "#C9C9C9", "accent6": "#595959"}),
             );
-            super::slides_style::merge(&mut v, &super::docs_thesis::look(&profile));
+            let look = super::docs_thesis::look(&profile);
+            super::slides_style::merge(&mut v, &look);
+            // The page numbers replace the base's header and footer (a merge
+            // would keep both).
+            v["header"] = look["header"].clone();
+            v["footer"] = look["footer"].clone();
             v
         }
         other => bail!("`preset` \"{other}\" is not one of {}", PRESETS.join(", ")),
