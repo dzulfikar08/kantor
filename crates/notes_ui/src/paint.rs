@@ -41,6 +41,11 @@ pub(crate) struct Frame {
     find_current: Hsla,
     header_bg: Hsla,
     tag_bg: Hsla,
+    /// Beside the text column on wide panes (the Docs desk), the column
+    /// itself, and the line between them.
+    desk: Hsla,
+    page: Hsla,
+    page_edge: Hsla,
     scroll_y: Pixels,
     zoom: f32,
     focus: FocusHandle,
@@ -126,6 +131,9 @@ impl Frame {
             find_current: t.find_match_current,
             header_bg: t.surface,
             tag_bg: t.accent.opacity(0.13),
+            desk: t.desk,
+            page: t.bg,
+            page_edge: t.border,
             scroll_y: v.scroll_y,
             zoom: v.zoom,
             focus: v.focus.clone(),
@@ -141,6 +149,7 @@ pub(crate) fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: 
         bounds.origin.y + px(PAD_TOP) - f.scroll_y,
     );
     let look = &f.look;
+    paint_page(f, bounds, left, width, window);
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
         for i in f.visible.clone() {
             let Some(b) = f.laid.lines.get(i) else {
@@ -287,6 +296,30 @@ pub(crate) fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: 
 
 fn offset(b: Bounds<Pixels>, by: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(b.origin.x + by.x, b.origin.y + by.y), b.size)
+}
+
+/// The margins beside the text column in the desk colour, so the note
+/// reads as a page on wide panes; on narrow ones the page fills the pane.
+fn paint_page(f: &Frame, bounds: Bounds<Pixels>, left: Pixels, width: Pixels, window: &mut Window) {
+    let Some((x0, x1)) = page_band(bounds.size.width, left, width) else {
+        return;
+    };
+    let (top, h) = (bounds.origin.y, bounds.size.height);
+    let at = |x: Pixels, w: Pixels| Bounds::new(point(bounds.origin.x + x, top), size(w, h));
+    window.paint_quad(fill(bounds, f.desk));
+    window.paint_quad(fill(at(x0, x1 - x0), f.page));
+    window.paint_quad(fill(at(x0, px(1.)), f.page_edge));
+    window.paint_quad(fill(at(x1 - px(1.), px(1.)), f.page_edge));
+}
+
+/// The page's left and right edges in a pane `view_w` wide: the text
+/// column plus its padding. `None` when the margins beside it would be
+/// too thin to read as a desk.
+pub(crate) fn page_band(view_w: Pixels, left: Pixels, width: Pixels) -> Option<(Pixels, Pixels)> {
+    let pad = px(crate::PAD_X);
+    let x0 = left - pad;
+    let x1 = left + width + pad;
+    (x0 >= px(12.) && view_w - x1 >= px(12.)).then_some((x0, x1))
 }
 
 fn paint_text(t: &TextBox, at: Point<Pixels>, window: &mut Window, cx: &mut App) {

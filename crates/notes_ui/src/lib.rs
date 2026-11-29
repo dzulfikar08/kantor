@@ -54,7 +54,7 @@ pub const KEY_CONTEXT: &str = "NotesEditor";
 /// Widest text column (unzoomed px): lines stay readable on wide windows.
 const MAX_COLUMN: f32 = 760.;
 /// Space around the text column.
-const PAD_X: f32 = 32.;
+pub(crate) const PAD_X: f32 = 32.;
 const PAD_TOP: f32 = 28.;
 /// Room under the last line, so the end of a note isn't stuck to the edge.
 const PAD_BOTTOM: f32 = 160.;
@@ -1804,5 +1804,15 @@ mod tests {
         assert_eq!(left, px((2000. - MAX_COLUMN) / 2.));
         let (_, w) = column(px(400.), 1.0);
         assert_eq!(w, px(400. - PAD_X * 2.));
+    }
+
+    #[std::prelude::v1::test]
+    fn page_band_only_with_room_for_margins() {
+        let (left, w) = column(px(2000.), 1.0);
+        let (x0, x1) = crate::paint::page_band(px(2000.), left, w).unwrap();
+        assert_eq!(x0, left - px(PAD_X));
+        assert_eq!(x1, left + w + px(PAD_X));
+        let (left, w) = column(px(400.), 1.0);
+        assert!(crate::paint::page_band(px(400.), left, w).is_none());
     }
 }
