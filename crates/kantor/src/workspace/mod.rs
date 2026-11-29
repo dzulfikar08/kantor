@@ -1036,7 +1036,12 @@ impl Render for Workspace {
 
         let mut root = v_flex()
             .id("workspace")
-            .key_context(WORKSPACE)
+            // While What's New shows, Escape closes it (see `actions`).
+            .key_context(if self.whats_new.open {
+                "Workspace WhatsNew"
+            } else {
+                WORKSPACE
+            })
             .track_focus(&self.focus)
             // An error in the status bar stays until the user does something.
             .capture_key_down(cx.listener(|ws, _: &KeyDownEvent, _, cx| {

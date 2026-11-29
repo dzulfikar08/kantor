@@ -88,7 +88,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn render_whats_new(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn render_whats_new(&mut self, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let lang = i18n::lang();
         let entity = cx.entity().downgrade();
@@ -147,31 +147,44 @@ impl Workspace {
             .map(|(ix, release)| release_card(release, ix == 0, lang, &t))
             .collect();
 
-        div()
-            .id("whats-new")
+        // The header stays put (its close button too); the releases scroll.
+        let column = || v_flex().w_full().max_w(COLUMN_WIDTH).px(SPACE_9);
+        v_flex()
             .size_full()
             .bg(t.bg)
-            .overflow_y_scroll()
-            .track_scroll(&self.whats_new.scroll)
             .child(
-                h_flex().w_full().justify_center().child(
-                    v_flex()
-                        .w_full()
-                        .max_w(COLUMN_WIDTH)
-                        .px(SPACE_9)
-                        .pt(SPACE_10)
-                        .pb(SPACE_10)
-                        .gap(SPACE_8)
-                        .child(header)
-                        .children(cards),
-                ),
+                h_flex()
+                    .flex_none()
+                    .w_full()
+                    .justify_center()
+                    .border_b_1()
+                    .border_color(t.border)
+                    .child(column().py(SPACE_8).child(header)),
+            )
+            .child(
+                div()
+                    .id("whats-new")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.whats_new.scroll)
+                    .child(
+                        h_flex().w_full().justify_center().child(
+                            column()
+                                .pt(SPACE_8)
+                                .pb(SPACE_10)
+                                .gap(SPACE_8)
+                                .children(cards),
+                        ),
+                    ),
             )
     }
 }
 
 fn app_color(app: NoteApp, t: &Tokens) -> Hsla {
     match app {
-        NoteApp::Kantor => t.accent,
+        NoteApp::Kantor => t.fg_muted,
         NoteApp::Docs => t.docs,
         NoteApp::Sheets => t.sheets,
         NoteApp::Slides => t.slides,
@@ -279,7 +292,7 @@ fn release_card(release: &Release, newest: bool, lang: Lang, t: &Tokens) -> Div 
                 .items_start()
                 .gap(SPACE_5)
                 .child(
-                    div().flex_none().w(px(108.)).child(
+                    h_flex().flex_none().w(px(108.)).child(
                         div()
                             .flex_none()
                             .px(SPACE_3)
