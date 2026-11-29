@@ -109,6 +109,12 @@ export const en = {
 
   dlH2: "Download Kantor",
   dlIntro: "Free, with no account and no trial period.",
+  licH3: "Free for everyone, at work too",
+  lic: [
+    ["Kantor is free", "For students, households, companies and government offices alike, on as many computers as you like. Its source is open under the AGPL-3.0 licence, which lets anyone use Kantor for any purpose, at work included."],
+    ["What you can pay for", "Only <a href=\"#paparan\">Paparan AI</a>, if you want it: credits for decks, documents and workbooks made with AI. The rest of Kantor has no price and no paid edition."],
+    ["Business licence", "For organisations whose policy doesn't allow AGPL software, or that want to change Kantor and give it to others without publishing their changes. It comes with an invoice and a written agreement. Write to <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
+  ],
   verLoading: "Checking the latest version…",
   verOk: "Latest version: {tag}, released {date}.",
   verNotes: "What's new",
@@ -400,6 +406,12 @@ export const id = {
 
   dlH2: "Unduh Kantor",
   dlIntro: "Gratis, tanpa akun dan tanpa masa percobaan.",
+  licH3: "Gratis untuk semua, juga untuk bekerja",
+  lic: [
+    ["Kantor gratis", "Untuk pelajar, rumah tangga, perusahaan, dan instansi pemerintah, di komputer sebanyak apa pun. Kode sumbernya terbuka dengan lisensi AGPL-3.0, yang membolehkan siapa saja memakai Kantor untuk keperluan apa pun, termasuk bekerja."],
+    ["Yang berbayar", "Hanya <a href=\"#paparan\">Paparan AI</a>, kalau Anda mau: kredit untuk presentasi, dokumen, dan buku kerja yang dibuat dengan AI. Selebihnya Kantor gratis, tanpa edisi berbayar."],
+    ["Lisensi bisnis", "Untuk organisasi yang kebijakannya tidak membolehkan perangkat lunak AGPL, atau yang ingin mengubah Kantor dan membagikannya ke pihak lain tanpa memublikasikan perubahannya. Disertai invoice dan perjanjian tertulis. Hubungi <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
+  ],
   verLoading: "Memeriksa versi terbaru…",
   verOk: "Versi terbaru: {tag}, dirilis {date}.",
   verNotes: "Apa yang baru",

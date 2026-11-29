@@ -406,6 +406,10 @@ h2 {
 }
 .dl-head p { margin-top: 0.5rem; color: var(--fg-muted); }
 .dl-head .version { color: var(--fg); min-height: 1.55em; }
+.licence { margin-top: clamp(2rem, 5vw, 3rem); }
+.licence h3 { font-size: 1.2rem; font-weight: 650; }
+.licence .more { margin-top: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 52rem) { .licence .more { grid-template-columns: minmax(0, 1fr); } }
 
 .platforms {
   margin-top: 2rem;

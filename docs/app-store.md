@@ -38,6 +38,15 @@ Code asks `kantor_core::APP_STORE` (the feature) or `kantor_core::SANDBOXED`
     which the `smartcard` entitlement allows.
   - The Batch "plugin" steps (Sign with Certificate, e-Meterai, provider signing) are
     Rust code inside Kantor, not external programs; they stay.
+- **No outside purchases** (guideline 3.1.1): Paparan AI credits are digital goods
+  used in the app, which the store may sell only through in-app purchase. The store
+  build (`paparan::SELLS_CREDITS` false) shows the account and its balance but no
+  *Top up* buttons (AI Settings, the low-credit hint, out-of-credit failures), and
+  doesn't say where credits are sold. *Manage account* (a page that sells plans and
+  credits) becomes *Delete account…*, a link straight to the account's deletion
+  section (guideline 5.1.1(v): an app you can sign in from must offer deletion).
+  Accounts that bought credits elsewhere use them as usual (guideline 3.1.3(b) asks
+  for the in-app purchase too once the app *sells*; it doesn't).
   - `qpdf`, `pdftoppm`, `uv` appear only in tests.
 - **Private API**: GPUI 0.3.11 names three private selectors
   (`_opaqueRectForWindowMoveWhenInTitlebar`, `_windowRestorationOptions`, `_zoomFill:`);
@@ -182,8 +191,12 @@ Secrets in the `release` environment: `APPLE_DISTRIBUTION_P12_BASE64`,
 
 ## App Review notes (paste into App Store Connect)
 
-> Kantor is a free office suite (spreadsheets, documents, presentations, PDF) with no
-> account, no sign-in and no in-app purchases. All features work offline on local files.
+> Kantor is a free office suite (spreadsheets, documents, presentations, PDF). It needs
+> no account and has no in-app purchases; all office features work offline on local files.
+> Optional AI assistance works with the user's own API key or a local Ollama, or with a
+> Paparan AI account (the developer's AI service) signed in from AI Settings; the app
+> sells nothing and links to no purchase page. The account can be deleted from AI
+> Settings → Delete account…. Demo Paparan AI account: <fill in before submitting>.
 >
 > Entitlements:
 > - User-selected files (read/write): opening and saving the documents the user
