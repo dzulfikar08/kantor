@@ -2914,7 +2914,11 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                             && (start.offset == o.index
                                 || start.offset == o.index + OBJECT.len_utf8())))
                 {
-                    let b = rect(page, o.rect);
+                    // A little room around the ink: limits and scripts
+                    // reach the box's edges.
+                    let [x, y, w, h] = o.rect;
+                    let pad = 2.0;
+                    let b = rect(page, [x - pad, y - pad, w + 2.0 * pad, h + 2.0 * pad]);
                     window.paint_quad(fill(b, f.t.paper_selection.opacity(0.25)));
                     window.paint_quad(outline(b, f.t.paper_ink.opacity(0.25), BorderStyle::Solid));
                     continue;

@@ -3142,11 +3142,10 @@ mod tests {
 
     /// Every header and footer part of a built document, joined.
     fn headers_and_footers(bytes: &[u8]) -> String {
-        let z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-        let names: Vec<String> = z
-            .file_names()
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let names: Vec<String> = (0..z.len())
+            .map(|i| z.by_index(i).unwrap().name().unwrap().to_string())
             .filter(|n| n.starts_with("word/header") || n.starts_with("word/footer"))
-            .map(str::to_owned)
             .collect();
         names.iter().map(|n| part(bytes, n)).collect()
     }
