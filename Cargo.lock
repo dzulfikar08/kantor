@@ -7705,6 +7705,7 @@ dependencies = [
  "kantor_vba",
  "log",
  "roxmltree 0.21.2",
+ "serde",
  "serde_json",
  "tempfile",
  "ureq",
