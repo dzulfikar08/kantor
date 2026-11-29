@@ -44,6 +44,7 @@ mod ruler;
 mod spell;
 mod tab_menu;
 mod table_menu;
+mod thesis;
 mod toolbar;
 pub mod turned_text;
 
@@ -607,6 +608,9 @@ pub struct DocsView {
     cite_menu: Option<cite_menu::CiteMenu>,
     /// The Insert Equation popover.
     equation: Option<equation::DocsEquation>,
+    /// The Check Thesis Format panel, and the thesis format dialogs.
+    thesis_panel: Option<thesis::Panel>,
+    thesis_dialog: Option<thesis::Dialog>,
     /// The Mailings bar (mail merge), when shown.
     mailings: Option<mailings::Mailings>,
     /// `KANTOR_PERF` timings (see [`perf`]).
@@ -735,6 +739,8 @@ impl DocsView {
             field_menu: None,
             cite_menu: None,
             equation: None,
+            thesis_panel: None,
+            thesis_dialog: None,
             mailings: None,
             perf,
             review_memo: RefCell::default(),
@@ -3423,6 +3429,11 @@ impl Render for DocsView {
                     cx.notify();
                     return;
                 }
+                if this.thesis_dialog.take().is_some() {
+                    this.focus(w, cx);
+                    cx.notify();
+                    return;
+                }
                 if this.part.is_some() {
                     match this.part_target() {
                         Some(part::PartTarget::Note { .. }) => this.leave_note_to_reference(w, cx),
@@ -3531,7 +3542,15 @@ impl Render for DocsView {
             .children(self.render_hf_menu(cx))
             .children(self.render_mailings_bar(cx))
             .children(self.render_ruler(cx))
-            .child(area)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h_0()
+                    .child(area.h_full().min_w_0())
+                    .children(self.render_thesis_panel(cx)),
+            )
             .children(self.render_table_picker(cx))
             .children(self.render_page_menu(cx))
             .children(self.render_columns_menu(cx))
@@ -3541,6 +3560,7 @@ impl Render for DocsView {
             .children(self.render_text_box_menu(cx))
             .children(self.render_field_menu(cx))
             .children(self.render_cite_menu(cx))
+            .children(self.render_thesis_dialog(cx))
             .children(self.render_equation())
             .children(self.render_recipients(cx))
             .children(self.render_address_dialog(cx))

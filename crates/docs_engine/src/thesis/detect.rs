@@ -496,6 +496,11 @@ pub fn analyze(doc: &Document, profile: &Profile) -> Outline {
         };
         let role = role.or_else(|| {
             let kind = part_kind(profile, &upper)?;
+            // "Lampiran 1 …" before the chapters is an entry of the list of
+            // appendices, not an appendix.
+            if kind == PartKind::Appendix && out.body_start.is_none() && styled.is_none() {
+                return None;
+            }
             (styled.is_none_or(|l| l == 1) && t.len() < 120).then_some(Role::Part(kind))
         });
         let role = role.or_else(|| {

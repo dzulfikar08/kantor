@@ -511,6 +511,48 @@ impl Workspace {
         self.activate(Some(self.tabs.len() - 1), window, cx);
     }
 
+    /// New Thesis: the profile's template (front matter, chapters,
+    /// contents, bibliography) in a new untitled tab, built in the
+    /// background, with the title page form open.
+    pub(crate) fn new_thesis(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let profile = docs_engine::thesis::Profile::by_id(id).unwrap_or_default();
+        self.message = t("Making the thesis template…").into();
+        cx.notify();
+        let task = cx.background_spawn(async move {
+            crate::agent::docs_thesis::build(
+                &profile,
+                &crate::agent::docs_thesis::Details::default(),
+            )
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let built = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                match built.and_then(docs_engine::Document::open_bytes) {
+                    Ok(doc) => {
+                        ws.message = SharedString::default();
+                        let view = DocView::Docs(
+                            cx.new(|cx| docs_ui::DocsView::new_thesis(doc, window, cx)),
+                        );
+                        let pane = ws.insert_doc(view, window, cx);
+                        let id = ws.alloc_id();
+                        ws.tabs.push(Tab {
+                            id,
+                            layout: Layout::Leaf(pane),
+                            focused: pane,
+                        });
+                        ws.activate(Some(ws.tabs.len() - 1), window, cx);
+                    }
+                    Err(e) => {
+                        ws.message =
+                            tf("Can't make the thesis template: {}", &[&format!("{e:#}")]).into();
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
     fn not_yet(&mut self, app: AppKind, cx: &mut Context<Self>) {
         self.message = tf("{} is not built yet — it's on the roadmap.", &[&app.name()]).into();
         cx.notify();

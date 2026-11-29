@@ -160,6 +160,30 @@ impl Workspace {
             .child({
                 let entity = cx.entity().downgrade();
                 h_flex()
+                    .id("home-thesis")
+                    .gap(SPACE_3)
+                    .px(SPACE_5)
+                    .py(SPACE_3)
+                    .rounded(RADIUS_MD)
+                    .border_1()
+                    .border_color(t.border)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(t.hover).border_color(t.border_strong))
+                    .text_size(FONT_SMALL)
+                    .text_color(t.fg)
+                    .child(
+                        gpui_kit::component::Icon::new(gpui_kit::assets::IconName::FileText)
+                            .with_size(ICON_MD)
+                            .text_color(t.docs),
+                    )
+                    .child(i18n::t("New thesis (skripsi, tesis) from the template…"))
+                    .on_click(move |_, window, cx| {
+                        let _ = entity.update(cx, |ws, cx| ws.new_thesis("skripsi", window, cx));
+                    })
+            })
+            .child({
+                let entity = cx.entity().downgrade();
+                h_flex()
                     .id("home-cloud")
                     .gap(SPACE_3)
                     .px(SPACE_5)

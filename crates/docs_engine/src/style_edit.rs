@@ -431,10 +431,10 @@ fn patch_defaults(src: &str, e: &StyleEdit) -> String {
                         at..at + "<w:docDefaults/>".len(),
                         &format!("<w:docDefaults>{el}</w:docDefaults>"),
                     );
-                } else if let Some(s) = out.find("<w:styles") {
-                    if let Some(gt) = out[s..].find('>') {
-                        out.insert_str(s + gt + 1, &format!("<w:docDefaults>{el}</w:docDefaults>"));
-                    }
+                } else if let Some(s) = out.find("<w:styles")
+                    && let Some(gt) = out[s..].find('>')
+                {
+                    out.insert_str(s + gt + 1, &format!("<w:docDefaults>{el}</w:docDefaults>"));
                 }
             }
         }

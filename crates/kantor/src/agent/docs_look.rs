@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::docs_pkg::{XML_DECL, esc};
 
-pub const PRESETS: [&str; 3] = ["report", "proposal", "letter"];
+pub const PRESETS: [&str; 6] = ["report", "proposal", "letter", "skripsi", "tesis", "thesis"];
 
 /// Keys of a document that set its look (merged over the preset).
 pub const LOOK_KEYS: &[&str] = &[
@@ -267,6 +267,18 @@ pub fn preset(name: &str) -> Result<Value> {
                     "footer": {"right": "{page}"}
                 }),
             );
+            v
+        }
+        "skripsi" | "tesis" | "thesis" => {
+            let profile = docs_engine::thesis::Profile::by_id(name).expect("built-in profile");
+            let mut v = base(
+                json!({"heading": "Times New Roman", "body": "Times New Roman", "mono": "Courier New"}),
+                json!({"accent": "#000000", "ink": "#000000", "muted": "#404040", "rule": "#000000",
+                       "tint": "#F2F2F2", "bullet": "ink", "link": "ink",
+                       "accent2": "#7F7F7F", "accent3": "#A5A5A5", "accent4": "#404040",
+                       "accent5": "#C9C9C9", "accent6": "#595959"}),
+            );
+            super::slides_style::merge(&mut v, &super::docs_thesis::look(&profile));
             v
         }
         other => bail!("`preset` \"{other}\" is not one of {}", PRESETS.join(", ")),
@@ -1031,6 +1043,9 @@ pub struct Labels {
     pub tables: String,
     /// A bibliography's heading.
     pub bibliography: String,
+    /// The word chapter headings start with ("BAB", "CHAPTER"): when set,
+    /// captions are numbered per chapter (Tabel 4.1).
+    pub chapter: String,
 }
 
 /// The cover's design.
@@ -1313,6 +1328,7 @@ impl Look {
                 figures: "Figures".into(),
                 tables: "Tables".into(),
                 bibliography: "References".into(),
+                chapter: String::new(),
             },
             lang: lang.to_owned(),
         };
@@ -1324,6 +1340,7 @@ impl Look {
                 figures: "Daftar Gambar".into(),
                 tables: "Daftar Tabel".into(),
                 bibliography: "Daftar Pustaka".into(),
+                chapter: String::new(),
             };
         }
         look.table.rule = look.palette["rule"].clone();
@@ -1385,6 +1402,7 @@ impl Look {
                     "figures",
                     "tables",
                     "bibliography",
+                    "chapter",
                 ],
             )?;
             for (k, slot) in [
@@ -1394,6 +1412,7 @@ impl Look {
                 ("figures", &mut look.labels.figures),
                 ("tables", &mut look.labels.tables),
                 ("bibliography", &mut look.labels.bibliography),
+                ("chapter", &mut look.labels.chapter),
             ] {
                 if let Some(s) = opt_str(lo, k)? {
                     *slot = s.to_owned();

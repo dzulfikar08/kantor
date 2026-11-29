@@ -210,6 +210,36 @@ impl Document {
         n
     }
 
+    /// Replace each placeholder (`[NIM]`) with its value in the body and
+    /// its tables: one undo step. Returns how many places.
+    pub fn fill_placeholders(&mut self, pairs: &[(String, String)], sel: Selection) -> usize {
+        let g = self.group_begin(sel);
+        let mut n = 0;
+        for (ph, v) in pairs {
+            if ph.is_empty() {
+                continue;
+            }
+            let ranges: Vec<(usize, std::ops::Range<usize>)> = self
+                .paragraphs
+                .iter()
+                .enumerate()
+                .flat_map(|(i, p)| {
+                    p.text
+                        .match_indices(ph.as_str())
+                        .map(move |(at, m)| (i, at..at + m.len()))
+                })
+                .collect();
+            if ranges.is_empty() {
+                continue;
+            }
+            n += ranges.len();
+            self.replace_ranges(&ranges, v, sel);
+        }
+        let after = self.clamp_selection(sel);
+        self.group_end(g, after);
+        n
+    }
+
     /// The fixes for every finding of `issues` that has one.
     pub fn thesis_fixes(issues: &[Issue]) -> Vec<Fix> {
         let mut v: Vec<Fix> = issues.iter().filter_map(|i| i.fix).collect();

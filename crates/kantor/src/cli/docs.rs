@@ -3,7 +3,8 @@
 //! ```text
 //! kantor docs build doc.json -o doc.docx
 //! kantor docs list doc.docx [--text]
-//! kantor docs check doc.docx [--json]
+//! kantor docs check doc.docx [--json] [--thesis [PROFILE]]
+//! kantor docs thesis new|apply|profile …
 //! kantor docs edit doc.docx [-o out.docx] TOOL ARGS | --ops ops.json
 //! kantor docs schema > docs-json.schema.json
 //! kantor docs citations list|refresh|style|import FILE.docx …
@@ -22,7 +23,10 @@ use crate::agent::docs_author;
 
 pub const USAGE: &str = "usage: kantor docs build DOC.json -o OUT.docx [-f] [--check [--json]]\n\
     \x20      kantor docs list FILE.docx [--text [--start N] [--limit N]]\n\
-    \x20      kantor docs check FILE.docx [--json]\n\
+    \x20      kantor docs check FILE.docx [--json] [--thesis [PROFILE]]\n\
+    \x20      kantor docs thesis new -o OUT.docx [--profile PROFILE] [--details DETAILS.json]\n\
+    \x20      kantor docs thesis apply FILE.docx [-o OUT.docx] [-f] [--profile PROFILE]\n\
+    \x20      kantor docs thesis profile [PROFILE]\n\
     \x20      kantor docs edit FILE.docx [-o OUT.docx] [-f] [--track AUTHOR] TOOL ARGS\n\
     \x20      kantor docs edit FILE.docx [-o OUT.docx] [-f] [--track AUTHOR] --ops OPS.json\n\
     \x20      kantor docs schema\n\
@@ -58,7 +62,18 @@ pub const USAGE: &str = "usage: kantor docs build DOC.json -o OUT.docx [-f] [--c
     \x20          past cells or the page, headings alone at a page bottom,\n\
     \x20          mixed fonts, placeholder text, double spaces, open comments\n\
     \x20          and changes, low contrast, fonts not installed. Exit status 1\n\
-    \x20          when there are errors.\n\
+    \x20          when there are errors. --thesis checks it against a thesis\n\
+    \x20          format instead (skripsi, tesis, thesis, a profile .json, or\n\
+    \x20          the one saved in the document): margins, fonts, spacing,\n\
+    \x20          headings typed as text, chapters on new pages, captions,\n\
+    \x20          references, citations against the bibliography, contents,\n\
+    \x20          page numbers, double spaces, mixed decimal separators.\n\
+    \x20 thesis   new: a thesis from the profile's template (front matter,\n\
+    \x20          chapters, contents, lists, bibliography; DETAILS.json has\n\
+    \x20          title, name, nim, program, faculty, university, city, year);\n\
+    \x20          apply: format a document as the profile says (styles, page\n\
+    \x20          setup, headings, captions, sections and page numbers);\n\
+    \x20          profile: print a profile's JSON (to edit and share).\n\
     \x20 edit     run tools on a file and save it (in place unless -o): the\n\
     \x20          MCP docs tools (get_paragraphs, insert_paragraphs,\n\
     \x20          replace_paragraph, delete_paragraphs, find_replace) and\n\
@@ -137,6 +152,10 @@ struct Opts {
     limit: Option<usize>,
     track: Option<String>,
     locale: Option<String>,
+    /// `--thesis [PROFILE]`: `Some(None)` for the document's own.
+    thesis: Option<Option<String>>,
+    profile: Option<String>,
+    details: Option<String>,
     rest: Vec<String>,
 }
 
@@ -180,6 +199,36 @@ fn parse(args: &[OsString]) -> Result<Opts, Usage> {
             "--ops" => {
                 let v = it.next().ok_or(Usage::from("--ops needs a file"))?;
                 o.ops = Some(v.to_string_lossy().into_owned());
+            }
+            "--thesis" => {
+                // An optional profile: a built-in id or a profile file.
+                let next = it
+                    .clone()
+                    .next()
+                    .and_then(|v| v.to_str())
+                    .map(str::to_owned);
+                match next {
+                    Some(n)
+                        if docs_engine::thesis::Profile::by_id(&n).is_some()
+                            || n.to_ascii_lowercase().ends_with(".json") =>
+                    {
+                        it.next();
+                        o.thesis = Some(Some(n));
+                    }
+                    _ => o.thesis = Some(None),
+                }
+            }
+            "--profile" => {
+                let v = it.next().ok_or(Usage::from(
+                    "--profile needs skripsi, tesis, thesis or a .json file",
+                ))?;
+                o.profile = Some(v.to_string_lossy().into_owned());
+            }
+            "--details" => {
+                let v = it
+                    .next()
+                    .ok_or(Usage::from("--details needs a .json file"))?;
+                o.details = Some(v.to_string_lossy().into_owned());
             }
             "-" => o.rest.push(a.to_owned()),
             s if s.starts_with('-') && !s.starts_with("-{") => {
@@ -230,6 +279,9 @@ pub fn main(args: &[OsString]) -> i32 {
             eprintln!("kantor docs check: check takes one FILE.docx\n\n{USAGE}");
             return 2;
         };
+        if let Some(profile) = &opts.thesis {
+            return check_thesis(Path::new(file), profile.as_deref(), opts.json);
+        }
         return check(Path::new(file), opts.json);
     }
     let result = match cmd {
@@ -237,6 +289,7 @@ pub fn main(args: &[OsString]) -> i32 {
         "list" => list(&opts),
         "edit" => edit(&opts),
         "citations" => citations(&opts),
+        "thesis" => thesis(&opts),
         "schema" => {
             println!(
                 "{}",
@@ -341,6 +394,119 @@ fn check(file: &Path, json: bool) -> i32 {
         print!("{}", report.text(&file.display().to_string()));
     }
     i32::from(report.has_errors())
+}
+
+/// `kantor docs check FILE --thesis [PROFILE]`.
+fn check_thesis(file: &Path, profile: Option<&str>, json: bool) -> i32 {
+    let run = || -> Result<serde_json::Value> {
+        let doc = crate::agent::docs_edit::open(file)?;
+        let p = crate::agent::docs_thesis::profile_for(&doc, profile)?;
+        Ok(crate::agent::docs_thesis::report(&doc, &p))
+    };
+    match run() {
+        Ok(mut v) => {
+            if json {
+                v["file"] = serde_json::json!(file.display().to_string());
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+            } else {
+                print!(
+                    "{}",
+                    crate::agent::docs_thesis::report_text(&file.display().to_string(), &v)
+                );
+            }
+            i32::from(v["errors"].as_u64().unwrap_or(0) > 0)
+        }
+        Err(e) => {
+            eprintln!("kantor docs check: {}: {e:#}", file.display());
+            1
+        }
+    }
+}
+
+/// `kantor docs thesis new|apply|profile`.
+fn thesis(o: &Opts) -> Outcome {
+    use crate::agent::docs_thesis;
+    use docs_engine::thesis::Profile;
+    let built_in = |id: &str| -> Result<Profile> {
+        match Profile::by_id(id) {
+            Some(p) => Ok(p),
+            None => Profile::from_json(
+                &std::fs::read_to_string(id).with_context(|| format!("can't read {id}"))?,
+            ),
+        }
+    };
+    match o.rest.first().map(String::as_str) {
+        Some("profile") => {
+            let p = built_in(o.rest.get(1).map_or("skripsi", String::as_str))?;
+            println!("{}", p.to_json());
+            Ok(Ok(()))
+        }
+        Some("new") => {
+            let Some(out) = &o.output else {
+                return Ok(Err("thesis new needs -o OUT.docx".into()));
+            };
+            if out.exists() && !o.force {
+                bail!("{} exists (use -f to overwrite)", out.display());
+            }
+            let p = built_in(o.profile.as_deref().unwrap_or("skripsi"))?;
+            let mut d = docs_thesis::Details::default();
+            if let Some(path) = &o.details {
+                let v = read_json(path)?;
+                let get = |k: &str| {
+                    v.get(k)
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned()
+                };
+                d = docs_thesis::Details {
+                    title: get("title"),
+                    name: get("name"),
+                    nim: get("nim"),
+                    program: get("program"),
+                    faculty: get("faculty"),
+                    university: get("university"),
+                    city: get("city"),
+                    year: get("year"),
+                };
+            }
+            let bytes = docs_thesis::build(&p, &d)?;
+            super::slides::write_file(out, &bytes)?;
+            println!("{} ({})", out.display(), p.name);
+            Ok(Ok(()))
+        }
+        Some("apply") => {
+            let Some(file) = o.rest.get(1) else {
+                return Ok(Err("thesis apply takes FILE.docx".into()));
+            };
+            let out = o.output.clone().unwrap_or_else(|| PathBuf::from(file));
+            if o.output.is_some() && out.exists() && !o.force {
+                bail!("{} exists (use -f to overwrite)", out.display());
+            }
+            let mut doc = crate::agent::docs_edit::open(Path::new(file))?;
+            let p = docs_thesis::profile_for(&doc, o.profile.as_deref())?;
+            let mut engine = docs_layout::Engine::new();
+            let cx = docs_engine::FieldContext {
+                now: chrono::Local::now().naive_local(),
+                offset: chrono::Offset::fix(&chrono::Utc),
+            };
+            let sel = docs_engine::Selection::caret(docs_engine::Position::new(0, 0));
+            let s = doc
+                .apply_thesis_format(&p, sel, &cx, &mut |d| docs_pdf::field_pages(d, &mut engine));
+            // Page numbers in the contents settle once it has its entries.
+            docs_author::update_all_fields(&mut doc, &mut engine, cx.now);
+            doc.save_as(&out)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "file": out.display().to_string(), "profile": p.id, "changed": s.changed,
+                    "styles": s.styles, "pages": s.pages, "headings": s.headings, "captions": s.captions,
+                    "paragraphs": s.paragraphs, "page_numbers": s.page_numbers, "contents": s.contents,
+                })
+            );
+            Ok(Ok(()))
+        }
+        _ => Ok(Err("thesis takes new, apply or profile".into())),
+    }
 }
 
 fn edit(o: &Opts) -> Outcome {

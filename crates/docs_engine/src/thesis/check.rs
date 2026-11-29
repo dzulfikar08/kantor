@@ -1002,7 +1002,8 @@ fn contents(doc: &Document, profile: &Profile, o: &Outline, out: &mut Vec<Issue>
                     .map(|s| norm(&s))
                     .collect()
             };
-            if words(&have) != words(&want) {
+            // An empty list shows a "no entries" line.
+            if !want.is_empty() && words(&have) != words(&want) {
                 match kind {
                     None => out.push(Issue::new(
                         "toc_stale",

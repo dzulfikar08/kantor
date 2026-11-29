@@ -43,6 +43,26 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.new_document(&NewDocument, window, cx),
     },
     Command {
+        title: tk("New Thesis (Skripsi)…"),
+        detail: tk(
+            "Docs · template: title page, approval, preface, abstracts, contents, BAB I–V, bibliography, appendices",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.new_thesis("skripsi", window, cx),
+    },
+    Command {
+        title: tk("New Thesis (Tesis)…"),
+        detail: tk("Docs · the master's thesis template, 1.5 line spacing"),
+        keys: "",
+        run: |ws, window, cx| ws.new_thesis("tesis", window, cx),
+    },
+    Command {
+        title: tk("New Thesis (English)…"),
+        detail: tk("Docs · an English thesis template: chapters 1–5, references"),
+        keys: "",
+        run: |ws, window, cx| ws.new_thesis("thesis", window, cx),
+    },
+    Command {
         title: tk("Open File…"),
         detail: ".xlsx, .docx, .pptx, .pdf, .md, .csv, .ods, .odt, .odp, .xls, .ppt",
         keys: "Ctrl O",
@@ -1811,6 +1831,38 @@ pub(super) const COMMANDS: &[Command] = &[
         detail: tk("Docs · rebuild it from the headings, with page numbers"),
         keys: "",
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.update_table_doc(w, cx)),
+    },
+    Command {
+        title: tk("Check Thesis Format"),
+        detail: tk(
+            "Docs · margins, fonts, spacing, headings, captions, citations, page numbers against the campus guide; Fix and Fix All",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.toggle_thesis_check_doc(w, cx)),
+    },
+    Command {
+        title: tk("Apply Thesis Format"),
+        detail: tk(
+            "Docs · page setup, styles, BAB headings, captions, sections and page numbers as the guide says (one undo step)",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.apply_thesis_format_doc(w, cx)),
+    },
+    Command {
+        title: tk("Thesis Format…"),
+        detail: tk(
+            "Docs · edit, save, import or export the thesis format (pedoman) this document follows",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_thesis_profile_doc(w, cx)),
+    },
+    Command {
+        title: tk("Title Page Details…"),
+        detail: tk(
+            "Docs · fill the thesis title page: title, name, NIM, program, faculty, university, logo",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_thesis_details_doc(w, cx)),
     },
     Command {
         title: tk("Insert Citation…"),

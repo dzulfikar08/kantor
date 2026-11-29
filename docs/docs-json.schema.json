@@ -11,9 +11,12 @@
       "enum": [
         "report",
         "proposal",
-        "letter"
+        "letter",
+        "skripsi",
+        "tesis",
+        "thesis"
       ],
-      "description": "report (serif headings, calm), proposal (sans, sections on new pages, cover band), letter (no cover or numbering). Default report."
+      "description": "report (serif headings, calm), proposal (sans, sections on new pages, cover band), letter (no cover or numbering), skripsi / tesis / thesis (a thesis guide's format: Times New Roman 12, double or 1.5 spacing, 4-4-3-3 cm margins, chapters centred on new pages, captions per chapter). Default report."
     },
     "lang": {
       "type": "string",
@@ -146,6 +149,10 @@
         },
         "bibliography": {
           "type": "string"
+        },
+        "chapter": {
+          "type": "string",
+          "description": "The word chapter headings start with (BAB, CHAPTER): captions are then numbered per chapter (Tabel 4.1)."
         }
       }
     },
@@ -2057,6 +2064,66 @@
         },
         "first_page_header": {
           "type": "boolean"
+        },
+        "first_header": {
+          "description": "A header or footer: {left, center, right} texts with tokens {page}, {pages}, {section_pages}, {title}, {subject}, {author}, {company}, {heading} (the page's Heading 1), {date}, {version}, {status}; a string (right-aligned); or \"none\" / null.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "string"
+                },
+                "center": {
+                  "type": "string"
+                },
+                "right": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
+        },
+        "first_footer": {
+          "description": "A header or footer: {left, center, right} texts with tokens {page}, {pages}, {section_pages}, {title}, {subject}, {author}, {company}, {heading} (the page's Heading 1), {date}, {version}, {status}; a string (right-aligned); or \"none\" / null.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "left": {
+                  "type": "string"
+                },
+                "center": {
+                  "type": "string"
+                },
+                "right": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ]
         }
       },
       "required": [

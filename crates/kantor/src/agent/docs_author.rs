@@ -175,6 +175,8 @@ const SECTION_KEYS: &[&str] = &[
     "columns",
     "start",
     "first_page_header",
+    "first_header",
+    "first_footer",
 ];
 const TOC_KEYS: &[&str] = &["type", "title", "levels"];
 const COVER_KEYS: &[&str] = &[
@@ -336,6 +338,9 @@ struct Sect {
     header: Option<HfSpec>,
     footer: Option<HfSpec>,
     title_pg: bool,
+    /// The first page's header and footer (with `title_pg`; `None`: empty).
+    first_header: Option<HfSpec>,
+    first_footer: Option<HfSpec>,
     num_fmt: Option<String>,
     num_start: Option<u32>,
     cols: u32,
@@ -410,6 +415,11 @@ pub struct Writer<'a> {
     /// Citations written: their Zotero ids are made from it (the same JSON
     /// gives the same file).
     cite_n: u64,
+    /// The chapter the blocks are in ("BAB IV" → 4), when captions are
+    /// numbered per chapter (`labels.chapter`), and the one the caption
+    /// counters are for.
+    chapter: u32,
+    seq_chapter: u32,
 }
 
 /// The field behind the `{pages}` header/footer token.
@@ -446,6 +456,8 @@ impl<'a> Writer<'a> {
             header: look.header.clone(),
             footer: look.footer.clone(),
             title_pg: !look.first_page_header,
+            first_header: None,
+            first_footer: None,
             num_fmt: None,
             num_start: None,
             cols: 1,
@@ -492,6 +504,8 @@ impl<'a> Writer<'a> {
             pages_field: PagesField::All,
             cites: BTreeMap::new(),
             cite_n: 0,
+            chapter: 0,
+            seq_chapter: 0,
         }
     }
 
@@ -598,6 +612,7 @@ impl<'a> Writer<'a> {
         let mut counters = [0u32; 9];
         let mut figures = 0;
         let mut tables = 0;
+        let mut chapter = 0;
         fn add(w: &mut Writer, id: Option<&str>, t: Target) -> Result<()> {
             let Some(id) = id else { return Ok(()) };
             if id.trim().is_empty() {
@@ -612,6 +627,11 @@ impl<'a> Writer<'a> {
             match type_of(o)? {
                 "heading" => {
                     let level = heading_level(o)?;
+                    if let Some(n) = self.chapter_of(o, level) {
+                        chapter = n;
+                        figures = 0;
+                        tables = 0;
+                    }
                     let numbered = self.look.numbered
                         && level <= 3
                         && opt_bool(o, "numbered")?.unwrap_or(true);
@@ -665,15 +685,20 @@ impl<'a> Writer<'a> {
                     };
                     let text = plain(&pieces(cap, self.look, &RunFmt::default(), self.md)?);
                     let bookmark = self.new_ref();
+                    let number = if chapter > 0 {
+                        format!("{chapter}.{n}")
+                    } else {
+                        n.to_string()
+                    };
                     add(
                         self,
                         opt_str(o, "id")?,
                         Target {
                             bookmark,
                             heading: false,
-                            number: n.to_string(),
+                            label: format!("{label} {number}"),
+                            number,
                             text,
-                            label: format!("{label} {n}"),
                         },
                     )?;
                 }
@@ -681,6 +706,24 @@ impl<'a> Writer<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The chapter number a level-1 heading starts ("BAB IV …" → 4), when
+    /// captions are numbered per chapter.
+    fn chapter_of(&self, o: &Map<String, Value>, level: usize) -> Option<u32> {
+        let word = &self.look.labels.chapter;
+        if level != 1 || word.is_empty() {
+            return None;
+        }
+        let text = get(o, "text")?.as_str()?;
+        let mut w = text.split_whitespace();
+        if !w.next()?.eq_ignore_ascii_case(word) {
+            return None;
+        }
+        let n = w.next()?.trim_end_matches(['.', ':']);
+        n.parse::<u32>()
+            .ok()
+            .or_else(|| docs_engine::thesis::from_roman(n))
     }
 
     fn new_ref(&mut self) -> String {
@@ -1226,6 +1269,9 @@ impl<'a> Writer<'a> {
     fn heading(&mut self, o: &Map<String, Value>) -> Result<()> {
         object(&Value::Object(o.clone()), "a heading", HEADING_KEYS)?;
         let level = heading_level(o)?;
+        if let Some(n) = self.chapter_of(o, level) {
+            self.chapter = n;
+        }
         let text = get(o, "text").context("a heading needs `text`")?;
         let mut fmt = ParaFmt::default();
         if opt_bool(o, "numbered")? == Some(false) && self.look.numbered && level <= 3 {
@@ -1339,6 +1385,11 @@ impl<'a> Writer<'a> {
             self.look.labels.figure.clone()
         };
         let seq: String = label.chars().filter(|c| c.is_alphanumeric()).collect();
+        let per_chapter = self.chapter > 0;
+        if per_chapter && self.seq_chapter != self.chapter {
+            self.seq_chapter = self.chapter;
+            self.seq.clear();
+        }
         let n = {
             let c = self.seq.entry(seq.clone()).or_insert(0);
             *c += 1;
@@ -1346,8 +1397,17 @@ impl<'a> Writer<'a> {
         };
         let strong = self.style("Strong");
         let rpr = format!("<w:rPr><w:rStyle w:val=\"{strong}\"/></w:rPr>");
-        let mut head = self.text_runs(&format!("{label}\u{a0}"), &rpr);
-        head.push_str(&self.field(&format!("SEQ {seq} \\* ARABIC"), &n.to_string(), &rpr));
+        let mut head = if per_chapter {
+            self.text_runs(&format!("{label}\u{a0}{}.", self.chapter), &rpr)
+        } else {
+            self.text_runs(&format!("{label}\u{a0}"), &rpr)
+        };
+        let instr = if per_chapter {
+            format!("SEQ {seq} \\* ARABIC \\s 1")
+        } else {
+            format!("SEQ {seq} \\* ARABIC")
+        };
+        head.push_str(&self.field(&instr, &n.to_string(), &rpr));
         let target = opt_str(o, "id")?
             .and_then(|id| self.targets.get(id))
             .cloned();
@@ -2380,7 +2440,10 @@ impl<'a> Writer<'a> {
     /// The `w:sectPr` of section `s`.
     fn sect_pr(&mut self, s: &Sect) -> String {
         let width = s.page.text_width();
-        let key = format!("{:?}|{:?}|{width}|{}", s.header, s.footer, s.title_pg);
+        let key = format!(
+            "{:?}|{:?}|{width}|{}|{:?}|{:?}",
+            s.header, s.footer, s.title_pg, s.first_header, s.first_footer
+        );
         let mut x = String::from("<w:sectPr>");
         if self.first_sect || self.last_refs.as_deref() != Some(&key) {
             let h = self.hf_rel("header", s.header.as_ref(), width);
@@ -2389,7 +2452,7 @@ impl<'a> Writer<'a> {
                 "<w:headerReference w:type=\"default\" r:id=\"{h}\"/>"
             ));
             if s.title_pg {
-                let hf = self.hf_rel("header", None, width);
+                let hf = self.hf_rel("header", s.first_header.as_ref(), width);
                 x.push_str(&format!(
                     "<w:headerReference w:type=\"first\" r:id=\"{hf}\"/>"
                 ));
@@ -2398,7 +2461,7 @@ impl<'a> Writer<'a> {
                 "<w:footerReference w:type=\"default\" r:id=\"{f}\"/>"
             ));
             if s.title_pg {
-                let ff = self.hf_rel("footer", None, width);
+                let ff = self.hf_rel("footer", s.first_footer.as_ref(), width);
                 x.push_str(&format!(
                     "<w:footerReference w:type=\"first\" r:id=\"{ff}\"/>"
                 ));
@@ -2496,6 +2559,12 @@ impl<'a> Writer<'a> {
         }
         if let Some(b) = opt_bool(o, "first_page_header")? {
             next.title_pg = !b;
+        }
+        if o.contains_key("first_header") {
+            next.first_header = hf_spec(o.get("first_header"), "header")?;
+        }
+        if o.contains_key("first_footer") {
+            next.first_footer = hf_spec(o.get("first_footer"), "footer")?;
         }
         if let Some(n) = get(o, "page_numbers") {
             let no = object(n, "`page_numbers`", &["start", "format"])?;

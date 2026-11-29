@@ -6,7 +6,8 @@ use std::io::{Cursor, Read as _};
 use chrono::{FixedOffset, NaiveDate};
 use docs_engine::thesis::{Category, Fix, Profile, Role, check, detect};
 use docs_engine::{
-    Document, FieldContext, PAGE_BREAK, PageLookup, Paragraph, Position, RunProps, Selection,
+    Document, FieldContext, OBJECT, PAGE_BREAK, PageLookup, Paragraph, Position, RunProps,
+    Selection,
 };
 
 fn cx() -> FieldContext {
@@ -177,12 +178,13 @@ fn apply_formats_in_one_step_and_again_changes_nothing() {
         assert!(!c.contains(&gone), "{gone} still found: {after:#?}");
     }
     // "BAB I" and its title are one heading now, on two lines.
+    // (The table of contents' bookmark is at its start.)
     let ch = doc
         .paragraphs()
         .iter()
-        .find(|q| q.text.starts_with("BAB I\u{2028}"))
+        .find(|q| q.props.style.as_deref() == Some("Heading1") && q.text.contains("BAB I\u{2028}"))
         .expect("chapter heading");
-    assert_eq!(ch.text, "BAB I\u{2028}PENDAHULUAN");
+    assert_eq!(ch.text.replace(OBJECT, ""), "BAB I\u{2028}PENDAHULUAN");
     // Captions are numbered by fields, per chapter.
     let cap = doc
         .paragraphs()
@@ -255,7 +257,10 @@ fn profile_and_styles_survive_a_save() {
     let h1 = back
         .paragraphs()
         .iter()
-        .find(|q| q.text.starts_with("BAB II"))
+        .find(|q| {
+            q.props.style.as_deref() == Some("Heading1")
+                && detect::line_text(q).starts_with("BAB II")
+        })
         .unwrap();
     let rp = back.resolve_para(h1);
     assert_eq!(rp.align, docs_engine::Align::Center);

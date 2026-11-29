@@ -682,6 +682,12 @@ impl Document {
         docx::write(self, self.package.as_ref())
     }
 
+    /// A new, untitled document from `.docx` bytes (a template): unsaved
+    /// changes only once it is edited.
+    pub fn open_bytes(bytes: Vec<u8>) -> anyhow::Result<Self> {
+        Ok(Self::from_read(docx::read(bytes)?, None))
+    }
+
     /// A recovery copy (see [`Self::to_docx_bytes`]) as the document it was
     /// made from: `original` with unsaved changes. `unsupported` is what the
     /// original had that Kantor can't keep, so Save still won't overwrite it.
