@@ -1,6 +1,54 @@
 {
   "releases": [
     {
+      "version": "0.33.0",
+      "date": "2026-11-29",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Version history for .docx, .xlsx and .pptx files: every save keeps a version, and the Versions tab beside Details lets you open, compare, restore and name earlier versions. Compare shows what changed between two versions (Docs as tracked changes, Sheets as coloured cells with a list of changes, Slides with a summary slide), also against any other copy with Compare with File. When an older copy, a newer copy or a copy edited in another program is opened, a bar says so. Import Versions from Folder turns a pile of copies like FINAL, revisi and (1) into one history.",
+          "id": "Riwayat versi untuk berkas .docx, .xlsx dan .pptx: setiap penyimpanan menyimpan satu versi, dan tab Versi di samping Detail memungkinkan Anda membuka, membandingkan, memulihkan dan memberi nama versi sebelumnya. Bandingkan menampilkan apa yang berubah antara dua versi (Docs sebagai perubahan terlacak, Sheets sebagai sel berwarna dengan daftar perubahan, Slides dengan slide ringkasan), juga terhadap salinan lain lewat Bandingkan dengan Berkas. Saat salinan lama, salinan baru atau salinan yang diubah di program lain dibuka, sebuah bilah memberi tahu Anda. Impor Versi dari Folder mengubah tumpukan salinan seperti FINAL, revisi dan (1) menjadi satu riwayat."
+        },
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "The password box for protected files now has the cursor in it when it opens, so you can type the password right away.",
+          "id": "Kotak kata sandi untuk berkas yang dilindungi kini langsung berisi kursor saat terbuka, sehingga Anda bisa langsung mengetik kata sandi."
+        },
+        {
+          "app": "docs",
+          "type": "fix",
+          "en": "Editing a numbered equation now shows its number in a field of its own and keeps it numbered as Word does, and the equation window opens next to the equation instead of covering the top of the page. Symbols with a subscript inside brackets, such as var(ε_i), no longer come back with an empty base, and the sum, slash and caret spacing around equations is tidier. Reports without a Heading 1 no longer print an error in the header.",
+          "id": "Saat mengedit persamaan bernomor, nomornya kini tampil di kolom tersendiri dan tetap bernomor seperti di Word, dan jendela persamaan terbuka di dekat persamaan, tidak lagi menutupi bagian atas halaman. Simbol dengan subskrip di dalam kurung, seperti var(ε_i), tidak lagi kembali dengan dasar kosong, dan jarak di sekitar sigma, garis miring pecahan, dan kursor pada persamaan kini lebih rapi. Laporan tanpa Heading 1 tidak lagi menampilkan pesan galat di header."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "A macro's AutoFit now gives columns the same widths as double-clicking a column edge, so totals and other bold numbers no longer turn into #### after a macro fits the columns.",
+          "id": "AutoFit dari macro kini memberi kolom lebar yang sama seperti klik ganda di tepi kolom, sehingga total dan angka tebal lainnya tidak lagi berubah menjadi #### setelah macro menyesuaikan lebar kolom."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Pictures turned or flipped in .xls and .ods workbooks, and turned groups in .xls workbooks, now appear turned as they do in Excel. Shapes in .xls workbooks turned exactly 45° keep their proper size.",
+          "id": "Gambar yang diputar atau dibalik di buku kerja .xls dan .ods, serta grup yang diputar di buku kerja .xls, kini tampil terputar seperti di Excel. Bentuk di buku kerja .xls yang diputar tepat 45° kini tetap berukuran benar."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Shapes in .xls workbooks saved by LibreOffice now appear: cylinders and other shapes LibreOffice writes as drawn paths were left out before. Turned shapes and pictures in those workbooks, and groups turned as a whole in .xls workbooks, now sit and turn as they should.",
+          "id": "Bentuk di buku kerja .xls yang disimpan LibreOffice kini tampil: tabung dan bentuk lain yang ditulis LibreOffice sebagai jalur gambar sebelumnya terlewat. Bentuk dan gambar yang diputar di buku kerja tersebut, serta grup yang diputar utuh di buku kerja .xls, kini berada dan terputar sebagaimana mestinya."
+        },
+        {
+          "app": "paparan",
+          "type": "feat",
+          "en": "Paparan AI and MCP clients can read a document's version history and compare two versions, to answer questions like what changed since the version sent on Monday. They only read the history; restoring stays your choice.",
+          "id": "Paparan AI dan klien MCP dapat membaca riwayat versi dokumen dan membandingkan dua versi, untuk menjawab pertanyaan seperti apa yang berubah sejak versi yang dikirim hari Senin. Keduanya hanya membaca riwayat; pemulihan tetap pilihan Anda."
+        }
+      ]
+    },
+    {
       "version": "0.32.0",
       "date": "2026-11-29",
       "notes": [

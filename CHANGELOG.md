@@ -14,6 +14,21 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-11-29
+
+### Added
+
+- **Kantor:** Version history for .docx, .xlsx and .pptx files: every save keeps a version, and the Versions tab beside Details lets you open, compare, restore and name earlier versions. Compare shows what changed between two versions (Docs as tracked changes, Sheets as coloured cells with a list of changes, Slides with a summary slide), also against any other copy with Compare with File. When an older copy, a newer copy or a copy edited in another program is opened, a bar says so. Import Versions from Folder turns a pile of copies like FINAL, revisi and (1) into one history.
+- **Paparan AI:** Paparan AI and MCP clients can read a document's version history and compare two versions, to answer questions like what changed since the version sent on Monday. They only read the history; restoring stays your choice.
+
+### Fixed
+
+- **Kantor:** The password box for protected files now has the cursor in it when it opens, so you can type the password right away.
+- **Docs:** Editing a numbered equation now shows its number in a field of its own and keeps it numbered as Word does, and the equation window opens next to the equation instead of covering the top of the page. Symbols with a subscript inside brackets, such as var(ε_i), no longer come back with an empty base, and the sum, slash and caret spacing around equations is tidier. Reports without a Heading 1 no longer print an error in the header.
+- **Sheets:** A macro's AutoFit now gives columns the same widths as double-clicking a column edge, so totals and other bold numbers no longer turn into #### after a macro fits the columns.
+- **Sheets:** Pictures turned or flipped in .xls and .ods workbooks, and turned groups in .xls workbooks, now appear turned as they do in Excel. Shapes in .xls workbooks turned exactly 45° keep their proper size.
+- **Sheets:** Shapes in .xls workbooks saved by LibreOffice now appear: cylinders and other shapes LibreOffice writes as drawn paths were left out before. Turned shapes and pictures in those workbooks, and groups turned as a whole in .xls workbooks, now sit and turn as they should.
+
 ## [0.32.0] - 2026-11-29
 
 ### Added
@@ -2829,7 +2844,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...v0.31.0
 [0.30.2]: https://github.com/dzulfikar08/kantor/compare/v0.30.1...v0.30.2
