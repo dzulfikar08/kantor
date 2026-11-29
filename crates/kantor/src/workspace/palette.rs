@@ -113,6 +113,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, _, cx| ws.toggle_history_enabled(cx),
     },
     Command {
+        title: tk("Import Versions from Folder…"),
+        detail: tk("Turn a folder of copies (FINAL, revisi, (1)…) into one version history"),
+        keys: "",
+        run: |ws, window, cx| ws.import_versions_from_folder(window, cx),
+    },
+    Command {
         title: tk("Allow Editing"),
         detail: tk("End read-only; a cloud file takes the lock (Edit now)"),
         keys: "",

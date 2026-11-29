@@ -9,10 +9,13 @@
 //!   ([`zipsplit`]), thinned and capped ([`retention`]).
 //! * [`recognize`]: what an opened file is, compared with the history
 //!   (current, older, a newer copy, edited outside Kantor).
+//! * [`import`]: turning a folder of copies (`FINAL`, `revisi (1)`…) into
+//!   one history.
 //! * [`hook`]: the [`kantor_core::save_hook`] the app installs.
 
 pub mod hook;
 pub mod id;
+pub mod import;
 pub mod recognize;
 pub mod retention;
 pub mod stamp;

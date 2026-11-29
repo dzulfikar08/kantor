@@ -46,7 +46,7 @@ fn package(parts: &[(&str, Vec<u8>)]) -> Vec<u8> {
     w.finish().unwrap().into_inner()
 }
 
-fn docx(text: &str) -> Vec<u8> {
+pub(crate) fn docx(text: &str) -> Vec<u8> {
     package(&[
         ("[Content_Types].xml", CT.into()),
         ("_rels/.rels", ROOT_RELS.into()),

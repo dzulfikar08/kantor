@@ -99,7 +99,7 @@ On open, Kantor reads the lineage ID and version chain and compares them with th
 
 Nothing is added to a history without the user's choice on that bar, except files opened from the document's own path.
 
-**Tidying an existing mess:** "Import versions from folder…" (and `kantor history import <folder>`) groups files by lineage ID, then by the heuristics above, orders each group by its version chain where there is one and by modified time where there isn't, shows the proposed timeline (`FINAL.docx` → `FINAL_2.docx` → `FINAL_2_revisi.docx`), and on confirmation writes one history and offers to keep only the newest file.
+**Tidying an existing mess:** "Import versions from folder…" (and `kantor history import <folder>`) groups files by lineage ID, then by the heuristics above, orders each group by its version chain where there is one and by modified time where there isn't, shows the proposed timeline (`FINAL.docx` → `FINAL_2.docx` → `FINAL_2_revisi.docx`), and on confirmation writes one history and offers to keep only the newest file. Built (2026-11-29) in `kantor_history::import`, which documents the name rules: version words, copy markers, `(1)` and full dates are noise in English and Indonesian; a year alone or a month with a year is part of the name (`Budget 2025` and `Budget 2026` stay apart); files with different lineage IDs are never grouped. Files are only read; an imported file without an ID continues its history on its first save in Kantor (the save hook finds its bytes in the store). Offering to delete the older files is left out for now.
 
 ### 5. Compare
 
