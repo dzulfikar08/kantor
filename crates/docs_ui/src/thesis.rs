@@ -164,10 +164,13 @@ pub fn issue_text(lang: Lang, i: &Issue) -> String {
             if let Some(p) = PLACES.iter().find(|p| p.0.words() == a.as_str()) {
                 return t_in(lang, p.1).to_owned();
             }
-            if lang == Lang::Id && a.parse::<f64>().is_ok() && a.contains('.') {
-                return a.replace('.', ",");
-            }
-            if lang == Lang::Id && a.contains(" / ") {
+            // Measurements take the decimal comma in Indonesian (heading
+            // and caption numbers such as 1.3 don't).
+            let measure = matches!(
+                i.code,
+                "page_size" | "margins" | "font_size" | "line_spacing" | "first_line"
+            );
+            if lang == Lang::Id && measure && a.chars().any(|c| c.is_ascii_digit()) {
                 return a.replace('.', ",");
             }
             a.clone()
@@ -342,9 +345,18 @@ impl DocsView {
     pub(crate) fn recheck_thesis(&mut self, cx: &mut Context<Self>) {
         let at = (self.doc.instance(), self.doc.revision());
         if let Some(p) = &mut self.thesis_panel {
+            let first = p.at == (0, 0);
             p.issues = check::check(&self.doc, &p.profile);
             p.at = at;
             p.current = None;
+            // Long groups start folded so the others show.
+            if first {
+                for (cat, n) in check::counts(&p.issues) {
+                    if n > 20 {
+                        p.collapsed.insert(cat);
+                    }
+                }
+            }
         }
         cx.notify();
     }
@@ -1164,7 +1176,7 @@ impl DocsView {
                 .gap(SPACE_3)
                 .child(
                     div()
-                        .w(REM * 9.)
+                        .w(REM * 11.)
                         .flex_none()
                         .text_color(tok.fg_muted)
                         .child(label),
@@ -1201,7 +1213,7 @@ impl DocsView {
                                     .with_size(ICON_MD)
                                     .text_color(tok.success),
                             )
-                            .child(div().flex_1().child(l.clone())),
+                            .child(div().flex_1().min_w_0().child(l.clone())),
                     );
                 }
                 b.child(h_flex().child(div().flex_1()).child(ok))
@@ -1248,7 +1260,7 @@ impl DocsView {
                         .gap(SPACE_3)
                         .child(
                             div()
-                                .w(REM * 9.)
+                                .w(REM * 11.)
                                 .flex_none()
                                 .text_color(tok.fg_muted)
                                 .child(t("Logo")),
@@ -1326,7 +1338,7 @@ impl DocsView {
                         .items_start()
                         .child(
                             div()
-                                .w(REM * 9.)
+                                .w(REM * 11.)
                                 .flex_none()
                                 .pt(SPACE_2)
                                 .text_color(tok.fg_muted)
