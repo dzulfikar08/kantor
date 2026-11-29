@@ -666,16 +666,16 @@ impl<'a> Writer<'a> {
                     )?;
                 }
                 // Its title is a Heading 1.
-                "bibliography" => {
-                    if heading1.is_none() && get(o, "title") != Some(&Value::Bool(false)) {
-                        heading1 = Some(
-                            opt_str(o, "title")
-                                .ok()
-                                .flatten()
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| self.look.labels.bibliography.clone()),
-                        );
-                    }
+                "bibliography"
+                    if heading1.is_none() && get(o, "title") != Some(&Value::Bool(false)) =>
+                {
+                    heading1 = Some(
+                        opt_str(o, "title")
+                            .ok()
+                            .flatten()
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| self.look.labels.bibliography.clone()),
+                    );
                 }
                 _ => {}
             }
