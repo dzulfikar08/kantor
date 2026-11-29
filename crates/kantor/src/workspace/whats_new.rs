@@ -339,7 +339,7 @@ fn release_card(release: &Release, newest: bool, lang: Lang, t: &Tokens) -> Div 
 mod tests {
     use super::*;
 
-    #[test]
+    #[std::prelude::v1::test]
     fn long_dates() {
         assert_eq!(long_date("2026-11-29", Lang::En), "29 November 2026");
         assert_eq!(long_date("2026-08-07", Lang::Id), "7 Agustus 2026");
