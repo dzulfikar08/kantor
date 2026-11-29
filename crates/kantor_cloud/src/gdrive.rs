@@ -322,6 +322,7 @@ impl Drive {
         let id = self.resolve(c, path)?;
         let mut out = Vec::new();
         let mut page: Option<String> = None;
+        let mut seen = std::collections::HashSet::new();
         loop {
             let mut url = format!(
                 "{}files/{id}/revisions?fields=nextPageToken,revisions({REVISION_FIELDS})&pageSize=200",
@@ -346,8 +347,13 @@ impl Drive {
                     .map(revision_of),
             );
             page = v["nextPageToken"].as_str().map(str::to_owned);
-            if page.is_none() {
-                return Ok(crate::revisions::newest_first(out, true));
+            match &page {
+                None => return Ok(crate::revisions::newest_first(out, true)),
+                // A page token seen before would list forever.
+                Some(p) if !seen.insert(p.clone()) => {
+                    return Err(Error::Protocol("Drive repeated a page of revisions".into()));
+                }
+                Some(_) => {}
             }
         }
     }

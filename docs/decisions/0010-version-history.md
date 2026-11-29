@@ -55,7 +55,7 @@ They are written in two places:
 
 **When nothing is written:** files with an OOXML digital signature (writing a part would break it), PDFs (signatures, and Kantor doesn't rewrite PDFs it only views), Notes (the Markdown stays the user's own bytes; ADR 0005), and documents where the user turned it off (per document: File › Info › "Keep a history ID in this file"; globally in Settings). Document Inspector gets "Remove history ID".
 
-**Copies made on purpose:** "Save a Copy…" keeps the lineage ID (a copy is a branch of the same document); "New from Template" and a template's first save get a fresh one. A history can be split later ("This isn't the same document").
+**Copies made on purpose:** "Save a Copy…" keeps the lineage ID (a copy is a branch of the same document); "New from Template" and a template's first save get a fresh one. Mail merge outputs and comparison files are new documents too: each gets a fresh one and no version is kept of it (`kantor_core::save_hook::derived`). A history can be split later ("This isn't the same document").
 
 **Files that never passed through Kantor:** candidate heuristics, to be checked on the real-world corpus before they are trusted: `w:rsidRoot` and `w15:docId` in `.docx` settings, `xr:revisionPtr/@documentId` in `.xlsx`, and the title and text similarity of the first pages (shingle overlap) for everything. They only ever *suggest* a match; the user confirms.
 

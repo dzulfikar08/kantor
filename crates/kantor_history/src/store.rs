@@ -18,6 +18,7 @@ use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
@@ -285,12 +286,17 @@ impl Store {
 
     fn write_recipe(&self, lineage: &str, version: &str, bytes: &[u8], sha: &str) -> Result<()> {
         let mut pieces = Vec::new();
+        let mut blobs = Vec::new();
         for p in zipsplit::split(bytes) {
             let data = &bytes[p.range.clone()];
             if p.blob {
                 let h = id::sha256(data);
                 let path = self.blob_path(&h);
-                if !path.is_file() {
+                blobs.push((path.clone(), p.range.clone()));
+                // A blob already there gets a fresh time, so garbage
+                // collection (which spares recent blobs) can't take it
+                // before this recipe is written.
+                if !touch(&path) {
                     write_atomic(&path, data)?;
                 }
                 pieces.push(RecipePiece::Blob {
@@ -309,7 +315,15 @@ impl Store {
         write_atomic(
             &self.recipe_path(lineage, version)?,
             serde_json::to_string(&recipe)?.as_bytes(),
-        )
+        )?;
+        // A collection that looked at a reused blob just before it was
+        // touched may have removed it: put it back.
+        for (path, r) in blobs {
+            if !path.is_file() {
+                write_atomic(&path, &bytes[r])?;
+            }
+        }
+        Ok(())
     }
 
     fn read_recipe(&self, lineage: &str, version: &str) -> Result<Recipe> {
@@ -414,17 +428,28 @@ impl Store {
         total
     }
 
-    /// The blobs a document's versions use.
-    fn blobs_of(&self, lineage: &str, versions: &[Version], into: &mut HashSet<String>) {
+    /// The blobs a document's versions use. A recipe that is there but
+    /// can't be read is an error: its blobs would look unused.
+    fn blobs_of(
+        &self,
+        lineage: &str,
+        versions: &[Version],
+        into: &mut HashSet<String>,
+    ) -> Result<()> {
         for v in versions {
-            if let Ok(r) = self.read_recipe(lineage, &v.id) {
-                for p in r.pieces {
-                    if let RecipePiece::Blob { sha256, .. } = p {
-                        into.insert(sha256);
-                    }
+            let r = match self.read_recipe(lineage, &v.id) {
+                Ok(r) => r,
+                // Deleted since the manifest was read.
+                Err(_) if !self.recipe_path(lineage, &v.id)?.exists() => continue,
+                Err(e) => return Err(e),
+            };
+            for p in r.pieces {
+                if let RecipePiece::Blob { sha256, .. } = p {
+                    into.insert(sha256);
                 }
             }
         }
+        Ok(())
     }
 
     /// Total size of all blobs.
@@ -452,7 +477,8 @@ impl Store {
         let mut used = HashSet::new();
         for lineage in self.lineages()? {
             if let Some(m) = self.manifest(&lineage)? {
-                self.blobs_of(&lineage, &m.versions, &mut used);
+                self.blobs_of(&lineage, &m.versions, &mut used)
+                    .context("not collecting garbage")?;
             }
         }
         let cutoff = SystemTime::now() - age;
@@ -491,13 +517,30 @@ fn walk_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Write through `<path>.tmp-<pid>` and a rename.
+/// Set a file's modified time to now; false when it isn't there (or can't
+/// be touched).
+fn touch(path: &Path) -> bool {
+    path.is_file()
+        && OpenOptions::new()
+            .write(true)
+            .open(path)
+            .and_then(|f| f.set_modified(SystemTime::now()))
+            .is_ok()
+}
+
+/// Write through `<path>.tmp-<pid>-<n>` and a rename (`n` counts this
+/// process's writes, so two threads never share a temporary file).
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".tmp-{}", std::process::id()));
+    tmp.push(format!(
+        ".tmp-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let tmp = PathBuf::from(tmp);
     let result = (|| -> io::Result<()> {
         let mut f = File::create(&tmp)?;

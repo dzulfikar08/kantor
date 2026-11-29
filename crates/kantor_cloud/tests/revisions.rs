@@ -358,3 +358,81 @@ fn webdav_without_versions_says_unsupported() {
     assert!(matches!(c.revisions("a.docx"), Err(Error::Unsupported)));
     assert!(log.lock().unwrap().is_empty());
 }
+
+// ── Addresses from the server ──────────────────────────────────────────────
+
+#[test]
+fn nextcloud_version_on_another_host_is_fetched_from_this_server() {
+    let (other, other_log) = serve(Arc::new(|_, _| (200, vec![], b"elsewhere".to_vec())));
+    let (origin, _log) = serve(Arc::new(|req, _| {
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/remote.php/dav/versions/alice/versions/42/1795600000") => {
+                (200, vec![], b"old bytes".to_vec())
+            }
+            _ => not_found(),
+        }
+    }));
+    let c = Client::new(
+        &format!("{origin}/remote.php/dav/files/alice/"),
+        Auth::Basic {
+            user: "alice".into(),
+            password: "pw".into(),
+        },
+    );
+    let href = format!("{other}/remote.php/dav/versions/alice/versions/42/1795600000");
+    assert_eq!(
+        c.revision_content("Laporan/Q3.xlsx", &href).unwrap(),
+        b"old bytes"
+    );
+    assert!(
+        other_log.lock().unwrap().is_empty(),
+        "no credentials to another host"
+    );
+}
+
+#[test]
+fn gdrive_repeating_page_token_stops() {
+    let (origin, _log) = serve(Arc::new(|req, _| {
+        if req.path == "/drive/v3/files/F1/revisions" {
+            return json_reply(
+                200,
+                json!({"revisions": [{"id": "r1", "modifiedTime": "2026-11-26T08:00:00.000Z"}],
+                       "nextPageToken": "same"}),
+            );
+        }
+        not_found()
+    }));
+    let ids = Arc::new(gdrive::Ids::default());
+    ids.set("Kantor/Laporan.docx", "F1");
+    let c = Client::google_drive_at(
+        &format!("{origin}/drive/v3/"),
+        &format!("{origin}/upload/drive/v3/"),
+        Auth::Bearer("tok".into()),
+        ids,
+    );
+    assert!(matches!(
+        c.revisions("Kantor/Laporan.docx"),
+        Err(Error::Protocol(_))
+    ));
+}
+
+#[test]
+fn onedrive_next_page_on_another_host_is_refused() {
+    let (other, other_log) = serve(Arc::new(|_, _| json_reply(200, json!({"value": []}))));
+    let (origin, _log) = serve(Arc::new(move |req, _| {
+        if req.path.ends_with("/versions") {
+            return json_reply(
+                200,
+                json!({"value": [{"id": "2.0", "lastModifiedDateTime": "2026-11-27T09:00:00Z"}],
+                       "@odata.nextLink": format!("{other}/v1.0/me/drive/versions?$skiptoken=2")}),
+            );
+        }
+        not_found()
+    }));
+    let c = Client::graph_at(
+        &format!("{origin}/v1.0/me/drive"),
+        Auth::Bearer("tok".into()),
+    );
+    assert!(matches!(c.revisions("a.docx"), Err(Error::Protocol(_))));
+    assert!(other_log.lock().unwrap().is_empty(), "the token stays home");
+}

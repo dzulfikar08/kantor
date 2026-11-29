@@ -93,12 +93,9 @@ impl Client {
     }
 
     /// Nextcloud: a version's id is its address (`/remote.php/dav/versions/…`).
+    /// Always fetched from this server: the credentials go with it.
     fn dav_revision_content(&self, href: &str) -> Result<Vec<u8>, Error> {
-        let url = if href.contains("://") {
-            href.to_owned()
-        } else {
-            format!("{}{href}", host_of(&self.base))
-        };
+        let url = format!("{}{}", host_of(&self.base), path_of(href));
         let r = self.send(self.request_url("GET", &url), &[])?;
         if r.status != 200 {
             return Err(r.error());
@@ -132,8 +129,17 @@ pub(crate) fn nextcloud_versions_root(base: &str) -> Option<String> {
     Some(format!("{}/dav/versions/{user}/versions/", &base[..i]))
 }
 
+/// The path (and query) of a URL or of a path: `/a/b` of
+/// `https://elsewhere/a/b`.
+pub(crate) fn path_of(url: &str) -> &str {
+    match url.find("://") {
+        Some(i) => url[i + 3..].find('/').map_or("/", |j| &url[i + 3 + j..]),
+        None => url,
+    }
+}
+
 /// `https://host:port` of a URL.
-fn host_of(url: &str) -> &str {
+pub(crate) fn host_of(url: &str) -> &str {
     let after = url.find("://").map_or(0, |i| i + 3);
     match url[after..].find('/') {
         Some(i) => &url[..after + i],
@@ -255,6 +261,9 @@ mod tests {
             host_of("http://127.0.0.1:8080/remote.php/dav/"),
             "http://127.0.0.1:8080"
         );
+        assert_eq!(path_of("https://evil.example/a/b?c"), "/a/b?c");
+        assert_eq!(path_of("https://evil.example"), "/");
+        assert_eq!(path_of("/remote.php/x"), "/remote.php/x");
     }
 
     #[test]

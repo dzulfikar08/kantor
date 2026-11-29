@@ -567,3 +567,333 @@ fn documents_from_templates_start_their_own_history() {
     assert_eq!(next.lineage, d.lineage);
     assert_eq!(next.chain.len(), 2);
 }
+
+/// Every kept version's bytes carry its own version ID.
+fn versions_match_their_stamps(store: &Store, lineage: &str) {
+    let m = store.manifest(lineage).unwrap().unwrap();
+    for v in &m.versions {
+        let bytes = store.read(lineage, &v.id).unwrap();
+        if let Some(s) = stamp::read(&bytes) {
+            assert_eq!(s.head().unwrap().version, v.id, "{m:#?}");
+        }
+    }
+}
+
+#[test]
+fn quick_saves_keep_each_version_under_its_own_stamp() {
+    use kantor_core::save_hook::SaveHook as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let hook = HistoryHook::new(store.clone(), Policy::default());
+    let path = dir.path().join("Laporan.docx");
+    for i in 0..6 {
+        let out = hook.before_write(&path, docx(&format!("v{i}")));
+        std::fs::write(&path, &out).unwrap();
+        hook.after_write(&path);
+    }
+    hook.flush();
+    let s = stamp::read_file(&path).unwrap();
+    versions_match_their_stamps(&store, &s.lineage);
+    // The last save is always kept, as itself.
+    let m = store.manifest(&s.lineage).unwrap().unwrap();
+    let last = m.version(&s.head().unwrap().version).unwrap();
+    assert_eq!(
+        store.read(&s.lineage, &last.id).unwrap(),
+        std::fs::read(&path).unwrap()
+    );
+
+    // Saved over by something else before its job ran: not kept under
+    // this save's stamp.
+    let out = hook.before_write(&path, docx("v6"));
+    std::fs::write(&path, &out).unwrap();
+    let other = stamp::write(&docx("restored"), &Stamp::next(Some(&s), "d")).unwrap();
+    std::fs::write(&path, &other).unwrap();
+    hook.after_write(&path);
+    hook.flush();
+    versions_match_their_stamps(&store, &s.lineage);
+    let n = store.manifest(&s.lineage).unwrap().unwrap().versions.len();
+    assert_eq!(n, m.versions.len());
+}
+
+#[test]
+fn encrypted_saves_keep_what_was_written() {
+    use kantor_core::save_hook::SaveHook as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let hook = HistoryHook::new(store.clone(), Policy::default());
+    let path = dir.path().join("Rahasia.docx");
+    let out = hook.before_write(&path, docx("secret"));
+    let lineage = stamp::read(&out).unwrap().lineage;
+    // The engine encrypts the stamped package (a CFB file, not a zip).
+    let written = [b"\xD0\xCF\x11\xE0".as_slice(), out.as_slice()].concat();
+    std::fs::write(&path, &written).unwrap();
+    hook.after_write(&path);
+    // Saved over at once: the version is still what this save wrote.
+    std::fs::write(&path, b"\xD0\xCF\x11\xE0 later").unwrap();
+    hook.flush();
+    let m = store.manifest(&lineage).unwrap().unwrap();
+    assert_eq!(m.versions.len(), 1);
+    assert_eq!(store.read(&lineage, &m.versions[0].id).unwrap(), written);
+}
+
+#[test]
+fn derived_saves_start_their_own_history_and_keep_nothing() {
+    use kantor_core::save_hook::SaveHook as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let hook = HistoryHook::new(store.clone(), Policy::default());
+    let source = dir.path().join("Surat.docx");
+    let src = hook.before_write(&source, docx("Dear {{Name}}"));
+    std::fs::write(&source, &src).unwrap();
+    hook.after_write(&source);
+    hook.flush();
+    let s = stamp::read(&src).unwrap();
+
+    let mut lineages = Vec::new();
+    for i in 0..3 {
+        let letter = dir.path().join(format!("Surat {i}.docx"));
+        let out = kantor_core::save_hook::derived(|| {
+            let out = hook.before_write(&letter, src.clone());
+            std::fs::write(&letter, &out).unwrap();
+            hook.after_write(&letter);
+            out
+        });
+        let d = stamp::read(&out).unwrap();
+        assert_ne!(d.lineage, s.lineage);
+        assert_eq!(d.chain.len(), 1);
+        lineages.push(d.lineage);
+    }
+    assert!(!kantor_core::save_hook::is_derived());
+    hook.flush();
+    assert_eq!(store.lineages().unwrap(), vec![s.lineage.clone()]);
+    assert_eq!(
+        store.manifest(&s.lineage).unwrap().unwrap().versions.len(),
+        1
+    );
+    lineages.sort();
+    lineages.dedup();
+    assert_eq!(lineages.len(), 3);
+}
+
+#[test]
+fn restore_keeps_a_file_edited_elsewhere_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let s1 = Stamp::next(None, "d");
+    let v1 = stamp::write(&docx("v1"), &s1).unwrap();
+    store
+        .add(
+            &s1.lineage,
+            "a.docx",
+            &v1,
+            NewVersion {
+                id: Some(s1.head().unwrap().version.clone()),
+                ..new_version(Kind::Auto, 1)
+            },
+        )
+        .unwrap();
+    let path = dir.path().join("a.docx");
+    // Already a version: nothing to do.
+    assert!(
+        crate::hook::keep_unkept(&store, &s1.lineage, &path, &v1, Some(&s1), None)
+            .unwrap()
+            .is_none()
+    );
+    // Edited in Word: the stamp stays, the content changed.
+    let word = stamp::write(&docx("edited in Word"), &s1).unwrap();
+    let kept = crate::hook::keep_unkept(
+        &store,
+        &s1.lineage,
+        &path,
+        &word,
+        stamp::read(&word).as_ref(),
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(kept.kind, Kind::Imported);
+    assert_ne!(kept.id, s1.head().unwrap().version, "a new ID: v1 is taken");
+    assert_eq!(store.read(&s1.lineage, &kept.id).unwrap(), word);
+    // Saved with the history off (a stamp the history never saw).
+    let s2 = Stamp::next(Some(&s1), "d");
+    let off = stamp::write(&docx("history off"), &s2).unwrap();
+    let kept = crate::hook::keep_unkept(&store, &s1.lineage, &path, &off, Some(&s2), None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.id, s2.head().unwrap().version);
+    assert_eq!(kept.parent, s2.head().unwrap().parent);
+}
+
+fn package_with_custom(rels_target: &str, entry: &str, custom: &[u8]) -> Vec<u8> {
+    let rels = ROOT_RELS.replace(
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="{rels_target}"/></Relationships>"#
+        ),
+    );
+    package(&[
+        ("[Content_Types].xml", CT.into()),
+        ("_rels/.rels", rels.into_bytes()),
+        ("word/document.xml", document_xml("x").into_bytes()),
+        (entry, custom.to_vec()),
+    ])
+}
+
+const CUSTOM: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="Client"><vt:lpwstr>Dinas</vt:lpwstr></property></Properties>"#;
+
+#[test]
+fn unreadable_custom_properties_are_never_replaced() {
+    let s = Stamp::next(None, "d");
+    // UTF-16.
+    let utf16: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(CUSTOM.encode_utf16().flat_map(|u| u.to_le_bytes()))
+        .collect();
+    let p = package_with_custom("docProps/custom.xml", "docProps/custom.xml", &utf16);
+    assert!(stamp::write(&p, &s).is_err());
+    // A prefixed root.
+    let prefixed = CUSTOM
+        .replace("<Properties xmlns=", "<op:Properties xmlns:op=")
+        .replace("</Properties>", "</op:Properties>")
+        .replace("<property ", "<op:property ")
+        .replace("</property>", "</op:property>");
+    let p = package_with_custom(
+        "docProps/custom.xml",
+        "docProps/custom.xml",
+        prefixed.as_bytes(),
+    );
+    assert!(stamp::write(&p, &s).is_err());
+    // Not well-formed.
+    let p = package_with_custom("docProps/custom.xml", "docProps/custom.xml", b"<Properties");
+    assert!(stamp::write(&p, &s).is_err());
+}
+
+#[test]
+fn part_names_are_matched_up_to_case() {
+    let s = Stamp::next(None, "d");
+    let p = package_with_custom(
+        "./docProps/Custom.xml",
+        "docProps/custom.xml",
+        CUSTOM.as_bytes(),
+    );
+    let out = stamp::write(&p, &s).unwrap();
+    let all = names(&out);
+    let customs = all
+        .iter()
+        .filter(|n| n.eq_ignore_ascii_case("docProps/custom.xml"))
+        .count();
+    assert_eq!(customs, 1, "{all:?}");
+    let c = part(&out, "docProps/custom.xml").unwrap();
+    assert!(c.contains("Dinas") && c.contains(stamp::PROP_DOCUMENT));
+    assert_eq!(stamp::read(&out), Some(s.clone()));
+
+    // An unlinked custom.xml is linked and kept.
+    let p = package(&[
+        ("[Content_Types].xml", CT.into()),
+        ("_rels/.rels", ROOT_RELS.into()),
+        ("word/document.xml", document_xml("x").into_bytes()),
+        ("docProps/custom.xml", CUSTOM.into()),
+    ]);
+    let out = stamp::write(&p, &s).unwrap();
+    assert_eq!(
+        names(&out)
+            .iter()
+            .filter(|n| n.eq_ignore_ascii_case("docProps/custom.xml"))
+            .count(),
+        1
+    );
+    assert!(part(&out, "docProps/custom.xml").unwrap().contains("Dinas"));
+    assert_eq!(stamp::read(&out), Some(s));
+}
+
+#[test]
+fn signatures_are_found_by_relationship_and_any_case() {
+    let s = Stamp::next(None, "d");
+    let upper = package(&[
+        ("[Content_Types].xml", CT.into()),
+        ("_rels/.rels", ROOT_RELS.into()),
+        ("word/document.xml", document_xml("x").into_bytes()),
+        ("_XmlSignatures/sig1.xml", b"<Signature/>".to_vec()),
+    ]);
+    assert!(stamp::write(&upper, &s).is_err());
+    let rels = ROOT_RELS.replace(
+        "</Relationships>",
+        r#"<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin" Target="sigs/origin.sigs"/></Relationships>"#,
+    );
+    let by_rel = package(&[
+        ("[Content_Types].xml", CT.into()),
+        ("_rels/.rels", rels.into_bytes()),
+        ("word/document.xml", document_xml("x").into_bytes()),
+        ("sigs/origin.sigs", Vec::new()),
+    ]);
+    assert!(stamp::write(&by_rel, &s).is_err());
+}
+
+#[test]
+fn garbage_collection_spares_reused_blobs_and_stops_on_damaged_recipes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let s = Stamp::next(None, "d");
+    let a = stamp::write(&docx("a"), &s).unwrap();
+    let Added::New(va) = store
+        .add(&s.lineage, "", &a, new_version(Kind::Auto, 1))
+        .unwrap()
+    else {
+        panic!()
+    };
+    store
+        .delete(&s.lineage, std::slice::from_ref(&va.id))
+        .unwrap();
+    // The picture's blob, now unused, made long ago.
+    let blobs: Vec<_> = walk(&dir.path().join("history/blobs"))
+        .into_iter()
+        .filter(|p| p.metadata().unwrap().len() > 10_000)
+        .collect();
+    assert!(!blobs.is_empty());
+    let old = std::time::SystemTime::now() - Duration::from_secs(7200);
+    for b in &blobs {
+        std::fs::File::options()
+            .write(true)
+            .open(b)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
+    // Another version reuses it: it is touched, so collection spares it.
+    let b = stamp::write(&docx("b"), &s).unwrap();
+    store
+        .add(&s.lineage, "", &b, new_version(Kind::Auto, 2))
+        .unwrap();
+    for p in &blobs {
+        let t = p.metadata().unwrap().modified().unwrap();
+        assert!(t > old + Duration::from_secs(3600), "{}", p.display());
+    }
+
+    // A recipe that can't be read: no collection at all.
+    let m = store.manifest(&s.lineage).unwrap().unwrap();
+    let recipe = dir
+        .path()
+        .join("history/docs")
+        .join(&s.lineage)
+        .join("recipes")
+        .join(format!("{}.json", m.versions[0].id));
+    std::fs::write(&recipe, b"{damaged").unwrap();
+    assert!(store.collect_garbage_now().is_err());
+    for p in &blobs {
+        assert!(p.is_file());
+    }
+}
+
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}

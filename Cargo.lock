@@ -4533,6 +4533,7 @@ dependencies = [
  "chrono",
  "docs_engine",
  "docs_pdf",
+ "kantor_core",
  "sheets_engine",
  "sheets_pdf",
  "slides_engine",

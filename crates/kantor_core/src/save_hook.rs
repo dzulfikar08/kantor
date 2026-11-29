@@ -46,3 +46,27 @@ pub fn after_write(path: &Path) {
         h.after_write(path);
     }
 }
+
+thread_local! {
+    static DERIVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with saves on this thread marked as derived files (mail merge
+/// outputs, comparison files): new documents made from another one, not
+/// versions of it. The hook gives each a history of its own and keeps no
+/// version of it.
+pub fn derived<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            DERIVED.with(|d| d.set(self.0));
+        }
+    }
+    let _reset = Reset(DERIVED.with(|d| d.replace(true)));
+    f()
+}
+
+/// Whether saves on this thread are derived files (see [`derived`]).
+pub fn is_derived() -> bool {
+    DERIVED.with(|d| d.get())
+}

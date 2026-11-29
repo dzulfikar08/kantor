@@ -15,6 +15,7 @@ anyhow.workspace = true
 chrono.workspace = true
 docs_engine.workspace = true
 docs_pdf.workspace = true
+kantor_core.workspace = true
 sheets_engine.workspace = true
 sheets_pdf.workspace = true
 slides_engine.workspace = true

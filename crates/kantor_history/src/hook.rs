@@ -13,6 +13,10 @@ use crate::stamp::{self, Stamp};
 use crate::store::{Added, Kind, NewVersion, Store, Version};
 use crate::{id, is_ooxml_path, is_template_path};
 
+/// Largest unstamped file whose first save looks for its bytes in the
+/// store ([`HistoryHook::imported`]).
+const IMPORTED_MAX: u64 = 32 * 1024 * 1024;
+
 /// A version kept, for whoever shows the history.
 #[derive(Debug, Clone)]
 pub struct Saved {
@@ -28,7 +32,7 @@ struct Inner {
     enabled: AtomicBool,
     author: Mutex<Option<String>>,
     /// Stamps written by `before_write`, waiting for `after_write`.
-    pending: Mutex<HashMap<PathBuf, Stamp>>,
+    pending: Mutex<HashMap<PathBuf, Pending>>,
     /// The last stamp written to each path by this process: a save whose
     /// package carries no stamp (Slides writes from the package it opened)
     /// continues it.
@@ -42,13 +46,25 @@ struct Inner {
     ignored: Mutex<Vec<PathBuf>>,
 }
 
+struct Pending {
+    stamp: Stamp,
+    /// False for derived files ([`kantor_core::save_hook::derived`]): they
+    /// get a lineage of their own but no version.
+    keep: bool,
+}
+
 enum Job {
     Keep {
         path: PathBuf,
         stamp: Stamp,
         label: Option<String>,
+        /// The file as written, when it was read at once (a password-
+        /// protected file, whose stamp can't be read back from disk).
+        bytes: Option<Vec<u8>>,
     },
     Tidy,
+    /// Every job sent before it is done.
+    Flush(Sender<()>),
 }
 
 /// The app's history hook. Cheap to clone.
@@ -138,6 +154,15 @@ impl HistoryHook {
         let _ = lock(&self.inner.jobs).send(job);
     }
 
+    /// Wait until the versions of saves made so far are kept (before
+    /// something else writes over a saved file, such as Restore). Not on the
+    /// history thread itself (an `on_saved` listener).
+    pub fn flush(&self) {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::Flush(tx));
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+    }
+
     /// The stamp a save of `bytes` to `path` continues.
     fn prior(&self, path: &Path, ours: Option<Stamp>) -> Option<Stamp> {
         let disk = stamp::read_file(path);
@@ -176,6 +201,11 @@ impl HistoryHook {
     /// (imported from a folder, `import`): its first save in Kantor
     /// continues that history instead of starting a new one.
     fn imported(&self, path: &Path) -> Option<Stamp> {
+        // Hashing runs inside the save (on the UI thread for Slides): big
+        // files start a history of their own instead.
+        if std::fs::metadata(path).ok()?.len() > IMPORTED_MAX {
+            return None;
+        }
         let bytes = std::fs::read(path).ok()?;
         let (m, v) = self.inner.store.find_sha(&id::sha256(&bytes)).ok()??;
         Some(Stamp {
@@ -198,14 +228,25 @@ impl kantor_core::save_hook::SaveHook for HistoryHook {
         // A document started from a template, or a template saved from a
         // document, begins a history of its own (ADR 0010, copies).
         let template = is_template_path(path);
-        let prior = self
-            .prior(path, stamp::read(&bytes))
-            .filter(|p| p.template == template);
+        // A derived file (a mail merge output) is a new document.
+        let derived = kantor_core::save_hook::is_derived();
+        let prior = if derived {
+            None
+        } else {
+            self.prior(path, stamp::read(&bytes))
+                .filter(|p| p.template == template)
+        };
         let mut next = Stamp::next(prior.as_ref(), &id::today());
         next.template = template;
         match stamp::write(&bytes, &next) {
             Ok(stamped) => {
-                lock(&self.inner.pending).insert(path.to_path_buf(), next);
+                lock(&self.inner.pending).insert(
+                    path.to_path_buf(),
+                    Pending {
+                        stamp: next,
+                        keep: !derived,
+                    },
+                );
                 stamped
             }
             Err(e) => {
@@ -216,15 +257,27 @@ impl kantor_core::save_hook::SaveHook for HistoryHook {
     }
 
     fn after_write(&self, path: &Path) {
-        let Some(stamp) = lock(&self.inner.pending).remove(path) else {
+        let Some(Pending { stamp, keep }) = lock(&self.inner.pending).remove(path) else {
             return;
         };
+        if !keep {
+            return;
+        }
         lock(&self.inner.written).insert(path.to_path_buf(), stamp.clone());
         let label = lock(&self.inner.labels).remove(path);
+        // A zip is read by the worker, which checks it still carries this
+        // save's stamp; an encrypted file can't be checked that way, so
+        // what this save wrote is read now.
+        let bytes = if file_is_zip(path) {
+            None
+        } else {
+            std::fs::read(path).ok()
+        };
         self.send(Job::Keep {
             path: path.to_path_buf(),
             stamp,
             label,
+            bytes,
         });
     }
 }
@@ -232,8 +285,13 @@ impl kantor_core::save_hook::SaveHook for HistoryHook {
 impl Inner {
     fn run(&self, job: Job, policy: &Policy) {
         match job {
-            Job::Keep { path, stamp, label } => {
-                if let Err(e) = self.keep(&path, &stamp, label, policy) {
+            Job::Keep {
+                path,
+                stamp,
+                label,
+                bytes,
+            } => {
+                if let Err(e) = self.keep(&path, &stamp, label, bytes, policy) {
                     log::warn!("version history: keeping {}: {e:#}", path.display());
                 }
             }
@@ -241,6 +299,9 @@ impl Inner {
                 if let Err(e) = retention::enforce_total(&self.store, policy) {
                     log::warn!("version history: tidying: {e:#}");
                 }
+            }
+            Job::Flush(done) => {
+                let _ = done.send(());
             }
         }
     }
@@ -250,10 +311,25 @@ impl Inner {
         path: &Path,
         stamp: &Stamp,
         label: Option<String>,
+        bytes: Option<Vec<u8>>,
         policy: &Policy,
     ) -> anyhow::Result<()> {
-        let bytes = std::fs::read(path)?;
         let head = stamp.head();
+        let bytes = match bytes {
+            Some(b) => b,
+            None => {
+                let b = std::fs::read(path)?;
+                // Saved over again (or restored) since: that save's job
+                // keeps what is there now, under its own stamp.
+                let on_disk = crate::stamp::read(&b);
+                if on_disk.as_ref().and_then(|s| s.head()).map(|l| &l.version)
+                    != head.map(|l| &l.version)
+                {
+                    return Ok(());
+                }
+                b
+            }
+        };
         let title = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -287,6 +363,61 @@ impl Inner {
         }
         Ok(())
     }
+}
+
+/// Before something writes over the file at `path` (Restore): keep its
+/// `bytes` (stamped `current`, if readable) as a version of `lineage`
+/// unless they already are one (edited in another program, saved with the
+/// history off). Returns the version kept, if any.
+pub fn keep_unkept(
+    store: &Store,
+    lineage: &str,
+    path: &Path,
+    bytes: &[u8],
+    current: Option<&Stamp>,
+    author: Option<String>,
+) -> anyhow::Result<Option<Version>> {
+    let sha = id::sha256(bytes);
+    let m = store.manifest(lineage)?;
+    if m.iter().flat_map(|m| &m.versions).any(|v| v.sha256 == sha) {
+        return Ok(None);
+    }
+    // Its own version ID when it carries this document's stamp; otherwise
+    // it follows the newest version.
+    let head = current
+        .filter(|s| s.lineage == lineage)
+        .and_then(|s| s.head());
+    let parent = match head {
+        Some(h) => h.parent.clone(),
+        None => m.as_ref().and_then(|m| m.newest()).map(|v| v.id.clone()),
+    };
+    let added = store.add(
+        lineage,
+        "",
+        bytes,
+        NewVersion {
+            id: head.map(|h| h.version.clone()),
+            parent,
+            time: id::now_secs(),
+            author,
+            label: None,
+            kind: Kind::Imported,
+            path: Some(path.to_path_buf()),
+        },
+    )?;
+    Ok(match added {
+        Added::New(v) => Some(v),
+        Added::Existing(_) => None,
+    })
+}
+
+/// Whether the file at `path` starts like a zip package.
+fn file_is_zip(path: &Path) -> bool {
+    use std::io::Read as _;
+    let mut magic = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok_and(|_| stamp::is_zip(&magic))
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

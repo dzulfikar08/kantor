@@ -54,6 +54,8 @@ const NS_DS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/custo
 const CONTENT_TYPES: &str = "[Content_Types].xml";
 const ROOT_RELS: &str = "_rels/.rels";
 const MAX_PART: u64 = 64 * 1024 * 1024;
+const REL_SIGNATURE_ORIGIN: &str =
+    "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
 
 /// One version in a document's chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,27 +174,53 @@ pub fn write(bytes: &[u8], stamp: &Stamp) -> Result<Vec<u8>> {
         bail!("the package is digitally signed");
     }
     let main = pkg.main_part.clone().context("package has no main part")?;
-    let mut ct = read_text(&mut zip, CONTENT_TYPES).context("no [Content_Types].xml")?;
-    let mut root_rels = read_text(&mut zip, ROOT_RELS).context("no _rels/.rels")?;
-    let main_rels_name = rels_name(&main);
-    let mut main_rels = read_text(&mut zip, &main_rels_name);
+    // Part names are case-insensitive (OPC): replace the entries that are
+    // there, under their own names, rather than add a second one.
+    let ct_name = pkg.entry(CONTENT_TYPES).context("no [Content_Types].xml")?;
+    let root_rels_name = pkg.entry(ROOT_RELS).context("no _rels/.rels")?;
+    let mut ct = read_text(&mut zip, &ct_name).context("can't read [Content_Types].xml")?;
+    let mut root_rels = read_text(&mut zip, &root_rels_name).context("can't read _rels/.rels")?;
+    let main_rels_name = pkg
+        .entry(&rels_name(&main))
+        .unwrap_or_else(|| rels_name(&main));
+    let mut main_rels = match pkg.entry(&main_rels_name) {
+        Some(n) => {
+            Some(read_text(&mut zip, &n).context("can't read the main part's relationships")?)
+        }
+        None => None,
+    };
 
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
 
     // Custom properties.
-    let custom_part = match &pkg.custom_props_part {
+    // An unlinked `docProps/custom.xml` is linked and kept, not replaced.
+    let linked = pkg.custom_props_part.is_some();
+    let custom_part = pkg
+        .custom_props_part
+        .clone()
+        .or_else(|| pkg.entry("docProps/custom.xml"));
+    let custom_part = match custom_part {
         Some(p) => {
-            let xml = read_text(&mut zip, p).unwrap_or_default();
-            out.push((p.clone(), set_props(&xml, stamp).into_bytes()));
-            p.clone()
+            // Properties Kantor can't read are left alone: not stamped
+            // rather than lost.
+            let xml = read_text(&mut zip, &p).context("can't read the custom properties")?;
+            out.push((p.clone(), set_props(&xml, stamp)?.into_bytes()));
+            p
         }
         None => {
             let p = "docProps/custom.xml".to_owned();
-            out.push((p.clone(), set_props("", stamp).into_bytes()));
-            root_rels = add_rel(&root_rels, "rIdKantorCustomProps", REL_CUSTOM_PROPS, &p);
+            out.push((p.clone(), set_props("", stamp)?.into_bytes()));
             p
         }
     };
+    if !linked {
+        root_rels = add_rel(
+            &root_rels,
+            "rIdKantorCustomProps",
+            REL_CUSTOM_PROPS,
+            &custom_part,
+        );
+    }
     ct = ensure_override(&ct, &custom_part, CT_CUSTOM_PROPS);
 
     // The history part.
@@ -221,8 +249,8 @@ pub fn write(bytes: &[u8], stamp: &Stamp) -> Result<Vec<u8>> {
         }
     };
     out.push((item, part_xml(stamp).into_bytes()));
-    out.push((CONTENT_TYPES.to_owned(), ct.into_bytes()));
-    out.push((ROOT_RELS.to_owned(), root_rels.into_bytes()));
+    out.push((ct_name, ct.into_bytes()));
+    out.push((root_rels_name, root_rels.into_bytes()));
     if let Some(r) = main_rels {
         out.push((main_rels_name, r.into_bytes()));
     }
@@ -270,13 +298,23 @@ impl Package {
             .file_names()
             .filter_map(|n| n.ok().map(|n| n.into_owned()))
             .collect();
-        let signed = names.iter().any(|n| n.starts_with("_xmlsignatures/"));
+        let entry = |name: &str| names.iter().find(|n| n.eq_ignore_ascii_case(name)).cloned();
+        let mut signed = names.iter().any(|n| {
+            n.get(..15)
+                .is_some_and(|p| p.eq_ignore_ascii_case("_xmlsignatures/"))
+        });
         let mut main_part = None;
         let mut custom_props_part = None;
-        if let Some(rels) = read_text(zip, ROOT_RELS) {
+        if let Some(rels) = entry(ROOT_RELS).and_then(|n| read_text(zip, &n)) {
             for (_, ty, target) in parse_rels(&rels) {
-                let target = target.trim_start_matches('/').to_owned();
-                if ty.ends_with(REL_OFFICE_DOCUMENT) && main_part.is_none() {
+                // Targets name entries up to case; a missing one keeps its
+                // name (and reading it fails).
+                let target = target.trim_start_matches('/');
+                let target = target.strip_prefix("./").unwrap_or(target);
+                let target = entry(target).unwrap_or_else(|| target.to_owned());
+                if ty == REL_SIGNATURE_ORIGIN {
+                    signed = true;
+                } else if ty.ends_with(REL_OFFICE_DOCUMENT) && main_part.is_none() {
                     main_part = Some(target);
                 } else if ty == REL_CUSTOM_PROPS {
                     custom_props_part = Some(target);
@@ -302,6 +340,14 @@ impl Package {
         })
     }
 
+    /// The entry named `name` up to ASCII case.
+    fn entry(&self, name: &str) -> Option<String> {
+        self.names
+            .iter()
+            .find(|n| n.eq_ignore_ascii_case(name))
+            .cloned()
+    }
+
     /// The first `N` with neither `customXml/itemN.xml` nor `itemPropsN.xml`.
     fn free_item_number(&self) -> u32 {
         (1..)
@@ -323,8 +369,13 @@ fn item_number(name: &str) -> Option<u32> {
         .ok()
 }
 
+/// A part as UTF-8 text; `None` when missing, bigger than [`MAX_PART`] or
+/// not UTF-8.
 fn read_text<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Option<String> {
     let f = zip.by_name(name).ok()?;
+    if f.size() > MAX_PART {
+        return None;
+    }
     let mut s = String::new();
     f.take(MAX_PART).read_to_string(&mut s).ok()?;
     Some(s)
@@ -555,20 +606,28 @@ fn props_stamp(xml: &str) -> Option<Stamp> {
 }
 
 /// `custom.xml` with Kantor's three properties set (others kept as they
-/// are). `xml` empty: a new part.
-fn set_props(xml: &str, stamp: &Stamp) -> String {
+/// are). `xml` empty: a new part. A part that isn't well-formed or whose
+/// root isn't an unprefixed `<Properties>` in the custom properties
+/// namespace is an error (it would be lost or broken).
+fn set_props(xml: &str, stamp: &Stamp) -> Result<String> {
     let head = stamp.head();
     let values = [
         (PROP_DOCUMENT, Some(stamp.lineage.clone())),
         (PROP_VERSION, head.map(|l| l.version.clone())),
         (PROP_PARENT, head.and_then(|l| l.parent.clone())),
     ];
-    let parsed = roxmltree::Document::parse(xml).ok();
-    let Some(doc) = parsed
-        .as_ref()
-        .filter(|d| d.root_element().tag_name().name() == "Properties")
-    else {
-        // New (or unreadable) part.
+    if !xml.trim().is_empty() {
+        let doc = roxmltree::Document::parse(xml).context("the custom properties are damaged")?;
+        let root = doc.root_element();
+        if !root.has_tag_name((NS_CUSTOM_PROPS, "Properties"))
+            || root.lookup_namespace_uri(None) != Some(NS_CUSTOM_PROPS)
+        {
+            bail!("custom properties written in an unexpected form");
+        }
+        return Ok(edit_props(xml, &doc, &values));
+    }
+    {
+        // A new part.
         let mut s = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{NS_CUSTOM_PROPS}\" xmlns:vt=\"{NS_VT}\">"
         );
@@ -580,8 +639,16 @@ fn set_props(xml: &str, stamp: &Stamp) -> String {
             }
         }
         s.push_str("</Properties>");
-        return s;
-    };
+        Ok(s)
+    }
+}
+
+/// [`set_props`] on an existing part.
+fn edit_props(
+    xml: &str,
+    doc: &roxmltree::Document,
+    values: &[(&str, Option<String>); 3],
+) -> String {
     let root = doc.root_element();
     let vt = root
         .namespaces()
@@ -599,7 +666,7 @@ fn set_props(xml: &str, stamp: &Stamp) -> String {
     // stale parent, add missing ones before the end tag.
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     let mut added = String::new();
-    for (name, value) in &values {
+    for (name, value) in values {
         let existing = root
             .children()
             .find(|n| n.tag_name().name() == "property" && n.attribute("name") == Some(*name));

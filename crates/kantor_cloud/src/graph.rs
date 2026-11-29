@@ -313,9 +313,17 @@ impl Client {
     /// The versions OneDrive keeps of the file at `path`, newest first
     /// (the first is the file as it is now).
     pub(crate) fn graph_revisions(&self, path: &str) -> Result<Vec<Revision>, Error> {
-        let mut url = Some(format!("{}/versions", self.graph_item(path)));
+        let first = format!("{}/versions", self.graph_item(path));
+        // The token goes with every page: only pages on the same server.
+        let host = format!("{}/", crate::revisions::host_of(&first));
+        let mut url = Some(first);
         let mut out = Vec::new();
         while let Some(u) = url.take() {
+            if !u.starts_with(&host) {
+                return Err(Error::Protocol(
+                    "OneDrive sent the next page of versions to another server".into(),
+                ));
+            }
             let r = self.graph_json("GET", &u, None)?;
             if r.status != 200 {
                 return Err(r.error());

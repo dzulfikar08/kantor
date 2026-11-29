@@ -131,13 +131,14 @@ pub fn compare_files_with(old: &Path, new: &Path, password: Option<&str>) -> Res
 }
 
 impl Comparison {
-    /// Write the comparison file to `out`.
+    /// Write the comparison file to `out`: a file of its own, not a
+    /// version of either document.
     pub fn write(self, out: &Path) -> Result<()> {
-        match self.file {
+        kantor_core::save_hook::derived(|| match self.file {
             ComparisonFile::Docs(mut doc) => doc.save_as(out),
             ComparisonFile::Sheets(mut book) => book.save_as(out),
             ComparisonFile::Slides(mut deck) => deck.save_as(out),
-        }
+        })
     }
 }
 

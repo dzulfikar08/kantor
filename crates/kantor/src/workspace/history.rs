@@ -755,18 +755,35 @@ impl Workspace {
                 let pw = password.as_deref().ok_or_else(different)?;
                 kantor_crypt::decrypt(&bytes, pw).map_err(|_| different())?
             };
-            let current = match password.as_deref() {
-                Some(pw) => std::fs::read(&path)
+            // The file as it is now must be in the history before it is
+            // written over: saves still being kept first, then the file
+            // itself if it isn't a version (edited in another program, or
+            // saved with the history off).
+            hook.flush();
+            let on_disk = std::fs::read(&path).ok();
+            let current = on_disk.as_ref().and_then(|b| match password.as_deref() {
+                Some(pw) => kantor_crypt::decrypt(b, pw)
                     .ok()
-                    .and_then(|b| kantor_crypt::decrypt(&b, pw).ok())
                     .and_then(|b| stamp::read(&b)),
-                None => stamp::read_file(&path),
-            };
+                None => stamp::read(b),
+            });
+            if let Some(b) = &on_disk {
+                kantor_history::hook::keep_unkept(
+                    store,
+                    &m.lineage,
+                    &path,
+                    b,
+                    current.as_ref(),
+                    Some(author.clone()),
+                )?;
+            }
             // A new version on top of the file as it is now.
             let prior = current
                 .filter(|s| s.lineage == m.lineage)
                 .or_else(|| stamp::read(&plain));
-            let next = Stamp::next(prior.as_ref(), &id::today());
+            let mut next = Stamp::next(prior.as_ref(), &id::today());
+            // A template stays one (its documents start their own history).
+            next.template = kantor_history::is_template_path(&path);
             let out = stamp::write(&plain, &next).unwrap_or(plain);
             let out = match password.as_deref() {
                 Some(pw) => kantor_crypt::encrypt(&out, pw)?,
@@ -941,15 +958,21 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // The newest version is still where it was saved: open that file.
-        if let Some(p) = newest.path.as_deref().map(PathBuf::from)
-            && p.is_file()
-            && std::fs::read(&p).is_ok_and(|b| id::sha256(&b) == newest.sha256)
-        {
-            self.open_paths(None, vec![p], window, cx);
-            return;
-        }
-        self.open_version(pane, newest, window, cx);
+        // The newest version is still where it was saved: open that file
+        // (hashed in the background: it can be big).
+        let saved = newest.path.as_deref().map(PathBuf::from);
+        let sha = newest.sha256.clone();
+        let task = cx.background_spawn(async move {
+            saved.filter(|p| std::fs::read(p).is_ok_and(|b| id::sha256(&b) == sha))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let saved = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| match saved {
+                Some(p) => ws.open_paths(None, vec![p], window, cx),
+                None => ws.open_version(pane, newest, window, cx),
+            });
+        })
+        .detach();
     }
 
     fn dismiss_history_bar(&mut self, pane: PaneId, cx: &mut Context<Self>) {
