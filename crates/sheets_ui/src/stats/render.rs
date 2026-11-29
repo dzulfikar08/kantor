@@ -229,8 +229,9 @@ pub fn text_w(s: &str) -> f32 {
     s.chars().count() as f32 * 7.2
 }
 
-/// Column widths for `table`: label columns as wide as their text, value
-/// columns as their values or their head's longest word (heads wrap).
+/// Column widths for `table`: label columns as wide as their text (up to
+/// 200 px, longer labels wrap), value columns as their values or their
+/// head's longest word (heads wrap).
 pub fn widths(table: &OutTable) -> Vec<f32> {
     let n = table.cols();
     let mut w = vec![0f32; n];
@@ -248,9 +249,9 @@ pub fn widths(table: &OutTable) -> Vec<f32> {
             .unwrap_or_default();
         let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
         if j < table.stub {
-            *wj = wj.max(word).clamp(40.0, 320.0) + 20.0;
+            *wj = wj.max(word).clamp(40.0, 200.0) + 20.0;
         } else {
-            *wj = wj.max(word).max(text_w(&head).min(84.0)).clamp(36.0, 170.0) + 20.0;
+            *wj = wj.max(word).max(text_w(&head).min(92.0)).clamp(36.0, 170.0) + 20.0;
         }
     }
     // A head over several columns (or over one, above the last row) wider
@@ -1892,6 +1893,16 @@ fn crosstab(d: &kantor_stats::crosstab::CrosstabResult, f: &Fmt, alpha: f64, out
     if d.continuity_correction.is_some() {
         c.footnotes
             .push(f.t("b. Computed only for a 2x2 table").into());
+    }
+    // Exact significance is a 2 × 2 table's (Fisher): SPSS leaves the
+    // columns out otherwise.
+    if d.fisher.is_none() {
+        for r in &mut c.header {
+            r.truncate(4);
+        }
+        for r in &mut c.rows {
+            r.truncate(4);
+        }
     }
     out.tables.push(c);
 

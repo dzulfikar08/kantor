@@ -15,7 +15,7 @@ use gpui_kit::*;
 use kantor_ui::i18n::{t, tf};
 use kantor_ui::{metrics::*, tokens};
 
-use super::render::{Flag, OutTable, Rendered, text_w, widths};
+use super::render::{Flag, OutTable, Rendered, widths};
 use super::report::clean_title;
 use crate::SheetsView;
 
@@ -127,7 +127,7 @@ impl SheetsView {
                         .w(px(wj))
                         .px(SPACE_3)
                         .py(px(2.))
-                        .whitespace_nowrap()
+                        .when(!stub, |d| d.whitespace_nowrap())
                         .text_size(FONT_SMALL)
                         .text_color(ink)
                         .when(stub, |d| d.font_weight(FontWeight::MEDIUM))
@@ -550,7 +550,7 @@ impl SheetsView {
 mod tests {
     use super::super::fmt::Fmt;
     use super::super::log::{Kind, OutputLog, Show, sample};
-    use super::super::render::render;
+    use super::super::render::{render, text_w};
     use super::*;
     use kantor_ui::i18n::Lang;
 
@@ -582,7 +582,7 @@ mod tests {
                 for (j, c) in row.iter().enumerate() {
                     // Longer labels wrap.
                     assert!(
-                        w[j] >= text_w(&c.text).min(320.0),
+                        w[j] >= text_w(&c.text).min(200.0),
                         "{}: {:?}",
                         t.title,
                         c.text
