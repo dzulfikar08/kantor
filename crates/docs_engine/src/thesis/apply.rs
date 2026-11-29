@@ -131,6 +131,19 @@ impl Document {
         lay_out: &mut dyn FnMut(&Document) -> Box<dyn PageLookup>,
     ) -> ApplySummary {
         let g = self.group_begin(sel);
+        // The title and approval pages keep the space their lines had
+        // before the Normal style changes (their lines go single).
+        let front_space: Vec<(usize, u32, u32)> = {
+            let o = detect::analyze(self, profile);
+            (0..self.paragraphs.len())
+                .filter(|&i| self.paragraphs[i].cell.is_none() && compact_front(&o, i))
+                .map(|i| {
+                    let rp = self.resolve_para(&self.paragraphs[i]);
+                    let tw = |pt: f32| (pt * 20.0).round().max(0.0) as u32;
+                    (i, tw(rp.space_before_pt), tw(rp.space_after_pt))
+                })
+                .collect()
+        };
         let mut s = ApplySummary {
             styles: self.thesis_styles(profile),
             pages: self.thesis_pages(profile, sel),
@@ -159,6 +172,25 @@ impl Document {
                         s.paragraphs += 1;
                     }
                 }
+            }
+        }
+        // Indexes before the first heading and in the approval page are
+        // the same still (headings merge and contents go in after them).
+        for &(i, before, after) in &front_space {
+            let Some(p) = self.paragraphs.get(i) else {
+                continue;
+            };
+            let rp = self.resolve_para(p);
+            let tw = |pt: f32| (pt * 20.0).round().max(0.0) as u32;
+            let mut q = p.clone();
+            if tw(rp.space_before_pt) != before {
+                q.props.before = Some(before);
+            }
+            if tw(rp.space_after_pt) != after {
+                q.props.after = Some(after);
+            }
+            if q != *p {
+                self.paragraphs[i] = q;
             }
         }
         s.moved = self.move_captions(profile, None);
