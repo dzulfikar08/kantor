@@ -582,7 +582,7 @@ mod tests {
                 for (j, c) in row.iter().enumerate() {
                     // Longer labels wrap.
                     assert!(
-                        w[j] >= text_w(&c.text).min(200.0),
+                        w[j] >= text_w(&c.text).min(150.0),
                         "{}: {:?}",
                         t.title,
                         c.text

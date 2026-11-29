@@ -230,7 +230,7 @@ pub fn text_w(s: &str) -> f32 {
 }
 
 /// Column widths for `table`: label columns as wide as their text (up to
-/// 200 px, longer labels wrap), value columns as their values or their
+/// 150 px, longer labels wrap), value columns as their values or their
 /// head's longest word (heads wrap).
 pub fn widths(table: &OutTable) -> Vec<f32> {
     let n = table.cols();
@@ -249,13 +249,13 @@ pub fn widths(table: &OutTable) -> Vec<f32> {
             .unwrap_or_default();
         let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
         if j < table.stub {
-            *wj = wj.max(word).clamp(40.0, 200.0) + 20.0;
+            *wj = wj.max(word).clamp(40.0, 150.0) + 20.0;
         } else {
-            *wj = wj.max(word).max(text_w(&head).min(92.0)).clamp(36.0, 170.0) + 20.0;
+            *wj = wj.max(word).max(text_w(&head).min(64.0)).clamp(36.0, 170.0) + 20.0;
         }
     }
     // A head over several columns (or over one, above the last row) wider
-    // than its columns widens them; it may wrap onto two lines.
+    // than its columns widens them; it may wrap onto three lines.
     let last = table.header.len().saturating_sub(1);
     for row in &table.header[..last] {
         let mut j = 0;
@@ -268,7 +268,7 @@ pub fn widths(table: &OutTable) -> Vec<f32> {
                     .split_whitespace()
                     .map(text_w)
                     .fold(0f32, f32::max);
-                let need = word.max(text_w(&head.text) / 2.0).min(320.0) + 18.0;
+                let need = word.max(text_w(&head.text) / 3.0).min(320.0) + 18.0;
                 if need > have {
                     let extra = (need - have) / span as f32;
                     for x in &mut w[j..j + span] {
