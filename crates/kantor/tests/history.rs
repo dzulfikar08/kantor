@@ -324,3 +324,31 @@ fn diff_command() {
     let o = run(&[a.as_os_str(), x.as_os_str()]);
     assert_eq!(o.status.code(), Some(2));
 }
+
+#[test]
+fn diff_command_sheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.xlsx");
+    let b = dir.path().join("b.xlsx");
+    std::fs::copy(corpus("xlsx/01_formulas.xlsx"), &a).unwrap();
+    std::fs::copy(corpus("xlsx/02_multi_sheet.xlsx"), &b).unwrap();
+    let out = dir.path().join("changes.xlsx");
+    let o = Command::new(env!("CARGO_BIN_EXE_kantor"))
+        .arg("diff")
+        .args([
+            a.as_os_str(),
+            b.as_os_str(),
+            "--out".as_ref(),
+            out.as_os_str(),
+        ])
+        .output()
+        .expect("kantor runs");
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let wb = sheets_engine::Workbook::open(&out).unwrap();
+    assert!(wb.sheet_names().iter().any(|n| n.starts_with("Changes")));
+}

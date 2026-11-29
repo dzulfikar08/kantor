@@ -1,7 +1,8 @@
 //! Comparing two versions of a document (ADR 0009 §5), for the app's
 //! Compare commands and `kantor diff`: the changes as text and JSON, and a
 //! comparison file to open read-only (Docs: the newer document with the
-//! differences as tracked changes).
+//! differences as tracked changes; Sheets: the newer workbook with changed
+//! cells coloured and a Changes sheet).
 
 use std::path::Path;
 
@@ -49,6 +50,7 @@ pub struct Comparison {
 
 enum ComparisonFile {
     Docs(Box<docs_engine::Document>),
+    Sheets(Box<sheets_engine::Workbook>),
 }
 
 /// Compare `old` with `new` (same kind of document).
@@ -83,7 +85,22 @@ pub fn compare_files(old: &Path, new: &Path) -> Result<Comparison> {
                 file: ComparisonFile::Docs(Box::new(red)),
             })
         }
-        Kind::Sheets | Kind::Slides => {
+        Kind::Sheets => {
+            let a = sheets_engine::Workbook::open(old)
+                .with_context(|| format!("opening {}", old.display()))?;
+            let b = sheets_engine::Workbook::open(new)
+                .with_context(|| format!("opening {}", new.display()))?;
+            let diff = sheets_engine::compare::compare(&a, &b);
+            let book = sheets_engine::compare::comparison_workbook(&b, &diff)?;
+            Ok(Comparison {
+                kind,
+                summary: diff.summary(),
+                json: serde_json::to_value(&diff)?,
+                identical: diff.is_empty(),
+                file: ComparisonFile::Sheets(Box::new(book)),
+            })
+        }
+        Kind::Slides => {
             bail!("comparing {} files isn't available yet", kind.extension())
         }
     }
@@ -94,6 +111,7 @@ impl Comparison {
     pub fn write(self, out: &Path) -> Result<()> {
         match self.file {
             ComparisonFile::Docs(mut doc) => doc.save_as(out),
+            ComparisonFile::Sheets(mut book) => book.save_as(out),
         }
     }
 }

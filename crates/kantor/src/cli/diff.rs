@@ -12,7 +12,8 @@ USAGE:
   OLD, NEW     two .docx, two .xlsx or two .pptx files
   --json       print the changes as JSON
   --out FILE   also write a comparison file (Docs: NEW with the differences
-               as tracked changes)
+               as tracked changes; Sheets: NEW with changed cells coloured
+               and a Changes sheet)
 
 Exit status: 0 no differences, 1 differences, 2 trouble (like diff(1)).";
 
