@@ -34,6 +34,7 @@ use kantor_ui::tokens;
 use super::Workspace;
 use super::read_only::ReadOnly;
 
+mod cloud_revisions;
 mod import;
 
 /// The process's hook (one per process, shared by every window).
@@ -65,6 +66,8 @@ pub(super) struct History {
     docs: HashMap<PaneId, DocHistory>,
     /// The version row picked in the panel.
     selected: Option<String>,
+    /// The versions the drive keeps of cloud documents.
+    cloud: HashMap<PaneId, cloud_revisions::CloudRevs>,
 }
 
 #[derive(Clone, Default)]
@@ -269,6 +272,7 @@ impl Workspace {
 
     pub(super) fn forget_history(&mut self, pane: PaneId) {
         self.history.docs.remove(&pane);
+        self.history.cloud.remove(&pane);
     }
 
     /// Palette: Version History (the inspector shows the history).
@@ -280,6 +284,7 @@ impl Workspace {
             self.ui.inspector_history = true;
             if let Some(pane) = self.focused_pane_id() {
                 self.history_check(pane, false, cx);
+                self.fetch_cloud_revisions(pane, true, cx);
             }
         }
         self.persist(cx);
@@ -1106,16 +1111,18 @@ impl Workspace {
             .map(|m| m.versions.iter().rev().cloned().collect())
             .unwrap_or_default();
         let head = h.and_then(|h| h.head.clone());
+        self.want_cloud_revisions(pane, cx);
+        let items = cloud_revisions::timeline(versions, self.cloud_revisions(pane));
         let mut list = v_flex().gap(SPACE_1);
-        if versions.is_empty() {
+        if items.is_empty() {
             list = list.child(note(tr(
                 "No versions yet. Each save keeps one; Save Version… keeps one with a name.",
                 "Belum ada versi. Setiap penyimpanan menyimpan satu; Simpan Versi… menyimpan satu dengan nama.",
             )));
         }
         let mut last_day = String::new();
-        for v in versions {
-            let day = day_heading(v.time);
+        for item in items {
+            let day = day_heading(item.time());
             if day != last_day {
                 list = list.child(
                     div()
@@ -1125,6 +1132,13 @@ impl Workspace {
                 );
                 last_day = day;
             }
+            let v = match item {
+                cloud_revisions::Item::Local(v) => v,
+                cloud_revisions::Item::Cloud(r) => {
+                    list = list.child(self.render_cloud_revision(pane, r, cx));
+                    continue;
+                }
+            };
             let selected = self.history.selected.as_deref() == Some(v.id.as_str());
             let current = head.as_deref() == Some(v.id.as_str());
             let title = v.label.clone().unwrap_or_else(|| kind_text(&v).to_owned());
@@ -1227,6 +1241,9 @@ impl Workspace {
                     )
                 });
             list = list.child(row);
+        }
+        if let Some(status) = self.render_cloud_status(pane, cx) {
+            list = list.child(status);
         }
         v_flex().gap(SPACE_5).child(save_button).child(list)
     }

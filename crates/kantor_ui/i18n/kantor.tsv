@@ -832,3 +832,12 @@ adds to its {} versions	menambah {} versi yang sudah ada
 Import All	Impor Semua
 Added {} versions to the history of “{}”.	Menambahkan {} versi ke riwayat “{}”.
 Added {} versions to the histories of {} documents.	Menambahkan {} versi ke riwayat {} dokumen.
+Compare	Bandingkan
+{} on {}	{} di {}
+Saved on {}	Disimpan di {}
+Current on {}	Terkini di {}
+kept forever	disimpan selamanya
+Getting the versions kept on {}…	Mengambil versi yang disimpan di {}…
+Couldn't get the versions kept on {}. Check your connection.	Tidak dapat mengambil versi yang disimpan di {}. Periksa koneksi Anda.
+Couldn't download the version from {}: {}	Tidak dapat mengunduh versi dari {}: {}
+Changes from the version saved {} to the current file	Perubahan dari versi yang disimpan {} ke berkas saat ini
