@@ -352,3 +352,41 @@ fn diff_command_sheets() {
     let wb = sheets_engine::Workbook::open(&out).unwrap();
     assert!(wb.sheet_names().iter().any(|n| n.starts_with("Changes")));
 }
+
+#[test]
+fn diff_command_slides() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.pptx");
+    let b = dir.path().join("b.pptx");
+    std::fs::copy(corpus("pptx/deck.pptx"), &a).unwrap();
+    std::fs::copy(corpus("pptx/charts.pptx"), &b).unwrap();
+    let out = dir.path().join("changes.pptx");
+    let o = Command::new(env!("CARGO_BIN_EXE_kantor"))
+        .arg("diff")
+        .args([
+            a.as_os_str(),
+            b.as_os_str(),
+            "--out".as_ref(),
+            out.as_os_str(),
+        ])
+        .output()
+        .expect("kantor runs");
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    slides_engine::Presentation::open(&out).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_kantor"))
+        .arg("diff")
+        .args([a.as_os_str(), a.as_os_str()])
+        .output()
+        .expect("kantor runs");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+}

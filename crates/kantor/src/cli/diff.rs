@@ -13,7 +13,8 @@ USAGE:
   --json       print the changes as JSON
   --out FILE   also write a comparison file (Docs: NEW with the differences
                as tracked changes; Sheets: NEW with changed cells coloured
-               and a Changes sheet)
+               and a Changes sheet; Slides: NEW with a summary slide and
+               changed, added and removed slides labelled)
 
 Exit status: 0 no differences, 1 differences, 2 trouble (like diff(1)).";
 
