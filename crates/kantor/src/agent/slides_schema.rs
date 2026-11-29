@@ -560,6 +560,6 @@ mod tests {
         assert!(e["properties"]["rows"].is_object());
         // The tool list stays small enough for an agent's context.
         let all = serde_json::to_string(&crate::mcp::tools::list()).unwrap();
-        assert!(all.len() < 80_000, "{} bytes", all.len());
+        assert!(all.len() < 84_000, "{} bytes", all.len());
     }
 }

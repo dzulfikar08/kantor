@@ -751,11 +751,11 @@ const SPECS: &[Spec] = &[
     (
         "history_list",
         "List a document's versions",
-        "The earlier versions Kantor kept of a .docx, .xlsx or .pptx (each save in Kantor keeps one, on this computer), newest first: id, time, label, kind (auto, named, imported), author, size. Also says what the file is: the newest version (current), an older one, a copy saved in Kantor elsewhere (newer-copy), changed in another program since a version (edited-elsewhere), or unknown. A copy renamed or sent by email still finds its history. Read-only.",
+        "Versions Kantor kept of a .docx/.xlsx/.pptx, newest first (id, time, label, kind, author, size), and what the file is: current, older, newer-copy, edited-elsewhere or unknown. Read-only.",
         || {
             json!({
-                "path": {"type": "string", "description": "Absolute path of the document (~ allowed)."},
-                "limit": {"type": "integer", "minimum": 1, "default": 50, "description": "Most versions to return (newest first)."},
+                "path": {"type": "string", "description": "Absolute path."},
+                "limit": {"type": "integer", "minimum": 1, "description": "Default 50."},
             })
         },
         &["path"],
@@ -763,16 +763,16 @@ const SPECS: &[Spec] = &[
     ),
     (
         "history_compare",
-        "Compare versions of a document",
-        "What changed between two versions of a document (as `kantor diff`): `old` (a version id from history_list, the start of one, or \"newest\") against `new` (another version id) or, without `new`, the file at `path` as saved on disk; or `old_path`, another file, against the file at `path`. Returns a one-line summary and the changes as JSON (Docs: paragraphs, Sheets: cells, Slides: slides and shapes). With `out` also writes a comparison file (Docs: the newer document with the differences as tracked changes; Sheets: changed cells coloured and a Changes sheet; Slides: a summary slide and labelled slides). Never changes the history.",
+        "Compare versions",
+        "As `kantor diff`: version `old` (id from history_list, or \"newest\") against version `new` or the file at `path`; or file `old_path` against `path`. Returns summary and changes; `out` also writes a comparison file. Never changes the history.",
         || {
             json!({
-                "path": {"type": "string", "description": "Absolute path of the document (~ allowed): its history, and the newer side unless `new` is given."},
-                "old": {"type": "string", "description": "The older side: a version id (or its start, or \"newest\")."},
-                "new": {"type": "string", "description": "The newer side as a version id. Default: the file at `path`."},
-                "old_path": {"type": "string", "description": "Instead of `old`: absolute path of another file of the same kind to compare from."},
-                "out": {"type": "string", "description": "Absolute path of a comparison file to write (.docx, .xlsx or .pptx, as the document)."},
-                "overwrite": {"type": "boolean", "default": false, "description": "Replace an existing `out`."},
+                "path": {"type": "string", "description": "Absolute path of the document."},
+                "old": {"type": "string"},
+                "new": {"type": "string"},
+                "old_path": {"type": "string"},
+                "out": {"type": "string", "description": "Absolute path, same type as `path`."},
+                "overwrite": {"type": "boolean"},
             })
         },
         &["path"],

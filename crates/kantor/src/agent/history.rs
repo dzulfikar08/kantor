@@ -94,7 +94,7 @@ pub fn list(store: &Store, file: &Path, limit: Option<usize>) -> Result<Value> {
     };
     let limit = limit.unwrap_or(DEFAULT_LIMIT).max(1);
     let mut versions: Vec<&Version> = m.versions.iter().collect();
-    versions.sort_by(|a, b| b.time.cmp(&a.time));
+    versions.sort_by_key(|v| std::cmp::Reverse(v.time));
     out["document"] = json!(m.lineage);
     out["title"] = json!(m.title);
     out["newest"] = json!(m.newest().map(|v| v.id.clone()));
