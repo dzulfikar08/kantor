@@ -16,11 +16,11 @@ type Spec = (
 );
 
 fn document() -> Value {
-    json!({"type": "integer", "description": "Document id from list_documents. Default: the document in front."})
+    json!({"type": "integer", "description": "Id from list_documents; default: the one in front."})
 }
 
 fn sheet() -> Value {
-    json!({"type": ["string", "integer"], "description": "Sheet name, or its number counting from 1. Default: the sheet on screen."})
+    json!({"type": ["string", "integer"], "description": "Sheet name or number from 1; default: the one on screen."})
 }
 
 fn slide_no() -> Value {
@@ -778,22 +778,19 @@ const SPECS: &[Spec] = &[
     ),
     (
         "stats_run",
-        "Run statistics (SPSS-style)",
-        "SPSS-style statistics on a data file or inline data (docs/stats-json.md); results use SPSS's table and field names. Analyses: descriptives, frequencies, validity (item-total r vs r table), reliability (Cronbach's alpha), correlation, normality (K-S Lilliefors, Shapiro-Wilk), regression (+ Durbin-Watson, VIF, residual normality, Glejser, Breusch-Pagan), one_sample_t, independent_t, paired_t, anova (+ Levene, Tukey), crosstab (chi-square, Fisher), mann_whitney, wilcoxon, kruskal_wallis. `recode` turns Likert text (SS..STS) into numbers; `scores` adds totals.",
+        "Run statistics",
+        "SPSS-style statistics (docs/stats-json.md) on `data`, a file path or {names, rows}: `analyses` [{analysis: validity|reliability|descriptives|regression|independent_t|anova|crosstab|mann_whitney|…, …}]; `recode` turns Likert text into numbers, `scores` adds totals.",
         || {
             json!({
-                "data": {"type": ["string", "object"], "description": "Absolute path (.xlsx, .csv…; names in row 1), or {names: [...], rows: [[...]]}."},
+                "data": {"type": ["string", "object"]},
                 "sheet": {"type": ["string", "integer"]},
                 "range": {"type": "string"},
-                "analyses": {"type": "array", "items": {"type": "object", "required": ["analysis"], "properties": {"analysis": {"type": "string", "enum": kantor_stats::Analysis::NAMES}}}, "description": "e.g. {analysis: \"regression\", dependent: \"Y\", independents: [\"X1\", \"X2\"]}; {analysis: \"validity\", items: [...]}; {analysis: \"independent_t\", variables: [...], group: \"gender\"}."},
-                "recode": {"type": "array", "items": {"type": "object"}, "description": "[{items: [...], scale: agree5|agree4|frequency5|satisfaction5|custom, map: {answer: number}, reverse: [...]}]"},
-                "scores": {"type": "array", "items": {"type": "object"}, "description": "[{name, items, method: sum|mean}]"},
-                "missing_values": {"type": "array", "items": {"type": "number"}},
-                "value_labels": {"type": "object"},
+                "analyses": {"type": "array"},
+                "recode": {"type": "array"},
+                "scores": {"type": "array"},
+                "missing_values": {"type": "array"},
                 "alpha": {"type": "number"},
-                "spec": {"type": "string", "description": "A spec file's absolute path instead of the keys above."},
                 "results_json": {"type": "string"},
-                "overwrite": {"type": "boolean"},
             })
         },
         &["data"],

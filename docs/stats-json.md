@@ -16,9 +16,12 @@ kantor stats schema > stats-json.schema.json
 ```
 
 The MCP server (`kantor mcp`) offers `stats_run`: the spec's keys as
-arguments (or `spec`, a file path) with `data` an absolute path or inline
-data. It returns the results JSON below with numbers rounded to six
-significant digits; `results_json` writes the full-precision results.
+arguments (`data`, an absolute path or inline data; `sheet`, `range`,
+`analyses`, `recode`, `scores`, `missing_values`, `alpha`). It returns the
+results JSON below with numbers rounded to six significant digits;
+`results_json` writes (or replaces) the full-precision results. The tool's
+schema is kept small (the MCP tool list has a size budget), so each
+analysis' fields are the ones documented here.
 
 ## A spec
 

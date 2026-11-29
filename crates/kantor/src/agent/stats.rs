@@ -242,7 +242,8 @@ pub fn compact(v: Value) -> Value {
 
 /// Run `stats_run`'s arguments: the spec's keys (or `spec`, a file) with
 /// `data` (a path or inline data), `sheet`, `range`; `results_json` writes
-/// the full results. Returns the results with floats to 6 digits.
+/// (or replaces) the full results. Returns the results with floats to 6
+/// digits.
 pub fn run_tool(args: &Value, base: Option<&Path>) -> Result<Value> {
     let spec_v = match args.get("spec") {
         Some(s) if !s.is_null() => {
@@ -272,12 +273,6 @@ pub fn run_tool(args: &Value, base: Option<&Path>) -> Result<Value> {
     full["data"] = about;
     if let Some(p) = super::opt_str(args, "results_json")? {
         let path = resolve(p, base)?;
-        if path.exists() && !super::opt_bool(args, "overwrite")?.unwrap_or(false) {
-            bail!(
-                "{} exists; pass overwrite=true to replace it",
-                path.display()
-            );
-        }
         std::fs::write(&path, serde_json::to_string_pretty(&full)?)
             .with_context(|| format!("can't write {}", path.display()))?;
         full["files"] = json!([path.display().to_string()]);
