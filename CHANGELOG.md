@@ -9,6 +9,47 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-11-29
+
+### Added
+
+- **SPSS-style statistics** for theses and surveys, without SPSS: `kantor stats run` and the MCP tool `stats_run` run
+  descriptives and frequencies, item validity (item-total r against the r table), reliability (Cronbach's alpha with
+  Item-Total Statistics), Pearson and Spearman correlations, normality tests (Kolmogorov-Smirnov with the Lilliefors
+  correction and SPSS 26's one-sample Asymp. Sig., Shapiro-Wilk), multiple linear regression with the classical
+  assumption tests (Durbin-Watson, tolerance and VIF, normality of residuals, Glejser, Breusch-Pagan), one-sample,
+  independent (with Levene) and paired t-tests, one-way ANOVA with Tukey HSD, chi-square crosstabs with Fisher's exact
+  test and Cramer's V, Mann-Whitney, Wilcoxon and Kruskal-Wallis, on a workbook, CSV file or inline data. Results use
+  SPSS's tables and names, and follow SPSS where it differs from R (docs/stats-json.md, decision 0009).
+  - Likert answers are recoded on the way in: "Sangat Setuju" ... "Sangat Tidak Setuju", SS/S/N/TS/STS, frequency and
+    satisfaction scales, English answers or a custom map, with reverse-coded items; `scores` adds the totals.
+  - Checked against R to 10^-6 and against SPSS's own printed output for the UCLA hsb2 examples.
+  - **Sheets: Analyze** (toolbar, command palette) runs them from SPSS-like dialogs: the data's columns on the left,
+    Dependent, Independent(s), Grouping Variable, Items and the other boxes on the right (arrow buttons, double click
+    or drag), the analysis' options below, the last choices kept per workbook. Menus follow SPSS (Descriptive
+    Statistics, Scale, Correlate, Regression, Compare Means, Nonparametric Tests, Crosstabs), regression has check
+    boxes for the assumption tests, and **Uji Asumsi Klasik** runs normality of residuals, VIF, Glejser and
+    Durbin-Watson in one go.
+  - **Output tab** in the sheet tab bar, like SPSS's Output Viewer: the runs in order with an outline, SPSS-style
+    tables (Sig. printed as `.000`, footnotes such as "a. Dependent Variable: Y"), values past the usual thresholds
+    marked (invalid items, alpha below 0.60, VIF of 10 or more), and an interpretation line per test in English or
+    Indonesian ("Data berdistribusi normal karena Sig. 0,200 > 0,05"). Numbers use the workbook locale's decimal
+    mark. The output is saved in the workbook with the data each analysis ran on, so it reopens unchanged.
+  - **Recode Likert Answers** finds the scale of the text answers, writes numbers (with reverse-coded items) to a new
+    sheet or new columns; **Compute Total Score** proposes one total per construct (X1_1, X1_2 ... → X1) as formulas.
+    Both are one undo step.
+  - Tables can be copied, inserted as a new sheet or exported as a workbook; **Export ▸ Report** writes an APA-style
+    .docx in Indonesian or English in the order of a thesis' results chapter (validity, reliability, respondents,
+    descriptives, classical assumptions, regression with t, F and R², other tests, hypotheses accepted or rejected).
+    **Explain results** hands the analyses and their data to Paparan AI.
+
+### Known gaps
+
+- Statistics: Copy pastes a table as plain text (tab-separated), so it lands in Word as text; use Insert as new sheet
+  or the .docx report. Durbin-Watson is read with the 1.5–2.5 rule of thumb (no dL/dU table yet). Not there yet:
+  logistic regression, factor analysis (KMO, Bartlett), repeated-measures and factorial ANOVA, mediation and
+  moderation (PROCESS), Tukey's homogeneous subsets.
+
 ## [0.30.2] - 2026-11-29
 
 ### Fixed
@@ -2770,7 +2811,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...v0.31.0
 [0.30.2]: https://github.com/dzulfikar08/kantor/compare/v0.30.1...v0.30.2
 [0.30.1]: https://github.com/dzulfikar08/kantor/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/dzulfikar08/kantor/compare/v0.29.0...v0.30.0

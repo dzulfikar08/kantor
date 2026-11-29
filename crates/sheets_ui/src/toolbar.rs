@@ -579,6 +579,13 @@ pub(crate) fn render(active: &Active, compact: bool, cx: &mut Context<SheetsView
                 ))
             }),
     );
+    // Analyze: SPSS-style statistics (dialogs, the Output tab).
+    let analyze_view = cx.entity().downgrade();
+    row = row.child(crate::stats::analyze_button(
+        "analyze-menu",
+        &analyze_view,
+        cx,
+    ));
     // Review > Spelling.
     let spell_view = cx.entity().downgrade();
     row = row.child(separator(cx)).child(

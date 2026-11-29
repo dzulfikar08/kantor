@@ -121,7 +121,7 @@ impl SheetsView {
             |this, _, ev: &PlsEvent, window, cx| match ev {
                 PlsEvent::Changed => this.pls_store(window, cx),
                 PlsEvent::InsertTables(tables) => this.pls_insert_tables(tables, window, cx),
-                PlsEvent::Explain(prompt, files) => cx.emit(SheetsEvent::ExplainPls {
+                PlsEvent::Explain(prompt, files) => cx.emit(SheetsEvent::Explain {
                     prompt: prompt.clone(),
                     files: files.clone(),
                 }),
@@ -309,6 +309,7 @@ impl SheetsView {
             self.commit_edit(None, window, cx);
         }
         self.chart_tab = None;
+        self.stats.shown = false;
         self.pls.shown = Some(k);
         if let Some(v) = self.shown_pls() {
             v.update(cx, |v, cx| v.focus(window, cx));
@@ -316,9 +317,10 @@ impl SheetsView {
         cx.notify();
     }
 
-    /// Leave the model tab for the grid.
+    /// Leave the model tab (or the statistics Output tab) for the grid.
     pub(crate) fn leave_pls(&mut self) -> bool {
-        self.pls.shown.take().is_some()
+        let output = std::mem::take(&mut self.stats.shown);
+        self.pls.shown.take().is_some() || output
     }
 
     /// Delete model tab `k` (the workbook keeps the others).

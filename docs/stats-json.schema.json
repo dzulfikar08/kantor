@@ -1,0 +1,510 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kantor.paparanai.id/schema/stats-spec.json",
+  "title": "Kantor statistics spec",
+  "description": "SPSS-style analyses for `kantor stats run` and the MCP tool `stats_run` (docs/stats-json.md).",
+  "type": "object",
+  "required": [
+    "analyses"
+  ],
+  "properties": {
+    "data": {
+      "description": "A file path (relative to the spec file), {file, sheet, range}, or inline data: {names, rows} or {columns: [{name, values}]}.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object"
+        }
+      ]
+    },
+    "sheet": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "range": {
+      "type": "string",
+      "description": "e.g. A1:K300 (default: the used area)."
+    },
+    "missing_values": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "description": "Numbers meaning no answer in every column (SPSS user-missing values)."
+    },
+    "value_labels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "description": "column -> value -> label"
+    },
+    "alpha": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1,
+      "default": 0.05
+    },
+    "recode": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recode"
+      }
+    },
+    "scores": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/score"
+      }
+    },
+    "analyses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/analysis"
+      }
+    }
+  },
+  "$defs": {
+    "recode": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "scale": {
+          "enum": [
+            "agree5",
+            "agree4",
+            "frequency5",
+            "satisfaction5",
+            "custom"
+          ],
+          "default": "agree5"
+        },
+        "map": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Extra answers -> numbers."
+        },
+        "reverse": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Items to reverse-code: x -> min + max - x."
+        },
+        "range": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "score": {
+      "type": "object",
+      "required": [
+        "name",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "method": {
+          "enum": [
+            "sum",
+            "mean"
+          ],
+          "default": "sum"
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "required": [
+        "analysis"
+      ],
+      "properties": {
+        "analysis": {
+          "enum": [
+            "descriptives",
+            "frequencies",
+            "validity",
+            "reliability",
+            "correlation",
+            "normality",
+            "regression",
+            "one_sample_t",
+            "independent_t",
+            "paired_t",
+            "anova",
+            "crosstab",
+            "mann_whitney",
+            "wilcoxon",
+            "kruskal_wallis"
+          ]
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "criterion": {
+          "enum": [
+            "pearson",
+            "corrected"
+          ],
+          "description": "validity: Pearson r with the total (default) or the corrected item-total r."
+        },
+        "method": {
+          "enum": [
+            "pearson",
+            "spearman"
+          ]
+        },
+        "missing": {
+          "enum": [
+            "pairwise",
+            "listwise"
+          ]
+        },
+        "by": {
+          "type": "string",
+          "description": "normality: test per group of this column."
+        },
+        "dependent": {
+          "type": "string"
+        },
+        "independents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "predictors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "residual_normality": {
+          "type": "boolean",
+          "default": true
+        },
+        "glejser": {
+          "type": "boolean",
+          "default": true
+        },
+        "breusch_pagan": {
+          "type": "boolean",
+          "default": true
+        },
+        "residuals": {
+          "type": "boolean",
+          "default": false,
+          "description": "regression: include each case's predicted value and residuals."
+        },
+        "test_value": {
+          "type": "number",
+          "default": 0
+        },
+        "group": {
+          "type": "string"
+        },
+        "factor": {
+          "type": "string"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The two group values to compare, in this order (default: the only two values there are)."
+        },
+        "tukey": {
+          "type": "boolean",
+          "default": true
+        },
+        "row": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "descriptives"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "frequencies"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "validity"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "reliability"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "correlation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "normality"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "regression"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "dependent"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "one_sample_t"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "independent_t"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables",
+              "group"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "paired_t"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pairs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "anova"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "crosstab"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "row",
+              "column"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "mann_whitney"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables",
+              "group"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "wilcoxon"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pairs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "kruskal_wallis"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables",
+              "group"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

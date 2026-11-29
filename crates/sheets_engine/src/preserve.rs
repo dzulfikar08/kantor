@@ -282,6 +282,9 @@ pub(crate) struct Context<'a> {
     /// The PLS-SEM models to write in place of the original's (`None`: the
     /// original's, as they are).
     pub pls_models: Option<&'a [crate::pls_models::PlsModel]>,
+    /// The statistics output's JSON to write in place of the original's
+    /// (`None`: the original's, as it is; empty: none).
+    pub stats_output: Option<&'a str>,
     /// The VBA project as edited in Kantor (`None`: the original's).
     pub vba: Option<&'a VbaSave>,
 }
@@ -654,6 +657,16 @@ pub(crate) fn finish(ironcalc: Vec<u8>, original: Option<&[u8]>, ctx: &Context) 
                 Ok(with) => with,
                 Err(e) => {
                     notes.push(format!("the PLS-SEM models are not saved: {e}"));
+                    bytes
+                }
+            },
+            None => bytes,
+        };
+        let bytes = match ctx.stats_output {
+            Some(json) => match with_stats_output(&bytes, json) {
+                Ok(with) => with,
+                Err(e) => {
+                    notes.push(format!("the statistics output is not saved: {e}"));
                     bytes
                 }
             },
@@ -1572,6 +1585,15 @@ const PLS_PART: OwnPart = OwnPart {
     namespace: crate::pls_models::NAMESPACE,
 };
 
+/// The `itemID` of the statistics output part's properties.
+const STATS_ITEM_ID: &str = "{9C2E61A4-5B3D-4F70-8E1A-3D6B2C9F7E05}";
+
+const STATS_PART: OwnPart = OwnPart {
+    is_ours: crate::stats_output::is_stats_part,
+    item_id: STATS_ITEM_ID,
+    namespace: crate::stats_output::NAMESPACE,
+};
+
 /// The text of the first custom XML part of the workbook in `bytes` that
 /// `is_ours` recognises.
 fn read_own_part(bytes: &[u8], is_ours: fn(&str) -> bool) -> Result<Option<String>, String> {
@@ -1612,6 +1634,20 @@ pub(crate) fn read_pls_models(bytes: &[u8]) -> Result<Vec<crate::pls_models::Pls
         Some(text) => crate::pls_models::from_xml(&text).unwrap_or(Ok(Vec::new())),
         None => Ok(Vec::new()),
     }
+}
+
+/// The statistics output stored in `bytes`, see [`crate::stats_output`].
+pub(crate) fn read_stats_output(bytes: &[u8]) -> Result<Option<String>, String> {
+    Ok(read_own_part(bytes, crate::stats_output::is_stats_part)?
+        .and_then(|text| crate::stats_output::from_xml(&text))
+        .filter(|json| !json.trim().is_empty()))
+}
+
+/// `bytes` with its statistics output part replaced by one holding `json`
+/// (none when it is empty).
+fn with_stats_output(bytes: &[u8], json: &str) -> Result<Vec<u8>, String> {
+    let xml = (!json.trim().is_empty()).then(|| crate::stats_output::to_xml(json));
+    with_own_part(bytes, &STATS_PART, xml)
 }
 
 /// `bytes` with its scripts part replaced by one holding `scripts` (none
@@ -8056,6 +8092,7 @@ mod tests {
             macro_enabled: false,
             scripts: None,
             pls_models: None,
+            stats_output: None,
             vba: None,
         };
         let done = finish(out, original, &ctx);

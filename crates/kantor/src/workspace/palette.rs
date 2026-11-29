@@ -1123,6 +1123,200 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.pls_open_model_doc(w, cx)),
     },
     Command {
+        title: tk("Recode Likert Answers…"),
+        detail: tk(
+            "Sheets · questionnaire answers as text (Sangat Setuju, SS … STS) to numbers, with reverse-coded items",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.stats_recode_doc(w, cx)),
+    },
+    Command {
+        title: tk("Compute Total Score…"),
+        detail: tk(
+            "Sheets · total score of each construct's items (X1 = X1_1 + X1_2 + …) as formulas",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.stats_score_doc(w, cx)),
+    },
+    Command {
+        title: tk("Descriptives…"),
+        detail: tk(
+            "Sheets · N, minimum, maximum, mean, standard deviation, skewness and kurtosis of the selected data's columns",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Descriptives, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Frequencies…"),
+        detail: tk(
+            "Sheets · frequency tables of respondents' answers and characteristics (gender, age, faculty)",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Frequencies, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Normality Test…"),
+        detail: tk("Sheets · Kolmogorov-Smirnov (Lilliefors) and Shapiro-Wilk tests of normality"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Normality, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Validity Test…"),
+        detail: tk(
+            "Sheets · item validity: each item's r against the r table, as SPSS's item-total correlations",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Validity, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Reliability Test…"),
+        detail: tk(
+            "Sheets · Cronbach's alpha and Item-Total Statistics of a questionnaire's items",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Reliability, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Bivariate Correlation…"),
+        detail: tk("Sheets · Pearson or Spearman correlations with their significance"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Correlation, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Linear Regression…"),
+        detail: tk(
+            "Sheets · multiple linear regression: Model Summary, ANOVA (F test), Coefficients (t test) and assumption tests",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Regression, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Classical Assumption Tests (Uji Asumsi Klasik)…"),
+        detail: tk(
+            "Sheets · residual normality, multicollinearity (VIF), heteroscedasticity (Glejser) and Durbin-Watson in one go",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::ClassicalAssumptions, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("One-Sample T Test…"),
+        detail: tk("Sheets · compare a mean with a test value"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::OneSampleT, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Independent-Samples T Test…"),
+        detail: tk("Sheets · compare two groups' means, with Levene's test"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::IndependentT, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Paired-Samples T Test…"),
+        detail: tk("Sheets · compare two measurements of the same respondents (before and after)"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::PairedT, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("One-Way ANOVA…"),
+        detail: tk("Sheets · compare the means of three or more groups, with Tukey HSD"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Anova, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Mann-Whitney U Test…"),
+        detail: tk("Sheets · rank test of two independent groups"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::MannWhitney, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Wilcoxon Signed-Rank Test…"),
+        detail: tk("Sheets · rank test of two related measurements"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Wilcoxon, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Kruskal-Wallis Test…"),
+        detail: tk("Sheets · rank test of three or more groups"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::KruskalWallis, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Crosstabs (Chi-Square)…"),
+        detail: tk("Sheets · crosstabulation of two categorical variables with chi-square tests"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Crosstab, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Show Output"),
+        detail: tk("Sheets · the workbook's statistics output, as SPSS's Output Viewer"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.stats_output_doc(w, cx)),
+    },
+    Command {
         title: tk("PivotTable Fields"),
         detail: tk("Sheets · show or hide the field list of the PivotTable at the active cell"),
         keys: "",

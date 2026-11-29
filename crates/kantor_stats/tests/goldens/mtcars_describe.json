@@ -1,0 +1,291 @@
+{
+  "case": "mtcars_describe",
+  "sources": {
+    "R": "4.5.3",
+    "car": "3.1.5",
+    "nortest": "1.0.4",
+    "lmtest": "0.9.40",
+    "psych": "2.6.9"
+  },
+  "cases": 32,
+  "results": [
+    {
+      "analysis": "descriptives",
+      "variables": [
+        {
+          "variable": "mpg",
+          "n": 32,
+          "missing": 0,
+          "minimum": 10.4,
+          "maximum": 33.9,
+          "range": 23.5,
+          "sum": 642.9,
+          "mean": 20.090625,
+          "se_mean": 1.06542395937281,
+          "median": 19.2,
+          "sd": 6.0269480520891,
+          "variance": 36.3241028225806,
+          "skewness": 0.672377137629083,
+          "se_skewness": 0.414457346146611,
+          "kurtosis": -0.0220062914240833,
+          "se_kurtosis": 0.809371286808141
+        },
+        {
+          "variable": "hp",
+          "n": 32,
+          "missing": 0,
+          "minimum": 52,
+          "maximum": 335,
+          "range": 283,
+          "sum": 4694,
+          "mean": 146.6875,
+          "se_mean": 12.1203173116,
+          "median": 123,
+          "sd": 68.5628684893206,
+          "variance": 4700.86693548387,
+          "skewness": 0.799406692595638,
+          "se_skewness": 0.414457346146611,
+          "kurtosis": 0.275211587537112,
+          "se_kurtosis": 0.809371286808141
+        },
+        {
+          "variable": "wt",
+          "n": 32,
+          "missing": 0,
+          "minimum": 1.513,
+          "maximum": 5.424,
+          "range": 3.911,
+          "sum": 102.952,
+          "mean": 3.21725,
+          "se_mean": 0.172968473260116,
+          "median": 3.325,
+          "sd": 0.978457442989697,
+          "variance": 0.957378967741936,
+          "skewness": 0.465916106792987,
+          "se_skewness": 0.414457346146611,
+          "kurtosis": 0.416594669634927,
+          "se_kurtosis": 0.809371286808141
+        },
+        {
+          "variable": "qsec",
+          "n": 32,
+          "missing": 0,
+          "minimum": 14.5,
+          "maximum": 22.9,
+          "range": 8.4,
+          "sum": 571.16,
+          "mean": 17.84875,
+          "se_mean": 0.315889919959878,
+          "median": 17.71,
+          "sd": 1.78694323609684,
+          "variance": 3.19316612903226,
+          "skewness": 0.406346629240497,
+          "se_skewness": 0.414457346146611,
+          "kurtosis": 0.864930652864535,
+          "se_kurtosis": 0.809371286808141
+        },
+        {
+          "variable": "drat",
+          "n": 32,
+          "missing": 0,
+          "minimum": 2.76,
+          "maximum": 4.93,
+          "range": 2.17,
+          "sum": 115.09,
+          "mean": 3.5965625,
+          "se_mean": 0.0945187400080091,
+          "median": 3.695,
+          "sd": 0.534678736070971,
+          "variance": 0.285881350806452,
+          "skewness": 0.292780213240835,
+          "se_skewness": 0.414457346146611,
+          "kurtosis": -0.450432451127173,
+          "se_kurtosis": 0.809371286808141
+        }
+      ],
+      "valid_n_listwise": 32
+    },
+    {
+      "analysis": "frequencies",
+      "tables": [
+        {
+          "variable": "cyl",
+          "rows": [
+            {
+              "value": "4",
+              "frequency": 11,
+              "percent": 34.375,
+              "valid_percent": 34.375,
+              "cumulative_percent": 34.375
+            },
+            {
+              "value": "6",
+              "frequency": 7,
+              "percent": 21.875,
+              "valid_percent": 21.875,
+              "cumulative_percent": 56.25
+            },
+            {
+              "value": "8",
+              "frequency": 14,
+              "percent": 43.75,
+              "valid_percent": 43.75,
+              "cumulative_percent": 100
+            }
+          ],
+          "valid": 32,
+          "missing": 0,
+          "total": 32
+        },
+        {
+          "variable": "gear",
+          "rows": [
+            {
+              "value": "3",
+              "frequency": 15,
+              "percent": 46.875,
+              "valid_percent": 46.875,
+              "cumulative_percent": 46.875
+            },
+            {
+              "value": "4",
+              "frequency": 12,
+              "percent": 37.5,
+              "valid_percent": 37.5,
+              "cumulative_percent": 84.375
+            },
+            {
+              "value": "5",
+              "frequency": 5,
+              "percent": 15.625,
+              "valid_percent": 15.625,
+              "cumulative_percent": 100
+            }
+          ],
+          "valid": 32,
+          "missing": 0,
+          "total": 32
+        }
+      ]
+    },
+    {
+      "analysis": "normality",
+      "tests": [
+        {
+          "variable": "mpg",
+          "n": 32,
+          "mean": 20.090625,
+          "sd": 6.0269480520891,
+          "ks_statistic": 0.126302441837591,
+          "ks_df": 32,
+          "ks_z": 0.71447450483024,
+          "ks_asymp_sig": 0.687024030857458,
+          "sw_statistic": 0.947564726479274,
+          "sw_sig": 0.122881358539443,
+          "sw_df": 32
+        },
+        {
+          "variable": "hp",
+          "n": 32,
+          "mean": 146.6875,
+          "sd": 68.5628684893206,
+          "ks_statistic": 0.166385421959442,
+          "ks_df": 32,
+          "ks_z": 0.941218081264855,
+          "ks_asymp_sig": 0.33838778264944,
+          "ks_sig": 0.0244841571009474,
+          "sw_statistic": 0.93341934019855,
+          "sw_sig": 0.0488082381051741,
+          "sw_df": 32
+        },
+        {
+          "variable": "wt",
+          "n": 32,
+          "mean": 3.21725,
+          "sd": 0.978457442989697,
+          "ks_statistic": 0.135575857226408,
+          "ks_df": 32,
+          "ks_z": 0.766932864079776,
+          "ks_asymp_sig": 0.598750576760124,
+          "sw_statistic": 0.943257719087817,
+          "sw_sig": 0.0926549888932132,
+          "sw_df": 32
+        },
+        {
+          "variable": "qsec",
+          "n": 32,
+          "mean": 17.84875,
+          "sd": 1.78694323609684,
+          "ks_statistic": 0.0731910411705404,
+          "ks_df": 32,
+          "ks_z": 0.414031052270343,
+          "ks_asymp_sig": 0.995465868242608,
+          "sw_statistic": 0.973250948857977,
+          "sw_sig": 0.593517649295161,
+          "sw_df": 32
+        }
+      ]
+    },
+    {
+      "analysis": "normality",
+      "tests": [
+        {
+          "variable": "mpg",
+          "n": 19,
+          "mean": 17.1473684210526,
+          "sd": 3.83396638556131,
+          "ks_statistic": 0.0873374415918009,
+          "ks_df": 19,
+          "ks_z": 0.380695081886046,
+          "ks_asymp_sig": 0.998676886633282,
+          "sw_statistic": 0.976774264557373,
+          "sw_sig": 0.898735786914401,
+          "sw_df": 19,
+          "group": "0"
+        },
+        {
+          "variable": "mpg",
+          "n": 13,
+          "mean": 24.3923076923077,
+          "sd": 6.16650380935334,
+          "ks_statistic": 0.147789626308942,
+          "ks_df": 13,
+          "ks_z": 0.532863075638554,
+          "ks_asymp_sig": 0.938974158064228,
+          "sw_statistic": 0.945803660492,
+          "sw_sig": 0.536272885225096,
+          "sw_df": 13,
+          "group": "1"
+        },
+        {
+          "variable": "qsec",
+          "n": 19,
+          "mean": 18.1831578947368,
+          "sd": 1.7513076150617,
+          "ks_statistic": 0.173225796721612,
+          "ks_df": 19,
+          "ks_z": 0.755073742323825,
+          "ks_asymp_sig": 0.618632140654627,
+          "sw_statistic": 0.9288062231039,
+          "sw_sig": 0.164631729361229,
+          "sw_df": 19,
+          "group": "0"
+        },
+        {
+          "variable": "qsec",
+          "n": 13,
+          "mean": 17.36,
+          "sd": 1.79235878104804,
+          "ks_statistic": 0.202784569695161,
+          "ks_df": 13,
+          "ks_z": 0.731150163908802,
+          "ks_asymp_sig": 0.658946756770404,
+          "sw_statistic": 0.932720313750665,
+          "sw_sig": 0.369728909628183,
+          "sw_df": 13,
+          "group": "1"
+        }
+      ]
+    }
+  ]
+}

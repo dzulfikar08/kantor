@@ -80,6 +80,7 @@ mod shape_ui;
 mod sheet_tab_ui;
 mod slicer_ui;
 mod spell_ui;
+pub mod stats;
 // Upstream code, kept close to GPUI Kit's so it can be compared.
 #[allow(dead_code, clippy::all)]
 mod table;
@@ -1619,6 +1620,8 @@ pub struct SheetsView {
     chart_focus: FocusHandle,
     /// The workbook's PLS-SEM model tabs (see [`pls`]).
     pls: pls::PlsTabs,
+    /// The statistics output and the Analyze dialogs (see [`stats`]).
+    stats: stats::StatsState,
     /// A sheet tab dialog (Rename, Delete, Move or Copy, Tab Color,
     /// Unhide; see [`sheet_tab_ui`]).
     tab_dialog: Option<sheet_tab_ui::TabDialog>,
@@ -1698,6 +1701,7 @@ impl SheetsView {
             busy_focus: cx.focus_handle(),
             chart_tab: None,
             pls: Default::default(),
+            stats: Default::default(),
             tab_dialog: None,
             move_chart: None,
             insert_slicer: None,
@@ -2800,12 +2804,13 @@ impl SheetsView {
             self.save_as(&SaveAs, window, cx);
             return;
         };
-        // A CSV (or .ods, .xls…) would leave the PLS-SEM models out: save
-        // as a workbook that keeps them instead.
+        // A CSV (or .ods, .xls…) would leave the PLS-SEM models and the
+        // statistics output out: save as a workbook that keeps them instead.
         if self.drops_pls_models(&target, cx) {
-            self.status =
-                i18n::t("This file type can't keep PLS-SEM models: save the workbook as .xlsx")
-                    .into();
+            self.status = i18n::t(
+                "This file type can't keep PLS-SEM models or statistics output: save the workbook as .xlsx",
+            )
+            .into();
             cx.notify();
             self.save_as_task(window, cx).detach();
             return;
@@ -2816,21 +2821,18 @@ impl SheetsView {
         self.start_save(target, false, window, cx);
     }
 
-    /// The workbook has PLS-SEM models and `path`'s format can't hold them
-    /// (only .xlsx and .xlsm keep their custom XML part).
+    /// The workbook has PLS-SEM models or statistics output and `path`'s
+    /// format can't hold them (only .xlsx and .xlsm keep their custom XML
+    /// parts).
     pub(crate) fn drops_pls_models(&self, path: &std::path::Path, cx: &App) -> bool {
         let keeps = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("xlsm"));
+        let book = &self.table.read(cx).delegate().book;
         !keeps
-            && self
-                .table
-                .read(cx)
-                .delegate()
-                .book
-                .pls_models()
-                .is_ok_and(|m| !m.is_empty())
+            && (book.pls_models().is_ok_and(|m| !m.is_empty())
+                || book.stats_output().is_ok_and(|o| o.is_some()))
     }
 
     fn save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
@@ -2998,12 +3000,14 @@ impl SheetsView {
         let add_view = cx.entity().downgrade();
         let pls_shown = self.pls.shown;
         let pls_tabs = self.render_pls_tabs(cx);
+        let stats_tab = self.render_stats_tab(cx);
+        let stats_shown = self.stats.shown;
         h_flex()
             .gap(SPACE_1)
             .children(tabs.into_iter().enumerate().map(|(i, (tab, name, color))| {
                 let view = cx.entity().downgrade();
                 let menu_view = view.clone();
-                let selected = tab == active && pls_shown.is_none();
+                let selected = tab == active && pls_shown.is_none() && !stats_shown;
                 let id = match tab {
                     Tab::Sheet(ix) => ElementId::from(("sheet-tab", ix as usize)),
                     Tab::Chart(k) => ElementId::from(("chart-sheet-tab", k)),
@@ -3077,6 +3081,7 @@ impl SheetsView {
                     .into_any_element()
             }))
             .children(pls_tabs)
+            .children(stats_tab)
             // Insert Worksheet, after the sheet shown (Excel's + button).
             .child(
                 Button::new("sheet-tab-add")
@@ -3156,8 +3161,10 @@ impl Render for SheetsView {
             self.bench_step(window, cx);
         }
         self.pls_ensure(window, cx);
+        self.stats_ensure(cx);
         let pls_view = self.shown_pls();
-        let grid_shown = chart_sheet.is_none() && pls_view.is_none();
+        let stats_shown = self.stats.shown && pls_view.is_none();
+        let grid_shown = chart_sheet.is_none() && pls_view.is_none() && !stats_shown;
         self.apply_pending_chart(window, cx);
         self.sync_web_soon(window, cx);
         let web_bar = self.render_web_bar(cx);
@@ -3212,6 +3219,15 @@ impl Render for SheetsView {
             })
             .when_some(pls_view, |root, v| {
                 root.child(div().flex_1().min_h_0().w_full().child(v))
+            })
+            .when(stats_shown, |root| {
+                root.child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .child(self.render_stats_output(cx)),
+                )
             })
             .when(grid_shown, |root| {
                 root.child({
@@ -3384,6 +3400,9 @@ impl Render for SheetsView {
             .children(self.render_alert(cx))
             .children(self.render_sort_panel(cx))
             .children(self.render_custom_lists(cx))
+            .children(self.render_stats_dialog(cx))
+            .children(self.render_recode_dialog(cx))
+            .children(self.render_score_dialog(cx))
             .children(self.render_macros_dialog(cx))
             .children(self.render_macro_dialog(cx))
             .children(self.render_filter_menu(cx))

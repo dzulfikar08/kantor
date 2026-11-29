@@ -4341,6 +4341,7 @@ dependencies = [
  "kantor_pdf",
  "kantor_pls",
  "kantor_sandbox",
+ "kantor_stats",
  "kantor_theme",
  "kantor_ui",
  "kantor_update",
@@ -4609,6 +4610,14 @@ dependencies = [
  "spellbook",
  "sys-locale",
  "tempfile",
+]
+
+[[package]]
+name = "kantor_stats"
+version = "0.30.2"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7769,12 +7778,15 @@ dependencies = [
  "image",
  "kantor_core",
  "kantor_mem",
+ "kantor_numfmt",
  "kantor_ooxml",
  "kantor_pls",
  "kantor_script",
  "kantor_spell",
+ "kantor_stats",
  "kantor_ui",
  "log",
+ "serde",
  "serde_json",
  "sheets_engine",
  "sheets_pdf",
