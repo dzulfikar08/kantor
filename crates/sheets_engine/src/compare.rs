@@ -1466,18 +1466,19 @@ fn compare_objects(
         &mut out,
     );
 
+    // Where the notes are now (moved with edited rows, Kantor's edits in).
     let old_notes: Vec<(String, String)> = old
-        .notes(os)
-        .into_iter()
+        .notes_now(os)
+        .values()
         .map(|n| {
             let at = place(n.row, n.col).unwrap_or((n.row, n.col));
-            (cell_name(at.0, at.1), n.text)
+            (cell_name(at.0, at.1), n.text.clone())
         })
         .collect();
     let new_notes: Vec<(String, String)> = new
-        .notes(ns)
-        .into_iter()
-        .map(|n| (cell_name(n.row, n.col), n.text))
+        .notes_now(ns)
+        .values()
+        .map(|n| (cell_name(n.row, n.col), n.text.clone()))
         .collect();
     diff(ObjectKind::Note, old_notes, new_notes, &mut out);
     out

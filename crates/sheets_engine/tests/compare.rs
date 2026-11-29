@@ -203,17 +203,17 @@ fn a_style_change() {
 #[test]
 fn a_defined_name_change() {
     let mut old = base();
-    old.set_defined_name("Rate", None, "0.1").unwrap();
+    old.set_defined_name("Rate", None, "Sheet1!$B$2").unwrap();
     old.set_defined_name("Gone", None, "Sheet1!$A$1").unwrap();
     let mut new = base();
-    new.set_defined_name("Rate", None, "0.2").unwrap();
+    new.set_defined_name("Rate", None, "Sheet1!$B$3").unwrap();
     new.set_defined_name("Fresh", None, "Sheet1!$B$1").unwrap();
     let d = compare::compare(&old, &new);
     let find = |n: &str| d.names.iter().find(|c| c.name == n).unwrap();
     let rate = find("Rate");
     assert_eq!(rate.kind, ChangeKind::Changed);
-    assert_eq!(rate.old_formula.as_deref(), Some("0.1"));
-    assert_eq!(rate.new_formula.as_deref(), Some("0.2"));
+    assert_eq!(rate.old_formula.as_deref(), Some("Sheet1!$B$2"));
+    assert_eq!(rate.new_formula.as_deref(), Some("Sheet1!$B$3"));
     assert_eq!(find("Gone").kind, ChangeKind::Removed);
     assert_eq!(find("Fresh").kind, ChangeKind::Added);
     assert_eq!(d.names.len(), 3);
