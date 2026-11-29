@@ -297,10 +297,17 @@ fn doc_table(t: &OutTable, caption: &str) -> Value {
     let align: Vec<&str> = (0..n)
         .map(|j| if t.words(j) { "left" } else { "right" })
         .collect();
+    // Column weights from the texts' widths, so narrow number columns
+    // leave room for the labels.
+    let weights: Vec<u32> = super::render::widths(t)
+        .iter()
+        .map(|w| (w / 10.0).round().max(3.0) as u32)
+        .collect();
     let mut v = json!({
         "type": "table",
         "caption": caption,
         "look": "rules",
+        "columns": weights,
         "header": header,
         "header_rows": t.header.len().max(1),
         "rows": rows,

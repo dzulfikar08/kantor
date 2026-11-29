@@ -224,6 +224,63 @@ impl OutTable {
     }
 }
 
+/// Roughly how wide `s` is at the tables' font size.
+pub fn text_w(s: &str) -> f32 {
+    s.chars().count() as f32 * 7.2
+}
+
+/// Column widths for `table`: label columns as wide as their text, value
+/// columns as their values or their head's longest word (heads wrap).
+pub fn widths(table: &OutTable) -> Vec<f32> {
+    let n = table.cols();
+    let mut w = vec![0f32; n];
+    for row in &table.rows {
+        for (j, c) in row.iter().enumerate().take(n) {
+            w[j] = w[j].max(text_w(&c.text));
+        }
+    }
+    let leaf = table.header_grid();
+    for (j, wj) in w.iter_mut().enumerate() {
+        let head = leaf
+            .last()
+            .and_then(|r| r.get(j))
+            .cloned()
+            .unwrap_or_default();
+        let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
+        if j < table.stub {
+            *wj = wj.max(word).clamp(40.0, 320.0) + 20.0;
+        } else {
+            *wj = wj.max(word).max(text_w(&head).min(84.0)).clamp(36.0, 170.0) + 20.0;
+        }
+    }
+    // A head over several columns (or over one, above the last row) wider
+    // than its columns widens them; it may wrap onto two lines.
+    let last = table.header.len().saturating_sub(1);
+    for row in &table.header[..last] {
+        let mut j = 0;
+        for head in row {
+            let span = head.span.max(1);
+            if !head.text.is_empty() && j + span <= n {
+                let have: f32 = w[j..j + span].iter().sum();
+                let word = head
+                    .text
+                    .split_whitespace()
+                    .map(text_w)
+                    .fold(0f32, f32::max);
+                let need = word.max(text_w(&head.text) / 2.0).min(320.0) + 18.0;
+                if need > have {
+                    let extra = (need - have) / span as f32;
+                    for x in &mut w[j..j + span] {
+                        *x += extra;
+                    }
+                }
+            }
+            j += span;
+        }
+    }
+    w
+}
+
 /// An interpretation line; `ok`: the test came out as hoped (an assumption
 /// met, an item valid, an effect significant), `None` when neutral.
 #[derive(Clone, Debug, PartialEq)]

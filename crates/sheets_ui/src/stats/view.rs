@@ -15,66 +15,9 @@ use gpui_kit::*;
 use kantor_ui::i18n::{t, tf};
 use kantor_ui::{metrics::*, tokens};
 
-use super::render::{Flag, OutTable, Rendered};
+use super::render::{Flag, OutTable, Rendered, text_w, widths};
 use super::report::clean_title;
 use crate::SheetsView;
-
-/// Roughly how wide `s` is at the tables' font size.
-fn text_w(s: &str) -> f32 {
-    s.chars().count() as f32 * 7.2
-}
-
-/// Column widths for `table`: label columns as wide as their text, value
-/// columns as their values or their head's longest word (heads wrap).
-fn widths(table: &OutTable) -> Vec<f32> {
-    let n = table.cols();
-    let mut w = vec![0f32; n];
-    for row in &table.rows {
-        for (j, c) in row.iter().enumerate().take(n) {
-            w[j] = w[j].max(text_w(&c.text));
-        }
-    }
-    let leaf = table.header_grid();
-    for (j, wj) in w.iter_mut().enumerate() {
-        let head = leaf
-            .last()
-            .and_then(|r| r.get(j))
-            .cloned()
-            .unwrap_or_default();
-        let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
-        if j < table.stub {
-            *wj = wj.max(word).clamp(40.0, 320.0) + 20.0;
-        } else {
-            *wj = wj.max(word).max(text_w(&head).min(84.0)).clamp(36.0, 170.0) + 20.0;
-        }
-    }
-    // A head over several columns (or over one, above the last row) wider
-    // than its columns widens them; it may wrap onto two lines.
-    let last = table.header.len().saturating_sub(1);
-    for row in &table.header[..last] {
-        let mut j = 0;
-        for head in row {
-            let span = head.span.max(1);
-            if !head.text.is_empty() && j + span <= n {
-                let have: f32 = w[j..j + span].iter().sum();
-                let word = head
-                    .text
-                    .split_whitespace()
-                    .map(text_w)
-                    .fold(0f32, f32::max);
-                let need = word.max(text_w(&head.text) / 2.0).min(320.0) + 18.0;
-                if need > have {
-                    let extra = (need - have) / span as f32;
-                    for x in &mut w[j..j + span] {
-                        *x += extra;
-                    }
-                }
-            }
-            j += span;
-        }
-    }
-    w
-}
 
 impl SheetsView {
     /// The Output tab in the sheet tab bar (when there is output).
