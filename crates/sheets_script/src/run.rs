@@ -431,6 +431,18 @@ pub trait MacroUi {
 
     /// The form [`MacroUi::form_event`] was showing is closed.
     fn form_closed(&mut self, _name: &str) {}
+
+    /// `Range.AutoFit` on columns: the width (pixels at 100 %) each of
+    /// `cells` needs, measured as the window's grid draws it, so a macro
+    /// fits a column exactly as a double click on its edge does. `None`:
+    /// no window, and the run measures with the fonts installed.
+    fn fit_widths(
+        &mut self,
+        _cells: Vec<sheets_engine::ColumnFitCell>,
+        _default_font_size: i32,
+    ) -> Option<Vec<f64>> {
+        None
+    }
 }
 
 /// Another workbook open in the window.

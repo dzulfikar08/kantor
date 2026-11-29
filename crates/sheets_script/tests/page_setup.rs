@@ -308,3 +308,81 @@ fn autofit_columns_of_a_range_look_only_at_its_rows() {
     ok(&outcome);
     assert!(long.column_width(0, 0) > short + 50.0);
 }
+
+/// A window that measures each cell 10 px per character, and lists what it
+/// was asked to measure.
+struct TenPerChar {
+    seen: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+}
+
+impl sheets_script::MacroUi for TenPerChar {
+    fn msg_box(
+        &mut self,
+        book: Workbook,
+        _view: sheets_script::View,
+        _req: &sheets_script::MsgBoxRequest,
+    ) -> (Workbook, Result<i32, kantor_script::ScriptError>) {
+        (book, Ok(1))
+    }
+
+    fn input_box(
+        &mut self,
+        book: Workbook,
+        _view: sheets_script::View,
+        _req: &sheets_script::InputBoxRequest,
+    ) -> (Workbook, Result<Option<String>, kantor_script::ScriptError>) {
+        (book, Ok(None))
+    }
+
+    fn fit_widths(
+        &mut self,
+        cells: Vec<sheets_engine::ColumnFitCell>,
+        _default_font_size: i32,
+    ) -> Option<Vec<f64>> {
+        let mut seen = self.seen.borrow_mut();
+        seen.extend(cells.iter().map(|c| c.text.clone()));
+        Some(
+            cells
+                .iter()
+                .map(|c| c.text.chars().count() as f64 * 10.0 + 0.4)
+                .collect(),
+        )
+    }
+}
+
+#[test]
+fn autofit_measures_with_the_window_and_counts_formula_totals() {
+    // In the app a macro's AutoFit is measured by the window, as the grid
+    // draws the cells (the UI font, bold totals): the total row written by
+    // the same macro is measured with its formatted value.
+    let code = r##"
+Sub Fit()
+    Range("B1").Value = "Sales"
+    Range("B2").Value = 900
+    Range("B3").Value = 930
+    Range("B4").Formula = "=SUM(B2:B3)"
+    Range("B4").Font.Bold = True
+    Range("B2:B4").NumberFormat = "#,##0.00"
+    Columns("A:C").AutoFit
+End Sub
+"##;
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let ui = TenPerChar { seen: seen.clone() };
+    let mut engine = sheets_script::MacroEngine::new(project(code));
+    let (book, outcome) = engine.run(
+        Workbook::new_empty().unwrap(),
+        "Fit",
+        sheets_script::View::default(),
+        Box::new(ui),
+        &sheets_script::RunOptions::default(),
+    );
+    ok(&outcome);
+    let seen = seen.borrow();
+    assert!(seen.contains(&"1,830.00".to_owned()), "{seen:?}");
+    // The widest, "1,830.00", 8 characters: 80.4 rounded up.
+    let w = book.column_width(0, 1);
+    assert!((w - 81.0).abs() < 1.0, "{w}");
+    // Empty columns keep their width.
+    let default = Workbook::new_empty().unwrap().column_width(0, 0);
+    assert_eq!(book.column_width(0, 0), default);
+}

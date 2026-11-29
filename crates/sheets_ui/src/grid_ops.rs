@@ -20,7 +20,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_ui::i18n::{t, tf, tk};
 use kantor_ui::metrics::*;
-use sheets_engine::{CellRange, Fill, Step, Workbook, cell_name};
+use sheets_engine::{CellRange, ColumnFitCell, Fill, Step, Workbook, cell_name};
 
 use crate::calc::Job;
 use crate::{GRID_CONTEXT, SheetsView};
@@ -191,8 +191,40 @@ pub(crate) fn fit_width(
     cx: &App,
 ) -> Option<Pixels> {
     let default_font_size = book.default_font_size();
+    fit_width_with(
+        book,
+        sheet,
+        col,
+        measurer(default_font_size, fonts, window, cx),
+    )
+}
+
+/// The widths a macro's `Range.AutoFit` gives `cells`, one each, measured
+/// as [`fit_width`] measures them (the column takes the widest, rounded
+/// up), so a macro fits a column exactly as a double click on its edge.
+pub(crate) fn cell_fit_widths(
+    cells: &[ColumnFitCell],
+    default_font_size: i32,
+    fonts: &mut crate::look::FontCache,
+    window: &Window,
+    cx: &App,
+) -> Vec<f64> {
+    let mut measure = measurer(default_font_size, fonts, window, cx);
+    cells
+        .iter()
+        .map(|c| f64::from(f32::from(cell_width(c, &mut measure))))
+        .collect()
+}
+
+/// Measures a cell's text in the font and size the grid draws it in.
+fn measurer<'a>(
+    default_font_size: i32,
+    fonts: &'a mut crate::look::FontCache,
+    window: &'a Window,
+    cx: &'a App,
+) -> impl FnMut(&str, &sheets_engine::CellStyle) -> Pixels + 'a {
     let base = window.text_style();
-    fit_width_with(book, sheet, col, |text, style| {
+    move |text, style| {
         // Uncapped by the row: a large font in a short row is drawn smaller,
         // and the width then has room to spare.
         let size = crate::look::text_size(style, default_font_size, FONT_BODY, px(10_000.));
@@ -210,7 +242,19 @@ pub(crate) fn fit_width(
             .text_system()
             .shape_line(text.to_owned().into(), size, &[run], None)
             .width
-    })
+    }
+}
+
+/// The width one cell needs: its text on one line, its indent, the cell
+/// padding and the gridline.
+fn cell_width(
+    cell: &ColumnFitCell,
+    measure: &mut impl FnMut(&str, &sheets_engine::CellStyle) -> Pixels,
+) -> Pixels {
+    let text = cell.text.replace('\n', " ");
+    // Excel's indent step, as the grid draws it (see `look::Content`).
+    let indent = FONT_BODY * 1.5 * cell.style.indent.min(250) as f32;
+    measure(&text, &cell.style) + indent + SPACE_3 * 2. + GRID_LINE
 }
 
 /// [`fit_width`] with the text measured by `measure` (text, the style it
@@ -226,14 +270,12 @@ pub(crate) fn fit_width_with(
     if cells.is_empty() {
         return None;
     }
-    let mut widest = px(0.);
-    for cell in cells.into_iter().take(FIT_MAX_CELLS) {
-        let text = cell.text.replace('\n', " ");
-        // Excel's indent step, as the grid draws it (see `look::Content`).
-        let indent = FONT_BODY * 1.5 * cell.style.indent.min(250) as f32;
-        widest = widest.max(measure(&text, &cell.style) + indent);
-    }
-    Some((widest + SPACE_3 * 2. + GRID_LINE).ceil())
+    let widest = cells
+        .iter()
+        .take(FIT_MAX_CELLS)
+        .map(|cell| cell_width(cell, &mut measure))
+        .fold(px(0.), |a, b| a.max(b));
+    Some(widest.ceil())
 }
 
 impl SheetsView {

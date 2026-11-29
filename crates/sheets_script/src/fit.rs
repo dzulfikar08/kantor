@@ -1,12 +1,15 @@
 //! `Range.AutoFit` (columns and rows) and `Range.RemoveDuplicates`.
 //!
-//! AutoFit measures the text with the cells' own fonts, headless, through
+//! Column AutoFit in the app asks the window to measure
+//! ([`crate::MacroUi::fit_widths`]): the cells as its grid draws them (the
+//! default font in the UI font, at the grid's size and padding), so a
+//! macro fits a column exactly as a double click on its edge does and no
+//! number it fits shows `####`. Without a window (a headless run), and for
+//! row heights, the text is measured with the cells' own fonts through
 //! `sheets_pdf`'s shaper (parley over the fonts installed, with the metric
 //! twins Carlito / Liberation for Calibri / Arial…): the widths and heights
-//! Excel gives at 96 dpi, the way PDF export fits rows. The app's own
-//! Autofit measures with the window's text system instead, so the two can
-//! differ by a few pixels; where neither the font nor a twin is installed,
-//! a fallback font is measured.
+//! Excel gives at 96 dpi, the way PDF export fits rows; where neither the
+//! font nor a twin is installed, a fallback font is measured.
 //!
 //! RemoveDuplicates moves the kept rows up inside the range with their
 //! formats (`Workbook::copy_cells`, as Copy and Paste), then clears the rows
@@ -16,7 +19,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use kantor_script::{ScriptError, Value};
-use sheets_engine::{CellRange, CellStyle, RowHeight};
+use sheets_engine::{CellRange, CellStyle, ColumnFitCell, RowHeight};
 use sheets_pdf::{FontKey, Shaper};
 
 use crate::range::{Mode, RangeObj};
@@ -121,17 +124,57 @@ pub fn autofit_columns(
     let default_name = book.default_font_name();
     let indent_px = scale.digit_px * 10.0 / 7.0;
     let max_px = scale.px(255.0);
-    let mut widths = Vec::new();
+    let default_size = book.default_font_size();
+    let mut columns: Vec<(u32, Vec<ColumnFitCell>)> = Vec::new();
     for col in cols.0..=last {
-        let cells = book.column_fit_cells(idx, col);
-        let widest = with_shaper(|sh| {
-            let mut widest: Option<f64> = None;
-            for cell in cells
-                .iter()
-                .filter(|c| within.is_none_or(|(top, bottom)| (top..=bottom).contains(&c.row)))
-                .take(FIT_MAX_CELLS)
-            {
-                let font = font_of(&cell.style, &default_name);
+        let cells: Vec<ColumnFitCell> = book
+            .column_fit_cells(idx, col)
+            .into_iter()
+            .filter(|c| within.is_none_or(|(top, bottom)| (top..=bottom).contains(&c.row)))
+            .take(FIT_MAX_CELLS)
+            .collect();
+        if !cells.is_empty() {
+            columns.push((col, cells));
+        }
+    }
+    // The window measures every cell at once, as its grid draws them;
+    // without one (a headless run) the fonts installed are measured.
+    let all: Vec<ColumnFitCell> = columns
+        .iter()
+        .flat_map(|(_, c)| c.iter().cloned())
+        .collect();
+    let measured = if all.is_empty() {
+        None
+    } else {
+        let n = all.len();
+        s.ui.borrow_mut()
+            .fit_widths(all, default_size)
+            .filter(|ws| ws.len() == n)
+    };
+    let mut widths = Vec::new();
+    let mut at = 0;
+    for (col, cells) in &columns {
+        let widest = match &measured {
+            Some(ws) => ws[at..at + cells.len()].iter().copied().reduce(f64::max),
+            None => headless_widest(cells, &default_name, indent_px),
+        };
+        at += cells.len();
+        if let Some(px) = widest {
+            widths.push((*col, px.ceil().min(max_px)));
+        }
+    }
+    book.set_column_widths(idx, &widths).map_err(engine)?;
+    Ok(())
+}
+
+/// The widest of `cells` measured headless (`sheets_pdf`'s shaper), in
+/// pixels with padding and gridline.
+fn headless_widest(cells: &[ColumnFitCell], default_name: &str, indent_px: f64) -> Option<f64> {
+    with_shaper(|sh| {
+        cells
+            .iter()
+            .map(|cell| {
+                let font = font_of(&cell.style, default_name);
                 // Wrapped text: its longest line; otherwise one line.
                 let text_pt = if cell.style.wrap {
                     cell.text
@@ -141,19 +184,12 @@ pub fn autofit_columns(
                 } else {
                     sh.line(&cell.text, &font).width
                 };
-                let px = (f64::from(text_pt) + 2.0 * PAD_X) * PX_PER_PT
+                (f64::from(text_pt) + 2.0 * PAD_X) * PX_PER_PT
                     + f64::from(cell.style.indent.min(250)) * indent_px
-                    + 1.0;
-                widest = Some(widest.map_or(px, |w: f64| w.max(px)));
-            }
-            widest
-        });
-        if let Some(px) = widest {
-            widths.push((col, px.ceil().min(max_px)));
-        }
-    }
-    book.set_column_widths(idx, &widths).map_err(engine)?;
-    Ok(())
+                    + 1.0
+            })
+            .reduce(f64::max)
+    })
 }
 
 /// Fit the heights of rows `rows` (inclusive, 0-based) of sheet `sheet`

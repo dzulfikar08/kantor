@@ -85,6 +85,12 @@ pub(crate) enum ToUi {
     },
     /// A UserForm closed.
     FormClosed(String),
+    /// Measure cells for `Range.AutoFit` as the grid draws them.
+    Fit {
+        cells: Vec<sheets_engine::ColumnFitCell>,
+        default_font_size: i32,
+        reply: mpsc::Sender<Vec<f64>>,
+    },
     Done {
         book: Workbook,
         outcome: sheets_script::RunOutcome,
@@ -242,6 +248,22 @@ impl MacroUi for ChannelUi {
         let (reply, answer) = mpsc::channel();
         self.tx.send(ToUi::Lend { id, reply }).ok()?;
         answer.recv().ok().flatten()
+    }
+
+    fn fit_widths(
+        &mut self,
+        cells: Vec<sheets_engine::ColumnFitCell>,
+        default_font_size: i32,
+    ) -> Option<Vec<f64>> {
+        let (reply, answer) = mpsc::channel();
+        self.tx
+            .send(ToUi::Fit {
+                cells,
+                default_font_size,
+                reply,
+            })
+            .ok()?;
+        answer.recv().ok()
     }
 
     fn allow_path(
@@ -515,6 +537,23 @@ impl SheetsView {
                 }
             }
             ToUi::FormClosed(name) => self.form_gone(&name),
+            ToUi::Fit {
+                cells,
+                default_font_size,
+                reply,
+            } => {
+                let widths = self.table.update(cx, |table, cx| {
+                    let grid = table.delegate_mut();
+                    crate::grid_ops::cell_fit_widths(
+                        &cells,
+                        default_font_size,
+                        &mut grid.fonts,
+                        window,
+                        cx,
+                    )
+                });
+                let _ = reply.send(widths);
+            }
             ToUi::Ask {
                 book,
                 view,
