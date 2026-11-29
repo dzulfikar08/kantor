@@ -9,6 +9,19 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ## [Unreleased]
 
+## [0.30.2] - 2026-11-29
+
+### Fixed
+
+- **Sheets: shapes and groups turned by 90° are drawn upright again** ([#3](https://github.com/dzulfikar08/kantor/issues/3)).
+  Excel saves an object turned by more than 45° and less than 135° (or 225° to 315°) in its box turned a quarter;
+  Kantor turned it a second time, so a shape turned 90° lay flat, squeezed into the wrong box. Shapes, text boxes and
+  groups now look as they do in Excel, on screen and in print.
+- **Sheets: turned and flipped pictures** are drawn turned and flipped (they were always drawn upright), on screen, in
+  print, and in sheets copied with Move or Copy.
+- **Sheets: turned shapes from .ods files** are placed the way Excel places them, so they also look right in Excel
+  after saving as .xlsx.
+
 ## [0.30.1] - 2026-11-29
 
 ### Added
@@ -2757,7 +2770,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.30.1...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...HEAD
+[0.30.2]: https://github.com/dzulfikar08/kantor/compare/v0.30.1...v0.30.2
 [0.30.1]: https://github.com/dzulfikar08/kantor/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/dzulfikar08/kantor/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/dzulfikar08/kantor/compare/v0.28.1...v0.29.0
