@@ -28,11 +28,19 @@ USAGE:
                                           one, or `newest`) to OUT
   kantor history forget FILE              delete the history of FILE's document
   kantor history docs [--json]            every document with a history
+  kantor history import DIR [--apply] [--recursive] [--json]
+                                          group the copies in DIR (Proposal.docx,
+                                          Proposal_v2.docx, Proposal FINAL (1).docx…)
+                                          into documents and show the plan; with
+                                          --apply, add them as versions (the
+                                          files themselves are never changed)
 
   KANTOR_DATA_DIR moves the data directory (tests, portable installs).";
 
 struct Opts {
     json: bool,
+    apply: bool,
+    recursive: bool,
     name: Option<String>,
     to: Option<PathBuf>,
     rest: Vec<String>,
@@ -41,6 +49,8 @@ struct Opts {
 fn parse(args: &[OsString]) -> Result<Opts, String> {
     let mut o = Opts {
         json: false,
+        apply: false,
+        recursive: false,
         name: None,
         to: None,
         rest: Vec::new(),
@@ -49,6 +59,8 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--json" => o.json = true,
+            "--apply" => o.apply = true,
+            "--recursive" | "-r" => o.recursive = true,
             "--name" => o.name = Some(it.next().ok_or("--name needs a name")?),
             "--to" => o.to = Some(it.next().ok_or("--to needs a file")?.into()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
@@ -86,6 +98,11 @@ pub fn main(args: &[OsString]) -> i32 {
         ("save", Some(f)) => save(&store, f, &opts),
         ("restore", Some(f)) => restore(&store, f, &opts),
         ("forget", Some(f)) => forget(&store, f),
+        ("import", Some(d)) => import(&store, d, &opts),
+        ("import", None) => {
+            eprintln!("kantor history import: give a folder\n\n{USAGE}");
+            return 2;
+        }
         ("list" | "show" | "save" | "restore" | "forget", None) => {
             eprintln!("kantor history {cmd}: give a FILE\n\n{USAGE}");
             return 2;
@@ -431,5 +448,90 @@ fn forget(store: &Store, file: &Path) -> Result<()> {
         m.title,
         m.versions.len()
     );
+    Ok(())
+}
+
+fn import(store: &Store, dir: &Path, opts: &Opts) -> Result<()> {
+    use kantor_history::import::{self, App, FileStatus};
+    if !dir.is_dir() {
+        bail!("{} isn't a folder", dir.display());
+    }
+    let plan = import::plan(
+        store,
+        dir,
+        import::Options {
+            recursive: opts.recursive,
+        },
+    )?;
+    let applied = if opts.apply {
+        Some(import::apply(store, &plan, None)?)
+    } else {
+        None
+    };
+    if opts.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "plan": plan,
+                "applied": applied,
+            }))?
+        );
+        return Ok(());
+    }
+    if plan.groups.is_empty() {
+        println!(
+            "No documents with more than one version found in {}.",
+            dir.display()
+        );
+    }
+    for g in &plan.groups {
+        let app = match g.app {
+            App::Docs => "Docs",
+            App::Sheets => "Sheets",
+            App::Slides => "Slides",
+        };
+        let history = if g.existing_versions > 0 {
+            format!("adds to a history of {} versions", g.existing_versions)
+        } else {
+            "new history".to_owned()
+        };
+        println!("{} ({app}, {} files, {history})", g.title, g.files.len());
+        for (i, f) in g.files.iter().enumerate() {
+            let note = match &f.status {
+                FileStatus::New => String::new(),
+                FileStatus::AlreadyKept => "  (already in the history)".to_owned(),
+                FileStatus::SameAs(of) => format!("  (same as {of})"),
+            };
+            println!("  {:>2}. {}  {}{note}", i + 1, local_time(f.time), f.name);
+        }
+        println!();
+    }
+    if !plan.skipped.is_empty() {
+        println!("Left out:");
+        for s in &plan.skipped {
+            println!("  {}: {}", s.name, s.reason.text());
+        }
+        println!();
+    }
+    match applied {
+        None if !plan.groups.is_empty() => {
+            println!("Nothing was changed. Run again with --apply to add these versions.")
+        }
+        None => {}
+        Some(done) => {
+            for a in done {
+                println!(
+                    "{}: {} versions added{}.",
+                    a.title,
+                    a.added,
+                    if a.already > 0 {
+                        format!(", {} already kept", a.already)
+                    } else {
+                        String::new()
+                    }
+                );
+            }
+        }
+    }
     Ok(())
 }

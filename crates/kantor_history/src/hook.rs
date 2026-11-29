@@ -159,10 +159,33 @@ impl HistoryHook {
                 // Only a stamp this process wrote to this very path; a
                 // stamp found on disk alone may be a different document the
                 // user is saving over.
-                let w = lock(&self.inner.written).get(path).cloned()?;
-                (disk.as_ref() == Some(&w)).then_some(w)
+                if let Some(w) = lock(&self.inner.written).get(path).cloned() {
+                    return (disk.as_ref() == Some(&w)).then_some(w);
+                }
+                if disk.is_some() {
+                    return None;
+                }
+                self.imported(path)
             }
         }
+    }
+}
+
+impl HistoryHook {
+    /// An unstamped file on disk whose bytes are a version in the store
+    /// (imported from a folder, `import`): its first save in Kantor
+    /// continues that history instead of starting a new one.
+    fn imported(&self, path: &Path) -> Option<Stamp> {
+        let bytes = std::fs::read(path).ok()?;
+        let (m, v) = self.inner.store.find_sha(&id::sha256(&bytes)).ok()??;
+        Some(Stamp {
+            lineage: m.lineage,
+            chain: vec![stamp::Link {
+                version: v.id,
+                parent: v.parent,
+                day: id::day_of(v.time),
+            }],
+        })
     }
 }
 

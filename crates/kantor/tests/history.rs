@@ -390,3 +390,168 @@ fn diff_command_slides() {
         String::from_utf8_lossy(&o.stdout)
     );
 }
+
+#[test]
+fn import_folder_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let pile = dir.path().join("Kiriman");
+    std::fs::create_dir(&pile).unwrap();
+    let put = |rel: &str, name: &str, days_ago: u64| {
+        let path = pile.join(name);
+        std::fs::copy(corpus(rel), &path).unwrap();
+        let t = std::time::SystemTime::now() - Duration::from_secs(days_ago * 86_400);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+        path
+    };
+    put("docx/report.docx", "Proposal.docx", 6);
+    put("docx/report.docx", "Copy of Proposal - fix.docx", 1);
+    put("xlsx/03_number_formats.xlsx", "Anggaran 2025.xlsx", 5);
+    put("xlsx/02_multi_sheet.xlsx", "Anggaran 2026.xlsx", 4);
+    put("xlsx/01_formulas.xlsx", "Anggaran 2026 FINAL (1).xlsx", 2);
+    // Other versions: the same package with one more part (another
+    // program's edit), so their bytes differ.
+    for (name, extra, days) in [
+        ("Proposal_v2.docx", "word/kantor-test-a.xml", 4),
+        (
+            "Proposal_FINAL_revisi (1).docx",
+            "word/kantor-test-b.xml",
+            3,
+        ),
+    ] {
+        let path = put("docx/report.docx", name, days);
+        let bytes = std::fs::read(&path).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..zip.len() {
+            out.raw_copy_file(zip.by_index_raw(i).unwrap()).unwrap();
+        }
+        out.start_file(extra, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        let bytes = out.finish().unwrap().into_inner();
+        std::fs::write(&path, &bytes).unwrap();
+        let t = std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+    }
+    std::fs::write(pile.join("catatan.txt"), b"x").unwrap();
+    let before: Vec<(PathBuf, Vec<u8>)> = std::fs::read_dir(&pile)
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            let b = std::fs::read(&p).unwrap();
+            (p, b)
+        })
+        .collect();
+    let pile_s = pile.to_str().unwrap();
+
+    // The plan: nothing written.
+    let (ok, text) = cli(&data, &["import", pile_s, "--json"]);
+    assert!(ok, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let groups = v["plan"]["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2, "{text}");
+    let names = |g: &serde_json::Value| -> Vec<String> {
+        g["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let docs_group = groups.iter().find(|g| g["app"] == "docs").unwrap();
+    assert_eq!(
+        names(docs_group),
+        [
+            "Proposal.docx",
+            "Proposal_v2.docx",
+            "Proposal_FINAL_revisi (1).docx",
+            "Copy of Proposal - fix.docx",
+        ]
+    );
+    assert_eq!(docs_group["files"][3]["status"]["status"], "same_as");
+    let sheets_group = groups.iter().find(|g| g["app"] == "sheets").unwrap();
+    assert_eq!(
+        names(sheets_group),
+        ["Anggaran 2026.xlsx", "Anggaran 2026 FINAL (1).xlsx"],
+        "a different year is a different document"
+    );
+    let skipped: Vec<&str> = v["plan"]["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert!(skipped.contains(&"Anggaran 2025.xlsx"), "{skipped:?}");
+    assert!(skipped.contains(&"catatan.txt"), "{skipped:?}");
+    assert!(v["applied"].is_null());
+    assert!(!data.join("history").join("docs").exists());
+
+    let (ok, text) = cli(&data, &["import", pile_s]);
+    assert!(ok && text.contains("--apply"), "{text}");
+
+    // Apply.
+    let (ok, text) = cli(&data, &["import", pile_s, "--apply"]);
+    assert!(ok, "{text}");
+    let newest = pile.join("Copy of Proposal - fix.docx");
+    let (ok, text) = cli(&data, &["list", newest.to_str().unwrap(), "--json"]);
+    assert!(ok, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let versions = v["versions"].as_array().unwrap();
+    let labels: Vec<&str> = versions
+        .iter()
+        .map(|x| x["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Proposal.docx",
+            "Proposal_v2.docx",
+            "Proposal_FINAL_revisi (1).docx",
+        ]
+    );
+    assert!(versions.iter().all(|x| x["kind"] == "imported"));
+    // The earliest version comes back byte for byte.
+    let first = versions[0]["id"].as_str().unwrap();
+    let restored = dir.path().join("restored.docx");
+    let (ok, text) = cli(
+        &data,
+        &[
+            "restore",
+            newest.to_str().unwrap(),
+            first,
+            "--to",
+            restored.to_str().unwrap(),
+        ],
+    );
+    assert!(ok, "{text}");
+    assert_eq!(
+        std::fs::read(&restored).unwrap(),
+        std::fs::read(pile.join("Proposal.docx")).unwrap()
+    );
+
+    // Running it again adds nothing; the user's files never changed.
+    let (ok, text) = cli(&data, &["import", pile_s, "--apply", "--json"]);
+    assert!(ok, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(
+        v["applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["added"] == 0),
+        "{text}"
+    );
+    for (p, b) in before {
+        assert_eq!(std::fs::read(&p).unwrap(), b, "{} changed", p.display());
+    }
+}
