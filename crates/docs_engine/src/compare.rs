@@ -645,7 +645,7 @@ fn word_set(doc: &Document, p: &Paragraph) -> Vec<u64> {
         .iter()
         .zip(keys)
         .filter(|(r, _)| {
-            p.text[r.clone()]
+            p.text[r.start..r.end]
                 .chars()
                 .any(|c| c.is_alphanumeric() || c == OBJECT)
         })
@@ -2097,7 +2097,8 @@ impl<'a> Redline<'a> {
     }
 
     fn deleted_para(&mut self, o: usize, cell: Option<CellRef>) -> Paragraph {
-        let op = &self.old.paragraphs[o];
+        let old = self.old;
+        let op = &old.paragraphs[o];
         let rev = self.rev(RevKind::Delete);
         let pieces = self.carry(op, 0..op.text.len(), &rev);
         let mut props = op.props.clone();
