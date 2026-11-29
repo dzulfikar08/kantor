@@ -83,7 +83,7 @@ history/
 
 ### 3. Cloud files
 
-For files opened from Google Drive and OneDrive, the timeline also shows the provider's revisions, listed when the panel opens (Drive `files.revisions.list`, Graph `driveItem/versions`) and downloaded only when opened or compared. A named version on Drive also sets `keepForever` on that revision, so Drive doesn't purge it. Graph has no labels, so the label stays in the local store. Local snapshots are still taken for cloud files, because providers thin revisions on their own schedule. WebDAV servers get local history only: their version APIs are vendor-specific, and ADR 0002 keeps Kantor on plain WebDAV.
+For files opened from Google Drive and OneDrive, the timeline also shows the provider's revisions, listed when the panel opens (Drive `files.revisions.list`, Graph `driveItem/versions`) and downloaded only when opened or compared. A named version on Drive also sets `keepForever` on that revision, so Drive doesn't purge it. Graph has no labels, so the label stays in the local store. Local snapshots are still taken for cloud files, because providers thin revisions on their own schedule. Nextcloud's versions are listed too: its versions folder (`remote.php/dav/versions/{user}/versions/{fileid}`) is read with the same plain `PROPFIND` and `GET` ADR 0002 allows, and a server without it answers 404, which Kantor takes as "keeps no versions". Other WebDAV servers get local history only.
 
 ### 4. Recognising copies that come back
 
