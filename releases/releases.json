@@ -45,6 +45,24 @@
           "type": "feat",
           "en": "The same statistics run from the command line (kantor stats run) and from the stats_run tool for AI assistants, on a workbook, a CSV file or inline data.",
           "id": "Statistik yang sama bisa dijalankan dari command line (kantor stats run) dan dari tool stats_run untuk asisten AI, pada workbook, file CSV, atau data langsung."
+        },
+        {
+          "app": "notes",
+          "type": "feat",
+          "en": "On wide windows a note sits on a page, with the margins beside the text in the same colour as the desk behind pages in Docs.",
+          "id": "Di jendela lebar, catatan tampil seperti halaman, dengan margin di samping teks berwarna sama seperti latar di belakang halaman Docs."
+        },
+        {
+          "app": "notes",
+          "type": "fix",
+          "en": "The Files pane draws only the rows on screen, so big vaults scroll smoothly.",
+          "id": "Panel Files hanya menggambar baris yang terlihat di layar, sehingga vault besar bisa digulir dengan lancar."
+        },
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "The split right and split down buttons in the title bar now show two columns and two rows, so they no longer look like the panel buttons beside them.",
+          "id": "Tombol bagi ke kanan dan bagi ke bawah di bilah judul kini menampilkan dua kolom dan dua baris, sehingga tidak lagi mirip tombol panel di sebelahnya."
         }
       ]
     },
