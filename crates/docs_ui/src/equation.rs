@@ -477,29 +477,35 @@ impl DocsView {
             point(view.origin.x + view.size.width / 2., view.origin.y),
             size(px(0.), SPACE_4),
         );
-        let (a, b) = match target {
-            Some(p) => (
-                p,
-                Position::new(p.para, p.offset + docs_engine::OBJECT.len_utf8()),
-            ),
-            None => (self.sel.head, self.sel.head),
-        };
         let g = self.geometry();
-        let rect = |p: Position| {
-            let c = self.laid.paged.caret(p.para, p.offset)?;
-            let top = g.page_to_screen(c.page, c.x, c.top);
-            Some(Bounds::new(top, size(px(0.), px(c.height * g.zoom))))
-        };
-        let r = match (rect(a), rect(b)) {
-            // Both ends of an equation on one line: the box between them.
-            (Some(r), Some(s)) if (r.top() - s.top()).abs() < px(1.) && s.left() >= r.left() => {
-                Bounds::new(
-                    r.origin,
-                    size(s.left() - r.left(), r.size.height.max(s.size.height)),
-                )
+        let r = match target {
+            // The equation's box.
+            Some(p) => {
+                let page = self.laid.paged.caret(p.para, p.offset).map(|c| c.page);
+                let placed = page.and_then(|page| {
+                    self.laid
+                        .paged
+                        .objects(page)
+                        .into_iter()
+                        .find(|o| o.para == p.para && o.index == p.offset)
+                        .map(|o| (page, o.rect))
+                });
+                match placed {
+                    Some((page, [x, y, w, h])) => Bounds::from_corners(
+                        g.page_to_screen(page, x, y),
+                        g.page_to_screen(page, x + w, y + h),
+                    ),
+                    None => return fallback,
+                }
             }
-            (Some(r), _) | (None, Some(r)) => r,
-            (None, None) => return fallback,
+            None => {
+                let p = self.sel.head;
+                let Some(c) = self.laid.paged.caret(p.para, p.offset) else {
+                    return fallback;
+                };
+                let top = g.page_to_screen(c.page, c.x, c.top);
+                Bounds::new(top, size(px(0.), px(c.height * g.zoom)))
+            }
         };
         if r.bottom() < view.top() || r.top() > view.bottom() {
             return fallback;

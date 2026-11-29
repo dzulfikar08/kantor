@@ -3890,7 +3890,10 @@ impl PagedDocument {
                 if let PositionedLayoutItem::InlineBox(b) = item
                     && pl.objects.get(b.id as usize).is_some_and(|o| o.0 == obj)
                     && ml.body[1] < b.width - 0.5
-                    && (x - (b.x + b.width)).abs() < 0.5
+                    // Past the equation (the zero-width stand-in after the
+                    // box may add a little).
+                    && x > b.x + ml.body[1]
+                    && x < b.x + b.width + 24.0
                 {
                     x = b.x + ml.body[1].max(0.0);
                 }
