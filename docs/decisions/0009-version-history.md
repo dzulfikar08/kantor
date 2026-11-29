@@ -1,6 +1,6 @@
 # 0009: Version history, document lineage and compare
 
-- **Status:** proposed (2026-11-29). Phases 1 and 2 below are the scope of this record; phases 3–5 are listed so the data model leaves room for them, and get their own records.
+- **Status:** proposed (2026-11-29); phases 1 and 2 built on branch `t3/version-history` (see Implementation notes). Phases 1 and 2 below are the scope of this record; phases 3–5 are listed so the data model leaves room for them, and get their own records.
 - **Decides:** how Kantor keeps earlier versions of a document, recognises copies of the same document that come back by email or WhatsApp, and shows what changed between two versions (Docs, Sheets, Slides; Notes and PDF partly, see below).
 
 ## Context
@@ -135,7 +135,20 @@ The UI says *version*, *save version*, *compare*, *restore*, *copy for review*, 
 
 - **Disk:** history costs local disk; deduplicated raw entries keep that to the changed XML per save for most documents, and retention and caps bound it. `history/` must be in the btrfs scratch-cleanup notes and excluded from `KANTOR_DATA_DIR` test fixtures' byte comparisons.
 - **Files change slightly:** every Kantor save adds or updates three custom properties and one custom XML part. Byte-compare tests of two saves must skip these (like `docProps/core.xml` today), and round-trip tests must accept them. Corpus files with digital signatures must come out untouched.
-- **Unverified:** whether Word, Excel and PowerPoint keep an unknown custom XML part and these custom properties on their own save (believed yes for custom properties; the owner has no Word, so this needs the Word 365 oracle used for mail merge, or a tester). If the XML part is dropped, recognition falls back to the properties; if both are dropped, to the heuristics. Google Docs/Sheets/Slides exports drop both.
+- **Still unverified by our own test:** whether Word, Excel and PowerPoint keep the custom XML part and these custom properties on their own save. Public sources (2026-11-29) say Office keeps custom XML data parts (`customXml/itemN.xml`) and custom properties through a save; what Word strips since the i4i ruling is inline custom XML *markup*, which Kantor doesn't write. The Document Inspector removes both on request, and one low-reliability source says Word may drop unreferenced custom XML parts when saving to SharePoint/OneDrive. A check with real Word or a tester is still wanted. If the XML part is dropped, recognition falls back to the properties; if both are dropped, to the heuristics. Google Docs/Sheets/Slides exports drop both.
 - **Privacy:** the file carries only random IDs and day-rounded times. The store holds full earlier content on the user's machine; "Forget history" deletes a document's history and its unreferenced blobs, and uninstall instructions name the directory.
 - **Merging (phase 3) is the hard part,** above all for Docs with floats, fields and tables. Phases 1 and 2 are useful without it, so a weak merge never blocks them.
 - **Hooks:** snapshots are taken where `workspace/recovery.rs` sees a view turn clean after a save, off the UI thread; big documents (90k-row workbooks, 1,000-page docs) must not pause saving: the snapshot reads the saved file from disk in the background.
+
+## Implementation notes (2026-11-29)
+
+- **Crates:** `kantor_history` (stamp, zip split, store, retention, recognition, save hook, folder import), `kantor_core::save_hook` (engines call `before_write`/`after_write`; only the desktop app installs the hook, so tests and CLI saves stay byte-identical), compare engines in `docs_engine::compare`, `sheets_engine::compare`, `slides_engine::compare`, and `crates/kantor/src/compare.rs` on top.
+- **App:** `workspace/history.rs` (Versions tab, Save Version, Open/Compare/Restore/Name, returned-copy bar, on/off), `workspace/history/import.rs` (Import Versions from Folder), `workspace/history/cloud_revisions.rs` (OneDrive, Google Drive and Nextcloud revisions in the timeline, via `kantor_cloud` `revisions`/`revision_content`).
+- **Settings:** `[history] enabled` (on by default; palette "Turn Version History On or Off", or the Versions panel). Off, saves are written without the stamp and keep no version; kept versions stay. `KANTOR_NO_HISTORY` turns it off for a process.
+- **Templates:** a stamp written into a template (.dotx, .xltx, .potx and macro forms) carries `template="1"` on the history part. A save whose template-ness differs from its prior stamp's starts a new lineage, so documents made from a template don't share its history (and a template saved from a document doesn't share the document's).
+- **Password-protected files:** versions are kept as written (encrypted). Restore opens the version with the document's current password, stamps it and protects it again with that password; a version with another password is refused (open it, then Save As). Compare opens both copies with the password and protects the comparison file with it.
+- **Cloud documents:** Restore writes the working copy, then the usual upload runs. A read-only document (someone else's lock) can't be restored over.
+- **Sheets pairing in compare:** by name first, then by `sheetId` only when the two sheets share at least a third of the smaller one's contents (unrelated workbooks both number their first sheet 1).
+- **Imported files:** an unstamped file whose bytes are already a version in the store continues that history on its first save.
+- **MCP / Paparan:** `history_list` and `history_compare` (read-only); the in-app assistant gets `history` and `compare` tools limited to its work folder. The MCP tool-list size cap went from 80 KB to 84 KB to fit them.
+- **Not done:** three-way merge (phase 3), Git drivers (phase 4), the server (phase 5); Paparan drafting version labels; Google Drive `keepForever` for named versions; the cloud list refreshing by itself after an upload.
