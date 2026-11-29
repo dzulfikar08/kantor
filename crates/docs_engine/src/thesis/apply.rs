@@ -162,20 +162,21 @@ impl Document {
             .collect();
         paras.sort_by_key(|f| std::cmp::Reverse(f.para()));
         paras.dedup();
-        if paras
-            .iter()
-            .any(|f| matches!(f, Fix::Heading(_) | Fix::Caption(_)))
-        {
+        // The style definitions first: text set back to its style then
+        // follows the profile.
+        if paras.iter().any(|f| {
+            matches!(
+                f,
+                Fix::Heading(_) | Fix::Caption(_) | Fix::Fonts(_) | Fix::Paragraph(_)
+            )
+        }) {
             self.thesis_styles(profile);
         }
         let o = detect::analyze(self, profile);
         for f in &paras {
             let done = match *f {
                 Fix::Fonts(i) => self.fix_fonts(profile, &o, i),
-                Fix::Paragraph(i) => {
-                    self.thesis_styles(profile);
-                    self.fix_paragraph(profile, &o, i)
-                }
+                Fix::Paragraph(i) => self.fix_paragraph(profile, &o, i),
                 Fix::Heading(i) => self.fix_heading(profile, &o, i),
                 Fix::Caption(i) => self.fix_caption(profile, &o, i),
                 Fix::DoubleSpace(i) => self.fix_double_space(i),
