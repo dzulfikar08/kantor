@@ -408,7 +408,10 @@ pub fn plurals(text: &str) -> String {
         out.push_str(&rest[..i]);
         let mut words = out.split_whitespace().rev();
         let _word = words.next();
-        let one = words.next() == Some("1");
+        // "(1 section{s}": the number without brackets around it.
+        let one = words
+            .next()
+            .is_some_and(|w| w.trim_matches(|c: char| !c.is_alphanumeric()) == "1");
         if !one {
             out.push('s');
         }

@@ -669,6 +669,10 @@ fn english_plurals_in_messages() {
     );
     assert_eq!(check::plurals("11 time{s}"), "11 times");
     assert_eq!(
+        check::plurals("A4 paper (1 section{s} changed), (13 style{s} set)"),
+        "A4 paper (1 section changed), (13 styles set)"
+    );
+    assert_eq!(
         check::fill(
             "Decimals are written with a comma {} time{s} and with a point {} time{s} (for example {})",
             &["1".into(), "4".into(), "2.5".into()]
