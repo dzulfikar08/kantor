@@ -1045,55 +1045,61 @@ impl NotesView {
                 });
             }
         }
-        let mut list = v_flex().py(SPACE_2);
-        for it in items {
-            match it {
-                Item::Folder {
-                    key,
-                    name,
-                    depth,
-                    open,
-                } => {
-                    let k = key.clone();
-                    list = list.child(
+        // Only the rows in view are built and laid out, so a vault of
+        // thousands of notes scrolls as fast as a small one.
+        let items = std::rc::Rc::new(items);
+        let view = cx.entity();
+        let count = items.len();
+        uniform_list("notes-files", count, move |range, _, _| {
+            range
+                .map(|ix| match &items[ix] {
+                    Item::Folder {
+                        key,
+                        name,
+                        depth,
+                        open,
+                    } => {
+                        let k = key.clone();
+                        let view = view.clone();
                         h_flex()
                             .id(SharedString::from(format!("notes-folder-{key}")))
                             .h(ROW_HEIGHT - px(4.))
-                            .pl(SPACE_4 + px(14.) * depth as f32)
+                            .pl(SPACE_4 + px(14.) * *depth as f32)
                             .pr(SPACE_4)
                             .gap(SPACE_2)
                             .cursor_pointer()
                             .text_color(tok.fg_muted)
                             .hover(|s| s.bg(tok.hover))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !this.collapsed.remove(&k) {
-                                    this.collapsed.insert(k.clone());
-                                }
-                                cx.notify();
-                            }))
+                            .on_click(move |_, _, cx| {
+                                view.update(cx, |this, cx| {
+                                    if !this.collapsed.remove(&k) {
+                                        this.collapsed.insert(k.clone());
+                                    }
+                                    cx.notify();
+                                })
+                            })
                             .child(
-                                gpui_kit::component::Icon::new(if open {
+                                gpui_kit::component::Icon::new(if *open {
                                     Lucide::ChevronDown
                                 } else {
                                     Lucide::ChevronRight
                                 })
                                 .with_size(ICON_SM),
                             )
-                            .child(div().truncate().child(name)),
-                    );
-                }
-                Item::Note {
-                    rel,
-                    name,
-                    depth,
-                    path,
-                } => {
-                    let here = current.as_deref() == Some(rel.as_str());
-                    list = list.child(
+                            .child(div().truncate().child(name.clone()))
+                    }
+                    Item::Note {
+                        rel,
+                        name,
+                        depth,
+                        path,
+                    } => {
+                        let here = current.as_deref() == Some(rel.as_str());
+                        let (view, path) = (view.clone(), path.clone());
                         h_flex()
                             .id(SharedString::from(format!("notes-file-{rel}")))
                             .h(ROW_HEIGHT - px(4.))
-                            .pl(SPACE_4 + px(14.) * depth as f32 + px(16.))
+                            .pl(SPACE_4 + px(14.) * *depth as f32 + px(16.))
                             .pr(SPACE_4)
                             .gap(SPACE_2)
                             .cursor_pointer()
@@ -1101,21 +1107,18 @@ impl NotesView {
                             .when(!here, |d| {
                                 d.text_color(tok.fg_muted).hover(|s| s.bg(tok.hover))
                             })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_target(path.clone(), None, cx)
-                            }))
-                            .child(div().truncate().child(name)),
-                    );
-                }
-            }
-        }
-        div()
-            .id("notes-files")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(list)
-            .into_any_element()
+                            .on_click(move |_, _, cx| {
+                                view.update(cx, |this, cx| this.open_target(path.clone(), None, cx))
+                            })
+                            .child(div().truncate().child(name.clone()))
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .flex_1()
+        .min_h_0()
+        .py(SPACE_2)
+        .into_any_element()
     }
 
     /// The vault's tags as a tree (nested tags under their parents, which
