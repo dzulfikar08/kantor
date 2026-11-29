@@ -803,7 +803,20 @@ impl Document {
         p.push_object(Object::Field(Arc::new(FieldMark::end())), rp, None);
         // After the title, before what follows it (an empty paragraph left
         // for it is used).
+        // A contents typed by hand under the title goes: the field
+        // replaces it.
         let next = at + 1;
+        let mut typed = next;
+        while typed < self.paragraphs.len()
+            && o.roles.get(typed) == Some(&Role::Contents)
+            && !o.contents.iter().any(|r| r.contains(&typed))
+            && detect::typed_contents_line(&self.paragraphs[typed])
+        {
+            typed += 1;
+        }
+        if typed > next {
+            self.paragraphs.drain(next..typed);
+        }
         if self
             .paragraphs
             .get(next)

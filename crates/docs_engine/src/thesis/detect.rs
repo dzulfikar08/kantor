@@ -171,6 +171,20 @@ pub fn line_text(p: &Paragraph) -> String {
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A table of contents line typed by hand: "BAB I PENDAHULUAN ...... 1",
+/// "KATA PENGANTAR\tii" (dot leaders or a tab, then a page number).
+pub fn typed_contents_line(p: &Paragraph) -> bool {
+    let t: String = p.text.chars().filter(|&c| c != OBJECT).collect();
+    let t = t.trim_end();
+    let Some((head, last)) = t.rsplit_once([' ', '\t', '.', '…']) else {
+        return false;
+    };
+    let number = !last.is_empty()
+        && (last.chars().all(|c| c.is_ascii_digit()) || last.chars().all(|c| "ivxlc".contains(c)));
+    let leader = head.contains("...") || head.contains('…') || t.contains('\t');
+    number && leader && p.cell.is_none()
+}
+
 /// Every visible character bold (resolved), and at least one.
 pub(crate) fn all_bold(doc: &Document, p: &Paragraph) -> bool {
     let mut any = false;
@@ -455,6 +469,7 @@ pub fn analyze(doc: &Document, profile: &Profile) -> Outline {
         if in_contents(i, &out)
             || style_name.starts_with("toc ")
             || style_name == "table of figures"
+            || typed_contents_line(p)
         {
             out.roles[i] = Role::Contents;
             out.chapter[i] = cur;
@@ -629,6 +644,7 @@ mod tests {
             Paragraph::new("DAFTAR PUSTAKA"),
             Paragraph::new("Sugiyono. (2019). Metode Penelitian. Bandung: Alfabeta."),
             Paragraph::new("LAMPIRAN 1"),
+            Paragraph::new("BAB I PENDAHULUAN ........ 1"),
         ]);
         let o = analyze(&doc, &Profile::skripsi());
         assert_eq!(o.roles[0], Role::Part(PartKind::Preface));
@@ -657,5 +673,11 @@ mod tests {
         assert_eq!(o.chapter[12], None);
         assert!(o.is_body(5) && !o.is_body(1) && !o.is_body(12));
         assert_eq!(o.units(), [2, 9, 11, 13]);
+        // A typed contents line isn't a chapter.
+        assert_eq!(o.roles[14], Role::Contents);
+        assert!(typed_contents_line(&Paragraph::new("KATA PENGANTAR\tii")));
+        assert!(!typed_contents_line(&Paragraph::new(
+            "Hasil uji pada tahun 2019"
+        )));
     }
 }
