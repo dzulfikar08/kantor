@@ -54,6 +54,13 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
     descriptives, classical assumptions, regression with t, F and R², other tests, hypotheses accepted or rejected).
     **Explain results** hands the analyses and their data to Paparan AI.
 
+### Changed
+
+- **Notes:** on wide panes the margins beside the text column take the desk colour, so a note reads as a page.
+- **Notes:** the Files pane builds only the rows in view, so big vaults scroll smoothly.
+- **Title bar:** the split right and split down buttons show two columns and two rows (from the Lucide set), not panel
+  icons.
+
 ### Known gaps
 
 - Statistics: Copy pastes a table as plain text (tab-separated), so it lands in Word as text; use Insert as new sheet

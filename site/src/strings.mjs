@@ -89,6 +89,7 @@ export const en = {
     ["Spell check in English and Indonesian", "Docs and Slides underline misspelled words as you type and suggest corrections; Sheets checks your text cells with F7, as Excel does. No internet needed. Add your own words to a personal dictionary."],
     ["Equations in LaTeX", "Type <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code> in Docs or Slides and get a properly typeset equation, saved so Word and PowerPoint can still edit it. Equations that came with a file show and print the same way. <a href=\"#thesis\">More for your thesis</a>."],
     ["Citations with Zotero, instead of Mendeley", "Insert citations and a bibliography from your Zotero library in APA, IEEE, Harvard and about 85 other styles. A thesis written with Mendeley, Zotero, Word or EndNote keeps its citations, and your Word plug-in still works on the file. <a href=\"#thesis\">More for your thesis</a>."],
+    ["Statistics like SPSS", "Validity and reliability, the classical assumption tests, regression, t-tests, ANOVA, chi-square and rank tests on your questionnaire data in Sheets, in tables that look like SPSS's, with what each result means written underneath. <a href=\"#thesis\">More for your thesis</a>."],
     [
       "Your work is safe",
       'While a document has unsaved changes, Kantor keeps a copy of it on your computer. After a crash or a power cut it offers to restore your changes, and nothing is written over your file until you save. Autosave can be <a href="' + GH + '#your-work-is-safe">turned on</a> too.',
@@ -109,6 +110,12 @@ export const en = {
 
   dlH2: "Download Kantor",
   dlIntro: "Free, with no account and no trial period.",
+  licH3: "Free for everyone, at work too",
+  lic: [
+    ["Kantor is free", "For students, households, companies and government offices alike, on as many computers as you like. Its source is open under the AGPL-3.0 licence, which lets anyone use Kantor for any purpose, at work included."],
+    ["What you can pay for", "Only <a href=\"#paparan\">Paparan AI</a>, if you want it: credits for decks, documents and workbooks made with AI. The rest of Kantor has no price and no paid edition."],
+    ["Business licence", "For organisations whose policy doesn't allow AGPL software, or that want to change Kantor and give it to others without publishing their changes. It comes with an invoice and a written agreement. Write to <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
+  ],
   verLoading: "Checking the latest version…",
   verOk: "Latest version: {tag}, released {date}.",
   verNotes: "What's new",
@@ -175,9 +182,24 @@ export const en = {
 
   navThesis: "Thesis",
   thesis: {
-    h2: "For your thesis: PLS-SEM in Sheets, citations and equations in Docs",
+    h2: "For your thesis: SPSS-style statistics and PLS-SEM in Sheets, citations and equations in Docs",
     lede:
-      "Run the structural model for your results chapter next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model, next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+    statsShot: "stats",
+    statsShotAlt: "Kantor Sheets on its Output tab. On the left, the output contents list five runs: validity, reliability, descriptives, classical assumption tests and linear regression. On the right, an SPSS-style Coefficients table for Y with B, Std. Error, Beta, t, Sig., Tolerance and VIF for the constant and predictors X1, X2 and X3, all significant with VIF near 1. Below it, an interpretation box gives the regression equation and, with green check marks, says the F and t tests are significant, R Square 0.465 means 46.5% of Y is explained, and there is no multicollinearity or autocorrelation.",
+    statsShotCaption:
+      "The Output tab after the classical assumption tests and a regression: SPSS's tables, with what they mean written underneath.",
+    statsH3: "Statistics like SPSS, for the questionnaire chapter",
+    stats: [
+      ["From Google Forms answers", "<strong>Recode Likert Answers</strong> turns Sangat Setuju … Sangat Tidak Setuju (or SS … STS) into 5 … 1, reverse-coded items included, and <strong>Compute Total Score</strong> adds the X1, X2, Y totals."],
+      ["Validity and reliability", "Item-total r against the r table, and Cronbach's alpha with the Item-Total Statistics table, so you see which item to drop."],
+      ["Classical assumptions in one go", "<strong>Uji Asumsi Klasik</strong> runs normality of the residuals (Kolmogorov-Smirnov), multicollinearity (VIF), heteroscedasticity (Glejser) and Durbin-Watson."],
+      ["Regression and the other tests", "Multiple regression with t, F and R², t-tests, one-way ANOVA with Tukey, chi-square, correlations, Mann-Whitney, Wilcoxon, Kruskal-Wallis, descriptives and frequencies."],
+      ["Tables that look like SPSS's", "The same table and column names your supervisor knows, Sig. printed as .000, footnotes, and a line under each test saying what it means. The output is saved in the workbook."],
+      ["A Bab 4 report", "Export the results as an APA-style .docx in Indonesian or English, in the order of a results chapter, ending with each hypothesis accepted or rejected, or ask Paparan AI to explain them."],
+    ],
+    statsCheck:
+      "Checked against R on every build, and against SPSS's own printed output for public textbook examples to the last digit SPSS prints. Where SPSS and R compute something differently, Kantor does it SPSS's way.",
     shot: "pls",
     shotAlt:
       "Kantor Sheets with a PLS-SEM model tab. The path diagram shows construct X pointing to Y directly and through a mediator M, with ten indicators on M laid out in two staggered rows. The loadings sit on the indicator links, the paths show coefficients with bootstrap p values in brackets, and the significant paths are drawn in green. Below the diagram, the results pane lists reliability and convergent validity for each construct.",
@@ -278,6 +300,7 @@ export const en = {
     "OpenDocument (.ods): charts are brought in as column, bar, line, area, pie, doughnut, scatter, radar, bubble and stock charts; freehand shapes, groups (with the charts inside them), hatched fills (as patterns) and form controls come in too (controls are drawn, not run).",
     "Excel: charts can be inserted (column, bar, line, pie, area, scatter) and changed in a Chart panel, including charts that came with the file (combo charts with a secondary axis, 3-D charts and the Office 2016 types too); chart sheets are shown, printed and edited (their chart in the Chart panel; Rename, Delete, Move or Copy, Tab Color, Hide and Unhide from the tab), and Move Chart puts a chart on its own chart sheet and back, keeping its data link and user shapes; shapes, text boxes and groups (with the charts inside them) are shown, printed and added (a text box and a few common shapes), and their text, fill (also a picture or a pattern), outline and shadow can be changed (Format Shape); 3-D effects are drawn approximately, and text with fields or equations is shown but not edited. Sparklines (line, column and win/loss) are shown and printed but can't be made or changed yet.",
     "PLS-SEM: PLSpredict, IPMA, multigroup analysis, moderation with interaction terms and higher-order constructs aren't there yet.",
+    "Statistics: logistic regression, factor analysis (KMO, Bartlett), repeated-measures and factorial ANOVA, and mediation or moderation (PROCESS) aren't there yet; Durbin-Watson is read with the 1.5 to 2.5 rule of thumb, and a copied table pastes into Word as plain text (use the .docx report instead).",
     "Citations: Word and EndNote citations are kept and listed but not restyled, footnote styles put the citation in the text, and punctuation can differ slightly from Zotero's own output, so Refresh Citations runs only when you ask.",
     "Equations: <code>\\newcommand</code>, colours and line breaks inside long inline equations aren't supported yet, and equations are always drawn in the STIX Two Math font.",
     "PowerPoint: chart data (series and categories inserted, deleted or reordered anywhere) is edited in a panel, not on the slide; SmartArt text can be edited and its shapes moved and resized; its layout can be changed to a list, process, cycle, hierarchy, Venn, matrix, pyramid or picture layout, and items added and removed in those layouts, with Organization Chart assistants and hanging layouts (some SmartArt shows as a plain box); map charts list their values when their map data is in a form Kantor can't read, and the series of the newer chart types (waterfall, treemap…) can't be added or removed (their data can be edited).",
@@ -393,6 +416,7 @@ export const id = {
     ["Cek ejaan Bahasa Indonesia dan Inggris", "Docs dan Slides menggarisbawahi kata yang salah eja saat Anda mengetik dan memberi saran perbaikan; Sheets memeriksa sel teks Anda dengan F7, seperti Excel. Tanpa perlu internet. Kata Anda sendiri bisa ditambahkan ke kamus pribadi."],
     ["Persamaan dengan LaTeX", "Ketik <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code> di Docs atau Slides dan dapatkan persamaan dengan tata letak matematika yang rapi, tersimpan sehingga tetap bisa diedit di Word dan PowerPoint. Persamaan bawaan berkas tampil dan tercetak dengan cara yang sama. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     ["Sitasi dengan Zotero, pengganti Mendeley", "Sisipkan sitasi dan daftar pustaka dari pustaka Zotero Anda dengan gaya APA, IEEE, Harvard, dan sekitar 85 gaya lain. Skripsi yang ditulis dengan Mendeley, Zotero, Word, atau EndNote tetap utuh sitasinya, dan plug-in Word Anda tetap jalan di berkas itu. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
+    ["Statistik seperti SPSS", "Uji validitas dan reliabilitas, uji asumsi klasik, regresi, uji t, ANOVA, chi-square, dan uji peringkat untuk data kuesioner Anda di Sheets, dengan tabel seperti SPSS dan arti setiap hasil tertulis di bawahnya. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     [
       "Pekerjaan Anda aman",
       'Selama dokumen punya perubahan yang belum disimpan, Kantor menyimpan salinannya di komputer Anda. Setelah aplikasi tertutup mendadak atau listrik padam, Kantor menawarkan untuk memulihkan perubahan Anda, dan file Anda tidak ditimpa sampai Anda menyimpannya. Simpan otomatis juga <a href="' + GH + '#your-work-is-safe">bisa dinyalakan</a> (bahasa Inggris).',
@@ -413,6 +437,12 @@ export const id = {
 
   dlH2: "Unduh Kantor",
   dlIntro: "Gratis, tanpa akun dan tanpa masa percobaan.",
+  licH3: "Gratis untuk semua, juga untuk bekerja",
+  lic: [
+    ["Kantor gratis", "Untuk pelajar, rumah tangga, perusahaan, dan instansi pemerintah, di komputer sebanyak apa pun. Kode sumbernya terbuka dengan lisensi AGPL-3.0, yang membolehkan siapa saja memakai Kantor untuk keperluan apa pun, termasuk bekerja."],
+    ["Yang berbayar", "Hanya <a href=\"#paparan\">Paparan AI</a>, kalau Anda mau: kredit untuk presentasi, dokumen, dan buku kerja yang dibuat dengan AI. Selebihnya Kantor gratis, tanpa edisi berbayar."],
+    ["Lisensi bisnis", "Untuk organisasi yang kebijakannya tidak membolehkan perangkat lunak AGPL, atau yang ingin mengubah Kantor dan membagikannya ke pihak lain tanpa memublikasikan perubahannya. Disertai invoice dan perjanjian tertulis. Hubungi <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
+  ],
   verLoading: "Memeriksa versi terbaru…",
   verOk: "Versi terbaru: {tag}, dirilis {date}.",
   verNotes: "Apa yang baru",
@@ -478,9 +508,24 @@ export const id = {
 
   navThesis: "Skripsi",
   thesis: {
-    h2: "Untuk skripsi: PLS-SEM di Sheets, sitasi dan persamaan di Docs",
+    h2: "Untuk skripsi: statistik ala SPSS dan PLS-SEM di Sheets, sitasi dan persamaan di Docs",
     lede:
-      "Olah model struktural untuk Bab 4 langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, dan ketik persamaan dengan LaTeX. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural, langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, dan ketik persamaan dengan LaTeX. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+    statsShot: "stats-id",
+    statsShotAlt: "Kantor Sheets pada tab Output. Di kiri, daftar isi output berisi lima analisis: uji validitas, uji reliabilitas, deskriptif, uji asumsi klasik, dan regresi linear. Di kanan, tabel Coefficients seperti SPSS untuk Y dengan B, Std. Error, Beta, t, Sig., Tolerance, dan VIF untuk konstanta serta X1, X2, dan X3, semuanya signifikan dengan VIF mendekati 1. Di bawahnya, kotak interpretasi berisi persamaan regresi dan, dengan tanda centang hijau, menyatakan uji F dan uji t signifikan, R Square 0,465 berarti 46,5% variasi Y terjelaskan, serta tidak terjadi multikolinearitas maupun autokorelasi.",
+    statsShotCaption:
+      "Tab Output setelah uji asumsi klasik dan regresi: tabel seperti SPSS, dengan artinya tertulis di bawahnya.",
+    statsH3: "Statistik seperti SPSS, untuk bab hasil kuesioner",
+    stats: [
+      ["Dari jawaban Google Forms", "<strong>Recode Jawaban Likert</strong> mengubah Sangat Setuju … Sangat Tidak Setuju (atau SS … STS) menjadi 5 … 1, termasuk butir yang dibalik, dan <strong>Hitung Skor Total</strong> menjumlahkan X1, X2, dan Y."],
+      ["Validitas dan reliabilitas", "r item-total dibandingkan dengan r tabel, dan Cronbach's alpha dengan tabel Item-Total Statistics, sehingga terlihat butir mana yang perlu dibuang."],
+      ["Uji asumsi klasik sekali jalan", "<strong>Uji Asumsi Klasik</strong> menjalankan uji normalitas residual (Kolmogorov-Smirnov), multikolinearitas (VIF), heteroskedastisitas (Glejser), dan Durbin-Watson."],
+      ["Regresi dan uji lainnya", "Regresi berganda dengan uji t, F, dan R², uji t, ANOVA satu arah dengan Tukey, chi-square, korelasi, Mann-Whitney, Wilcoxon, Kruskal-Wallis, statistik deskriptif, dan frekuensi."],
+      ["Tabel seperti di SPSS", "Nama tabel dan kolom yang sama dengan yang dikenal dosen pembimbing, Sig. tertulis ,000, catatan kaki, dan satu kalimat di bawah setiap uji tentang artinya. Output tersimpan di dalam buku kerja."],
+      ["Laporan Bab 4", "Ekspor hasilnya sebagai .docx bergaya APA dalam Bahasa Indonesia atau Inggris, berurutan seperti bab hasil, diakhiri dengan setiap hipotesis diterima atau ditolak, atau minta Paparan AI menjelaskannya."],
+    ],
+    statsCheck:
+      "Dicek terhadap R di setiap build, dan terhadap output cetak SPSS sendiri untuk contoh buku teks publik sampai digit terakhir yang dicetak SPSS. Bila SPSS dan R menghitung dengan cara berbeda, Kantor mengikuti cara SPSS.",
     shot: "pls-id",
     shotAlt:
       "Kantor Sheets dengan tab model PLS-SEM. Diagram jalurnya menunjukkan konstruk X menuju Y secara langsung dan lewat mediator M, dengan sepuluh indikator M tersusun dalam dua baris berselang-seling. Nilai loading ada di garis indikator, jalur menampilkan koefisien dengan nilai p bootstrap dalam kurung, dan jalur yang signifikan berwarna hijau. Di bawah diagram, panel hasil menampilkan reliabilitas dan validitas konvergen tiap konstruk.",
@@ -581,6 +626,7 @@ export const id = {
     "OpenDocument (.ods): grafik ikut terbuka sebagai grafik kolom, batang, garis, area, pai, donat, sebar, radar, gelembung, dan saham; bentuk gambar tangan bebas, grup bentuk (beserta grafik di dalamnya), isian arsir (sebagai pola), dan kontrol formulir juga ikut terbuka (kontrol hanya digambar, tidak dijalankan).",
     "Excel: grafik bisa disisipkan (kolom, batang, garis, pai, area, sebar) dan diubah lewat panel Grafik, termasuk grafik bawaan file (juga grafik kombinasi dengan sumbu sekunder, grafik 3-D, dan jenis Office 2016); chart sheet sudah ditampilkan, dicetak, dan bisa diubah (grafiknya lewat panel Grafik; Ganti Nama, Hapus, Pindah atau Salin, Warna Tab, Sembunyikan, dan Tampilkan dari tabnya), dan Pindahkan Grafik memindahkan grafik ke chart sheet sendiri dan sebaliknya, dengan tautan data dan bentuk penggunanya; bentuk (shape), kotak teks, dan grup (beserta grafik di dalamnya) sudah ditampilkan, dicetak, dan bisa ditambahkan (kotak teks dan beberapa bentuk umum), dan teks, isian (juga gambar atau pola), garis tepi, serta bayangannya bisa diubah (Format Bentuk); efek 3-D digambar secara mendekati, dan teks dengan bidang atau persamaan ditampilkan tetapi tidak bisa diedit. Sparkline (garis, kolom, dan menang/kalah) ditampilkan dan dicetak, tetapi belum bisa dibuat atau diubah.",
     "PLS-SEM: PLSpredict, IPMA, analisis multigrup, moderasi dengan suku interaksi, dan konstruk orde tinggi belum tersedia.",
+    "Statistik: regresi logistik, analisis faktor (KMO, Bartlett), ANOVA pengukuran berulang dan faktorial, serta mediasi atau moderasi (PROCESS) belum ada; Durbin-Watson dibaca dengan patokan 1,5 sampai 2,5, dan tabel yang disalin masuk ke Word sebagai teks biasa (pakai laporan .docx).",
     "Sitasi: sitasi Word dan EndNote tetap tersimpan dan terdaftar tetapi gayanya tidak diubah, gaya catatan kaki menaruh sitasi di dalam teks, dan tanda bacanya bisa sedikit berbeda dari keluaran Zotero sendiri, jadi Perbarui Sitasi hanya berjalan saat Anda memintanya.",
     "Persamaan: <code>\\newcommand</code>, warna, dan pemenggalan baris di dalam persamaan sebaris yang panjang belum didukung, dan persamaan selalu digambar dengan fon STIX Two Math.",
     "PowerPoint: data grafik (termasuk menyisipkan, menghapus, atau mengurutkan ulang seri dan kategori di posisi mana pun) diedit lewat panel, bukan langsung di slide; teks SmartArt bisa diedit dan bentuknya bisa dipindah serta diubah ukurannya; tata letaknya bisa diubah ke daftar, proses, siklus, hierarki, Venn, matriks, piramida, atau tata letak gambar, dan item bisa ditambah atau dihapus pada tata letak tersebut, termasuk asisten dan tata letak menggantung pada Bagan Organisasi (sebagian SmartArt tampil sebagai kotak polos); grafik peta menampilkan daftar nilainya bila data petanya tersimpan dalam bentuk yang belum bisa dibaca Kantor, dan seri jenis grafik baru (waterfall, treemap…) belum bisa ditambah atau dihapus (datanya bisa diedit).",

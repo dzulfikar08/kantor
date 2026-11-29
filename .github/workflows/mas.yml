@@ -20,6 +20,8 @@ on:
   pull_request:
     paths:
       - "crates/kantor_sandbox/**"
+      - "crates/kantor/src/ai/paparan.rs"   # store-only: no Top up links
+      - "crates/kantor/src/ai/settings.rs"
       - "vendor/gpui-pre-macos/**"
       - "packaging/macos/**"
       - "scripts/build-mas.sh"
