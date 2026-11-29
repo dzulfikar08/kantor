@@ -536,8 +536,9 @@ fn xls_turned_pictures_and_shapes_keep_their_turn() {
         panic!("a picture")
     };
     assert_eq!(turn.rot, 5_400_000);
-    let DrawingKind::Shape { xml, .. } = &*by("Can 90").kind else {
+    // LibreOffice writes the cans as freeforms Kantor's .xls import skips.
+    let DrawingKind::Shape { xml, .. } = &*by("Arrow 30").kind else {
         panic!("a shape")
     };
-    assert!(xml.contains(" rot=\"5400000\""), "{xml}");
+    assert!(xml.contains(" rot=\"1800000\""), "{xml}");
 }
