@@ -164,3 +164,64 @@ fn exported_equations_are_the_right_way_up() {
         "fraction: {num} {den} vs {x}"
     );
 }
+
+/// A numbered display equation, opened in the equation popover and
+/// updated unchanged, is saved as the same Office Math (the number in
+/// its own field, the LaTeX without `\tag`); the caret after it stands
+/// at the equation's end, not at the margin past its number.
+#[test]
+fn numbered_equations_edit_back_to_the_same_xml() {
+    let mut doc = Document::new();
+    let sel = Selection::caret(Position::new(0, 0));
+    let src = r"\rho_c = \frac{\left(\sum_{i=1}^{n}\lambda_i\right)^2}{\sum_{i=1}^{n}\operatorname{var}(\varepsilon_i)}";
+    let mut eq = kantor_math::latex::parse(src, true).unwrap();
+    eq.set_number(Some("3.1"));
+    doc.insert_equation(sel, &eq);
+    let (at, display, _) = doc.equations().into_iter().next().unwrap();
+    assert!(display);
+    let (xml, opened) = doc.equation_at(at).unwrap();
+    assert!(xml.contains("<m:eqArr>") && xml.contains("#(3.1)"), "{xml}");
+    // What the popover shows.
+    let mut plain = opened.clone();
+    assert_eq!(plain.take_number().as_deref(), Some("3.1"));
+    let shown = kantor_math::latex::write(&plain);
+    assert!(
+        !shown.contains("tag") && !shown.contains("aligned") && !shown.contains("{}_"),
+        "{shown}"
+    );
+    // Update.
+    let mut edited = kantor_math::latex::parse(&shown, true).unwrap();
+    edited.set_number(Some("3.1"));
+    doc.set_equation(at, &edited).unwrap();
+    assert_eq!(doc.equation_at(at).unwrap().0, xml);
+
+    // The caret after it.
+    let mut engine = Engine::new();
+    let laid = docs_pdf::lay_out(&doc, &mut engine);
+    let o = laid
+        .paged
+        .objects(0)
+        .into_iter()
+        .find(|o| o.para == at.para && o.index == at.offset)
+        .unwrap();
+    let [x, _, w, _] = o.rect;
+    let c = laid
+        .paged
+        .caret(at.para, at.offset + docs_engine::OBJECT.len_utf8())
+        .unwrap();
+    assert!(
+        c.x > x + w * 0.4 && c.x < x + w * 0.85,
+        "caret at {} on an equation from {x} to {}",
+        c.x,
+        x + w
+    );
+    // Before it: at its start, left of the middle (it is centred).
+    let b = laid.paged.caret(at.para, at.offset).unwrap();
+    assert!(
+        b.x > x + w * 0.1 && b.x < c.x - w * 0.1,
+        "caret before at {} (after at {}) on an equation from {x} to {}",
+        b.x,
+        c.x,
+        x + w
+    );
+}

@@ -1,7 +1,8 @@
 //! Insert ▸ Equation (Docs: Alt+=; Slides too): a popover with a LaTeX
 //! line (Word's linear format works too: `a/b`, `x^2`), a live preview, a
 //! palette of structures and symbols, and an inline / display switch.
-//! Double-clicking an equation opens it here as LaTeX. The host saves the
+//! Double-clicking an equation opens it here as LaTeX, its equation number
+//! (Word's `#(3.1)`) in a field of its own. The host saves the
 //! result as Office Math, so Word and PowerPoint open it as an editable
 //! equation; inserting or changing one is one undo step.
 
@@ -85,72 +86,121 @@ pub enum EquationEvent {
 /// [`EquationDialog::new`]'s `at` and handles its [`EquationEvent`]s.
 pub struct EquationDialog {
     input: Entity<InputState>,
+    /// The display equation's number (`3.1`), shown at the right margin.
+    number: Entity<InputState>,
     display: bool,
     editing: bool,
-    at: Point<Pixels>,
+    at: Bounds<Pixels>,
     bridge: Rc<RefCell<FontBridge>>,
     /// The typed equation laid out, or what's wrong with it.
     preview: Result<Option<Arc<kantor_math::Layout>>, String>,
     /// Why the last Insert didn't go through.
     problem: Option<String>,
-    _sub: Subscription,
+    _subs: [Subscription; 2],
 }
 
 impl EventEmitter<EquationEvent> for EquationDialog {}
 
-fn parse(src: &str, display: bool) -> Result<Option<kantor_math::Equation>, String> {
+/// The typed equation with its number (display equations only; a number
+/// replaces any `\tag` typed in the LaTeX).
+fn parse(src: &str, number: &str, display: bool) -> Result<Option<kantor_math::Equation>, String> {
     if src.trim().is_empty() {
         return Ok(None);
     }
-    kantor_math::parse_input(src, display)
-        .map(Some)
-        .map_err(|e| e.message)
+    let mut eq = kantor_math::parse_input(src, display).map_err(|e| e.message)?;
+    if display && !number.trim().is_empty() {
+        eq.set_number(Some(number));
+    }
+    Ok(Some(eq))
+}
+
+/// Where the popover goes around `target` (the caret or the equation, in
+/// window coordinates): centred below it, or above it when there's no
+/// room below, kept inside the window. GPUI's anchored element switches a
+/// top anchor to a bottom one at the anchor point *without* the offset,
+/// so the point is the target's top and the offset reaches below it.
+fn placement(target: Bounds<Pixels>) -> (Point<Pixels>, Point<Pixels>) {
+    let gap = SPACE_2;
+    let at = point(target.center().x, target.top() - gap);
+    (at, point(px(0.), target.size.height + gap * 2.))
 }
 
 impl EquationDialog {
-    /// A popover showing `existing` (LaTeX) or empty, its top centre at `at`.
+    /// A popover showing `existing` (LaTeX and number) or empty, below
+    /// `at` (the caret or the equation in window coordinates) or above it.
     pub fn new(
         existing: Option<&kantor_math::Equation>,
         display: bool,
-        at: Point<Pixels>,
+        at: Bounds<Pixels>,
         bridge: Rc<RefCell<FontBridge>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let latex = existing.map(kantor_math::latex::write).unwrap_or_default();
+        // A numbered equation: its LaTeX without the number, which gets a
+        // field of its own (and is written back the way Word numbers).
+        let mut eq = existing.cloned();
+        let number = eq
+            .as_mut()
+            .and_then(|e| e.take_number())
+            .unwrap_or_default();
+        let latex = eq
+            .as_ref()
+            .map(kantor_math::latex::write)
+            .unwrap_or_default();
         let display = existing.map_or(display, |e| e.display);
         let input = cx.new(|cx| {
             let mut s = InputState::new(window, cx);
             s.set_value(latex, window, cx);
             s
         });
-        let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, _, cx| match ev {
+        let number = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder(t("None"));
+            s.set_value(number, window, cx);
+            s
+        });
+        let on_input = |this: &mut Self,
+                        _: &Entity<InputState>,
+                        ev: &InputEvent,
+                        _: &mut Window,
+                        cx: &mut Context<Self>| match ev {
             InputEvent::PressEnter { .. } => this.done(cx),
             InputEvent::Change => {
                 this.refresh(cx);
                 cx.notify();
             }
             _ => {}
-        });
+        };
+        let subs = [
+            cx.subscribe_in(&input, window, on_input),
+            cx.subscribe_in(&number, window, on_input),
+        ];
         input.update(cx, |s, cx| s.focus(window, cx));
         let mut d = Self {
             input,
+            number,
             display,
             editing: existing.is_some(),
             at,
             bridge,
             preview: Ok(None),
             problem: None,
-            _sub: sub,
+            _subs: subs,
         };
         d.refresh(cx);
         d
     }
 
+    fn typed(&self, cx: &App) -> (String, String) {
+        (
+            self.input.read(cx).value().to_string(),
+            self.number.read(cx).value().to_string(),
+        )
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let src = self.input.read(cx).value().to_string();
+        let (src, number) = self.typed(cx);
         self.problem = None;
-        self.preview = parse(&src, self.display).map(|eq| {
+        self.preview = parse(&src, &number, self.display).map(|eq| {
             eq.map(|eq| {
                 Arc::new(kantor_math::layout(
                     &eq,
@@ -164,8 +214,8 @@ impl EquationDialog {
     }
 
     fn done(&mut self, cx: &mut Context<Self>) {
-        let src = self.input.read(cx).value().to_string();
-        match parse(&src, self.display) {
+        let (src, number) = self.typed(cx);
+        match parse(&src, &number, self.display) {
             Ok(Some(eq)) => cx.emit(EquationEvent::Done(eq)),
             Ok(None) => self.problem = Some(t("Type an equation first").into()),
             Err(e) => self.problem = Some(tf("Equation: {}", &[&e])),
@@ -316,7 +366,15 @@ impl Render for EquationDialog {
                     .child(toggle("eq-inline", t("Inline"), false))
                     .child(toggle("eq-display", t("Display"), true)),
             )
-            .child(Input::new(&self.input).small())
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(div().flex_1().child(Input::new(&self.input).small()))
+                    .when(self.display, |d| {
+                        d.child(div().text_color(tok.fg_muted).child(t("Equation number")))
+                            .child(div().w(REM * 5.).child(Input::new(&self.number).small()))
+                    }),
+            )
             .child(
                 div()
                     .min_h(REM * 4.)
@@ -341,11 +399,12 @@ impl Render for EquationDialog {
             .child(div().text_color(tok.fg_muted).child(t("Symbols")))
             .child(symbols)
             .child(h_flex().child(div().flex_1()).child(ok));
+        let (at, offset) = placement(self.at);
         kantor_ui::overlay::popover(
             anchored()
-                .position(self.at)
+                .position(at)
+                .offset(offset)
                 .anchor(Anchor::TopCenter)
-                .snap_to_window_with_margin(SPACE_4)
                 .child(body.on_mouse_down_out(close)),
         )
     }
@@ -366,10 +425,7 @@ impl DocsView {
         let existing = target.and_then(|p| self.doc.equation_at(p)).map(|(_, e)| e);
         // A new equation alone in its paragraph is display math.
         let display = self.doc.paragraph(self.sel.head.para).text.is_empty();
-        let at = {
-            let b = self.viewport.get();
-            point(b.origin.x + b.size.width / 2., b.origin.y + SPACE_7)
-        };
+        let at = self.equation_anchor(target);
         let bridge = self.bridge.clone();
         let dialog =
             cx.new(|cx| EquationDialog::new(existing.as_ref(), display, at, bridge, window, cx));
@@ -410,6 +466,51 @@ impl DocsView {
         self.status = t("Equation saved as an Office equation (editable in Word)").into();
         self.focus(window, cx);
         cx.notify();
+    }
+
+    /// The equation at `target` (or the caret) in window coordinates, for
+    /// placing the popover next to it; the top of the view when it is out
+    /// of sight.
+    fn equation_anchor(&self, target: Option<Position>) -> Bounds<Pixels> {
+        let view = self.viewport.get();
+        let fallback = Bounds::new(
+            point(view.origin.x + view.size.width / 2., view.origin.y),
+            size(px(0.), SPACE_4),
+        );
+        let g = self.geometry();
+        let r = match target {
+            // The equation's box.
+            Some(p) => {
+                let page = self.laid.paged.caret(p.para, p.offset).map(|c| c.page);
+                let placed = page.and_then(|page| {
+                    self.laid
+                        .paged
+                        .objects(page)
+                        .into_iter()
+                        .find(|o| o.para == p.para && o.index == p.offset)
+                        .map(|o| (page, o.rect))
+                });
+                match placed {
+                    Some((page, [x, y, w, h])) => Bounds::from_corners(
+                        g.page_to_screen(page, x, y),
+                        g.page_to_screen(page, x + w, y + h),
+                    ),
+                    None => return fallback,
+                }
+            }
+            None => {
+                let p = self.sel.head;
+                let Some(c) = self.laid.paged.caret(p.para, p.offset) else {
+                    return fallback;
+                };
+                let top = g.page_to_screen(c.page, c.x, c.top);
+                Bounds::new(top, size(px(0.), px(c.height * g.zoom)))
+            }
+        };
+        if r.bottom() < view.top() || r.top() > view.bottom() {
+            return fallback;
+        }
+        r
     }
 
     pub(crate) fn render_equation(&self) -> Option<Entity<EquationDialog>> {

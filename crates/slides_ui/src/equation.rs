@@ -25,7 +25,10 @@ impl SlidesView {
         let existing = target
             .and_then(|r| self.pres.equation_in(r))
             .map(|(_, _, e)| e);
-        let at = point(window.viewport_size().width / 2., px(96.));
+        let at = Bounds::new(
+            point(window.viewport_size().width / 2., px(96.)),
+            size(px(0.), px(0.)),
+        );
         let bridge = self.painter.bridge.clone();
         let dialog =
             cx.new(|cx| EquationDialog::new(existing.as_ref(), true, at, bridge, window, cx));

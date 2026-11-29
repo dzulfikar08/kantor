@@ -85,7 +85,8 @@ Top-level keys:
 - `header`, `footer`: `{"left", "center", "right"}` texts (or a string:
   right-aligned; `null` or `"none"`: none). Tokens: `{page}`, `{pages}`,
   `{section_pages}`, `{title}`, `{subject}`, `{author}`, `{company}`,
-  `{heading}` (the page's Heading 1, a STYLEREF field), `{date}`,
+  `{heading}` (the page's Heading 1, a STYLEREF field; nothing when the
+  document has no Heading 1, where Word would print an error), `{date}`,
   `{version}`, `{status}`. Page numbers and the title are fields.
   `{pages}` counts the pages that are numbered: with a cover or contents
   the body's pages (numbered from 1), so the last page reads "8 / 8", not

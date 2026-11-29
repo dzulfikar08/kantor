@@ -3873,14 +3873,44 @@ impl PagedDocument {
 
     /// Caret rectangle for a byte index of a paragraph.
     pub fn caret(&self, para: usize, index: usize) -> Option<CaretRect> {
-        let layout = &self.layouts.get(para)?.layout;
+        let pl = self.layouts.get(para)?;
+        let layout = &pl.layout;
         let cursor = Cursor::from_byte_index(layout, index, Affinity::Downstream);
         let r = cursor.geometry(layout, 1.0);
         let line = self.layout_line_of(para, index)?;
         let (page, dy, dx) = self.origin(para, line)?;
+        let mut x = r.x0 as f32;
+        // Next to a display equation: at its start or end, as in Word,
+        // not at the end of the line it fills (its number is further
+        // right; parley puts the caret before such a box at its end too).
+        if let Some(l) = layout.get(line) {
+            let near = [
+                (index, true),
+                (index.wrapping_sub(OBJECT.len_utf8()), false),
+            ];
+            for (obj, before) in near {
+                let Some((_, ml, _)) = pl.maths.iter().find(|m| m.0 == obj) else {
+                    continue;
+                };
+                for item in l.items() {
+                    if let PositionedLayoutItem::InlineBox(b) = item
+                        && pl.objects.get(b.id as usize).is_some_and(|o| o.0 == obj)
+                        && ml.body[1] < b.width - 0.5
+                        // Past the equation (the zero-width stand-in
+                        // after the box may add a little).
+                        && x > b.x + ml.body[1]
+                        && x < b.x + b.width + 24.0
+                    {
+                        let edge = if before { ml.body[0] } else { ml.body[1] };
+                        x = b.x + edge.max(0.0);
+                    }
+                }
+                break;
+            }
+        }
         Some(CaretRect {
             page,
-            x: dx + r.x0 as f32,
+            x: dx + x,
             top: r.y0 as f32 + dy,
             height: (r.y1 - r.y0) as f32,
         })
