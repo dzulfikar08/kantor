@@ -311,10 +311,23 @@ export const en = {
   reportButton: "Report a problem on GitHub",
 
   footSource: "Source code",
+  footReleases: "What's new",
   footChangelog: "Changelog",
   footLicense: "AGPL-3.0 licence",
   footPrivacy: "Privacy",
   footBy: "by",
+
+  navReleases: "What's new",
+  rel: {
+    title: "What's new in Kantor: release notes",
+    description:
+      "Every Kantor release and what it changed in Docs, Sheets, Slides, PDF, Notes and Paparan AI.",
+    h1: "What's new",
+    lede: "What changed in each release of Kantor, newest first. Kantor updates itself, and shows the same notes in the app under What's New.",
+    dev: 'Developers: the detailed list of changes is in <a href="https://github.com/dzulfikar08/kantor/blob/main/CHANGELOG.md">CHANGELOG.md</a> on GitHub.',
+    latest: "Latest",
+    types: { breaking: "Breaking", feat: "New", fix: "Fixed" },
+  },
 };
 
 export const id = {
@@ -624,8 +637,21 @@ export const id = {
   reportButton: "Laporkan masalah di GitHub",
 
   footSource: "Kode sumber",
+  footReleases: "Yang baru",
   footChangelog: "Catatan perubahan",
   footLicense: "Lisensi AGPL-3.0",
   footPrivacy: "Privasi",
   footBy: "oleh",
+
+  navReleases: "Yang baru",
+  rel: {
+    title: "Yang baru di Kantor: catatan rilis",
+    description:
+      "Setiap rilis Kantor dan perubahannya di Docs, Sheets, Slides, PDF, Notes, dan Paparan AI.",
+    h1: "Yang baru",
+    lede: "Perubahan di setiap rilis Kantor, dari yang terbaru. Kantor memperbarui dirinya sendiri, dan catatan yang sama ada di aplikasi, di menu Yang Baru.",
+    dev: 'Untuk developer: daftar perubahan yang lebih rinci ada di <a href="https://github.com/dzulfikar08/kantor/blob/main/CHANGELOG.md">CHANGELOG.md</a> di GitHub.',
+    latest: "Terbaru",
+    types: { breaking: "Perubahan besar", feat: "Baru", fix: "Diperbaiki" },
+  },
 };

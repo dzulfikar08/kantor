@@ -19,5 +19,6 @@ pub mod fsx;
 pub mod fuzzy;
 pub mod layout;
 pub mod recovery;
+pub mod releases;
 pub mod session;
 pub mod settings;

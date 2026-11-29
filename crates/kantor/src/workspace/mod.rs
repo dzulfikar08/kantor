@@ -29,6 +29,7 @@ mod read_only;
 mod recovery;
 mod splits;
 mod update;
+mod whats_new;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -178,6 +179,8 @@ pub struct Workspace {
     /// A close waiting for a workbook's `Workbook_BeforeClose` (see
     /// `macro_books`).
     pending_close: Option<closing::Closing>,
+    /// The What's New page and its unread dot (see `whats_new`).
+    whats_new: whats_new::WhatsNew,
 }
 
 impl Workspace {
@@ -188,6 +191,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Self {
         cloud::migrate_working_copies();
+        // Before anything saves the session: did Kantor run here before?
+        let had_state = kantor_core::session::session_path().is_some_and(|p| p.exists());
         let session = Session::load();
         let mut this = Self {
             docs: HashMap::new(),
@@ -212,6 +217,7 @@ impl Workspace {
             cloud: cloud::Cloud::default(),
             last_focus: None,
             pending_close: None,
+            whats_new: whats_new::WhatsNew::default(),
         };
         let ws = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -258,6 +264,7 @@ impl Workspace {
         this.init_updates(cx);
         this.init_recovery(window, cx);
         this.init_cloud(window, cx);
+        this.init_whats_new(had_state, for_documents, window, cx);
         this.init_chat(window, cx);
         this
     }
@@ -516,6 +523,7 @@ impl Workspace {
 
     /// Show tab `ix` (or Home) and focus its focused pane.
     fn activate(&mut self, ix: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.whats_new.open = false;
         self.active = ix.filter(|&i| i < self.tabs.len());
         match self.focused_view() {
             Some(view) => {
@@ -984,6 +992,7 @@ impl Workspace {
     fn render_content(&mut self, cx: &mut Context<Self>) -> AnyElement {
         match self.active {
             Some(ti) => self.render_layout_root(ti, cx),
+            None if self.whats_new.open => self.render_whats_new(cx).into_any_element(),
             None => self.render_home(cx).into_any_element(),
         }
     }
@@ -1027,7 +1036,12 @@ impl Render for Workspace {
 
         let mut root = v_flex()
             .id("workspace")
-            .key_context(WORKSPACE)
+            // While What's New shows, Escape closes it (see `actions`).
+            .key_context(if self.whats_new.open {
+                "Workspace WhatsNew"
+            } else {
+                WORKSPACE
+            })
             .track_focus(&self.focus)
             // An error in the status bar stays until the user does something.
             .capture_key_down(cx.listener(|ws, _: &KeyDownEvent, _, cx| {

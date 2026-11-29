@@ -139,6 +139,8 @@ pub fn bind_keys(cx: &mut App) {
             Some(WORKSPACE_KEYS),
         ),
         KeyBinding::new("escape", Dismiss, Some(PALETTE)),
+        // Closes What's New (only while it shows: documents keep their Escape).
+        KeyBinding::new("escape", Dismiss, Some("WhatsNew && !Palette")),
         KeyBinding::new("up", PaletteUp, Some(PALETTE_INPUT)),
         KeyBinding::new("down", PaletteDown, Some(PALETTE_INPUT)),
         KeyBinding::new(kantor_ui::keys::primary("ctrl-p"), PaletteUp, Some(PALETTE)),

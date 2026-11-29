@@ -22,4 +22,14 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://kantor.paparanai.id/privacy/"/>
     <xhtml:link rel="alternate" hreflang="id" href="https://kantor.paparanai.id/id/privacy/"/>
   </url>
+  <url>
+    <loc>https://kantor.paparanai.id/releases/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kantor.paparanai.id/releases/"/>
+    <xhtml:link rel="alternate" hreflang="id" href="https://kantor.paparanai.id/id/releases/"/>
+  </url>
+  <url>
+    <loc>https://kantor.paparanai.id/id/releases/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kantor.paparanai.id/releases/"/>
+    <xhtml:link rel="alternate" hreflang="id" href="https://kantor.paparanai.id/id/releases/"/>
+  </url>
 </urlset>

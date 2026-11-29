@@ -145,6 +145,20 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
 
+  release-notes:
+    # changes/README.md: a branch that changes the app adds a note in changes/.
+    name: release notes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 -m unittest discover -s tools/release
+      - name: notes valid, releases.json matches Cargo.toml, app changes have a note
+        run: python3 tools/release/notes.py check --base "origin/${{ github.base_ref || 'main' }}"
+      - name: site builds (its /releases/ pages read releases.json)
+        run: node site/build.mjs
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-24.04
