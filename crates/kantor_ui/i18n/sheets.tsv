@@ -1807,7 +1807,7 @@ Model Summary	Model Summary (Koefisien Determinasi)
 Coefficients	Coefficients (Uji t)
 {} was left out: tolerance {} (a linear combination of the other predictors)	{} dikeluarkan: tolerance {} (kombinasi linear dari prediktor lain)
 Normality Test: One-Sample Kolmogorov-Smirnov Test	Uji Normalitas: One-Sample Kolmogorov-Smirnov Test
-Asymp. Sig. without the Lilliefors correction (SPSS 16–20)	Asymp. Sig. tanpa koreksi Lilliefors (SPSS 16–20)
+Asymp. Sig. without Lilliefors (SPSS ≤ 20)	Asymp. Sig. tanpa Lilliefors (SPSS ≤ 20)
 a. Test distribution is Normal.	a. Distribusi uji adalah Normal.
 b. Calculated from data.	b. Dihitung dari data.
 c. Lilliefors Significance Correction.	c. Koreksi Signifikansi Lilliefors.

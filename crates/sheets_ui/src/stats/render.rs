@@ -962,7 +962,7 @@ fn regression(
             Cell::num(f, n.ks.ks_z, 3),
         ]);
         x.row(vec![
-            Cell::text(f.t("Asymp. Sig. without the Lilliefors correction (SPSS 16–20)")),
+            Cell::text(f.t("Asymp. Sig. without Lilliefors (SPSS ≤ 20)")),
             Cell::blank(),
             Cell::num(f, n.ks.ks_asymp_sig, 3),
         ]);

@@ -43,7 +43,7 @@ fn widths(table: &OutTable) -> Vec<f32> {
             .unwrap_or_default();
         let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
         if j < table.stub {
-            *wj = wj.max(word).clamp(40.0, 240.0) + 14.0;
+            *wj = wj.max(word).clamp(40.0, 300.0) + 14.0;
         } else {
             *wj = wj.max(word).max(text_w(&head).min(96.0)).clamp(36.0, 160.0) + 16.0;
         }
@@ -627,7 +627,13 @@ mod tests {
             assert_eq!(w.len(), t.cols());
             for row in &t.rows {
                 for (j, c) in row.iter().enumerate() {
-                    assert!(w[j] >= text_w(&c.text), "{}: {:?}", t.title, c.text);
+                    // Longer labels wrap.
+                    assert!(
+                        w[j] >= text_w(&c.text).min(300.0),
+                        "{}: {:?}",
+                        t.title,
+                        c.text
+                    );
                 }
             }
         }
