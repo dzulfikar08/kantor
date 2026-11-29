@@ -905,7 +905,12 @@ impl Document {
             if para_sect(&self.paragraphs[*b]).is_none() {
                 let now = self.sections();
                 let si = self.section_of(*b);
-                let src = self.sect_xml(&now, si);
+                let mut src = self.sect_xml(&now, si);
+                // The last section's size and margins are the document's
+                // page, not its sectPr's.
+                if now[si].at == crate::section::SectAt::Body {
+                    src = crate::page::update_sect_pr(&src, &self.page);
+                }
                 // Its own break: a next-page section break.
                 let src = crate::page::set_sect_child(&src, "type", |_| true, None);
                 self.paragraphs[*b].props.extras.push(&src);

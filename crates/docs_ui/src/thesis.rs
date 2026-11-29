@@ -229,11 +229,14 @@ const PLACEHOLDERS: [&[(&str, bool)]; 8] = [
     &[("[TAHUN]", false), ("[Tahun]", false), ("[Year]", false)],
 ];
 
+/// A choice in the profile editor: label, chosen, what it sets.
+type Choice = (String, bool, Box<dyn Fn(&mut Profile)>);
+
 /// The open thesis dialog.
 pub(crate) enum Dialog {
     /// The profile editor.
     Profile {
-        profile: Profile,
+        profile: Box<Profile>,
         /// Name, margins (top, left, bottom, right), font, size, first-line
         /// indent, chapter word, table label, figure label, bibliography
         /// title.
@@ -506,7 +509,7 @@ impl DocsView {
             })
             .collect();
         self.thesis_dialog = Some(Dialog::Profile {
-            profile,
+            profile: Box::new(profile),
             inputs,
             saved: saved_profiles(),
         });
@@ -522,7 +525,7 @@ impl DocsView {
             return None;
         };
         let v = |k: usize| inputs[k].read(cx).value().to_string();
-        let mut p = profile.clone();
+        let mut p = (**profile).clone();
         let name = v(0).trim().to_owned();
         if !name.is_empty() && name != p.name {
             p.name = name;
@@ -562,7 +565,7 @@ impl DocsView {
 
     fn profile_choice(&mut self, f: impl FnOnce(&mut Profile), cx: &mut Context<Self>) {
         if let Some(Dialog::Profile { profile, .. }) = &mut self.thesis_dialog {
-            f(profile);
+            f(&mut **profile);
         }
         cx.notify();
     }
@@ -613,7 +616,7 @@ impl DocsView {
         };
         if let Some(Dialog::Profile { saved, profile, .. }) = &mut self.thesis_dialog {
             *saved = saved_profiles();
-            *profile = p;
+            *profile = Box::new(p);
         }
         cx.notify();
     }
@@ -1299,7 +1302,7 @@ impl DocsView {
                         }),
                     );
                 }
-                let choose = |id: &str, options: Vec<(String, bool, Box<dyn Fn(&mut Profile)>)>| {
+                let choose = |id: &str, options: Vec<Choice>| {
                     let mut row = h_flex().gap(SPACE_2).flex_wrap();
                     for (k, (label, on, set)) in options.into_iter().enumerate() {
                         let v = view.clone();
