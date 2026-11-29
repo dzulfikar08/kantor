@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
+use crate::revisions::Revision;
 use crate::{Client, Entry, Error, Precondition, Progress, Reply, percent_encode, reply_wait};
 
 pub const API: &str = "https://www.googleapis.com/drive/v3/";
@@ -112,6 +113,31 @@ fn version_of(v: &Value) -> Option<String> {
         .as_str()
         .map(str::to_owned)
         .or_else(|| v["version"].as_u64().map(|n| n.to_string()))
+}
+
+const REVISION_FIELDS: &str =
+    "id,modifiedTime,lastModifyingUser(displayName,emailAddress),size,keepForever";
+
+/// A Drive revision (JSON).
+pub fn revision_of(v: &Value) -> Revision {
+    let by = &v["lastModifyingUser"];
+    Revision {
+        id: v["id"].as_str().unwrap_or_default().to_owned(),
+        time: v["modifiedTime"]
+            .as_str()
+            .and_then(crate::revisions::parse_time),
+        author: by["displayName"]
+            .as_str()
+            .or_else(|| by["emailAddress"].as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        size: v["size"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .or_else(|| v["size"].as_u64()),
+        current: false,
+        keep_forever: v["keepForever"].as_bool().unwrap_or(false),
+    }
 }
 
 /// `folder/name` (no leading slash at the top).
@@ -288,6 +314,68 @@ impl Drive {
             bytes: r.bytes,
             etag: None,
         })
+    }
+
+    /// The revisions Drive keeps of the file at `path`, newest first (the
+    /// first is the file as it is now).
+    pub(crate) fn revisions(&self, c: &Client, path: &str) -> Result<Vec<Revision>, Error> {
+        let id = self.resolve(c, path)?;
+        let mut out = Vec::new();
+        let mut page: Option<String> = None;
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            let mut url = format!(
+                "{}files/{id}/revisions?fields=nextPageToken,revisions({REVISION_FIELDS})&pageSize=200",
+                c.base
+            );
+            if let Some(p) = &page {
+                url.push_str(&format!("&pageToken={}", percent_encode(p)));
+            }
+            let r = Self::call(c, "GET", &url, None)?;
+            if r.status == 404 {
+                self.ids.forget(path);
+            }
+            if r.status != 200 {
+                return Err(r.error());
+            }
+            let v = r.json()?;
+            out.extend(
+                v["revisions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(revision_of),
+            );
+            page = v["nextPageToken"].as_str().map(str::to_owned);
+            match &page {
+                None => return Ok(crate::revisions::newest_first(out, true)),
+                // A page token seen before would list forever.
+                Some(p) if !seen.insert(p.clone()) => {
+                    return Err(Error::Protocol("Drive repeated a page of revisions".into()));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// The content of revision `rev` of the file at `path`.
+    pub(crate) fn revision_content(
+        &self,
+        c: &Client,
+        path: &str,
+        rev: &str,
+    ) -> Result<Vec<u8>, Error> {
+        let id = self.resolve(c, path)?;
+        let url = format!(
+            "{}files/{id}/revisions/{}?alt=media",
+            c.base,
+            percent_encode(rev)
+        );
+        let r = c.api_send(&|| c.request_url("GET", &url), &[])?;
+        if r.status != 200 {
+            return Err(r.error());
+        }
+        Ok(r.bytes)
     }
 
     /// The id of the file at `path` if there is one, after checking `cond`

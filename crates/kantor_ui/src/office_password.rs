@@ -115,7 +115,15 @@ pub fn ask(
             }
         }
     });
-    input.update(cx, |i, cx| i.focus(window, cx));
+    // `open_dialog` focuses the dialog itself and gives focus back on close
+    // to what had it before (gpui-component root.rs): focus the field once
+    // the dialog is open, not before.
+    {
+        let input = input.clone();
+        window.defer(cx, move |window, cx| {
+            input.update(cx, |i, cx| i.focus(window, cx));
+        });
+    }
     window.open_dialog(cx, move |dialog, _, cx| {
         let _keep = &sub;
         let t = tokens(cx);

@@ -77,6 +77,53 @@ pub fn parse_multistatus(body: &str) -> Result<Vec<Entry>, Error> {
     Ok(out)
 }
 
+/// Nextcloud's file id (`oc:fileid`) in a depth-0 `PROPFIND` reply.
+pub(crate) fn parse_file_id(body: &str) -> Option<String> {
+    let doc = roxmltree::Document::parse(body).ok()?;
+    doc.descendants()
+        .find(|n| n.is_element() && n.tag_name().name() == "fileid")
+        .and_then(|n| n.text())
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+}
+
+/// The versions in a Nextcloud versions folder listing (depth 1): every
+/// response but the folder itself, its address as the id, with
+/// `nc:version-author` when the server sends it.
+pub(crate) fn parse_versions(body: &str) -> Result<Vec<crate::Revision>, Error> {
+    let entries = parse_multistatus(body)?;
+    let doc = roxmltree::Document::parse(body)
+        .map_err(|e| Error::Protocol(format!("bad PROPFIND XML: {e}")))?;
+    let author_of = |href: &str| -> Option<String> {
+        let resp = doc.root_element().children().find(|r| {
+            is(*r, "response")
+                && child(*r, "href")
+                    .and_then(|h| h.text())
+                    .is_some_and(|t| t.trim() == href)
+        })?;
+        resp.descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == "version-author")
+            .and_then(|n| n.text())
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())
+    };
+    Ok(entries
+        .into_iter()
+        .filter(|e| !e.is_dir && !e.href.ends_with('/'))
+        .map(|e| crate::Revision {
+            author: author_of(&e.href),
+            time: e
+                .last_modified
+                .as_deref()
+                .and_then(crate::revisions::parse_time),
+            size: e.size,
+            id: e.href,
+            current: false,
+            keep_forever: false,
+        })
+        .collect())
+}
+
 /// The lock token in a `LOCK` reply body (`lockdiscovery/activelock/locktoken/href`).
 pub fn parse_lock_token(body: &str) -> Option<String> {
     let doc = roxmltree::Document::parse(body).ok()?;

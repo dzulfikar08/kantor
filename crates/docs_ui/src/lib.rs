@@ -1488,6 +1488,15 @@ impl DocsView {
             .is_some()
     }
 
+    /// The password the document was opened with (Save protects with it).
+    pub fn password(&self, _: &App) -> Option<String> {
+        self.part
+            .as_ref()
+            .map_or(&self.doc, |s| &s.main)
+            .password()
+            .map(str::to_owned)
+    }
+
     /// Changes with every edit, undo and redo.
     pub fn revision(&self, _: &App) -> Option<u64> {
         Some(match &self.part {

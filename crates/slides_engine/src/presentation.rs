@@ -892,10 +892,13 @@ impl Presentation {
 
     fn write_to(&mut self, path: &Path) -> anyhow::Result<()> {
         let mut bytes = self.to_bytes()?;
+        // Version history: lineage IDs stamped into the package (app only).
+        bytes = kantor_core::save_hook::before_write(path, bytes);
         if let Some(pw) = &self.password {
             bytes = kantor_crypt::encrypt(&bytes, pw)?;
         }
         atomic_write(path, &bytes)?;
+        kantor_core::save_hook::after_write(path);
         self.history.mark_saved();
         Ok(())
     }

@@ -151,7 +151,9 @@ pub fn merge(
     Ok(report)
 }
 
-/// Write a document as `.docx` or (by extension) `.pdf`.
+/// Write a document as `.docx` or (by extension) `.pdf`. A `.docx` is a
+/// new document, not a version of the one it was merged from (its own
+/// version history, see [`kantor_core::save_hook::derived`]).
 pub fn write(
     doc: &mut Document,
     path: &Path,
@@ -164,7 +166,7 @@ pub fn write(
     if is_pdf {
         pdf(doc, path)
     } else {
-        doc.save_as(path)
+        kantor_core::save_hook::derived(|| doc.save_as(path))
     }
 }
 

@@ -1729,6 +1729,13 @@ impl Workspace {
         )
     }
 
+    /// A cloud document's account and its path on the drive (the versions
+    /// the drive keeps, in the version history).
+    pub(super) fn cloud_source(&self, pane: PaneId) -> Option<(CloudAccount, String)> {
+        let cd = self.cloud.docs.get(&pane)?;
+        Some((cd.account.clone(), cd.sync.entry.remote.clone()))
+    }
+
     /// The status bar switch on a cloud document.
     pub(super) fn toggle_cloud_autosave(&mut self, cx: &mut Context<Self>) {
         self.cloud.autosave_off = !self.cloud.autosave_off;

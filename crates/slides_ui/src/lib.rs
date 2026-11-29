@@ -1703,6 +1703,11 @@ impl SlidesView {
         self.pres.password().is_some()
     }
 
+    /// The password the deck was opened with (Save protects with it).
+    pub fn password(&self, _: &App) -> Option<String> {
+        self.pres.password().map(str::to_owned)
+    }
+
     /// The presentation as Save would write it (for a recovery copy), and
     /// what the original has that Kantor can't keep.
     pub fn recovery_bytes(&self, _: &App) -> (anyhow::Result<Vec<u8>>, Vec<String>) {

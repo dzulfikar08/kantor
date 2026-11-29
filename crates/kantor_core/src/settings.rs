@@ -37,6 +37,8 @@ pub struct Settings {
     pub sheets: SheetsSettings,
     /// `[pdf]`.
     pub pdf: PdfSettings,
+    /// `[history]`: version history (ADR 0010).
+    pub history: HistorySettings,
     /// Interface language: `en` or `id`; unset follows the system language
     /// (Indonesian → `id`, anything else `en`). `KANTOR_LANG` overrides it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -292,9 +294,26 @@ impl Default for Settings {
             cloud: CloudSettings::default(),
             sheets: SheetsSettings::default(),
             pdf: PdfSettings::default(),
+            history: HistorySettings::default(),
             language: None,
             number_format: None,
         }
+    }
+}
+
+/// `[history]`: version history (ADR 0010).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistorySettings {
+    /// Keep a version of every .docx, .xlsx and .pptx saved in Kantor, and
+    /// write the document's ID into the file. Off, saves are written as
+    /// they would be without history; versions already kept stay.
+    pub enabled: bool,
+}
+
+impl Default for HistorySettings {
+    fn default() -> Self {
+        Self { enabled: true }
     }
 }
 
@@ -588,6 +607,7 @@ mod tests {
                 }],
                 ..Default::default()
             },
+            history: HistorySettings { enabled: false },
             language: Some("id".into()),
             number_format: Some("en".into()),
         };
@@ -603,6 +623,10 @@ mod tests {
         assert_eq!(Settings::load_from(&path).ui_font, None);
         assert!(Settings::load_from(&path).docs_ruler, "ruler on by default");
         assert!(!Settings::load_from(&path).ai.enabled, "AI off by default");
+        assert!(
+            Settings::load_from(&path).history.enabled,
+            "version history on by default"
+        );
         assert!(
             Settings::load_from(&path).update.enabled,
             "updates on by default"

@@ -156,6 +156,7 @@ impl Workspace {
         };
         let guard = self.read_only_guard(pane, cx);
         let banner = self.render_read_only_banner(pane, cx);
+        let history_bar = self.render_history_bar(pane, cx);
         div()
             .id(("pane", pane as usize))
             .relative()
@@ -167,6 +168,7 @@ impl Workspace {
                 ws.focus_pane(pane, window, cx);
             }))
             .children(banner)
+            .children(history_bar)
             .child(
                 div()
                     .flex_1()

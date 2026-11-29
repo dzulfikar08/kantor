@@ -241,8 +241,13 @@ impl Workspace {
 
     pub(super) fn render_inspector(&mut self, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
+        let history = self.ui.inspector_history;
         let header = self.panel_header(
-            i18n::t("Inspector"),
+            if history {
+                i18n::tr("Version History", "Riwayat Versi")
+            } else {
+                i18n::t("Inspector")
+            },
             "hide-inspector",
             IconName::PanelRight,
             (i18n::t("Hide inspector"), "Ctrl+Shift+I"),
@@ -275,6 +280,7 @@ impl Workspace {
         let unsupported_note =
             i18n::t("{}. Save writes a new copy; the original is never overwritten.");
         let body = match self.focused_view() {
+            _ if history => self.render_history_body(cx),
             Some(DocView::Docs(view)) => {
                 let d = view.read(cx).info();
                 let folder = d
@@ -558,8 +564,51 @@ impl Workspace {
                     .min_h_0()
                     .overflow_y_scroll()
                     .p(SPACE_6)
+                    .gap(SPACE_6)
+                    .child(self.render_inspector_switch(history, cx))
                     .child(body),
             )
             .child(handle)
+    }
+}
+
+impl Workspace {
+    /// Details | Version History, at the top of the inspector.
+    fn render_inspector_switch(&self, history: bool, cx: &mut Context<Self>) -> Div {
+        use gpui_kit::component::Sizable as _;
+        use gpui_kit::component::button::{Button, ButtonVariants as _};
+        let entity = cx.entity().downgrade();
+        let tab = |id: &'static str, label: &'static str, on: bool, to_history: bool| {
+            let entity = entity.clone();
+            Button::new(id)
+                .small()
+                .when_else(on, |b| b.primary(), |b| b.ghost())
+                .label(label)
+                .on_click(move |_, _, cx| {
+                    let _ = entity.update(cx, |ws, cx| {
+                        if to_history {
+                            if !ws.ui.inspector_history {
+                                ws.toggle_version_history(cx);
+                            }
+                        } else {
+                            ws.show_details(cx);
+                        }
+                    });
+                })
+        };
+        h_flex()
+            .gap(SPACE_2)
+            .child(tab(
+                "inspector-details",
+                i18n::tr("Details", "Detail"),
+                !history,
+                false,
+            ))
+            .child(tab(
+                "inspector-history",
+                i18n::tr("Versions", "Versi"),
+                history,
+                true,
+            ))
     }
 }

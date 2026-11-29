@@ -411,3 +411,88 @@ fn a_failed_build_lists_every_schema_problem() {
         assert_eq!(built.error, !fine, "{csv}: {}", built.text);
     }
 }
+
+#[std::prelude::v1::test]
+fn history_and_compare_read_the_history_inside_the_work_folder() {
+    use kantor_history::store::NewVersion;
+    use kantor_history::{Kind, Stamp, Store, stamp};
+
+    let store_dir = tempfile::tempdir().unwrap();
+    let store = Store::new(store_dir.path().join("history"));
+    let keep = |prior: Option<&Stamp>, text: &str, time: u64| {
+        let built =
+            crate::agent::docs_author::build(&json!({"blocks": [{"h1": "Report"}, text]}), None)
+                .unwrap();
+        let s = Stamp::next(prior, "2026-11-29");
+        let bytes = stamp::write(&built.bytes, &s).unwrap();
+        let head = s.head().unwrap().clone();
+        store
+            .add(
+                &s.lineage,
+                "report.docx",
+                &bytes,
+                NewVersion {
+                    id: Some(head.version),
+                    parent: head.parent,
+                    time,
+                    author: None,
+                    label: Some("Sent to the client".into()),
+                    kind: Kind::Named,
+                    path: None,
+                },
+            )
+            .unwrap();
+        (bytes, s)
+    };
+    let (_, s1) = keep(None, "First draft.", 1_000);
+    let (v2, _) = keep(Some(&s1), "Second draft.", 2_000);
+    let id1 = s1.head().unwrap().version.clone();
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("report.docx"), &v2).unwrap();
+    let mut t = tools(dir.path());
+    t.history = Some(store.clone());
+    let c = Cancel::default();
+
+    let out: Value =
+        serde_json::from_str(ok(&t.call("history", &json!({"file": "report.docx"}), &c))).unwrap();
+    assert_eq!(out["state"], "current", "{out}");
+    assert_eq!(out["file"], "report.docx");
+    assert_eq!(out["versions"][1]["id"], json!(id1));
+    assert_eq!(out["versions"][1]["label"], "Sent to the client");
+
+    let out: Value = serde_json::from_str(ok(&t.call(
+        "compare",
+        &json!({"file": "report.docx", "old": id1, "output": "changes.docx"}),
+        &c,
+    )))
+    .unwrap();
+    assert_eq!(out["identical"], false, "{out}");
+    assert_eq!(out["new"]["file"], "report.docx");
+    assert_eq!(out["out"], "changes.docx");
+    assert!(dir.path().join("changes.docx").is_file());
+
+    // Never over the user's file, nothing outside the work folder.
+    assert!(
+        t.call(
+            "compare",
+            &json!({"file": "report.docx", "old": id1, "output": "report.docx"}),
+            &c
+        )
+        .error
+    );
+    assert!(
+        t.call(
+            "compare",
+            &json!({"file": "report.docx", "old": id1, "output": "../changes.docx"}),
+            &c
+        )
+        .error
+    );
+    assert!(t.call("history", &json!({"file": "/etc/hosts"}), &c).error);
+    // The history only read.
+    assert_eq!(
+        store.manifest(&s1.lineage).unwrap().unwrap().versions.len(),
+        2
+    );
+}

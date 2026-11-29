@@ -213,6 +213,16 @@ impl DocView {
         }
     }
 
+    /// The password a Docs, Sheets or Slides file was opened with.
+    pub fn password(&self, cx: &App) -> Option<String> {
+        match self {
+            Self::Sheets(e) => e.read(cx).password(cx),
+            Self::Docs(e) => e.read(cx).password(cx),
+            Self::Slides(e) => e.read(cx).password(cx),
+            Self::Pdf(_) | Self::Notes(_) => None,
+        }
+    }
+
     /// The document's state for a recovery copy (`None` while busy).
     pub fn recovery_snapshot(&self, cx: &App) -> Option<(Snapshot, SnapshotInfo)> {
         match self {

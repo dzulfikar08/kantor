@@ -17,6 +17,7 @@ pub mod anim;
 pub mod author;
 pub mod chart_edit;
 pub mod clip;
+pub mod compare;
 pub mod display_text;
 pub mod edit;
 pub mod equation;

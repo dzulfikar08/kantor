@@ -749,6 +749,36 @@ const SPECS: &[Spec] = &[
         false,
     ),
     (
+        "history_list",
+        "List a document's versions",
+        "Versions Kantor kept of a .docx/.xlsx/.pptx, newest first (id, time, label, kind, author, size), and what the file is: current, older, newer-copy, edited-elsewhere or unknown. Read-only.",
+        || {
+            json!({
+                "path": {"type": "string", "description": "Absolute path."},
+                "limit": {"type": "integer", "minimum": 1, "description": "Default 50."},
+            })
+        },
+        &["path"],
+        true,
+    ),
+    (
+        "history_compare",
+        "Compare versions",
+        "As `kantor diff`: version `old` (id from history_list, or \"newest\") against version `new` or the file at `path`; or file `old_path` against `path`. Returns summary and changes; `out` also writes a comparison file. Never changes the history.",
+        || {
+            json!({
+                "path": {"type": "string", "description": "Absolute path of the document."},
+                "old": {"type": "string"},
+                "new": {"type": "string"},
+                "old_path": {"type": "string"},
+                "out": {"type": "string", "description": "Absolute path, same type as `path`."},
+                "overwrite": {"type": "boolean"},
+            })
+        },
+        &["path"],
+        false,
+    ),
+    (
         "pls_run",
         "Run PLS-SEM",
         "PLS-SEM as SmartPLS on a data file (docs/pls-json.md): reliability, validity, paths, R², f², effects, fit; with `bootstrap` (5000 for final results) SE, t, p, CIs; `rule_of_thumb_flags`. Optionally writes a .docx `report`, a `workbook` and `results_json`. `check: true` only checks the model against the data.",

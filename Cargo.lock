@@ -1792,6 +1792,7 @@ dependencies = [
  "log",
  "quick-xml 0.41.0",
  "roxmltree 0.21.2",
+ "serde",
  "serde_json",
  "tempfile",
  "unicode-segmentation",
@@ -4336,6 +4337,7 @@ dependencies = [
  "kantor_core",
  "kantor_crypt",
  "kantor_esign",
+ "kantor_history",
  "kantor_math",
  "kantor_merge",
  "kantor_pdf",
@@ -4486,6 +4488,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kantor_history"
+version = "0.30.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "kantor_core",
+ "log",
+ "ring",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip 9.4.1",
+]
+
+[[package]]
 name = "kantor_keystore"
 version = "0.32.0"
 dependencies = [
@@ -4515,6 +4533,7 @@ dependencies = [
  "chrono",
  "docs_engine",
  "docs_pdf",
+ "kantor_core",
  "sheets_engine",
  "sheets_pdf",
  "slides_engine",
@@ -7714,6 +7733,7 @@ dependencies = [
  "kantor_vba",
  "log",
  "roxmltree 0.21.2",
+ "serde",
  "serde_json",
  "tempfile",
  "ureq",
@@ -7941,6 +7961,8 @@ dependencies = [
  "kantor_metafile",
  "kantor_ooxml",
  "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
  "tempfile",
  "zip 9.4.1",
 ]

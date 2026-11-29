@@ -1707,10 +1707,13 @@ impl Document {
 
     fn write(&mut self, path: &Path) -> anyhow::Result<()> {
         let bytes = docx::write(self, self.package.as_ref())?;
+        // Version history: lineage IDs stamped into the package (app only).
+        let bytes = kantor_core::save_hook::before_write(path, bytes);
         match &self.password {
             Some(pw) => atomic_write(path, &kantor_crypt::encrypt(&bytes, pw)?)?,
             None => atomic_write(path, &bytes)?,
         }
+        kantor_core::save_hook::after_write(path);
         // The written file is the template for the next save.
         let read = docx::read(bytes)?;
         self.package = Some(read.package);
