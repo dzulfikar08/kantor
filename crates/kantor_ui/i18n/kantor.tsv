@@ -841,3 +841,4 @@ Getting the versions kept on {}…	Mengambil versi yang disimpan di {}…
 Couldn't get the versions kept on {}. Check your connection.	Tidak dapat mengambil versi yang disimpan di {}. Periksa koneksi Anda.
 Couldn't download the version from {}: {}	Tidak dapat mengunduh versi dari {}: {}
 Changes from the version saved {} to the current file	Perubahan dari versi yang disimpan {} ke berkas saat ini
+1 other file has no other versions here or isn't a .docx, .xlsx or .pptx file; it is left out.	1 berkas lain tidak punya versi lain di sini atau bukan berkas .docx, .xlsx atau .pptx; berkas itu dilewati.

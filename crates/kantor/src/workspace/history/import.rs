@@ -184,10 +184,14 @@ impl Workspace {
                                 div()
                                     .text_size(FONT_SMALL)
                                     .text_color(tk.fg_muted)
-                                    .child(tf(
-                                        "{} other files have no other versions here or aren't .docx, .xlsx or .pptx files; they are left out.",
-                                        &[&skipped],
-                                    )),
+                                    .child(if skipped == 1 {
+                                        t("1 other file has no other versions here or isn't a .docx, .xlsx or .pptx file; it is left out.").to_string()
+                                    } else {
+                                        tf(
+                                            "{} other files have no other versions here or aren't .docx, .xlsx or .pptx files; they are left out.",
+                                            &[&skipped],
+                                        )
+                                    }),
                             )
                         }),
                 )

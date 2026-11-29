@@ -145,6 +145,16 @@ fn when(secs: u64) -> String {
     }
 }
 
+/// A version's time of day (`14:20`), for rows under a day heading.
+fn clock(secs: u64) -> String {
+    use chrono::{Local, TimeZone as _};
+    Local
+        .timestamp_opt(secs as i64, 0)
+        .single()
+        .map(|t| t.format("%H:%M").to_string())
+        .unwrap_or_default()
+}
+
 /// The day heading of a version in the panel.
 fn day_heading(secs: u64) -> String {
     use chrono::{Local, TimeZone as _};
@@ -1095,6 +1105,14 @@ impl Workspace {
                 "Riwayat versi disimpan untuk berkas .docx, .xlsx dan .pptx yang disimpan di Kantor.",
             )));
         }
+        // An earlier version or a comparison opened from the history: a
+        // read-only copy with no versions of its own.
+        if path.as_deref().is_some_and(is_version_copy) {
+            return v_flex().child(note(tr(
+                "This is a read-only copy from the version history; it has no versions of its own. Its document's versions are in that document's tab.",
+                "Ini salinan hanya-baca dari riwayat versi; salinan ini tidak punya versi sendiri. Versi dokumennya ada di tab dokumen tersebut.",
+            )));
+        }
         let save_button = {
             let ws = ws.clone();
             Button::new("history-save-version")
@@ -1142,7 +1160,7 @@ impl Workspace {
             let selected = self.history.selected.as_deref() == Some(v.id.as_str());
             let current = head.as_deref() == Some(v.id.as_str());
             let title = v.label.clone().unwrap_or_else(|| kind_text(&v).to_owned());
-            let mut meta = when(v.time);
+            let mut meta = clock(v.time);
             if let Some(a) = &v.author {
                 meta.push_str(" · ");
                 meta.push_str(a);
@@ -1290,7 +1308,15 @@ fn ask_name(
             }
         }
     });
-    input.update(cx, |i, cx| i.focus(window, cx));
+    // `open_dialog` focuses the dialog itself and gives focus back on close
+    // to what had it before (gpui-component root.rs): focus the field once
+    // the dialog is open, not before.
+    {
+        let input = input.clone();
+        window.defer(cx, move |window, cx| {
+            input.update(cx, |i, cx| i.focus(window, cx));
+        });
+    }
     window.open_dialog(cx, move |dialog, _, _| {
         let _keep = &sub;
         let ok = {

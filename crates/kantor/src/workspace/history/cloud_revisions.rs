@@ -22,7 +22,7 @@ use kantor_ui::tokens;
 use super::super::Workspace;
 use super::super::cloud::{jobs, remote_for};
 use super::super::read_only::ReadOnly;
-use super::{versions_dir, when};
+use super::{clock, versions_dir, when};
 
 /// The drive's versions of one cloud document.
 #[derive(Clone, Debug)]
@@ -312,7 +312,7 @@ impl Workspace {
         } else {
             tf("Saved on {}", &[&drive])
         };
-        let mut meta = when(rev.time.unwrap_or(0));
+        let mut meta = clock(rev.time.unwrap_or(0));
         if let Some(a) = &rev.author {
             meta.push_str(" · ");
             meta.push_str(a);
