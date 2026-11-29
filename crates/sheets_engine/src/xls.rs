@@ -572,6 +572,10 @@ pub(crate) struct Globals {
     /// The OfficeArt drawing group (`MSODRAWINGGROUP`): the pictures every
     /// sheet's drawing shares.
     drawing_group: Vec<u8>,
+    /// Written by LibreOffice (its `BOF` build 0x0DBB, year 0x07CC, and its
+    /// `WRITEACCESS` user "Calc"): it anchors turned objects by their own
+    /// box, not OfficeArt's turned box (see `xls_drawing::sheet_objects`).
+    pub(crate) libreoffice: bool,
 }
 
 /// The formatting of an `.xls` file, read before calamine's values.
@@ -740,6 +744,7 @@ impl XlsFormat {
                     &rules.geometry,
                     &drawings.blips,
                     &ctx((0, 0)),
+                    g.libreoffice,
                     &mut art_skipped,
                 );
                 if !objects.is_empty() {
@@ -1280,9 +1285,13 @@ impl RawCf {
 
 fn read_globals(stream: &[u8]) -> Result<Globals> {
     let mut rec = Records::at(stream, 0);
+    let mut libreoffice_bof = false;
     let five = match rec.next() {
         Some((0x0809, d)) if d.len() >= 4 => match u16::from_le_bytes([d[0], d[1]]) {
-            0x0600 => false,
+            0x0600 => {
+                libreoffice_bof = d.get(4..8) == Some(&[0xBB, 0x0D, 0xCC, 0x07]);
+                false
+            }
             // Excel 5 and 95.
             0x0500 => true,
             version => bail!("not BIFF5 or BIFF8 (version {version:#x})"),
@@ -1303,6 +1312,7 @@ fn read_globals(stream: &[u8]) -> Result<Globals> {
         xti: Vec::new(),
         own_book: Vec::new(),
         drawing_group: Vec::new(),
+        libreoffice: false,
     };
     // Which SUPBOOK is this workbook (its marker is 0x0401).
     let mut supbooks: Vec<bool> = Vec::new();
@@ -1313,6 +1323,12 @@ fn read_globals(stream: &[u8]) -> Result<Globals> {
             0x000A => break, // EOF
             0x002F => bail!("the file is encrypted"),
             0x0022 => g.date1904 = b.u16() == Some(1),
+            // WRITEACCESS: LibreOffice always writes the user "Calc".
+            0x005C => {
+                g.libreoffice = libreoffice_bof
+                    && d.starts_with(&[0x04, 0x00, 0x00, b'C', b'a', b'l', b'c'])
+                    && d[7..].iter().all(|&c| c == b' ');
+            }
             0x0042 if five => {
                 if let Some(cp) = b.u16() {
                     BIFF5.with(|b| b.set(Some(code_page(cp))));

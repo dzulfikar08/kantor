@@ -516,10 +516,10 @@ fn ods_shapes_keep_their_size_on_default_cells() {
 }
 
 /// `turned.xls` (LibreOffice's save of scripts/corpus/gen_turned.py's
-/// workbook, issue #3): turned pictures keep their turn and turned shapes
-/// theirs. LibreOffice anchors turned objects by their own box, unlike
-/// Excel (OfficeArt's turned box), so anchors aren't checked here; see
-/// `xls_drawing::tests::turned_anchors_follow_drawingml`.
+/// workbook, issue #3): turned pictures and shapes keep their turn, and as
+/// LibreOffice anchors turned objects by their own box (Excel by OfficeArt's
+/// turned box), the can turned 90° gets DrawingML's turned box: taller than
+/// wide. LibreOffice's cans are freeforms of three subpaths with arcs.
 #[test]
 fn xls_turned_pictures_and_shapes_keep_their_turn() {
     let wb = Workbook::open(corpus("turned.xls")).unwrap();
@@ -536,9 +536,19 @@ fn xls_turned_pictures_and_shapes_keep_their_turn() {
         panic!("a picture")
     };
     assert_eq!(turn.rot, 5_400_000);
-    // LibreOffice writes the cans as freeforms Kantor's .xls import skips.
     let DrawingKind::Shape { xml, .. } = &*by("Arrow 30").kind else {
         panic!("a shape")
     };
     assert!(xml.contains(" rot=\"1800000\""), "{xml}");
+    let can = by("Can 90");
+    let DrawingKind::Shape { xml, .. } = &*can.kind else {
+        panic!("a shape")
+    };
+    assert!(xml.contains(" rot=\"5400000\""), "{xml}");
+    assert_eq!(xml.matches("<a:moveTo>").count(), 3, "{xml}");
+    let Anchor::TwoCell { from, to, .. } = can.anchor else {
+        panic!("{:?}", can.anchor)
+    };
+    let (cols, rows) = (to.col - from.col, to.row - from.row);
+    assert!(cols <= 2 && rows >= 6, "Can 90 spans {cols}×{rows}");
 }
