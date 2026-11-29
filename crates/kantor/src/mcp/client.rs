@@ -416,6 +416,9 @@ impl Backend for AppClient {
         if tool == "mail_merge" {
             return mail_merge(&args);
         }
+        if matches!(tool, "history_list" | "history_compare") {
+            return crate::agent::history::mcp_tool(tool, &args);
+        }
         if tool == "pls_run" {
             if args.get("check").and_then(Value::as_bool) == Some(true) {
                 return pls_check(&args);

@@ -749,6 +749,36 @@ const SPECS: &[Spec] = &[
         false,
     ),
     (
+        "history_list",
+        "List a document's versions",
+        "The earlier versions Kantor kept of a .docx, .xlsx or .pptx (each save in Kantor keeps one, on this computer), newest first: id, time, label, kind (auto, named, imported), author, size. Also says what the file is: the newest version (current), an older one, a copy saved in Kantor elsewhere (newer-copy), changed in another program since a version (edited-elsewhere), or unknown. A copy renamed or sent by email still finds its history. Read-only.",
+        || {
+            json!({
+                "path": {"type": "string", "description": "Absolute path of the document (~ allowed)."},
+                "limit": {"type": "integer", "minimum": 1, "default": 50, "description": "Most versions to return (newest first)."},
+            })
+        },
+        &["path"],
+        true,
+    ),
+    (
+        "history_compare",
+        "Compare versions of a document",
+        "What changed between two versions of a document (as `kantor diff`): `old` (a version id from history_list, the start of one, or \"newest\") against `new` (another version id) or, without `new`, the file at `path` as saved on disk; or `old_path`, another file, against the file at `path`. Returns a one-line summary and the changes as JSON (Docs: paragraphs, Sheets: cells, Slides: slides and shapes). With `out` also writes a comparison file (Docs: the newer document with the differences as tracked changes; Sheets: changed cells coloured and a Changes sheet; Slides: a summary slide and labelled slides). Never changes the history.",
+        || {
+            json!({
+                "path": {"type": "string", "description": "Absolute path of the document (~ allowed): its history, and the newer side unless `new` is given."},
+                "old": {"type": "string", "description": "The older side: a version id (or its start, or \"newest\")."},
+                "new": {"type": "string", "description": "The newer side as a version id. Default: the file at `path`."},
+                "old_path": {"type": "string", "description": "Instead of `old`: absolute path of another file of the same kind to compare from."},
+                "out": {"type": "string", "description": "Absolute path of a comparison file to write (.docx, .xlsx or .pptx, as the document)."},
+                "overwrite": {"type": "boolean", "default": false, "description": "Replace an existing `out`."},
+            })
+        },
+        &["path"],
+        false,
+    ),
+    (
         "pls_run",
         "Run PLS-SEM",
         "PLS-SEM as SmartPLS on a data file (docs/pls-json.md): reliability, validity, paths, R², f², effects, fit; with `bootstrap` (5000 for final results) SE, t, p, CIs; `rule_of_thumb_flags`. Optionally writes a .docx `report`, a `workbook` and `results_json`. `check: true` only checks the model against the data.",
