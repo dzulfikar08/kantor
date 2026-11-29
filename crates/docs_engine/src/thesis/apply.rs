@@ -130,6 +130,17 @@ impl Document {
                 }
             }
         }
+        // Headings that start their page by themselves (Heading 1 with a
+        // page break before): typed page breaks before them would leave
+        // blank pages.
+        if profile.headings.chapter_new_page {
+            let o = detect::analyze(self, profile);
+            for i in (1..self.paragraphs.len()).rev() {
+                if o.roles[i].heading_level() == Some(1) {
+                    self.drop_breaks_before(i);
+                }
+            }
+        }
         for part in [PartKind::Contents, PartKind::Tables, PartKind::Figures] {
             if self.insert_contents(profile, part, false) {
                 s.contents += 1;
@@ -831,6 +842,32 @@ impl Document {
         true
     }
 
+    /// Page breaks typed before paragraph `u` (a heading that starts its
+    /// page by itself) go: a break-only paragraph before it, a break ending
+    /// the paragraph before, one starting it. Returns its index after.
+    fn drop_breaks_before(&mut self, u: usize) -> usize {
+        let mut k = u;
+        while k > 0 && break_only(&self.paragraphs[k - 1]) {
+            self.paragraphs.remove(k - 1);
+            k -= 1;
+        }
+        if k > 0 {
+            let p = &mut self.paragraphs[k - 1];
+            if p.cell.is_none() && para_sect(p).is_none() {
+                let t = p.text.trim_end_matches([PAGE_BREAK, ' ']);
+                if t.len() < p.text.len() && p.text[t.len()..].contains(PAGE_BREAK) {
+                    let from = t.len();
+                    let to = p.text.len();
+                    p.delete(from..to);
+                }
+            }
+        }
+        if self.paragraphs[k].text.starts_with(PAGE_BREAK) {
+            self.paragraphs[k].delete(0..PAGE_BREAK.len_utf8());
+        }
+        k
+    }
+
     // ── sections and page numbers ─────────────────────────────────────────
 
     /// Sections and page numbers as the profile says: the front matter
@@ -857,25 +894,7 @@ impl Document {
             if u == 0 {
                 continue;
             }
-            let mut k = u;
-            while k > 0 && break_only(&self.paragraphs[k - 1]) {
-                self.paragraphs.remove(k - 1);
-                k -= 1;
-            }
-            if k > 0 {
-                let p = &mut self.paragraphs[k - 1];
-                if p.cell.is_none() {
-                    let t = p.text.trim_end_matches([PAGE_BREAK, ' ']);
-                    if t.len() < p.text.len() && p.text[t.len()..].contains(PAGE_BREAK) {
-                        let from = t.len();
-                        let to = p.text.len();
-                        p.delete(from..to);
-                    }
-                }
-            }
-            if self.paragraphs[k].text.starts_with(PAGE_BREAK) {
-                self.paragraphs[k].delete(0..PAGE_BREAK.len_utf8());
-            }
+            let k = self.drop_breaks_before(u);
             // A table right before: an empty paragraph ends the section.
             if k > 0 && self.paragraphs[k - 1].cell.is_some() {
                 self.paragraphs.insert(k, Paragraph::default());

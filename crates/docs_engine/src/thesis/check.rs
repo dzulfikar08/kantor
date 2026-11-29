@@ -1426,7 +1426,9 @@ fn typing(doc: &Document, _profile: &Profile, o: &Outline, out: &mut Vec<Issue>)
         if let Some(ph) = placeholder_in(&t) {
             out.push(Issue::new("placeholder", Some(i), vec![ph], None));
         }
-        if o.chapter[i].is_some() {
+        // Body text and tables (headings' and captions' numbers aren't
+        // decimals).
+        if o.chapter[i].is_some() && (o.is_body(i) || p.cell.is_some()) {
             let (c, pt, ex) = decimals(&line_text(p));
             comma += c;
             point += pt;
