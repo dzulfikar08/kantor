@@ -252,8 +252,12 @@ ks_fields <- function(x) {
   x <- x[!is.na(x)]
   lt <- nortest::lillie.test(x)
   ks <- suppressWarnings(ks.test(x, "pnorm", mean(x), sd(x), exact = FALSE))
+  z <- sqrt(length(x)) * unname(ks$statistic)
+  # The Kolmogorov limit summed in full: ks.test's own p value stops the
+  # series at a 1e-6 tolerance, SPSS doesn't.
+  k <- 1:100
   out <- list(ks_statistic = unname(lt$statistic), ks_df = length(x),
-              ks_z = sqrt(length(x)) * unname(ks$statistic), ks_asymp_sig = ks$p.value)
+              ks_z = z, ks_asymp_sig = min(1, max(0, 2 * sum((-1)^(k - 1) * exp(-2 * k^2 * z^2)))))
   if (lt$p.value < 0.1) out$ks_sig <- lt$p.value
   out
 }
@@ -306,7 +310,7 @@ regression <- function(d, a, case) {
   s <- summary(fit); an <- anova(fit)
   ssr <- sum((fitted(fit) - mean(y))^2); sse <- sum(e^2); k <- length(keep)
   al <- alpha_of(case)
-  out <- list(analysis = "regression", dependent = dep, predictors = keep,
+  out <- list(analysis = "regression", dependent = dep, predictors = I(keep),
               excluded = lapply(setdiff(ind, keep), function(v) list(variable = v)), n = n,
               summary = list(r = sqrt(s$r.squared), r_square = s$r.squared,
                              adjusted_r_square = s$adj.r.squared, se_estimate = s$sigma,
@@ -360,6 +364,7 @@ one_sample_t <- function(d, a, case) {
   tests <- lapply(unlist(a$variables), function(v) {
     x <- d[[v]]; x <- x[!is.na(x)]
     tt <- t.test(x, mu = mu, conf.level = 1 - alpha_of(case))
+    tt$conf.int <- tt$conf.int - mu  # SPSS: the interval of the difference
     c(list(variable = v), tstats(v, x), trow(tt, mean(x) - mu, sd(x) / sqrt(length(x))),
       list(cohen_d = (mean(x) - mu) / sd(x)))
   })

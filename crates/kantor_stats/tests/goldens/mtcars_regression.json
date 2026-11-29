@@ -97,7 +97,7 @@
         "ks_statistic": 0.102926611190957,
         "ks_df": 32,
         "ks_z": 0.582240837901418,
-        "ks_asymp_sig": 0.88688811974804,
+        "ks_asymp_sig": 0.886888119748015,
         "sw_statistic": 0.935372539114534,
         "sw_sig": 0.0553887218837275
       },
@@ -446,7 +446,7 @@
         "ks_statistic": 0.123947980011497,
         "ks_df": 32,
         "ks_z": 0.701155657444034,
-        "ks_asymp_sig": 0.709310485695192,
+        "ks_asymp_sig": 0.709310485139723,
         "sw_statistic": 0.91717652739393,
         "sw_sig": 0.017441982094882
       },
@@ -512,7 +512,7 @@
     {
       "analysis": "regression",
       "dependent": "qsec",
-      "predictors": "hp",
+      "predictors": ["hp"],
       "excluded": [],
       "n": 32,
       "summary": {
@@ -573,7 +573,7 @@
         "ks_statistic": 0.0995270508980174,
         "ks_df": 32,
         "ks_z": 0.563010020811894,
-        "ks_asymp_sig": 0.909159088801034,
+        "ks_asymp_sig": 0.909159088801031,
         "sw_statistic": 0.943954194679584,
         "sw_sig": 0.0969818389878654
       },

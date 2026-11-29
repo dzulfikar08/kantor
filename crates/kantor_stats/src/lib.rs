@@ -22,7 +22,12 @@
 //! docs/decisions/0009-statistics.md the choices behind them, including
 //! every place where SPSS differs from R's defaults.
 
-#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+// Results are made a few at a time: their size doesn't matter.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::large_enum_variant
+)]
 
 pub mod compare;
 pub mod correlation;
@@ -135,8 +140,11 @@ pub fn context(spec: &Spec) -> Context {
 /// naming an unknown column fails the whole spec; a failing analysis is
 /// reported in its place and the others still run.
 pub fn run(table: &Table, spec: &Spec) -> Result<Output, Error> {
-    let ctx = context(spec);
-    let mut data = table.clone();
+    let mut ctx = context(spec);
+    // User-missing codes belong to the data read, not to the scores made
+    // from it (a total of 9 isn't "no answer"): blank them once, up front.
+    let mut data = blank_missing(table, &ctx.missing_values);
+    ctx.missing_values.clear();
     let mut reports = Vec::new();
     for r in &spec.recode {
         let (t, rep) = recode(&ctx, &data, r)?;
@@ -162,6 +170,26 @@ pub fn run(table: &Table, spec: &Spec) -> Result<Output, Error> {
         recode: reports,
         results,
     })
+}
+
+/// `table` with numbers equal to one of `codes` (user-missing values)
+/// made missing.
+pub fn blank_missing(table: &Table, codes: &[f64]) -> Table {
+    let mut out = table.clone();
+    if codes.is_empty() {
+        return out;
+    }
+    for c in &mut out.columns {
+        for cell in &mut c.cells {
+            if cell
+                .number()
+                .is_some_and(|x| codes.iter().any(|m| (m - x).abs() < 1e-12))
+            {
+                *cell = Cell::Missing;
+            }
+        }
+    }
+    out
 }
 
 /// `table` with the score `s` added (or replaced) as a column.

@@ -125,7 +125,7 @@ impl Table {
     }
 
     /// The column's cell in row `i` (missing past its end).
-    pub fn cell<'a>(col: &'a Column, i: usize) -> &'a Cell {
+    pub fn cell(col: &Column, i: usize) -> &Cell {
         col.cells.get(i).unwrap_or(&Cell::Missing)
     }
 }

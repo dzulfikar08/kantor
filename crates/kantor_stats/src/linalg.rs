@@ -91,7 +91,8 @@ pub(crate) fn inverse(m: &Mat, tol: f64) -> Option<Mat> {
     let mut s = m.clone();
     for k in 0..m.n {
         let orig = m.get(k, k);
-        if !(s.get(k, k) > tol * orig.abs()) || orig <= 0.0 {
+        let d = s.get(k, k);
+        if d.is_nan() || d <= tol * orig.abs() || orig <= 0.0 {
             return None;
         }
         s.sweep(k);
