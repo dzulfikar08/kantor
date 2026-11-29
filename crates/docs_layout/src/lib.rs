@@ -3880,23 +3880,32 @@ impl PagedDocument {
         let line = self.layout_line_of(para, index)?;
         let (page, dy, dx) = self.origin(para, line)?;
         let mut x = r.x0 as f32;
-        // Just after a display equation: at its end, as in Word, not at
-        // the end of the line it fills (its number is further right).
-        if let Some(obj) = index.checked_sub(OBJECT.len_utf8())
-            && let Some((_, ml, _)) = pl.maths.iter().find(|m| m.0 == obj)
-            && let Some(l) = layout.get(line)
-        {
-            for item in l.items() {
-                if let PositionedLayoutItem::InlineBox(b) = item
-                    && pl.objects.get(b.id as usize).is_some_and(|o| o.0 == obj)
-                    && ml.body[1] < b.width - 0.5
-                    // Past the equation (the zero-width stand-in after the
-                    // box may add a little).
-                    && x > b.x + ml.body[1]
-                    && x < b.x + b.width + 24.0
-                {
-                    x = b.x + ml.body[1].max(0.0);
+        // Next to a display equation: at its start or end, as in Word,
+        // not at the end of the line it fills (its number is further
+        // right; parley puts the caret before such a box at its end too).
+        if let Some(l) = layout.get(line) {
+            let near = [
+                (index, true),
+                (index.wrapping_sub(OBJECT.len_utf8()), false),
+            ];
+            for (obj, before) in near {
+                let Some((_, ml, _)) = pl.maths.iter().find(|m| m.0 == obj) else {
+                    continue;
+                };
+                for item in l.items() {
+                    if let PositionedLayoutItem::InlineBox(b) = item
+                        && pl.objects.get(b.id as usize).is_some_and(|o| o.0 == obj)
+                        && ml.body[1] < b.width - 0.5
+                        // Past the equation (the zero-width stand-in
+                        // after the box may add a little).
+                        && x > b.x + ml.body[1]
+                        && x < b.x + b.width + 24.0
+                    {
+                        let edge = if before { ml.body[0] } else { ml.body[1] };
+                        x = b.x + edge.max(0.0);
+                    }
                 }
+                break;
             }
         }
         Some(CaretRect {

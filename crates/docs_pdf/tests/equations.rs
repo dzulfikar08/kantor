@@ -215,4 +215,13 @@ fn numbered_equations_edit_back_to_the_same_xml() {
         c.x,
         x + w
     );
+    // Before it: at its start, left of the middle (it is centred).
+    let b = laid.paged.caret(at.para, at.offset).unwrap();
+    assert!(
+        b.x > x + w * 0.1 && b.x < c.x - w * 0.1,
+        "caret before at {} (after at {}) on an equation from {x} to {}",
+        b.x,
+        c.x,
+        x + w
+    );
 }
