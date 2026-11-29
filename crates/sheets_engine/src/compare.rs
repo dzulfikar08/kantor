@@ -1113,17 +1113,39 @@ fn compare_sheet(old: &Workbook, os: u32, new: &Workbook, ns: u32) -> SheetDiff 
         ..SheetDiff::empty("")
     };
     if !positional {
+        // The old cells of deleted rows and columns, in one walk.
+        let gone_rows: HashSet<u32> = rows
+            .iter()
+            .filter_map(|p| match p {
+                (Some(o), None) => Some(*o),
+                _ => None,
+            })
+            .collect();
+        let gone_cols: HashSet<u32> = cols
+            .iter()
+            .filter_map(|p| match p {
+                (Some(o), None) => Some(*o),
+                _ => None,
+            })
+            .collect();
+        let mut row_cells: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+        let mut col_cells: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+        for &(r, c) in og.content.keys() {
+            if gone_rows.contains(&r) {
+                row_cells.entry(r).or_default().push((r, c));
+            }
+            if gone_cols.contains(&c) {
+                col_cells.entry(c).or_default().push((r, c));
+            }
+        }
         let line_text = |by_row: bool, i: u32| {
-            let mut cells: Vec<(u32, u32)> = og
-                .content
-                .keys()
-                .filter(|&&(r, c)| if by_row { r == i } else { c == i })
-                .copied()
-                .collect();
+            let lists = if by_row { &row_cells } else { &col_cells };
+            let mut cells = lists.get(&i).cloned().unwrap_or_default();
             cells.sort_unstable();
             shorten(
                 &cells
                     .iter()
+                    .take(50)
                     .map(|&(r, c)| old.input(os, r, c))
                     .collect::<Vec<_>>()
                     .join(" | "),
@@ -1506,7 +1528,7 @@ pub fn comparison_workbook(new: &Workbook, diff: &WorkbookDiff) -> Result<Workbo
         if s.status != SheetStatus::Matched {
             continue;
         }
-        mark_sheet(&mut wb, sheet, s)?;
+        mark_sheet(&mut wb, sheet, s);
     }
 
     // The list.
@@ -1725,8 +1747,15 @@ fn list_sheet_changes(s: &SheetDiff, rows: &mut Vec<[String; 5]>) {
     }
 }
 
+/// Fill `range` with `rgb`; a range too big to format stays as it is.
+fn fill(wb: &mut Workbook, sheet: u32, range: CellRange, rgb: Rgb) {
+    if let Err(e) = wb.set_range_style(sheet, range, StyleChange::Fill(Some(rgb))) {
+        log::warn!("comparison: not marking {}: {e}", range.name());
+    }
+}
+
 /// Fill and annotate one sheet's changes in the copy.
-fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) -> Result<()> {
+fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) {
     let (used_rows, used_cols) = wb.used_size(sheet);
     let (used_rows, used_cols) = (used_rows.max(1), used_cols.max(1));
     let mut runs = 0usize;
@@ -1735,7 +1764,7 @@ fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) -> Result<()> {
             break;
         }
         let range = CellRange::from_corners((r, 0), (r, used_cols - 1));
-        wb.set_range_style(sheet, range, StyleChange::Fill(Some(ADDED_FILL)))?;
+        fill(wb, sheet, range, ADDED_FILL);
         runs += 1;
     }
     for &c in &s.inserted_columns {
@@ -1743,7 +1772,7 @@ fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) -> Result<()> {
             break;
         }
         let range = CellRange::from_corners((0, c), (used_rows - 1, c));
-        wb.set_range_style(sheet, range, StyleChange::Fill(Some(ADDED_FILL)))?;
+        fill(wb, sheet, range, ADDED_FILL);
         runs += 1;
     }
 
@@ -1772,7 +1801,7 @@ fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) -> Result<()> {
             j += 1;
         }
         let range = CellRange::from_corners((r, c0), (r, c1));
-        wb.set_range_style(sheet, range, StyleChange::Fill(Some(f)))?;
+        fill(wb, sheet, range, f);
         runs += 1;
         i = j;
     }
@@ -1810,8 +1839,10 @@ fn mark_sheet(wb: &mut Workbook, sheet: u32, s: &SheetDiff) -> Result<()> {
         if lines.is_empty() || wb.note_at(sheet, c.row, c.col).is_some() {
             continue;
         }
-        wb.set_note(sheet, c.row, c.col, &lines.join("\n"), "Kantor")?;
+        if let Err(e) = wb.set_note(sheet, c.row, c.col, &lines.join("\n"), "Kantor") {
+            log::warn!("comparison: no note on {}: {e}", c.cell());
+            continue;
+        }
         notes += 1;
     }
-    Ok(())
 }
