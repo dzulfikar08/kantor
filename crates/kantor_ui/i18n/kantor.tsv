@@ -815,3 +815,18 @@ Save Version…	Simpan Versi…
 Save now and keep this version under a name	Simpan sekarang dan simpan versi ini dengan sebuah nama
 Compare with File…	Bandingkan dengan Berkas…
 Show what changed between another copy and this document	Tampilkan apa yang berubah antara salinan lain dan dokumen ini
+Import Versions from Folder…	Impor Versi dari Folder…
+Turn a folder of copies (FINAL, revisi, (1)…) into one version history	Ubah folder berisi salinan (FINAL, revisi, (1)…) menjadi satu riwayat versi
+Import Versions from Folder	Impor Versi dari Folder
+Import versions from	Impor versi dari
+Version history is off.	Riwayat versi dimatikan.
+No copies of the same document were found in this folder.	Tidak ditemukan salinan dari dokumen yang sama di folder ini.
+Kantor found these documents in “{}”. Importing keeps each file as a version of its document, oldest first. The files themselves stay as they are.	Kantor menemukan dokumen berikut di “{}”. Impor menyimpan setiap berkas sebagai versi dari dokumennya, dari yang terlama. Berkasnya sendiri tidak diubah.
+Docs	Docs
+Slides	Slides
+{} · {} files	{} · {} berkas
+adds to its {} versions	menambah {} versi yang sudah ada
+{} other files have no other versions here or aren't .docx, .xlsx or .pptx files; they are left out.	{} berkas lain tidak punya versi lain di sini atau bukan berkas .docx, .xlsx atau .pptx; berkas itu dilewati.
+Import All	Impor Semua
+Added {} versions to the history of “{}”.	Menambahkan {} versi ke riwayat “{}”.
+Added {} versions to the histories of {} documents.	Menambahkan {} versi ke riwayat {} dokumen.

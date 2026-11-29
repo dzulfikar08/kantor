@@ -34,6 +34,8 @@ use kantor_ui::tokens;
 use super::Workspace;
 use super::read_only::ReadOnly;
 
+mod import;
+
 /// The process's hook (one per process, shared by every window).
 static HOOK: OnceLock<Option<HistoryHook>> = OnceLock::new();
 
