@@ -248,3 +248,53 @@ fn ods_drawings_save_to_xlsx_and_reopen() {
         assert_eq!(before, after, "{file}");
     }
 }
+
+/// `shapes.ods` with the turned arrow's transform replaced by `transform`.
+fn shapes_with_turn(transform: &str, dir: &Path) -> PathBuf {
+    const OLD: &str = "skewX (-0.0532325421858271) rotate (-0.550825911929411) translate (0.353937007874016in -0.254330708661417in)";
+    let src = std::fs::read(corpus("shapes.ods")).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(src)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let name = f.name().unwrap().into_owned();
+        let mut b = Vec::new();
+        f.read_to_end(&mut b).unwrap();
+        if name == "content.xml" {
+            let s = String::from_utf8(b).unwrap();
+            assert!(s.contains(OLD));
+            b = s.replace(OLD, transform).into_bytes();
+        }
+        out.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut out, &b).unwrap();
+    }
+    let path = dir.join(format!("turn{}.ods", transform.len()));
+    std::fs::write(&path, out.finish().unwrap().into_inner()).unwrap();
+    path
+}
+
+/// A shape turned 90° is anchored by its box turned a quarter, as Excel
+/// anchors it (issue #3): the 2 in × 0.93 in arrow covers more rows than
+/// columns once turned.
+#[test]
+fn ods_shapes_turned_90_degrees_get_excels_anchor() {
+    let dir = tempfile::tempdir().unwrap();
+    let spans = |transform: &str| {
+        let wb = Workbook::open(shapes_with_turn(transform, dir.path())).unwrap();
+        let d = wb
+            .drawings(0)
+            .into_iter()
+            .find(|d| d.name == "Turned arrow")
+            .unwrap();
+        let ((c1, r1), (c2, r2)) = corners(&d.anchor);
+        (c2 - c1, r2 - r1, shape_xml(&d).to_owned())
+    };
+    let (flat_cols, flat_rows, _) = spans("rotate (-0.0001) translate (3in 1in)");
+    let (cols, rows, xml) = spans("rotate (-1.5707963267949) translate (3in 1in)");
+    assert!(xml.contains(" rot=\"5400000\""), "{xml}");
+    assert!(
+        rows > flat_rows + 3 && cols <= flat_cols,
+        "turned {cols}×{rows}, flat {flat_cols}×{flat_rows}"
+    );
+}

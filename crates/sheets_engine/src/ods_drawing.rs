@@ -538,9 +538,13 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
         };
         let [mut ix, mut iy, mut w, mut h] = item.rect;
         // Excel anchors a shape turned by more than 45° and less than 135°
-        // (or 225° to 315°) by its box turned 90° about the centre.
-        let deg = item.turned.rem_euclid(180.0);
-        if deg > 45.0 && deg < 135.0 {
+        // (or 225° to 315°) by its box turned 90° about the centre. Only
+        // shapes carry their turn (pictures and charts are drawn upright),
+        // and the test is on the turn as written (whole 60 000ths), so the
+        // drawing swaps it back exactly when this does.
+        if matches!(item.kind, ObjectKind::Shape(_))
+            && crate::drawing::swaps_box((item.turned * 60_000.0).round() as i32)
+        {
             (ix, iy) = (ix + (w - h) / 2.0, iy + (h - w) / 2.0);
             (w, h) = (h, w);
         }
