@@ -74,6 +74,19 @@ function thesis(t) {
         </div>
         <figure class="pap-shot">
           <div class="window">
+          ${picture(h.statsShot, h.statsShotAlt, false)}
+          </div>
+          <figcaption class="caption">${h.statsShotCaption}</figcaption>
+        </figure>
+        <div class="thesis-stats app-sheets">
+          <h3>${h.statsH3}</h3>
+          <dl class="thesis-list thesis-list-wide">
+            ${h.stats.map(([dt, dd]) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`).join("\n            ")}
+          </dl>
+          <p class="thesis-check">${h.statsCheck}</p>
+        </div>
+        <figure class="pap-shot">
+          <div class="window">
           ${picture(h.shot, h.shotAlt, false)}
           </div>
           <figcaption class="caption">${h.shotCaption}</figcaption>

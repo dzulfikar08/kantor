@@ -510,8 +510,9 @@ h2 {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 2.5rem 4rem;
 }
-.thesis-grid h3 { font-size: 1.2rem; font-weight: 650; }
-.thesis-grid h3::before {
+.thesis-stats { margin-top: clamp(2rem, 5vw, 3rem); margin-bottom: clamp(1rem, 3vw, 1.5rem); }
+.thesis-grid h3, .thesis-stats h3 { font-size: 1.2rem; font-weight: 650; }
+.thesis-grid h3::before, .thesis-stats h3::before {
   content: "";
   display: block;
   width: 1.5rem;
@@ -532,11 +533,14 @@ h2 {
 .thesis-cite p { margin-top: 0.75rem; color: var(--fg-muted); }
 .thesis-cite p:first-of-type { margin-top: 1rem; color: var(--fg); }
 .thesis-eq { margin-top: 2.25rem; }
+@media (min-width: 52rem) {
+  .thesis-list-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 52rem) {
   .thesis-grid { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
 }
 @media (max-width: 36rem) {
-  .thesis-list { grid-template-columns: minmax(0, 1fr); }
+  .thesis-list, .thesis-list-wide { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- Paparan AI ----------
