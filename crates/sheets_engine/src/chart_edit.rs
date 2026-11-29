@@ -383,6 +383,7 @@ pub(crate) struct NewPicture {
     /// [`DrawingKind::Picture`]).
     pub shape: Option<Arc<str>>,
     pub outline: Option<Arc<str>>,
+    pub turn: crate::drawing::Turn,
 }
 
 /// One series: name cell, category cells, value cells (0-based ranges).
@@ -878,6 +879,7 @@ impl Workbook {
                             crop: pic.crop,
                             shape: pic.shape.clone(),
                             outline: pic.outline.clone(),
+                            turn: pic.turn,
                         }),
                         editable: true,
                         hidden: false,
@@ -1028,6 +1030,7 @@ impl Workbook {
                     descr: p.descr.clone(),
                     shape: p.shape.clone(),
                     outline: p.outline.clone(),
+                    turn: p.turn,
                 }),
             });
         }

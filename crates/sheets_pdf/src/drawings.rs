@@ -32,6 +32,7 @@ pub enum PrintKind {
         crop: [f32; 4],
         shape: Option<Arc<str>>,
         outline: Option<Arc<str>>,
+        turn: sheets_engine::drawing::Turn,
     },
     /// A parsed chart, before its live data, and whether its references
     /// are in the current rows and columns (made in Kantor).
@@ -248,12 +249,14 @@ fn print_kind(
             crop,
             shape,
             outline,
+            turn,
         } => PrintKind::Picture {
             part: part.clone(),
             data: data.clone(),
             crop: *crop,
             shape: shape.clone(),
             outline: outline.clone(),
+            turn: *turn,
         },
         DrawingKind::Chart {
             xml, current_refs, ..
@@ -390,12 +393,14 @@ impl SheetDrawings {
                     crop,
                     shape,
                     outline,
+                    turn,
                 } => OverlayKind::Picture {
                     part: part.clone(),
                     data: data.clone(),
                     crop: *crop,
                     shape: shape.clone(),
                     outline: outline.clone(),
+                    turn: *turn,
                     theme: outline.as_ref().and(self.theme.clone()),
                 },
                 PrintKind::Chart(base, current) => {
