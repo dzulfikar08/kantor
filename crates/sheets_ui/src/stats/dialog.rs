@@ -666,7 +666,7 @@ pub(crate) struct AnalysisDialog {
 
 impl AnalysisDialog {
     pub(crate) fn new(
-        state: DialogState,
+        mut state: DialogState,
         data: Loaded,
         window: &mut Window,
         cx: &mut Context<SheetsView>,
@@ -682,6 +682,10 @@ impl AnalysisDialog {
                 s
             })
         };
+        // The level as the workbook's locale writes it (0,05).
+        if state.alpha == "0.05" && super::fmt::Fmt::ui().comma {
+            state.alpha = "0,05".into();
+        }
         let alpha = input(&state.alpha, "0.05", window, cx);
         let missing = input(&state.missing, t("e.g. 9; -99"), window, cx);
         let test_value = input(&state.test_value, "3", window, cx);

@@ -109,6 +109,8 @@ pub struct SheetCells {
     pub cells: Vec<(u32, u32, String)>,
     /// Rows to make bold: `(row, first col, last col)`.
     pub bold: Vec<(u32, u32, u32)>,
+    /// Column-head rows (wrapped): `(row, first col, last col)`.
+    pub heads: Vec<(u32, u32, u32)>,
     /// Number cells and their decimals.
     pub numbers: Vec<(u32, u32, usize)>,
     /// Flagged cells.
@@ -151,6 +153,7 @@ pub fn sheet_cells(runs: &[SheetRun]) -> SheetCells {
                     }
                 }
                 out.bold.push((row, 0, n.saturating_sub(1)));
+                out.heads.push((row, 0, n.saturating_sub(1)));
                 row += 1;
             }
             for r in &t.rows {
@@ -292,21 +295,7 @@ fn doc_table(t: &OutTable, caption: &str) -> Value {
         .collect();
     // Columns of numbers are right-aligned, words (Valid, Diterima) left.
     let align: Vec<&str> = (0..n)
-        .map(|j| {
-            let numbers = t
-                .rows
-                .iter()
-                .any(|r| r.get(j).is_some_and(|c| c.value.is_some()));
-            let words = t.rows.iter().any(|r| {
-                r.get(j)
-                    .is_some_and(|c| c.value.is_none() && !c.text.is_empty())
-            });
-            if j < t.stub || (words && !numbers) {
-                "left"
-            } else {
-                "right"
-            }
-        })
+        .map(|j| if t.words(j) { "left" } else { "right" })
         .collect();
     let mut v = json!({
         "type": "table",

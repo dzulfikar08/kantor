@@ -506,7 +506,7 @@ impl SheetsView {
             return;
         }
         let cells = report::sheet_cells(&runs);
-        let base = t("Output");
+        let base = t("Statistics Output");
         let name = {
             let book = &self.table.read(cx).delegate().book;
             (1..)
@@ -541,6 +541,15 @@ impl SheetsView {
                         right: c1.max(c0),
                     };
                     b.set_range_style(s, range, StyleChange::Bold(true))?;
+                }
+                for &(r, c0, c1) in &cells.heads {
+                    let range = CellRange {
+                        top: r,
+                        left: c0,
+                        bottom: r,
+                        right: c1.max(c0),
+                    };
+                    b.set_range_style(s, range, StyleChange::Wrap(true))?;
                 }
                 for &(r, c, d) in &cells.numbers {
                     let fmt = if d == 0 {

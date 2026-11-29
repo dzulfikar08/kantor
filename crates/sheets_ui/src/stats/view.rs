@@ -45,11 +45,7 @@ fn widths(table: &OutTable) -> Vec<f32> {
         if j < table.stub {
             *wj = wj.max(word).clamp(40.0, 320.0) + 20.0;
         } else {
-            *wj = wj
-                .max(word)
-                .max(text_w(&head).min(104.0))
-                .clamp(36.0, 170.0)
-                + 20.0;
+            *wj = wj.max(word).max(text_w(&head).min(84.0)).clamp(36.0, 170.0) + 20.0;
         }
     }
     // A head over several columns (or over one, above the last row) wider
@@ -182,6 +178,7 @@ impl SheetsView {
                 let text = cell.map(|c| c.text.clone()).unwrap_or_default();
                 let flag = cell.map_or(Flag::None, |c| c.flag);
                 let stub = j < table.stub;
+                let words = table.words(j);
                 line = line.child(
                     div()
                         .w(px(wj))
@@ -191,7 +188,7 @@ impl SheetsView {
                         .text_size(FONT_SMALL)
                         .text_color(ink)
                         .when(stub, |d| d.font_weight(FontWeight::MEDIUM))
-                        .when(!stub, |d| d.text_right())
+                        .when(!words, |d| d.text_right())
                         .when(flag == Flag::Bad, |d| {
                             d.text_color(t_.danger)
                                 .font_weight(FontWeight::SEMIBOLD)

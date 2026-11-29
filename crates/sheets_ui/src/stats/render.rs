@@ -167,6 +167,20 @@ impl OutTable {
         head.max(body)
     }
 
+    /// Whether column `j` holds words, not numbers (Valid, Diterima): it
+    /// is left-aligned.
+    pub fn words(&self, j: usize) -> bool {
+        j < self.stub
+            || (!self
+                .rows
+                .iter()
+                .any(|r| r.get(j).is_some_and(|c| c.value.is_some()))
+                && self
+                    .rows
+                    .iter()
+                    .any(|r| r.get(j).is_some_and(|c| !c.text.is_empty())))
+    }
+
     /// Each header row spread out to one text per column (a spanning
     /// head's text in its first column).
     pub fn header_grid(&self) -> Vec<Vec<String>> {
