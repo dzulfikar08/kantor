@@ -30,7 +30,7 @@ pub struct Revision {
 /// as it is now.
 pub(crate) fn newest_first(mut revs: Vec<Revision>, current: bool) -> Vec<Revision> {
     // Stable: the server's order for equal times (or none).
-    revs.sort_by(|a, b| b.time.cmp(&a.time));
+    revs.sort_by_key(|r| std::cmp::Reverse(r.time));
     if current && let Some(first) = revs.first_mut() {
         first.current = true;
     }

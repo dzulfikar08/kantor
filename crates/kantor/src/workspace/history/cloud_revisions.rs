@@ -78,7 +78,7 @@ impl Item {
 pub(in crate::workspace) fn timeline(local: Vec<Version>, cloud: &[Revision]) -> Vec<Item> {
     let mut items: Vec<Item> = local.into_iter().map(Item::Local).collect();
     items.extend(cloud.iter().cloned().map(Item::Cloud));
-    items.sort_by(|a, b| b.time().cmp(&a.time()));
+    items.sort_by_key(|i| std::cmp::Reverse(i.time()));
     items
 }
 
