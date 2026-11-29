@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-11-29
+
+### Added
+
+- **Docs:** Thesis format for skripsi, tesis and theses: start a new thesis from a template with the front matter, five chapters, contents, lists of tables and figures and a bibliography, apply a campus's format to an existing document in one step, and check it against the guide (margins, fonts, spacing, headings typed as plain text, chapters on new pages, captions, references, citations and page numbers) with fixes. Applying a format keeps your own headers and footers (only the page number is placed), keeps the title page, the approval page and tables single spaced, fits tables and pictures wider than the new margins, and moves captions to the right side of their tables and figures. The checker also looks at equation numbers, appendix numbers and the bibliography's order. Formats can be edited, saved and shared as files.
+
 ## [0.33.0] - 2026-11-29
 
 ### Added
@@ -2844,7 +2850,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dzulfikar08/kantor/compare/v0.30.2...v0.31.0
