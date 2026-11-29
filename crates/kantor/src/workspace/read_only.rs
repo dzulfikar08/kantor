@@ -115,7 +115,7 @@ impl Workspace {
         false
     }
 
-    fn refused(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refused(&mut self, cx: &mut Context<Self>) {
         self.notice(
             tr("This document is read-only.", "Dokumen ini hanya baca.").into(),
             cx,

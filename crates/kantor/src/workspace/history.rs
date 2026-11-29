@@ -44,7 +44,9 @@ fn shared_hook() -> Option<HistoryHook> {
         }
         let store = Store::open_default()?;
         let hook = HistoryHook::new(store, Policy::default());
-        hook.set_author(Some(Settings::load().author_name()));
+        let settings = Settings::load();
+        hook.set_author(Some(settings.author_name()));
+        hook.set_enabled(settings.history.enabled);
         if let Some(dir) = versions_dir() {
             hook.ignore_under(dir);
         }
@@ -282,6 +284,46 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Turn version history on or off (palette, panel) and remember it.
+    /// Off, saves are written without the stamp and no version is kept;
+    /// versions already kept stay.
+    pub(super) fn toggle_history_enabled(&mut self, cx: &mut Context<Self>) {
+        let Some(hook) = self.history.hook.clone() else {
+            self.notice(
+                tr(
+                    "Version history is turned off for this session (KANTOR_NO_HISTORY).",
+                    "Riwayat versi dimatikan untuk sesi ini (KANTOR_NO_HISTORY).",
+                )
+                .into(),
+                cx,
+            );
+            return;
+        };
+        let on = !hook.enabled();
+        hook.set_enabled(on);
+        let mut settings = Settings::load();
+        settings.history.enabled = on;
+        if let Err(e) = settings.save() {
+            log::warn!("saving settings: {e:#}");
+        }
+        let text = if on {
+            tr(
+                "Version history on: each save keeps a version",
+                "Riwayat versi menyala: setiap penyimpanan menyimpan satu versi",
+            )
+        } else {
+            tr(
+                "Version history off: saves keep no versions (earlier ones stay)",
+                "Riwayat versi mati: penyimpanan tidak menyimpan versi (versi sebelumnya tetap ada)",
+            )
+        };
+        self.notice(text.into(), cx);
+        if on && let Some(pane) = self.focused_pane_id() {
+            self.history_check(pane, false, cx);
+        }
+        cx.notify();
+    }
+
     /// The inspector shows the document's details again.
     pub(super) fn show_details(&mut self, cx: &mut Context<Self>) {
         self.ui.inspector_history = false;
@@ -303,6 +345,17 @@ impl Workspace {
     /// Palette: Save Version… (asks for a name, then saves with it).
     pub(super) fn save_version(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.history.hook.is_none() || self.refuse_if_read_only(cx) {
+            return;
+        }
+        if self.history.hook.as_ref().is_some_and(|h| !h.enabled()) {
+            self.notice(
+                tr(
+                    "Version history is off. Turn it on in the Versions panel or the command palette.",
+                    "Riwayat versi mati. Nyalakan di panel Versi atau palet perintah.",
+                )
+                .into(),
+                cx,
+            );
             return;
         }
         let Some(pane) = self.focused_pane_id() else {
@@ -448,9 +501,17 @@ impl Workspace {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Document".into());
+        // A protected document: both copies open with its password, and
+        // the comparison file is protected with it too.
+        let password = self
+            .docs
+            .values()
+            .find(|d| d.view.path(cx).as_deref() == Some(new.as_path()))
+            .and_then(|d| d.view.password(cx));
+        let password_again = password.clone();
         self.notice(tr("Comparing…", "Membandingkan…").into(), cx);
         let task = cx.background_spawn(async move {
-            let cmp = crate::compare::compare_files(&old, &new)?;
+            let cmp = crate::compare::compare_files_with(&old, &new, password.as_deref())?;
             let out = dir.join(format!(
                 "{stem} ({}).{}",
                 tr("changes", "perubahan"),
@@ -475,6 +536,9 @@ impl Workspace {
                     cx,
                 ),
                 Ok((out, summary, false)) => {
+                    if let Some(pw) = password_again {
+                        kantor_ui::office_password::remember(&out, pw);
+                    }
                     // A comparison already open shows the new file.
                     if let Some((_, pane)) = ws.find_path(&out, cx) {
                         ws.reload_view(pane, window, cx);
@@ -618,6 +682,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Read-only (a cloud file someone else is editing, an earlier
+        // version): nothing may be written over it.
+        if self.read_only(pane).is_some() {
+            self.refused(cx);
+            return;
+        }
         let Some(doc) = self.docs.get(&pane) else {
             return;
         };
@@ -632,17 +702,8 @@ impl Workspace {
             );
             return;
         }
-        if self.cloud_autosaves(pane).is_some() {
-            self.notice(
-                tr(
-                    "Restoring isn't available for cloud documents yet: open the version and use Save As.",
-                    "Pemulihan belum tersedia untuk dokumen cloud: buka versinya lalu gunakan Simpan Sebagai.",
-                )
-                .into(),
-                cx,
-            );
-            return;
-        }
+        let password = doc.view.password(cx);
+        let cloud = self.cloud_autosaves(pane).is_some();
         let (Some(hook), Some(h)) = (self.history.hook.clone(), self.history.docs.get(&pane))
         else {
             return;
@@ -655,24 +716,45 @@ impl Workspace {
             &[&restored_from],
         );
         let author = Settings::load().author_name();
+        let password_again = password.clone();
         let task = cx.background_spawn(async move {
             let store = hook.store();
             let bytes = store.read(&m.lineage, &version.id)?;
-            if !stamp::is_zip(&bytes) {
-                anyhow::bail!(
-                    "{}",
-                    tr(
-                        "Restoring isn't available for password-protected documents yet: open the version and use Save As.",
-                        "Pemulihan belum tersedia untuk dokumen berkata sandi: buka versinya lalu gunakan Simpan Sebagai.",
+            // A password-protected document is kept as written (encrypted):
+            // open it with the document's password, and protect the
+            // restored file with that password again.
+            let plain = if stamp::is_zip(&bytes) {
+                bytes
+            } else {
+                let different = || {
+                    anyhow::anyhow!(
+                        "{}",
+                        tr(
+                            "This version has a different password than the document now: open it, then use Save As.",
+                            "Versi ini memakai kata sandi yang berbeda dari dokumen sekarang: buka versinya, lalu gunakan Simpan Sebagai.",
+                        )
                     )
-                );
-            }
+                };
+                let pw = password.as_deref().ok_or_else(different)?;
+                kantor_crypt::decrypt(&bytes, pw).map_err(|_| different())?
+            };
+            let current = match password.as_deref() {
+                Some(pw) => std::fs::read(&path)
+                    .ok()
+                    .and_then(|b| kantor_crypt::decrypt(&b, pw).ok())
+                    .and_then(|b| stamp::read(&b)),
+                None => stamp::read_file(&path),
+            };
             // A new version on top of the file as it is now.
-            let prior = stamp::read_file(&path)
+            let prior = current
                 .filter(|s| s.lineage == m.lineage)
-                .or_else(|| stamp::read(&bytes));
+                .or_else(|| stamp::read(&plain));
             let next = Stamp::next(prior.as_ref(), &id::today());
-            let out = stamp::write(&bytes, &next).unwrap_or(bytes);
+            let out = stamp::write(&plain, &next).unwrap_or(plain);
+            let out = match password.as_deref() {
+                Some(pw) => kantor_crypt::encrypt(&out, pw)?,
+                None => out,
+            };
             kantor_core::fsx::write_atomic(&path, &out)?;
             let head = next.head().cloned();
             store.add(
@@ -695,8 +777,16 @@ impl Workspace {
             let result = task.await;
             let _ = this.update_in(cx, |ws, window, cx| match result {
                 Ok(path) => {
+                    if let Some(pw) = password_again {
+                        kantor_ui::office_password::remember(&path, pw);
+                    }
                     ws.reload_view(pane, window, cx);
                     ws.history_saved(&path, cx);
+                    // A cloud document: the restored working copy goes up
+                    // like any save.
+                    if cloud {
+                        ws.cloud_doc_changed(pane, window, cx);
+                    }
                     ws.notice(
                         fill(
                             tr("Restored the version of {}.", "Versi {} dipulihkan."),
@@ -963,6 +1053,24 @@ impl Workspace {
                 "Version history is off.",
                 "Riwayat versi dimatikan.",
             )));
+        }
+        if self.history.hook.as_ref().is_some_and(|h| !h.enabled()) {
+            let ws = ws.clone();
+            return v_flex()
+                .gap(SPACE_2)
+                .child(note(tr(
+                    "Version history is off: saves keep no versions.",
+                    "Riwayat versi mati: penyimpanan tidak menyimpan versi.",
+                )))
+                .child(
+                    Button::new("history-turn-on")
+                        .small()
+                        .outline()
+                        .label(tr("Turn On", "Nyalakan"))
+                        .on_click(move |_, _, cx| {
+                            let _ = ws.update(cx, |ws, cx| ws.toggle_history_enabled(cx));
+                        }),
+                );
         }
         let Some(pane) = self.focused_pane_id() else {
             return v_flex().child(note(tr(

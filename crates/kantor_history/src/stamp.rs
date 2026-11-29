@@ -70,6 +70,9 @@ pub struct Stamp {
     pub lineage: String,
     /// Oldest first; the last one is the file's own version.
     pub chain: Vec<Link>,
+    /// Written into a template (.dotx, .xltx, .potx…): a document saved from
+    /// it starts a history of its own (`template="1"` on the history part).
+    pub template: bool,
 }
 
 impl Stamp {
@@ -94,7 +97,11 @@ impl Stamp {
         if chain.len() > MAX_CHAIN {
             chain.drain(..chain.len() - MAX_CHAIN);
         }
-        Stamp { lineage, chain }
+        Stamp {
+            lineage,
+            chain,
+            template: false,
+        }
     }
 }
 
@@ -463,6 +470,9 @@ fn part_xml(stamp: &Stamp) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<history xmlns=\"{NAMESPACE}\" document=\"{}\">",
         esc(&stamp.lineage)
     );
+    if stamp.template {
+        s.insert_str(s.len() - 1, " template=\"1\"");
+    }
     for l in &stamp.chain {
         s.push_str(&format!("<version id=\"{}\"", esc(&l.version)));
         if let Some(p) = &l.parent {
@@ -498,7 +508,12 @@ fn part_stamp(xml: &str) -> Option<Stamp> {
             })
         })
         .collect();
-    (!chain.is_empty()).then_some(Stamp { lineage, chain })
+    let template = matches!(root.attribute("template"), Some("1" | "true"));
+    (!chain.is_empty()).then_some(Stamp {
+        lineage,
+        chain,
+        template,
+    })
 }
 
 /// The three properties' string values in a `custom.xml`.
@@ -535,6 +550,7 @@ fn props_stamp(xml: &str) -> Option<Stamp> {
             parent: get(PROP_PARENT),
             day: String::new(),
         }],
+        template: false,
     })
 }
 

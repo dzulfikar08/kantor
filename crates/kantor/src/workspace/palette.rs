@@ -107,6 +107,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.compare_with_file(window, cx),
     },
     Command {
+        title: tk("Turn Version History On or Off"),
+        detail: tk("Keep a version of each .docx, .xlsx and .pptx you save"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_history_enabled(cx),
+    },
+    Command {
         title: tk("Allow Editing"),
         detail: tk("End read-only; a cloud file takes the lock (Edit now)"),
         keys: "",

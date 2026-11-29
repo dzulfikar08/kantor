@@ -48,5 +48,17 @@ pub fn is_ooxml_path(path: &std::path::Path) -> bool {
     )
 }
 
+/// Template extensions (.dotx, .xltx, .potx and their macro forms).
+pub fn is_template_path(path: &std::path::Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    matches!(
+        ext.as_deref(),
+        Some("dotx" | "dotm" | "xltx" | "xltm" | "potx" | "potm")
+    )
+}
+
 #[cfg(test)]
 mod tests;

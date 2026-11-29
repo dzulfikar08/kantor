@@ -337,3 +337,39 @@ fn identical_rows_everywhere_still_align() {
     assert_eq!(s.inserted_rows.len(), 1, "{s:?}");
     assert!(s.cells.is_empty());
 }
+
+#[test]
+fn unrelated_sheets_with_the_same_id_are_not_paired() {
+    // Two workbooks that both number their first sheet 1: one has a "Budget"
+    // sheet, the other a "Staff" list and the same "Budget" second.
+    let mut old = Workbook::new_empty().unwrap();
+    old.rename_sheet(0, "Budget").unwrap();
+    old.set_input(0, 0, 0, "Rent").unwrap();
+    old.set_input(0, 0, 1, "1200").unwrap();
+    let mut new = Workbook::new_empty().unwrap();
+    new.rename_sheet(0, "Staff").unwrap();
+    for r in 0..5u32 {
+        new.set_input(0, r, 0, &format!("person {r}")).unwrap();
+    }
+    let budget = new.insert_sheet(1).unwrap();
+    new.rename_sheet(budget, "Budget").unwrap();
+    new.set_input(budget, 0, 0, "Rent").unwrap();
+    new.set_input(budget, 0, 1, "1300").unwrap();
+
+    let d = compare::compare(&old, &new);
+    let budget = d.sheets.iter().find(|s| s.name == "Budget").unwrap();
+    assert_eq!(budget.status, SheetStatus::Matched);
+    assert_eq!(budget.old_name, None);
+    assert_eq!(budget.cells.len(), 1, "{:?}", budget.cells);
+    let staff = d.sheets.iter().find(|s| s.name == "Staff").unwrap();
+    assert_eq!(staff.status, SheetStatus::Added);
+
+    // Renamed with nothing in common: added and removed, not "renamed".
+    let mut other = Workbook::new_empty().unwrap();
+    other.rename_sheet(0, "Staff").unwrap();
+    other.set_input(0, 0, 0, "person 0").unwrap();
+    let d = compare::compare(&old, &other);
+    assert_eq!(d.sheets.len(), 2, "{:?}", d.sheets);
+    assert!(d.sheets.iter().any(|s| s.status == SheetStatus::Added));
+    assert!(d.sheets.iter().any(|s| s.status == SheetStatus::Removed));
+}

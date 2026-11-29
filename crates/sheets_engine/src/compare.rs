@@ -5,8 +5,9 @@
 //!
 //! How it works:
 //!
-//! - Sheets are matched by `sheetId`, then by name (case-insensitive):
-//!   added, removed, renamed and moved sheets.
+//! - Sheets are matched by name (case-insensitive), then a renamed sheet
+//!   by `sheetId` when the two share content (unrelated workbooks number
+//!   their sheets alike): added, removed, renamed and moved sheets.
 //! - In each matched pair, rows and columns are aligned with a longest
 //!   common subsequence over row (column) signatures, a hash of the cells'
 //!   contents, so one row inserted near the top doesn't make every row
@@ -430,21 +431,32 @@ pub fn compare(old: &Workbook, new: &Workbook) -> WorkbookDiff {
         .map(|i| new.sheet_id(i))
         .collect();
 
-    // new index → old index.
+    // new index → old index. Sheets with the same name pair first (same
+    // `sheetId` first among equal names); then a renamed sheet pairs by
+    // `sheetId`, but only when the two share content: two unrelated
+    // workbooks both number their first sheet 1.
     let mut pair_of_new: Vec<Option<u32>> = vec![None; new_names.len()];
     let mut used_old = vec![false; old_names.len()];
-    for (n, id) in new_ids.iter().enumerate() {
-        if let Some(o) = (0..old_ids.len()).find(|&o| !used_old[o] && old_ids[o] == *id) {
-            used_old[o] = true;
-            pair_of_new[n] = Some(o as u32);
+    let same_name = |o: usize, n: usize| old_names[o].eq_ignore_ascii_case(&new_names[n]);
+    for pass in 0..2 {
+        for n in 0..new_names.len() {
+            if pair_of_new[n].is_some() {
+                continue;
+            }
+            if let Some(o) = (0..old_names.len()).find(|&o| {
+                !used_old[o] && same_name(o, n) && (pass == 1 || old_ids[o] == new_ids[n])
+            }) {
+                used_old[o] = true;
+                pair_of_new[n] = Some(o as u32);
+            }
         }
     }
-    for (n, name) in new_names.iter().enumerate() {
+    for (n, id) in new_ids.iter().enumerate() {
         if pair_of_new[n].is_some() {
             continue;
         }
-        if let Some(o) =
-            (0..old_names.len()).find(|&o| !used_old[o] && old_names[o].eq_ignore_ascii_case(name))
+        if let Some(o) = (0..old_ids.len()).find(|&o| !used_old[o] && old_ids[o] == *id)
+            && shares_content(old, o as u32, new, n as u32)
         {
             used_old[o] = true;
             pair_of_new[n] = Some(o as u32);
@@ -714,6 +726,26 @@ fn bags(lines: &[Vec<(u32, u64)>]) -> Vec<Vec<u64>> {
             v
         })
         .collect()
+}
+
+/// Whether two sheets look like the same sheet renamed: both empty, or
+/// at least a third of the smaller one's cell contents found in the other.
+fn shares_content(old: &Workbook, os: u32, new: &Workbook, ns: u32) -> bool {
+    let bag = |wb: &Workbook, sheet: u32| {
+        let mut v: Vec<u64> = Grid::read(wb, sheet)
+            .content
+            .values()
+            .map(|c| c.hash())
+            .collect();
+        v.sort_unstable();
+        v
+    };
+    let (a, b) = (bag(old, os), bag(new, ns));
+    let smaller = a.len().min(b.len());
+    if smaller == 0 {
+        return a.len() == b.len();
+    }
+    similarity(&a, &b) * 3 >= smaller
 }
 
 /// How many contents two lines share (multiset intersection).

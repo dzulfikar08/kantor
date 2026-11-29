@@ -57,6 +57,13 @@ enum ComparisonFile {
 
 /// Compare `old` with `new` (same kind of document).
 pub fn compare_files(old: &Path, new: &Path) -> Result<Comparison> {
+    compare_files_with(old, new, None)
+}
+
+/// [`compare_files`] for password-protected files: both are opened with
+/// `password`, and the comparison file is protected with it too (no plain
+/// copy of a protected document is left behind).
+pub fn compare_files_with(old: &Path, new: &Path, password: Option<&str>) -> Result<Comparison> {
     let kind = Kind::of(new).with_context(|| {
         format!(
             "{}: only .docx, .xlsx and .pptx files can be compared",
@@ -72,13 +79,14 @@ pub fn compare_files(old: &Path, new: &Path) -> Result<Comparison> {
     }
     match kind {
         Kind::Docs => {
-            let a = docs_engine::Document::open(old)
+            let a = docs_engine::Document::open_with_password(old, password)
                 .with_context(|| format!("opening {}", old.display()))?;
-            let b = docs_engine::Document::open(new)
+            let b = docs_engine::Document::open_with_password(new, password)
                 .with_context(|| format!("opening {}", new.display()))?;
             let diff = docs_engine::compare::compare(&a, &b);
             let date = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-            let red = docs_engine::compare::redline(&a, &b, &diff, "Comparison", &date)?;
+            let mut red = docs_engine::compare::redline(&a, &b, &diff, "Comparison", &date)?;
+            red.set_password(password.map(str::to_owned));
             Ok(Comparison {
                 kind,
                 summary: diff.summary(),
@@ -88,12 +96,13 @@ pub fn compare_files(old: &Path, new: &Path) -> Result<Comparison> {
             })
         }
         Kind::Sheets => {
-            let a = sheets_engine::Workbook::open(old)
+            let a = sheets_engine::Workbook::open_with_password(old, password)
                 .with_context(|| format!("opening {}", old.display()))?;
-            let b = sheets_engine::Workbook::open(new)
+            let b = sheets_engine::Workbook::open_with_password(new, password)
                 .with_context(|| format!("opening {}", new.display()))?;
             let diff = sheets_engine::compare::compare(&a, &b);
-            let book = sheets_engine::compare::comparison_workbook(&b, &diff)?;
+            let mut book = sheets_engine::compare::comparison_workbook(&b, &diff)?;
+            book.set_password(password.map(str::to_owned));
             Ok(Comparison {
                 kind,
                 summary: diff.summary(),
@@ -103,12 +112,13 @@ pub fn compare_files(old: &Path, new: &Path) -> Result<Comparison> {
             })
         }
         Kind::Slides => {
-            let a = slides_engine::Presentation::open(old)
+            let a = slides_engine::Presentation::open_with_password(old, password)
                 .with_context(|| format!("opening {}", old.display()))?;
-            let b = slides_engine::Presentation::open(new)
+            let b = slides_engine::Presentation::open_with_password(new, password)
                 .with_context(|| format!("opening {}", new.display()))?;
             let diff = slides_engine::compare::compare(&a, &b);
-            let deck = slides_engine::compare::comparison_deck(&a, &b, &diff)?;
+            let mut deck = slides_engine::compare::comparison_deck(&a, &b, &diff)?;
+            deck.set_password(password.map(str::to_owned));
             Ok(Comparison {
                 kind,
                 summary: diff.summary(),
@@ -128,5 +138,38 @@ impl Comparison {
             ComparisonFile::Sheets(mut book) => book.save_as(out),
             ComparisonFile::Slides(mut deck) => deck.save_as(out),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn corpus(rel: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/corpus")
+            .join(rel)
+    }
+
+    /// Protected files open with the password, and the comparison file is
+    /// protected too: no plain copy is left behind.
+    #[test]
+    fn protected_documents_compare_into_a_protected_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut doc = docs_engine::Document::open(&corpus("docx/report.docx")).unwrap();
+        let old = dir.path().join("old.docx");
+        doc.set_password(Some("rahasia".into()));
+        doc.save_as(&old).unwrap();
+        let new = dir.path().join("new.docx");
+        std::fs::copy(&old, &new).unwrap();
+        assert!(kantor_crypt::file_protection(&old).is_some());
+
+        assert!(compare_files(&old, &new).is_err(), "needs the password");
+        let cmp = compare_files_with(&old, &new, Some("rahasia")).unwrap();
+        assert!(cmp.identical, "{}", cmp.summary);
+        let out = dir.path().join("changes.docx");
+        cmp.write(&out).unwrap();
+        assert!(kantor_crypt::file_protection(&out).is_some());
+        assert!(docs_engine::Document::open_with_password(&out, Some("rahasia")).is_ok());
     }
 }

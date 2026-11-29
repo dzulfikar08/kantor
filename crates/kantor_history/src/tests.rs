@@ -520,3 +520,50 @@ fn hook_stamps_saves_and_keeps_versions() {
     let plain = docx("off");
     assert_eq!(hook.before_write(&path, plain.clone()), plain);
 }
+
+#[test]
+fn documents_from_templates_start_their_own_history() {
+    use kantor_core::save_hook::SaveHook as _;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path().join("history"));
+    let hook = HistoryHook::new(store, Policy::default());
+
+    // Saving a template marks its stamp.
+    let template = dir.path().join("Surat.dotx");
+    let out = hook.before_write(&template, docx("letterhead"));
+    std::fs::write(&template, &out).unwrap();
+    hook.after_write(&template);
+    let t = stamp::read(&out).unwrap();
+    assert!(t.template);
+    assert!(
+        part(&out, "customXml/item1.xml")
+            .unwrap()
+            .contains("template=\"1\"")
+    );
+
+    // Saving it again as a template continues its history.
+    let again = hook.before_write(&template, out.clone());
+    let t2 = stamp::read(&again).unwrap();
+    assert_eq!(t2.lineage, t.lineage);
+    assert_eq!(t2.chain.len(), 2);
+
+    // A document saved from the template: a new history, no template mark.
+    let letter = dir.path().join("Surat untuk PT Maju.docx");
+    let doc = hook.before_write(&letter, out.clone());
+    let d = stamp::read(&doc).unwrap();
+    assert_ne!(d.lineage, t.lineage);
+    assert!(!d.template);
+    assert_eq!(d.chain.len(), 1);
+    assert!(
+        !part(&doc, "customXml/item1.xml")
+            .unwrap()
+            .contains("template")
+    );
+
+    // Its next save continues the document's own history.
+    std::fs::write(&letter, &doc).unwrap();
+    hook.after_write(&letter);
+    let next = stamp::read(&hook.before_write(&letter, doc)).unwrap();
+    assert_eq!(next.lineage, d.lineage);
+    assert_eq!(next.chain.len(), 2);
+}

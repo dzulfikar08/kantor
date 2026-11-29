@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use crate::retention::{self, Policy};
 use crate::stamp::{self, Stamp};
 use crate::store::{Added, Kind, NewVersion, Store, Version};
-use crate::{id, is_ooxml_path};
+use crate::{id, is_ooxml_path, is_template_path};
 
 /// A version kept, for whoever shows the history.
 #[derive(Debug, Clone)]
@@ -171,8 +171,14 @@ impl kantor_core::save_hook::SaveHook for HistoryHook {
         if !self.enabled() || !is_ooxml_path(path) || !stamp::is_zip(&bytes) || self.ignored(path) {
             return bytes;
         }
-        let prior = self.prior(path, stamp::read(&bytes));
-        let next = Stamp::next(prior.as_ref(), &id::today());
+        // A document started from a template, or a template saved from a
+        // document, begins a history of its own (ADR 0009, copies).
+        let template = is_template_path(path);
+        let prior = self
+            .prior(path, stamp::read(&bytes))
+            .filter(|p| p.template == template);
+        let mut next = Stamp::next(prior.as_ref(), &id::today());
+        next.template = template;
         match stamp::write(&bytes, &next) {
             Ok(stamped) => {
                 lock(&self.inner.pending).insert(path.to_path_buf(), next);
