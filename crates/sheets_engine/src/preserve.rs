@@ -419,6 +419,8 @@ pub(crate) struct PictureSave {
     /// each XML that parses on its own.
     pub shape: Option<std::sync::Arc<str>>,
     pub outline: Option<std::sync::Arc<str>>,
+    /// Its turn and flips, written on its `a:xfrm`.
+    pub turn: crate::drawing::Turn,
 }
 
 /// The content type of a picture part with extension `ext`.
@@ -6949,8 +6951,9 @@ fn object_anchor(p: &str, c: &ChartSave, id: u32, rid: &str, shape: Option<&str>
             .unwrap_or("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>");
         let outline = pic.outline.as_deref().unwrap_or_default();
         return format!(
-            "{open}{pos}<{p}pic xmlns:a=\"{A}\"><{p}nvPicPr><{p}cNvPr id=\"{id}\" name=\"{name}\"{descr}/><{p}cNvPicPr><a:picLocks noChangeAspect=\"1\"/></{p}cNvPicPr></{p}nvPicPr><{p}blipFill><a:blip xmlns:r=\"{NS_R}\" r:embed=\"{rid}\"/>{src}<a:stretch><a:fillRect/></a:stretch></{p}blipFill><{p}spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>{geom}{outline}</{p}spPr></{p}pic><{p}clientData/>{close}",
+            "{open}{pos}<{p}pic xmlns:a=\"{A}\"><{p}nvPicPr><{p}cNvPr id=\"{id}\" name=\"{name}\"{descr}/><{p}cNvPicPr><a:picLocks noChangeAspect=\"1\"/></{p}cNvPicPr></{p}nvPicPr><{p}blipFill><a:blip xmlns:r=\"{NS_R}\" r:embed=\"{rid}\"/>{src}<a:stretch><a:fillRect/></a:stretch></{p}blipFill><{p}spPr><a:xfrm{turn}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>{geom}{outline}</{p}spPr></{p}pic><{p}clientData/>{close}",
             pos = c.anchor.position_xml(p),
+            turn = pic.turn.xfrm_attributes(),
             name = esc_attr(&c.name),
             rid = esc_attr(rid),
         );

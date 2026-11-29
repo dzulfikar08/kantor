@@ -257,13 +257,15 @@ pub enum DrawingKind {
     /// bottom as fractions of the picture; negative = padding), the
     /// shape it's cut to: its `a:prstGeom` (other than a rectangle) or
     /// `a:custGeom` as XML that parses on its own, and its outline: its
-    /// `a:ln`, the same way (drawn along the shape).
+    /// `a:ln`, the same way (drawn along the shape), and its turn and
+    /// flips.
     Picture {
         part: Arc<str>,
         data: Arc<Vec<u8>>,
         crop: [f32; 4],
         shape: Option<Arc<str>>,
         outline: Option<Arc<str>>,
+        turn: Turn,
     },
     /// A shape, text box, connector or group: its element's XML, which
     /// declares the namespaces it uses (it parses on its own), and the
@@ -278,6 +280,73 @@ pub enum DrawingKind {
     /// Something not drawn (a chart whose part is missing, an OLE
     /// object...): the element's name.
     Other(String),
+}
+
+/// An object's turn and flips (its `a:xfrm`'s `rot`, `flipH`, `flipV`).
+///
+/// Excel anchors an object turned by more than 45° and less than 135° (or
+/// 225° to 315°) by its box turned 90° about the centre (see
+/// [`Turn::swaps_box`]); exact diagonals keep their own box (LibreOffice
+/// tdf#139258, tdf#142881).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Turn {
+    /// Clockwise, in 60 000ths of a degree, in `0..21_600_000`.
+    pub rot: i32,
+    pub flip_h: bool,
+    pub flip_v: bool,
+}
+
+impl Turn {
+    /// Neither turned nor flipped.
+    pub fn is_none(&self) -> bool {
+        *self == Turn::default()
+    }
+
+    /// The anchor is the object's own box turned a quarter (the sides
+    /// swap about the centre).
+    pub fn swaps_box(&self) -> bool {
+        swaps_box(self.rot)
+    }
+
+    /// `rot`, `flipH` and `flipV` attributes for an `a:xfrm` (each with a
+    /// leading space; empty when not turned or flipped).
+    pub fn xfrm_attributes(&self) -> String {
+        let mut s = String::new();
+        if self.rot != 0 {
+            s.push_str(&format!(" rot=\"{}\"", self.rot));
+        }
+        if self.flip_h {
+            s.push_str(" flipH=\"1\"");
+        }
+        if self.flip_v {
+            s.push_str(" flipV=\"1\"");
+        }
+        s
+    }
+
+    /// From an `a:xfrm` (`None`: not turned).
+    pub(crate) fn of(xfrm: Option<Node>) -> Turn {
+        let Some(x) = xfrm else {
+            return Turn::default();
+        };
+        let flag = |name| matches!(x.attribute(name), Some("1" | "true"));
+        Turn {
+            rot: x
+                .attribute("rot")
+                .and_then(|v| v.parse::<i64>().ok())
+                .map_or(0, |r| r.rem_euclid(21_600_000) as i32),
+            flip_h: flag("flipH"),
+            flip_v: flag("flipV"),
+        }
+    }
+}
+
+/// An object turned by `rot` (60 000ths of a degree) is anchored by its
+/// box turned a quarter: more than 45° and less than 135°, or 225° to
+/// 315°.
+pub fn swaps_box(rot: i32) -> bool {
+    let deg = (f64::from(rot) / 60_000.0).rem_euclid(180.0);
+    deg > 45.0 && deg < 135.0
 }
 
 /// An object as the file was opened.
@@ -874,6 +943,9 @@ fn kind(
                     part: part.into(),
                     shape: picture_shape(obj),
                     outline: picture_outline(obj, line_styles),
+                    turn: Turn::of(
+                        child(obj, NS_XDR, "spPr").and_then(|sp| child(sp, NS_A, "xfrm")),
+                    ),
                 },
                 None => other(),
             }

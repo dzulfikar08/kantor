@@ -536,7 +536,14 @@ impl<'a, 'i, R: std::io::Read + std::io::Seek> Reader<'a, 'i, R> {
         let Some(item) = self.member(n) else {
             return;
         };
-        let [ix, iy, w, h] = item.rect;
+        let [mut ix, mut iy, mut w, mut h] = item.rect;
+        // Excel anchors a shape turned by more than 45° and less than 135°
+        // (or 225° to 315°) by its box turned 90° about the centre.
+        let deg = item.turned.rem_euclid(180.0);
+        if deg > 45.0 && deg < 135.0 {
+            (ix, iy) = (ix + (w - h) / 2.0, iy + (h - w) / 2.0);
+            (w, h) = (h, w);
+        }
         let (x, y) = (origin.0 + ix, origin.1 + iy);
         let from = geometry.marker_at(x, y);
         // The end cell is only right for the outermost, unturned object.

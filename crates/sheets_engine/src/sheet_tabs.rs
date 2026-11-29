@@ -549,6 +549,7 @@ impl Workbook {
                     crop,
                     shape,
                     outline,
+                    turn,
                 } => {
                     let ext = part
                         .rsplit_once('.')
@@ -563,6 +564,7 @@ impl Workbook {
                         descr: d.descr.clone(),
                         shape: shape.clone(),
                         outline: outline.clone(),
+                        turn: *turn,
                     }));
                 }
                 DrawingKind::Shape { xml, .. } => {
