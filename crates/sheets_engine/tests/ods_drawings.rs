@@ -298,3 +298,46 @@ fn ods_shapes_turned_90_degrees_get_excels_anchor() {
         "turned {cols}×{rows}, flat {flat_cols}×{flat_rows}"
     );
 }
+
+/// `turned.ods` (scripts/corpus/gen_turned.py, issue #3): shapes and
+/// pictures turned 90° are anchored by their turned box and keep their
+/// turn; a mirrored picture is flipped.
+#[test]
+fn ods_turned_shapes_and_pictures() {
+    let wb = Workbook::open(corpus("turned.ods")).unwrap();
+    let drawings = wb.drawings(0);
+    let by = |n: &str| {
+        drawings
+            .iter()
+            .find(|d| d.name == n)
+            .unwrap_or_else(|| panic!("{n}"))
+    };
+    let spans = |d: &Drawing| {
+        let ((c1, r1), (c2, r2)) = corners(&d.anchor);
+        (c2 - c1, r2 - r1)
+    };
+    // 1.67 in × 0.85 in turned 90°: about 1 column across, 8 rows down.
+    let can = by("Can 90");
+    assert!(
+        shape_xml(can).contains(" rot=\"5400000\""),
+        "{}",
+        shape_xml(can)
+    );
+    let (cols, rows) = spans(can);
+    assert!(cols <= 2 && rows >= 6, "Can 90 spans {cols}×{rows}");
+    let pic = by("Picture 90");
+    let DrawingKind::Picture { turn, .. } = &*pic.kind else {
+        panic!("{:?}", pic.kind)
+    };
+    assert_eq!((turn.rot, turn.flip_h), (5_400_000, false));
+    let (cols, rows) = spans(pic);
+    assert!(cols <= 2 && rows >= 5, "Picture 90 spans {cols}×{rows}");
+    let flipped = by("Picture flipped");
+    let DrawingKind::Picture { turn, .. } = &*flipped.kind else {
+        panic!("{:?}", flipped.kind)
+    };
+    assert_eq!((turn.rot, turn.flip_h, turn.flip_v), (0, true, false));
+    // Turned 30°: its own box (1.36 in × 0.42 in), not swapped.
+    let (cols, rows) = spans(by("Arrow 30"));
+    assert!(cols >= 1 && rows <= 3, "Arrow 30 spans {cols}×{rows}");
+}
