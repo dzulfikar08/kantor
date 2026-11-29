@@ -565,7 +565,7 @@ impl DocsView {
 
     fn profile_choice(&mut self, f: impl FnOnce(&mut Profile), cx: &mut Context<Self>) {
         if let Some(Dialog::Profile { profile, .. }) = &mut self.thesis_dialog {
-            f(&mut **profile);
+            f(profile);
         }
         cx.notify();
     }
@@ -616,7 +616,7 @@ impl DocsView {
         };
         if let Some(Dialog::Profile { saved, profile, .. }) = &mut self.thesis_dialog {
             *saved = saved_profiles();
-            *profile = Box::new(p);
+            **profile = p;
         }
         cx.notify();
     }
