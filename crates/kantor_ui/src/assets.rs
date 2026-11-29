@@ -91,6 +91,8 @@ icon_assets!(
         ChartColumn,
         // AI
         Sparkles,
+        // What's New
+        Megaphone,
         X,
         // Cloud storage
         Cloud,

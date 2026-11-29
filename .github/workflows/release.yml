@@ -1,5 +1,8 @@
-# Versioned releases. Push a tag `vX.Y.Z` that matches [workspace.package] version in
-# Cargo.toml and has a `## [X.Y.Z]` section in CHANGELOG.md:
+# Versioned releases. First turn the pending notes in changes/ into the release (writes
+# releases/releases.json, the `## [X.Y.Z]` section in CHANGELOG.md and the Cargo version; see
+# changes/README.md), commit and merge that, then push a tag `vX.Y.Z` that matches
+# [workspace.package] version in Cargo.toml and has a `## [X.Y.Z]` section in CHANGELOG.md:
+#   python3 tools/release/notes.py release 0.2.0 && git commit -am "Release 0.2.0"
 #   git tag -a v0.2.0 -m "Kantor 0.2.0" && git push origin v0.2.0
 # The GitHub Release (notes = that CHANGELOG section) gets:
 #   Kantor.dmg, Kantor-X.Y.Z.dmg                    macOS universal, Developer ID, notarised

@@ -393,10 +393,21 @@ impl Workspace {
                 )
             })
             .child(div().child(theme))
-            .child(
-                div()
-                    .text_color(t.fg_dim)
-                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
-            )
+            // Opens What's New; a dot while the newest release is unread.
+            .child({
+                let unread = self.whats_new.unread;
+                h_flex()
+                    .id("status-version")
+                    .flex_none()
+                    .gap(SPACE_2)
+                    .px(SPACE_3)
+                    .rounded(RADIUS_SM)
+                    .cursor_pointer()
+                    .text_color(if unread { t.fg } else { t.fg_dim })
+                    .hover(|s| s.bg(t.hover).text_color(t.fg))
+                    .when(unread, |d| d.child(dot(t.accent)))
+                    .on_click(cx.listener(|ws, _, window, cx| ws.open_whats_new(window, cx)))
+                    .child(concat!("v", env!("CARGO_PKG_VERSION")))
+            })
     }
 }

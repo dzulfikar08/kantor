@@ -7,6 +7,11 @@ All notable changes to Kantor are listed here. The format follows
 The release workflow (`.github/workflows/release.yml`) uses the section for a tag as
 that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here.
 
+From 0.31.0 on, each change adds a short note in [`changes/`](changes/README.md), and
+`python3 tools/release/notes.py release X.Y.Z` writes the version's section here from them.
+The same notes, in English and Indonesian, are in [`releases/releases.json`](releases/releases.json):
+the app's What's New page and <https://kantor.paparanai.id/releases/>.
+
 ## [Unreleased]
 
 ## [0.30.1] - 2026-11-29

@@ -203,6 +203,45 @@ function windowsCard(t) {
           </article>`;
 }
 
+// The title bar shared by the home page and /releases/. `base` prefixes the in-page anchors
+// (empty on the home page); `langPath` is this page in the other language.
+function topBar(t, other, base, langPath = other.path, current = false) {
+  return `<a class="skip" href="#main">${t.skip}</a>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="${t.path}"><img src="/favicon.svg" width="28" height="28" alt="">Kantor</a>
+      <nav aria-label="${t.navLabel}">
+        <ul class="nav">
+          <li><a href="${base}#download">${t.navDownload}</a></li>
+          <li class="nav-thesis"><a href="${base}#thesis">${t.navThesis}</a></li>
+          <li class="nav-pap"><a href="${base}#paparan">${t.navPaparan}</a></li>
+          <li class="nav-limits"><a href="${base}#limits">${t.navLimits}</a></li>
+          <li class="nav-rel"><a href="${t.lang === "id" ? "/id/releases/" : "/releases/"}"${current ? ' aria-current="page"' : ""}>${t.navReleases}</a></li>
+          <li class="nav-gh"><a href="${GH}">${t.navSource}</a></li>
+          <li><a class="lang" href="${langPath}" hreflang="${other.lang}" lang="${other.lang}" aria-label="${t.switchLangLabel}"><span class="lang-long">${t.switchLang}</span><span class="lang-short" aria-hidden="true">${t.switchLangShort}</span></a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>`;
+}
+
+function footer(t, other, langPath = other.path) {
+  return `<footer class="foot">
+    <div class="wrap foot-row">
+      <p class="foot-brand"><img src="/favicon.svg" width="20" height="20" alt="">Kantor</p>
+      <ul class="foot-links">
+        <li><a href="${GH}">${t.footSource}</a></li>
+        <li><a href="${t.lang === "id" ? "/id/releases/" : "/releases/"}">${t.footReleases}</a></li>
+        <li><a href="${GH}/blob/main/CHANGELOG.md">${t.footChangelog}</a></li>
+        <li><a href="${GH}/blob/main/LICENSE">${t.footLicense}</a></li>
+        <li><a href="${t.lang === "id" ? "/id/privacy/" : "/privacy/"}">${t.footPrivacy}</a></li>
+        <li><a href="${langPath}" hreflang="${other.lang}" lang="${other.lang}">${t.switchLang}</a></li>
+      </ul>
+      <p class="by">${t.footBy} <a href="https://paparanai.id">Paparan AI</a></p>
+    </div>
+  </footer>`;
+}
+
 function page(t, other) {
   if (WINDOWS_RELEASED) t = withWindows(t);
   const url = SITE + t.path;
@@ -274,22 +313,7 @@ function page(t, other) {
   <script type="application/json" id="i18n">${JSON.stringify(i18n).replace(/</g, "\\u003c")}</script>
 </head>
 <body>
-  <a class="skip" href="#main">${t.skip}</a>
-  <header class="top">
-    <div class="wrap top-row">
-      <a class="brand" href="${t.path}"><img src="/favicon.svg" width="28" height="28" alt="">Kantor</a>
-      <nav aria-label="${t.navLabel}">
-        <ul class="nav">
-          <li><a href="#download">${t.navDownload}</a></li>
-          <li class="nav-thesis"><a href="#thesis">${t.navThesis}</a></li>
-          <li class="nav-pap"><a href="#paparan">${t.navPaparan}</a></li>
-          <li class="nav-limits"><a href="#limits">${t.navLimits}</a></li>
-          <li class="nav-gh"><a href="${GH}">${t.navSource}</a></li>
-          <li><a class="lang" href="${other.path}" hreflang="${other.lang}" lang="${other.lang}" aria-label="${t.switchLangLabel}"><span class="lang-long">${t.switchLang}</span><span class="lang-short" aria-hidden="true">${t.switchLangShort}</span></a></li>
-        </ul>
-      </nav>
-    </div>
-  </header>
+  ${topBar(t, other, "")}
 
   <main id="main">
     <section class="hero wrap" aria-labelledby="h1">
@@ -411,19 +435,7 @@ function page(t, other) {
     </section>
   </main>
 
-  <footer class="foot">
-    <div class="wrap foot-row">
-      <p class="foot-brand"><img src="/favicon.svg" width="20" height="20" alt="">Kantor</p>
-      <ul class="foot-links">
-        <li><a href="${GH}">${t.footSource}</a></li>
-        <li><a href="${GH}/blob/main/CHANGELOG.md">${t.footChangelog}</a></li>
-        <li><a href="${GH}/blob/main/LICENSE">${t.footLicense}</a></li>
-        <li><a href="${t.lang === "id" ? "/id/privacy/" : "/privacy/"}">${t.footPrivacy}</a></li>
-        <li><a href="${other.path}" hreflang="${other.lang}" lang="${other.lang}">${t.switchLang}</a></li>
-      </ul>
-      <p class="by">${t.footBy} <a href="https://paparanai.id">Paparan AI</a></p>
-    </div>
-  </footer>
+  ${footer(t, other)}
 </body>
 </html>
 `;
@@ -543,6 +555,101 @@ ${html}
   );
 }
 
+// Releases (/releases/, /id/releases/): the same release notes as the app's What's New page,
+// from releases/releases.json (written by tools/release/notes.py, see changes/README.md).
+const RELEASES = JSON.parse(readFileSync(join(root, "..", "releases", "releases.json"), "utf8")).releases;
+const NOTE_APPS = [
+  ["kantor", "Kantor"],
+  ["docs", "Docs"],
+  ["sheets", "Sheets"],
+  ["slides", "Slides"],
+  ["pdf", "PDF"],
+  ["notes", "Notes"],
+  ["paparan", "Paparan AI"],
+];
+const NOTE_TYPES = ["breaking", "feat", "fix"];
+function releasesPage(t, other) {
+  const r = t.rel;
+  const path = t.lang === "id" ? "/id/releases/" : "/releases/";
+  const otherPath = t.lang === "id" ? "/releases/" : "/id/releases/";
+  const dateFmt = new Intl.DateTimeFormat(t.lang === "id" ? "id-ID" : "en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const items = RELEASES.map((rel, i) => {
+    const anchor = `v${rel.version.replaceAll(".", "-")}`;
+    const groups = NOTE_APPS.flatMap(([code, label]) => {
+      const notes = rel.notes
+        .filter((n) => n.app === code)
+        .sort((a, b) => NOTE_TYPES.indexOf(a.type) - NOTE_TYPES.indexOf(b.type));
+      if (!notes.length) return [];
+      return [
+        `<div class="rel-app rel-app-${code}">
+            <h3>${label}</h3>
+            <ul class="rel-notes" role="list">
+              ${notes
+                .map(
+                  (n) =>
+                    `<li class="rel-note"><span class="rel-type rel-type-${n.type}">${r.types[n.type]}</span><p>${esc(n[t.lang])}</p></li>`,
+                )
+                .join("\n              ")}
+            </ul>
+          </div>`,
+      ];
+    });
+    return `<li class="rel" id="${anchor}">
+        <header class="rel-head">
+          <h2><a href="#${anchor}">Kantor ${rel.version}</a>${i === 0 ? ` <span class="rel-latest">${r.latest}</span>` : ""}</h2>
+          <time datetime="${rel.date}">${dateFmt.format(new Date(`${rel.date}T00:00:00Z`))}</time>
+        </header>
+        ${groups.join("\n        ")}
+      </li>`;
+  });
+  return `<!doctype html>
+<html lang="${t.lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(r.title)}</title>
+  <meta name="description" content="${esc(r.description)}">
+  <link rel="canonical" href="${SITE}${path}">
+  <link rel="alternate" hreflang="en" href="${SITE}/releases/">
+  <link rel="alternate" hreflang="id" href="${SITE}/id/releases/">
+  <link rel="alternate" hreflang="x-default" href="${SITE}/releases/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11141c">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="${css}">
+</head>
+<body>
+  ${topBar(t, other, t.path, otherPath, true)}
+
+  <main id="main" class="wrap releases">
+    <div class="rel-intro">
+      <h1>${r.h1}</h1>
+      <p class="lede">${r.lede}</p>
+      <p class="rel-dev">${r.dev}</p>
+    </div>
+    <ol class="rel-list" role="list">
+      ${items.join("\n      ")}
+    </ol>
+  </main>
+
+  ${footer(t, other, otherPath)}
+</body>
+</html>
+`;
+}
+mkdirSync(join(dist, "releases"), { recursive: true });
+mkdirSync(join(dist, "id", "releases"), { recursive: true });
+writeFileSync(join(dist, "releases", "index.html"), releasesPage(en, id));
+writeFileSync(join(dist, "id", "releases", "index.html"), releasesPage(id, en));
+
 // Every key in `en` must have an Indonesian counterpart.
 // Nested objects too (pap, shots, win...), so a new English string can't ship without its
 // Indonesian one.
@@ -560,7 +667,14 @@ function missingKeys(a, b, at = "") {
 const missing = missingKeys(en, id);
 if (missing.length) throw new Error(`id is missing: ${missing.join(", ")}`);
 // Copy rule: no em dashes anywhere in the output.
-for (const f of ["index.html", "id/index.html", "privacy/index.html", "id/privacy/index.html"]) {
+for (const f of [
+  "index.html",
+  "id/index.html",
+  "privacy/index.html",
+  "id/privacy/index.html",
+  "releases/index.html",
+  "id/releases/index.html",
+]) {
   if (readFileSync(join(dist, f), "utf8").includes("\u2014")) throw new Error(`em dash in ${f}`);
 }
 console.log(`built ${dist}`);

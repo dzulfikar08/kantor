@@ -2671,6 +2671,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.reoffer_recovery(window, cx),
     },
     Command {
+        title: tk("What's New"),
+        detail: tk("What changed in each release of Kantor"),
+        keys: "",
+        run: |ws, window, cx| ws.open_whats_new(window, cx),
+    },
+    Command {
         title: tk("Check for Updates…"),
         detail: tk("Kantor {} · sends only its version and OS"),
         keys: "",
@@ -2920,6 +2926,10 @@ impl Workspace {
     }
 
     pub(super) fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.is_none() && self.whats_new.open {
+            self.close_whats_new(window, cx);
+            return;
+        }
         self.close_palette(true, window, cx);
     }
 
