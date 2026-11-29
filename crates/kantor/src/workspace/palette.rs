@@ -89,6 +89,36 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, _, cx| ws.make_read_only(cx),
     },
     Command {
+        title: tk("Version History"),
+        detail: tk("Earlier versions of this document: open, restore or name them"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_version_history(cx),
+    },
+    Command {
+        title: tk("Save Version…"),
+        detail: tk("Save now and keep this version under a name"),
+        keys: "",
+        run: |ws, window, cx| ws.save_version(window, cx),
+    },
+    Command {
+        title: tk("Compare with File…"),
+        detail: tk("Show what changed between another copy and this document"),
+        keys: "",
+        run: |ws, window, cx| ws.compare_with_file(window, cx),
+    },
+    Command {
+        title: tk("Turn Version History On or Off"),
+        detail: tk("Keep a version of each .docx, .xlsx and .pptx you save"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_history_enabled(cx),
+    },
+    Command {
+        title: tk("Import Versions from Folder…"),
+        detail: tk("Turn a folder of copies (FINAL, revisi, (1)…) into one version history"),
+        keys: "",
+        run: |ws, window, cx| ws.import_versions_from_folder(window, cx),
+    },
+    Command {
         title: tk("Allow Editing"),
         detail: tk("End read-only; a cloud file takes the lock (Edit now)"),
         keys: "",

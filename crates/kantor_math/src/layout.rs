@@ -30,6 +30,9 @@ pub struct Layout {
     pub rules: Vec<[f32; 4]>,
     /// The characters drawn, in order: glyph clusters index it.
     pub text: String,
+    /// Left and right of the equation itself, equation numbers left out
+    /// (a display equation fills its line; the caret after it goes here).
+    pub body: [f32; 2],
 }
 
 impl Layout {
@@ -47,6 +50,7 @@ impl Layout {
             r[0] += dx;
             r[1] += dy;
         }
+        self.body = [self.body[0] + dx, self.body[1] + dx];
     }
 }
 
@@ -126,11 +130,17 @@ pub fn layout(eq: &Equation, o: &Options) -> Layout {
         .iter()
         .flat_map(|(_, n)| n.iter().map(|(_, n)| n.w))
         .fold(0.0f32, f32::max);
+    // Room the number takes at the right: itself and a gap of 1 em.
+    let num_room = if num_w > 0.0 { num_w + em } else { 0.0 };
     let width = match o.width {
-        Some(w) if eq.display => w.max(content_w + if num_w > 0.0 { num_w + em } else { 0.0 }),
-        _ => content_w + if num_w > 0.0 { num_w + em } else { 0.0 },
+        Some(w) if eq.display => w.max(content_w + num_room),
+        // Sized to its content: room on both sides, so a centred equation
+        // stays clear of its number.
+        _ if eq.display => content_w + 2.0 * num_room,
+        _ => content_w + num_room,
     };
     let mut out = B::default();
+    let mut body = [f32::MAX, f32::MIN];
     let mut y = 0.0f32;
     let group_x = (width - content_w) / 2.0;
     for (k, (b, num)) in lines.into_iter().enumerate() {
@@ -142,15 +152,27 @@ pub fn layout(eq: &Equation, o: &Options) -> Layout {
         } else {
             match eq.justify {
                 Justify::Left => 0.0,
-                Justify::Right => width - b.w - if num_w > 0.0 { num_w + em } else { 0.0 },
+                Justify::Right => width - b.w - num_room,
                 Justify::Center => (width - b.w) / 2.0,
                 Justify::CenterGroup => group_x,
             }
+        };
+        // Centred, but never into the number's room (a narrow line).
+        let x = if eq.display && num_room > 0.0 {
+            let w = if eq.justify == Justify::CenterGroup {
+                content_w
+            } else {
+                b.w
+            };
+            x.min(width - num_room - w).max(0.0)
+        } else {
+            x
         };
         let (asc, mut desc) = (b.asc, b.desc);
         if k == 0 {
             out.asc = asc;
         }
+        body = [body[0].min(x), body[1].max(x + b.w)];
         out.append(b, x, y);
         for (ny, n) in num {
             let (nasc, ndesc, nw) = (n.asc, n.desc, n.w);
@@ -171,6 +193,7 @@ pub fn layout(eq: &Equation, o: &Options) -> Layout {
         glyphs: out.glyphs,
         rules: out.rules,
         text: cx.text,
+        body: if body[0] <= body[1] { body } else { [0.0, 0.0] },
     }
 }
 
@@ -948,17 +971,31 @@ impl<'a> Ctx<'a> {
                 let n = self.row(num, st.num());
                 let d = self.row(den, st.den());
                 let slash = self.char_box('⁄', st);
-                let gap = self.c(st, |c| c.skewed_fraction_horizontal_gap(), 0.1);
                 let mut b = B::default();
                 let (sa, sd) = (slash.asc, slash.desc);
                 let sw = slash.w;
                 let nw = n.w;
+                // The slash's ink, which (a fraction slash made to kern
+                // with superior digits) may reach past its advance.
+                let (ink_l, ink_r) = slash
+                    .glyphs
+                    .first()
+                    .filter(|g| g.font == 0)
+                    .and_then(|g| {
+                        let k = g.size / self.face.units_per_em().max(1) as f32;
+                        self.face
+                            .glyph_bounding_box(GlyphId(g.id))
+                            .map(|r| (r.x_min as f32 * k, r.x_max as f32 * k))
+                    })
+                    .unwrap_or((0.0, sw));
+                // A thin space between the slash and either part.
+                let pad = 0.08 * self.em(st);
                 let n_y = -(sa - n.asc).max(0.0) * 0.5 - self.axis(st) * 0.5;
                 b.add(n, 0.0, n_y);
-                let sx = nw - gap * 0.25;
-                b.add(slash, sx.max(0.0), 0.0);
+                let sx = nw + pad - ink_l;
+                b.add(slash, sx, 0.0);
                 let d_y = (sd - d.desc).max(0.0) * 0.5;
-                b.add(d, sx.max(0.0) + sw - gap * 0.25, d_y);
+                b.add(d, sx + ink_r.max(sw) + pad, d_y);
                 return b.class(Class::Inner);
             }
             _ => {}
@@ -1091,8 +1128,15 @@ impl<'a> Ctx<'a> {
         // (under the slanted tail of an integral). Other bases: the
         // superscript moves right by the italic correction (MathML Core
         // §3.4.1).
+        // Scripts on an operator in text style (`∑_{i=1}^n` in a numerator)
+        // keep a thin space from its arms.
+        let kern = if base_large && !st.display() {
+            0.06 * self.em(st)
+        } else {
+            0.0
+        };
         let (sup_x, sub_x) = if base_large {
-            (bw, (bw - ic).max(0.0))
+            (bw + kern, (bw - ic).max(0.0) + kern)
         } else {
             (bw + ic, bw)
         };

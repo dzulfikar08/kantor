@@ -17,6 +17,7 @@ pub mod gdrive;
 pub mod graph;
 pub mod oauth;
 pub mod oidc;
+pub mod revisions;
 pub mod session;
 pub mod sync;
 pub mod tls;
@@ -28,6 +29,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use ureq::http::{self, Method};
 
+pub use revisions::Revision;
 pub use xml::{
     parse_display_name, parse_lock_owner, parse_lock_token, parse_lock_user, parse_multistatus,
     parse_user_search,
@@ -119,6 +121,9 @@ pub enum Error {
     /// the browser (`access_denied`), or never came back (timed out). Not
     /// an error to show in red.
     Cancelled,
+    /// The drive can't do this (e.g. a WebDAV server that keeps no
+    /// earlier versions of files).
+    Unsupported,
 }
 
 impl std::fmt::Display for Error {
@@ -139,6 +144,7 @@ impl std::fmt::Display for Error {
             }
             Error::Protocol(m) => write!(f, "bad server reply: {m}"),
             Error::Cancelled => f.write_str("the sign-in was cancelled"),
+            Error::Unsupported => f.write_str("the drive doesn't offer this"),
         }
     }
 }

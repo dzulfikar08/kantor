@@ -123,6 +123,7 @@ use ironcalc_base::types::{Cell, Color, FormulaValue};
 use ironcalc_base::{Model, UserModel};
 
 pub mod check;
+pub mod compare;
 pub mod format;
 pub mod formula;
 pub mod grid;

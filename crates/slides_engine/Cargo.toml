@@ -21,6 +21,8 @@ docs_engine.workspace = true
 kantor_math.workspace = true
 kantor_metafile.workspace = true
 kantor_ooxml.workspace = true
+# Comparison results (compare.rs) for the CLI, MCP and the app.
+serde.workspace = true
 # Reading: byte ranges of every element, so unmodelled XML is copied verbatim.
 roxmltree.workspace = true
 tempfile.workspace = true
@@ -34,6 +36,7 @@ roxmltree.workspace = true
 workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 tempfile.workspace = true
 zip.workspace = true
 roxmltree.workspace = true

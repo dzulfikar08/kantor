@@ -436,10 +436,7 @@ impl Parser {
                 let mut tmp = Row::new();
                 let mut guard = 0;
                 loop {
-                    let (mut row, hit) = self.seq_one()?;
-                    for n in row.drain(..) {
-                        push_item(&mut tmp, n);
-                    }
+                    let hit = self.seq_one(&mut tmp)?;
                     guard += 1;
                     let done = tmp.len() == 1 && matches!(tmp[0], Node::Delim { .. });
                     if done || hit || guard > 10_000 {
@@ -468,35 +465,32 @@ impl Parser {
         Ok(ungroup(items))
     }
 
-    /// One item (for [`Self::term`]): `true` when input or a closing
-    /// token is reached.
-    fn seq_one(&mut self) -> Res<(Row, bool)> {
+    /// One item (for [`Self::term`]) pushed onto `items`, scripts attached
+    /// to the item before them (`(\varepsilon_i)`): `true` when input or a
+    /// closing token is reached.
+    fn seq_one(&mut self, items: &mut Row) -> Res<bool> {
         self.skip_ws();
         match self.peek() {
-            None | Some('}' | '&') => Ok((Row::new(), true)),
+            None | Some('}' | '&') => Ok(true),
             Some('\\')
                 if matches!(
                     self.peek_cmd().as_deref(),
                     Some("\\" | "right" | "middle" | "end" | "cr")
                 ) =>
             {
-                Ok((Row::new(), true))
+                Ok(true)
             }
             Some(c @ ('^' | '_')) => {
                 self.i += 1;
                 let a = self.arg()?;
-                Ok((
-                    vec![Node::Scripts {
-                        base: Row::new(),
-                        sub: (c == '_').then(|| a.clone()),
-                        sup: (c == '^').then_some(a),
-                    }],
-                    false,
-                ))
+                attach(items, c == '^', a);
+                Ok(false)
             }
             Some(_) => {
-                let a = self.arg()?;
-                Ok((a, false))
+                for n in self.arg()? {
+                    push_item(items, n);
+                }
+                Ok(false)
             }
         }
     }

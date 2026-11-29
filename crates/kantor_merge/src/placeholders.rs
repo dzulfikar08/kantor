@@ -309,6 +309,18 @@ fn names_for(
     Ok(plan)
 }
 
+/// Write a merged presentation: a new document, not a version of the
+/// template, so the template's history stamp is replaced by one of its own
+/// (in the app; see [`kantor_core::save_hook::derived`]).
+fn write_derived(path: &Path, bytes: Vec<u8>) -> Result<()> {
+    kantor_core::save_hook::derived(|| {
+        let bytes = kantor_core::save_hook::before_write(path, bytes);
+        std::fs::write(path, &bytes)?;
+        kantor_core::save_hook::after_write(path);
+        Ok(())
+    })
+}
+
 /// One presentation per record from a `{{Field}}` template.
 pub fn merge_slides(
     template: &Path,
@@ -341,7 +353,7 @@ pub fn merge_slides(
                 let (pdf, _) = slides_pdf::export(&pres, engine)?;
                 docs_pdf::write_file(&path, &pdf)?;
             } else {
-                std::fs::write(&path, &filled)?;
+                write_derived(&path, filled.clone())?;
             }
             report.files.push(path);
         }
@@ -430,7 +442,8 @@ pub fn merge_sheets(
                 let (bytes, _) = sheets_pdf::export(&mut book, &print)?;
                 docs_pdf::write_file(&path, &bytes)?;
             } else {
-                book.save_as(&path)?;
+                // A new workbook, not a version of the template.
+                kantor_core::save_hook::derived(|| book.save_as(&path))?;
             }
             report.files.push(path);
         }

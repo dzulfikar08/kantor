@@ -116,6 +116,9 @@ pub struct DocTools {
     originals: BTreeSet<PathBuf>,
     protect: bool,
     tmp: u32,
+    /// The version history the `history` and `compare` tools read (never
+    /// change).
+    history: Option<kantor_history::Store>,
 }
 
 impl DocTools {
@@ -138,6 +141,7 @@ impl DocTools {
             originals,
             protect,
             tmp: 0,
+            history: kantor_history::Store::open_default(),
         })
     }
 
@@ -996,6 +1000,61 @@ impl DocTools {
         Ok(ToolOutput::ok(serde_json::to_string(&out)?))
     }
 
+    fn history_store(&self) -> Result<&kantor_history::Store> {
+        self.history
+            .as_ref()
+            .context("there is no version history on this computer")
+    }
+
+    /// `history`: the versions Kantor kept of a file's document, read-only.
+    fn history(&self, args: &Value) -> Result<ToolOutput> {
+        let file = self.existing(args, "file")?;
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map(|n| n.clamp(1, 1000) as usize);
+        let mut out = crate::agent::history::list(self.history_store()?, &file, limit)?;
+        out["file"] = json!(self.show(&file));
+        Ok(ToolOutput::ok(serde_json::to_string(&out)?))
+    }
+
+    /// `compare`: two versions, a version with the file, or two files.
+    fn compare(&self, args: &Value) -> Result<ToolOutput> {
+        let path = self.existing(args, "file")?;
+        let old_path = match str_arg(args, "old_file") {
+            Some(_) => Some(self.existing(args, "old_file")?),
+            None => None,
+        };
+        let out = match str_arg(args, "output") {
+            Some(_) => {
+                let o = self.file_arg(args, "output")?;
+                self.writable(&o)?;
+                Some(o)
+            }
+            None => None,
+        };
+        let req = crate::agent::history::CompareRequest {
+            path: path.clone(),
+            old: str_arg(args, "old").map(str::to_owned),
+            old_path: old_path.clone(),
+            new: str_arg(args, "new").map(str::to_owned),
+            out: out.clone(),
+            overwrite: true,
+        };
+        let mut res = crate::agent::history::compare(self.history_store()?, &req)?;
+        for (side, p) in [("old", &old_path), ("new", &Some(path))] {
+            if let Some(p) = p
+                && res[side].get("file").is_some()
+            {
+                res[side]["file"] = json!(self.show(p));
+            }
+        }
+        if let Some(o) = &out {
+            res["out"] = json!(self.show(o));
+        }
+        Ok(ToolOutput::ok(serde_json::to_string(&res)?))
+    }
+
     fn convert(&self, args: &Value) -> Result<ToolOutput> {
         let input = self.existing(args, "input")?;
         let output = self.file_arg(args, "output")?;
@@ -1192,6 +1251,28 @@ impl Tools for DocTools {
                 ),
             ),
             ToolSpec::new(
+                "history",
+                "The earlier versions Kantor kept of a .docx, .xlsx or .pptx's document (as `kantor history list`), newest first, and whether the file is the newest version, an older one, a copy saved elsewhere or changed in another program. Read-only.",
+                params(
+                    json!({"file": s("The document"), "limit": i("Most versions to return (default 50)")}),
+                    &["file"],
+                ),
+            ),
+            ToolSpec::new(
+                "compare",
+                "What changed between two versions of a document (as `kantor diff`): `old` (a version id from `history`, or \"newest\") against `new` (a version id) or, without `new`, the file; or `old_file` against the file. Returns the summary and the changes; `output` also writes a comparison file (Docs: tracked changes; Sheets: changed cells coloured; Slides: labelled slides).",
+                params(
+                    json!({
+                        "file": s("The document (its history; the newer side unless `new`)"),
+                        "old": s("Older version id"),
+                        "new": s("Newer version id (default: the file)"),
+                        "old_file": s("Instead of `old`: another file to compare from"),
+                        "output": s("A comparison file to write, the same type as `file`"),
+                    }),
+                    &["file"],
+                ),
+            ),
+            ToolSpec::new(
                 "convert",
                 "Convert a file as `kantor convert IN OUT`: .pptx/.docx/.xlsx to PDF, CSV/.xls/.ods to .xlsx, .xlsx to CSV, .doc/.odt to .docx, .ppt to .pptx.",
                 params(
@@ -1250,6 +1331,8 @@ impl Tools for DocTools {
             "look" => self.look(args),
             "convert" => self.convert(args),
             "pls" => self.pls(args),
+            "history" => self.history(args),
+            "compare" => self.compare(args),
             other => Err(anyhow!("there is no tool {other}")),
         };
         r.unwrap_or_else(|e| ToolOutput::error(format!("{e:#}")))
@@ -1364,5 +1447,7 @@ use them directly instead of exploring the schema.
 - `kantor convert IN OUT` → `convert` (a PDF copy: output deck.pdf). `kantor convert … --to png \
 [--contact-sheet] [--slide N | --page N]` → `look` {file, contact_sheet, pages}: the pictures \
 come back to you.
+- `kantor history list FILE` → `history` {file}; `kantor diff OLD NEW [--out F]` → `compare` \
+{file, old | old_file, new, output} (versions Kantor kept; read-only).
 - cat / jq / sed / ls → read_file, write_file, replace_in_file, list_files. Files under \
 ~/.claude/skills/… → read_skill_file.";

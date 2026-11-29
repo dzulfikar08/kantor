@@ -144,6 +144,8 @@ impl SaveJob {
             SaveKind::Xlsx(snapshot) => {
                 let mut out = snapshot.render()?;
                 let bytes = std::mem::take(&mut out.bytes);
+                // Version history: lineage IDs stamped into the package (app only).
+                let bytes = kantor_core::save_hook::before_write(&path, bytes);
                 let xlsx = match &self.password {
                     Some(pw) => {
                         write_file_atomic(&path, &kantor_crypt::encrypt(&bytes, pw)?)?;
@@ -155,6 +157,7 @@ impl SaveJob {
                         XlsxSource::kept(&path, bytes)
                     }
                 };
+                kantor_core::save_hook::after_write(&path);
                 SavedKind::Xlsx {
                     out: Box::new(out),
                     xlsx,

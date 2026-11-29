@@ -288,3 +288,195 @@ fn integral_limits_hug_the_integral() {
     // correction (0.54 em) further.
     assert!(upper.x - int.x < 1.2 * 16.0, "{} {}", int.x, upper.x);
 }
+
+/// Every script's base in a row, as plain text (`""` for an empty base).
+fn script_bases(row: &[Node], out: &mut Vec<String>) {
+    for n in row {
+        match n {
+            Node::Scripts { base, sub, sup } => {
+                out.push(
+                    base.iter()
+                        .map(|b| match b {
+                            Node::Text(r) => r.text.clone(),
+                            _ => "□".into(),
+                        })
+                        .collect(),
+                );
+                script_bases(base, out);
+                for r in [sub, sup].into_iter().flatten() {
+                    script_bases(r, out);
+                }
+            }
+            Node::Func { name, body } => {
+                script_bases(name, out);
+                script_bases(body, out);
+            }
+            Node::Delim { items, .. } => {
+                for r in items {
+                    script_bases(r, out);
+                }
+            }
+            Node::Group { body } => script_bases(body, out),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn symbol_scripts_inside_function_arguments() {
+    // `\operatorname{var}(\varepsilon_i)`: a function's bracketed argument
+    // is read item by item, and its scripts used to get an empty base of
+    // their own (written back as `\varepsilon{}_i`).
+    for (src, base) in [
+        (r"\operatorname{var}(\varepsilon_i)", "ε"),
+        (r"\sin(\alpha^2)", "α"),
+        (r"\log(x_k)", "x"),
+        (r"\operatorname{cov}(\Gamma_{ij})", "Γ"),
+        (r"\cos(\theta_1^2)", "θ"),
+    ] {
+        let eq = latex::parse(src, false).unwrap();
+        let mut bases = Vec::new();
+        script_bases(&eq.lines[0], &mut bases);
+        assert_eq!(bases, [base], "{src}: {eq:?}");
+        let out = latex::write(&eq);
+        assert!(
+            !out.contains("{}_") && !out.contains("{}^"),
+            "{src} → {out}"
+        );
+        assert_eq!(latex::parse(&out, false).unwrap(), eq, "{src} → {out}");
+    }
+}
+
+const CR: &str = r"\rho_c = \frac{\left(\sum_{i=1}^{n}\lambda_i\right)^2}{\left(\sum_{i=1}^{n}\lambda_i\right)^2 + \sum_{i=1}^{n}\operatorname{var}(\varepsilon_i)}";
+
+#[test]
+fn equation_numbers_come_off_and_go_back() {
+    let word = omml::WriteOptions::word();
+    let plain = latex::parse(CR, true).unwrap();
+    let mut eq = plain.clone();
+    eq.set_number(Some("3.1"));
+    assert!(matches!(eq.lines[0].as_slice(), [Node::EqArray { rows }] if rows.len() == 1));
+    assert_eq!(eq.number().as_deref(), Some("3.1"));
+    let xml = omml::write(&eq, &word);
+    assert!(xml.contains("<m:eqArr>") && xml.contains("#(3.1)"), "{xml}");
+    // Opened for editing: the LaTeX without its number…
+    let mut back = omml::parse(&xml).unwrap();
+    assert_eq!(back, eq);
+    assert_eq!(back.take_number().as_deref(), Some("3.1"));
+    assert_eq!(back, plain);
+    let src = latex::write(&back);
+    assert!(!src.contains("tag") && !src.contains("aligned"), "{src}");
+    // …and updated: the same Office Math as before.
+    let mut again = latex::parse(&src, true).unwrap();
+    again.set_number(Some("3.1"));
+    assert_eq!(omml::write(&again, &word), xml);
+    // A new number replaces the old one; none takes it away.
+    again.set_number(Some("(4)"));
+    assert_eq!(again.number().as_deref(), Some("4"));
+    assert_eq!(plain_text(&again.lines[0][0..]).matches('#').count(), 1);
+    again.set_number(None);
+    assert_eq!(again, plain);
+    // Aligned rows stay an array; the number is the last row's.
+    let mut a = latex::parse(r"\begin{aligned} a &= b \\ &= c \tag{2}\end{aligned}", true).unwrap();
+    assert_eq!(a.take_number().as_deref(), Some("2"));
+    assert!(matches!(a.lines[0].as_slice(), [Node::EqArray { rows }] if rows.len() == 2));
+    // Inline equations have none.
+    let mut i = latex::parse("x", false).unwrap();
+    i.set_number(Some("1"));
+    assert_eq!(i.number(), None);
+    assert_eq!(i, latex::parse("x", false).unwrap());
+}
+
+#[test]
+fn equation_numbers_keep_clear_of_the_equation() {
+    let mut eq = latex::parse(CR, true).unwrap();
+    eq.set_number(Some("3.1"));
+    let em = Options::default().size;
+    // Sized to its content (the equation popover's preview), on a wide
+    // line and on a line narrower than equation and number together.
+    for width in [None, Some(800.0), Some(10.0)] {
+        let l = layout(
+            &eq,
+            &Options {
+                width,
+                ..Options::default()
+            },
+        );
+        // The longest rule is the fraction bar; the number's "(" is the
+        // rightmost one (the sums' brackets are to its left).
+        let bar = l.rules.iter().max_by(|a, b| a[2].total_cmp(&b[2])).unwrap();
+        let open = glyphs_of(&l, "(");
+        let num = open.last().unwrap();
+        assert!(
+            num.x >= bar[0] + bar[2] + 0.9 * em,
+            "{width:?}: number at {} overlaps the bar ending at {}",
+            num.x,
+            bar[0] + bar[2]
+        );
+        assert!(num.x < l.width);
+    }
+}
+
+/// A glyph's ink from left to right, in layout coordinates.
+fn ink(g: &Glyph) -> (f32, f32) {
+    let face = ttf_parser::Face::parse(BUNDLED_FONT, 0).unwrap();
+    let k = g.size / face.units_per_em() as f32;
+    let r = face.glyph_bounding_box(ttf_parser::GlyphId(g.id)).unwrap();
+    (g.x + r.x_min as f32 * k, g.x + r.x_max as f32 * k)
+}
+
+#[test]
+fn skewed_fraction_slash_keeps_clear_of_its_digits() {
+    let em = Options::default().size;
+    let l = lay(r"\sfrac{1}{2}", false);
+    let one = ink(glyphs_of(&l, "1")[0]);
+    let slash = ink(glyphs_of(&l, "⁄")[0]);
+    let two = ink(glyphs_of(&l, "2")[0]);
+    assert!(
+        one.1 + 0.05 * em <= slash.0,
+        "1 {one:?} touches the slash {slash:?}"
+    );
+    assert!(
+        slash.1 + 0.05 * em <= two.0,
+        "the slash {slash:?} touches 2 {two:?}"
+    );
+    assert!(l.width >= two.1 - 0.01);
+}
+
+#[test]
+fn text_style_sum_scripts_keep_clear_of_the_sum() {
+    // In a display fraction's numerator the sum is in text style, its
+    // limits as scripts at its right.
+    let em = Options::default().size;
+    let l = lay(r"\frac{\sum_{i=1}^{n} x_i}{n}", true);
+    let sum = ink(glyphs_of(&l, "∑")[0]);
+    let i = glyphs_of(&l, "𝑖");
+    // The limit's i is the lower of the two (x_i's sits higher).
+    let low = i.iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    assert!(
+        ink(low).0 >= sum.1 + 0.03 * em,
+        "i {:?} touches ∑ {sum:?}",
+        ink(low)
+    );
+}
+
+#[test]
+fn body_leaves_out_the_number() {
+    let mut eq = latex::parse(r"E = mc^2", true).unwrap();
+    eq.set_number(Some("1"));
+    let l = layout(
+        &eq,
+        &Options {
+            width: Some(600.0),
+            ..Options::default()
+        },
+    );
+    let one = glyphs_of(&l, "1")[0];
+    assert!(
+        l.body[0] > 100.0 && l.body[1] < one.x - 10.0,
+        "{:?}",
+        l.body
+    );
+    let c2 = glyphs_of(&l, "2")[0];
+    assert!(l.body[1] >= c2.x, "{:?}", l.body);
+}

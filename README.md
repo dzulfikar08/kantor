@@ -237,7 +237,10 @@ shape, text box or line, with fill, outline, arrowheads and formatted text), `sl
 `slides_build`, which writes a whole `.pptx` from the same JSON as `kantor slides build`, and
 `slides_check`, which reports layout problems (as `kantor slides check`) in the open deck or a file
 ([docs/slides-json.md](docs/slides-json.md), schema in
-[docs/slides-deck.schema.json](docs/slides-deck.schema.json)). The app listens only on a private Unix socket
+[docs/slides-deck.schema.json](docs/slides-deck.schema.json)). For the version history, `history_list`
+lists a document's versions and says whether the file is the newest one, and `history_compare`
+compares two versions, a version with the file, or two files (as `kantor diff`); both only read
+the history (not in the Mac App Store version). The app listens only on a private Unix socket
 (`$XDG_RUNTIME_DIR/kantor/`, on macOS `~/Library/Application Support/Kantor/run/`), readable by
 you alone. On Windows it listens on `127.0.0.1` with a random port, and `kantor mcp` must first
 send a random token that only your user can read (`%LOCALAPPDATA%\Kantor\run\kantor-<pid>.port`).

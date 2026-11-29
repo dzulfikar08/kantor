@@ -21,6 +21,16 @@ impl SheetsView {
         self.table.read(cx).delegate().book.password().is_some()
     }
 
+    /// The password the workbook was opened with (Save protects with it).
+    pub fn password(&self, cx: &App) -> Option<String> {
+        self.table
+            .read(cx)
+            .delegate()
+            .book
+            .password()
+            .map(str::to_owned)
+    }
+
     /// Identifies the workbook's state (`None` while it's opening or
     /// recalculating in the background).
     pub fn revision(&self, cx: &App) -> Option<u64> {
