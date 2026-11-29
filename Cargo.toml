@@ -63,6 +63,7 @@ kantor_numfmt = { path = "crates/kantor_numfmt" }
 kantor_ooxml = { path = "crates/kantor_ooxml" }
 kantor_pdf = { path = "crates/kantor_pdf" }
 kantor_pls = { path = "crates/kantor_pls" }
+kantor_stats = { path = "crates/kantor_stats" }
 kantor_sandbox = { path = "crates/kantor_sandbox" }
 kantor_keystore = { path = "crates/kantor_keystore" }
 kantor_theme = { path = "crates/kantor_theme" }
@@ -131,4 +132,7 @@ opt-level = 2
 # PLS-SEM bootstraps estimate a model thousands of times: keep debug builds
 # and tests quick.
 [profile.dev.package.kantor_pls]
+opt-level = 2
+# Tukey HSD integrates the studentized range distribution numerically.
+[profile.dev.package.kantor_stats]
 opt-level = 2

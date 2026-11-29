@@ -53,6 +53,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     \x20      kantor sheets <build|list|edit|check|schema> ...\n\
     \x20      kantor sheets merge TEMPLATE.xlsx DATA -o DIR [options]\n\
     \x20      kantor pls <run|check|schema> --model MODEL.json --data DATA ...\n\
+    \x20      kantor stats <run|schema> --spec SPEC.json [--data DATA] ...\n\
     \x20      kantor agent run --skill DIR --dir DIR --model ID --base-url URL PROMPT\n\
     \n\
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\
@@ -69,6 +70,8 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     `kantor docs merge`, `kantor slides merge` and `kantor sheets merge` fill a template\n\
     in once per row of a workbook or CSV file (mail merge; add --help).\n\
     `kantor pls` runs PLS-SEM (as SmartPLS does) on survey data (kantor pls --help).\n\
+    `kantor stats` runs SPSS-style statistics (validity, reliability, regression,\n\
+    t-tests, ANOVA, chi-square, nonparametric tests) on survey data (kantor stats --help).\n\
     `kantor agent run` lets a model make decks, documents and workbooks in one folder\n\
     with these tools, following a skill (kantor agent --help).";
 
@@ -118,7 +121,7 @@ fn main() {
         && let Some(cmd) = std::env::args().nth(1).filter(|a| {
             matches!(
                 a.as_str(),
-                "pdf" | "convert" | "slides" | "docs" | "sheets" | "agent" | "pls"
+                "pdf" | "convert" | "slides" | "docs" | "sheets" | "agent" | "pls" | "stats"
             )
         })
     {
@@ -163,6 +166,11 @@ fn main() {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         std::process::exit(cli::pls::main(&args));
+    }
+    if raw.first().map(String::as_str) == Some("stats") {
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        std::process::exit(cli::stats::main(&args));
     }
     if raw.first().map(String::as_str) == Some("agent") {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();

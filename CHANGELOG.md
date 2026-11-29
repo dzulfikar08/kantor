@@ -9,6 +9,20 @@ that GitHub Release's notes, so every `v*` tag needs a `## [x.y.z]` heading here
 
 ## [Unreleased]
 
+### Added
+
+- **SPSS-style statistics** for theses and surveys, without SPSS: `kantor stats run` and the MCP tool `stats_run` run
+  descriptives and frequencies, item validity (item-total r against the r table), reliability (Cronbach's alpha with
+  Item-Total Statistics), Pearson and Spearman correlations, normality tests (Kolmogorov-Smirnov with the Lilliefors
+  correction and SPSS 26's one-sample Asymp. Sig., Shapiro-Wilk), multiple linear regression with the classical
+  assumption tests (Durbin-Watson, tolerance and VIF, normality of residuals, Glejser, Breusch-Pagan), one-sample,
+  independent (with Levene) and paired t-tests, one-way ANOVA with Tukey HSD, chi-square crosstabs with Fisher's exact
+  test and Cramer's V, Mann-Whitney, Wilcoxon and Kruskal-Wallis, on a workbook, CSV file or inline data. Results use
+  SPSS's tables and names, and follow SPSS where it differs from R (docs/stats-json.md, decision 0009).
+  - Likert answers are recoded on the way in: "Sangat Setuju" ... "Sangat Tidak Setuju", SS/S/N/TS/STS, frequency and
+    satisfaction scales, English answers or a custom map, with reverse-coded items; `scores` adds the totals.
+  - Checked against R to 10^-6 and against SPSS's own printed output for the UCLA hsb2 examples.
+
 ## [0.30.1] - 2026-11-29
 
 ### Added

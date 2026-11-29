@@ -1,0 +1,161 @@
+"resp","X1_1","X1_2","X1_3","X1_4","X1_5","X2_1","X2_2","X2_3","X2_4","Y_1","Y_2","Y_3","Y_4","Y_5","gender","education","age"
+1,"TS","N","N","S","TS","TIDAK SETUJU","Tidak Setuju","Sangat Tidak Setuju","Ragu-ragu",3,2,3,1,3,"Laki-laki","SMA",40
+2,"N","N","N","N","N","Ragu-ragu","Ragu-ragu","Tidak Setuju","Tidak Setuju",1,1,1,2,3,"Perempuan","S1",36
+3,"N","N","TS","N","S","Setuju","Setuju","Tidak Setuju","Tidak Setuju",1,3,2,1,3,"Laki-laki","D3",30
+4,"N","TS","STS","TS","N","Ragu-ragu","Tidak Setuju","Setuju","Ragu-ragu",3,4,4,4,2,"Laki-laki","S1",36
+5,"N","N","N","TS","SS","Setuju","Tidak Setuju","Ragu-ragu","Tidak Setuju",3,2,3,3,2,"Laki-laki","S1",23
+6,"SS","SS","S","S","N","Setuju","RAGU-RAGU","Ragu-ragu","Tidak Setuju",4,3,3,3,3,"Laki-laki","SMA",32
+7,"S","S","SS","SS","N","Setuju","Setuju","Ragu-ragu","Tidak Setuju",4,5,3,5,5,"Laki-laki","S1",28
+8,"N","N","N","SS","S","Tidak Setuju","Tidak Setuju","Sangat Tidak Setuju","Setuju",5,4,5,4,5,"Laki-laki","D3",33
+9,"S","N","S","S","N","SETUJU","Setuju","Sangat Setuju","Tidak Setuju",2,3,2,2,2,"Perempuan","SMA",30
+10,"TS","N","N","N","N","Setuju","Ragu-ragu","Ragu-ragu","Sangat Setuju",2,3,2,3,3,"Laki-laki","S1",32
+11,"SS","SS","S","SS","S","Ragu-ragu","Ragu-ragu","Setuju","Ragu-ragu",4,4,4,3,3,"Laki-laki","D3",26
+12,"N","N","S","N","S","Ragu-ragu","Ragu-ragu","Ragu-ragu","Tidak Setuju",4,5,4,5,4,"Perempuan","D3",34
+13,"N","N","S","N","N","Setuju","Setuju","Setuju","Ragu-ragu",4,9,3,4,3,"Perempuan","SMA",26
+14,"N","S","TS","N","N","Ragu-ragu","Tidak Setuju","Ragu-ragu","Setuju",2,3,3,3,3,"Laki-laki","SMA",24
+15,"TS","S","TS","S","N","Ragu-ragu","Ragu-ragu","Ragu-ragu","RAGU-RAGU",3,3,2,5,5,"Perempuan","S2",35
+16,"N","S","N","N","S","Sangat Tidak Setuju","Sangat Tidak Setuju","Tidak Setuju","Sangat Setuju",1,3,1,1,3,"Laki-laki","D3",33
+17,"N","S","S","S","tidak tahu","SETUJU","Sangat Setuju","Setuju","RAGU-RAGU",3,2,3,4,3,"Perempuan","S2",21
+18,"S","SS","S","S","S","Setuju","Sangat Setuju","Ragu-ragu","SANGAT TIDAK SETUJU",4,4,4,2,4,"Perempuan","S2",27
+19,"STS","N","S","STS","TS","Ragu-ragu","TIDAK SETUJU","Tidak Setuju","Ragu-ragu",2,3,4,3,2,"Laki-laki","S1",29
+20,"STS","STS","STS","N","STS","Sangat Tidak Setuju","Sangat Tidak Setuju","Tidak Setuju","Setuju",1,2,1,2,1,"Laki-laki","S2",28
+21,"S","S","TS","N","N","Setuju","Tidak Setuju","Tidak Setuju","Setuju",4,4,4,4,3,"Perempuan","S2",32
+22,"S","N","N","N","N","Ragu-ragu","Setuju","Setuju","Sangat Tidak Setuju",3,4,3,4,3,"Laki-laki","S2",23
+23,"N","S","SS","TS","N","Tidak Setuju","TIDAK SETUJU","Sangat Tidak Setuju","Ragu-ragu",2,3,3,4,4,"Laki-laki","S2",32
+24,"N","S","N","N","N","Sangat Setuju","Setuju","Sangat Setuju","Sangat Tidak Setuju",4,4,5,5,3,"Perempuan","S1",35
+25,"N","N","N","N","N","Ragu-ragu","SETUJU","RAGU-RAGU","SETUJU",4,4,3,3,5,"Perempuan","S1",32
+26,"N","TS","N","TS","S","Ragu-ragu","Tidak Setuju","Ragu-ragu","Setuju",4,3,2,3,2,"Perempuan","S1",23
+27,"S","S","STS","N","N","RAGU-RAGU","Setuju","Sangat Setuju","Tidak Setuju",4,5,4,4,5,"Perempuan","SMA",33
+28,"STS","TS","TS","N","TS","Ragu-ragu","Setuju","Tidak Setuju","Ragu-ragu",2,3,4,5,2,"Perempuan","S1",45
+29,"N","S","TS","S","N","Setuju","Setuju","Setuju","Ragu-ragu",2,4,4,3,4,"Laki-laki","S1",39
+30,"S","SS","S","N","SS","Ragu-ragu","Setuju","SETUJU","Ragu-ragu",3,3,2,2,3,"Perempuan","S1",35
+31,"TS","S","S","TS","S","Sangat Setuju","Ragu-ragu","Setuju","Sangat Tidak Setuju",4,4,5,3,4,"Perempuan","SMA",38
+32,"TS","TS","TS","S","N","Sangat Setuju","Ragu-ragu","Ragu-ragu","SANGAT TIDAK SETUJU",1,2,2,2,1,"Perempuan","S2",41
+33,"TS","STS","STS","STS","TS","Ragu-ragu","SETUJU","Sangat Tidak Setuju","Setuju",3,2,3,3,2,"Laki-laki","S1",27
+34,"N","S","S","S","SS","Ragu-ragu","Setuju","Setuju","Ragu-ragu",5,4,3,2,2,"Perempuan","D3",43
+35,"SS","SS","N","S","SS","SETUJU","Sangat Setuju","Tidak Setuju","Tidak Setuju",4,4,3,4,5,"Perempuan","SMA",17
+36,"SS","S","S","SS","S","Ragu-ragu","Ragu-ragu","Setuju","SANGAT TIDAK SETUJU",4,3,5,3,3,"Perempuan","S1",33
+37,"N","N","STS","TS","STS","Tidak Setuju","RAGU-RAGU","Ragu-ragu","Setuju",2,3,2,3,2,"Laki-laki","S2",20
+38,"N","S","TS","N","N","Sangat Setuju","Sangat Setuju","Ragu-ragu","Tidak Setuju",3,5,4,2,3,"Laki-laki","SMA",36
+39,"S","S","S","N","TS","Setuju","Ragu-ragu","SETUJU","Setuju",4,3,5,3,4,"Perempuan","S1",42
+40,"SS","N","N","N","S","Sangat Setuju","Setuju","Ragu-ragu","Ragu-ragu",4,3,3,2,3,"Laki-laki","D3",27
+41,"N","S","TS","S","SS","Tidak Setuju","Ragu-ragu","Setuju","Setuju",4,3,4,4,4,"Perempuan","S1",26
+42,"N","N","TS","TS","N","Ragu-ragu","Tidak Setuju","Tidak Setuju","SETUJU",2,1,2,3,2,"Perempuan","S1",39
+43,"TS","STS","N","TS","N","Ragu-ragu","Setuju","Tidak Setuju","Ragu-ragu",4,5,5,3,3,"Laki-laki","SMA",24
+44,"SS","SS","SS","SS","N","SANGAT SETUJU","Setuju","Sangat Setuju","SANGAT TIDAK SETUJU",4,4,3,3,4,"Laki-laki","SMA",36
+45,"N","N","S","SS","N","Ragu-ragu","Ragu-ragu","Setuju","Tidak Setuju",3,3,3,5,4,"Laki-laki","SMA",22
+46,"TS","S","STS","S","S","Ragu-ragu","Tidak Setuju","Tidak Setuju","Ragu-ragu",4,4,3,4,3,"Perempuan","SMA",25
+47,"N","N","TS","STS","TS","Setuju","Ragu-ragu","Setuju","Setuju",2,2,2,2,2,"Perempuan","S1",30
+48,"SS","SS","SS","S","SS","Setuju","Tidak Setuju","Tidak Setuju","Ragu-ragu",3,3,3,1,3,"Laki-laki","S2",27
+49,"STS","TS","N","TS","N","Sangat Tidak Setuju","Sangat Tidak Setuju","Tidak Setuju","Tidak Setuju",2,2,1,3,2,"Perempuan","S1",32
+50,"S","S","N","TS","SS","Ragu-ragu","Ragu-ragu","Tidak Setuju","Ragu-ragu",2,4,2,3,3,"Perempuan","S1",26
+51,"TS","TS","TS","TS","N","Ragu-ragu","Ragu-ragu","RAGU-RAGU","Ragu-ragu",4,3,3,2,3,"Perempuan","SMA",31
+52,"STS","S","N","N","N","Ragu-ragu","Ragu-ragu","RAGU-RAGU","Sangat Setuju",4,2,3,3,5,"Laki-laki","S1",24
+53,"S","S","N","N","S","Sangat Setuju","Setuju","Ragu-ragu","Ragu-ragu",2,2,3,3,2,"Perempuan","S2",36
+54,"N","N","STS","N","N","Setuju","Tidak Setuju","Sangat Setuju","Ragu-ragu",5,3,3,3,4,"Perempuan","D3",32
+55,"TS","TS","STS","N","N","Tidak Setuju","Setuju","SETUJU","Setuju",2,3,1,1,2,"Perempuan","SMA",31
+56,"S","N","STS","N","S","TIDAK SETUJU","Setuju","Sangat Setuju","Ragu-ragu",2,1,1,3,3,"Laki-laki","SMA",30
+57,"S","S","N","TS","SS","Ragu-ragu","Tidak Setuju","Tidak Setuju","Ragu-ragu",3,3,3,3,4,"Laki-laki","S1",37
+58,"N","S","N","TS","N","Sangat Setuju","Sangat Setuju","TIDAK SETUJU","Sangat Tidak Setuju",2,2,3,2,3,"Perempuan","SMA",27
+59,"S","N","S","TS","S","Setuju","Ragu-ragu","Ragu-ragu","Setuju",2,4,4,4,3,"Perempuan","S1",25
+60,"N","S","SS","S","N","Tidak Setuju","Ragu-ragu","Tidak Setuju","RAGU-RAGU",3,2,4,3,4,"Laki-laki","S2",42
+61,"S","S","SS","N","S","Ragu-ragu","Setuju","Ragu-ragu","RAGU-RAGU",3,4,3,2,3,"Laki-laki","D3",27
+62,"TS","N","STS","STS","TS","Tidak Setuju","Tidak Setuju","Ragu-ragu","Setuju",3,2,3,2,4,"Perempuan","S1",
+63,"N","N","N","N","SS","SETUJU","SETUJU","Setuju","Ragu-ragu",1,1,1,1,2,"Perempuan","D3",25
+64,"N",,"TS","N","N","Ragu-ragu","TIDAK SETUJU","Tidak Setuju","Tidak Setuju",3,3,4,4,3,"Laki-laki","SMA",31
+65,"S","N","SS","S","S","Setuju","Setuju","Ragu-ragu","Tidak Setuju",3,1,2,2,2,"Perempuan","S1",30
+66,"S","TS","S","N","TS","Tidak Setuju","SANGAT SETUJU",,"Tidak Setuju",2,4,1,1,2,"Perempuan","S2",28
+67,"TS","STS","S","TS","S","RAGU-RAGU","Ragu-ragu","Sangat Setuju","Tidak Setuju",3,4,4,2,3,"Laki-laki","D3",32
+68,"N","N","TS","S","N","Tidak Setuju","Ragu-ragu","Tidak Setuju","Ragu-ragu",1,2,1,2,3,"Laki-laki","S2",33
+69,"N","TS","TS","N","N","Tidak Setuju","Sangat Tidak Setuju","Setuju","Ragu-ragu",2,3,2,3,1,"Laki-laki","D3",37
+70,"SS","SS","SS","SS","TS","Sangat Setuju","Setuju","Sangat Setuju","Sangat Tidak Setuju",4,4,4,4,4,"Perempuan","S1",29
+71,"N","SS","TS","TS","S","Ragu-ragu","Ragu-ragu","SANGAT TIDAK SETUJU","Ragu-ragu",3,4,4,4,4,"Perempuan","D3",23
+72,"TS","N","S","N","N","Tidak Setuju","Ragu-ragu","TIDAK SETUJU","Ragu-ragu",4,3,2,2,2,"Perempuan","D3",
+73,"N","TS","N","TS","STS","Tidak Setuju","Setuju","Setuju","Ragu-ragu",1,2,2,3,3,"Laki-laki","SMA",36
+74,"N","SS","S","N","S","Setuju","Ragu-ragu","Setuju","Ragu-ragu",3,3,5,3,4,"Laki-laki","SMA",35
+75,"S","N","TS","TS","S","Tidak Setuju","Tidak Setuju","Tidak Setuju","Sangat Setuju",2,3,1,3,2,"Perempuan","S1",21
+76,"N","N","N","N","N","Setuju","Sangat Tidak Setuju","Ragu-ragu","Ragu-ragu",2,5,2,4,3,"Laki-laki","S1",27
+77,"S","S","N","S","TS","Sangat Setuju","Ragu-ragu","Ragu-ragu","Ragu-ragu",4,5,3,5,3,"Perempuan","S1",39
+78,"SS","S","TS","N","S","Ragu-ragu","Setuju","Setuju","Tidak Setuju",3,4,4,3,2,"Laki-laki","D3",31
+79,"SS","SS","SS","N","S","Tidak Setuju","Setuju","Ragu-ragu","Ragu-ragu",4,4,4,3,3,"Perempuan","SMA",27
+80,"N","TS","S","S","TS","Ragu-ragu","RAGU-RAGU","Ragu-ragu","Tidak Setuju",3,3,4,3,3,"Laki-laki","S1",23
+81,"N","S","SS","N","N","Tidak Setuju","RAGU-RAGU","Tidak Setuju","Ragu-ragu",4,5,4,4,5,"Perempuan","S1",33
+82,"S","S","TS","N","SS","Tidak Setuju","Ragu-ragu","Tidak Setuju","Ragu-ragu",1,2,1,1,2,"Laki-laki","SMA",23
+83,"TS",,"N","N","S","Ragu-ragu","SETUJU","TIDAK SETUJU","SANGAT SETUJU",2,3,5,3,4,"Laki-laki","S1",39
+84,"SS","S","N","N","S","Ragu-ragu","Ragu-ragu","Sangat Tidak Setuju","Tidak Setuju",3,3,4,4,3,"Laki-laki","S1",43
+85,"STS","TS","TS","N","N","Tidak Setuju","RAGU-RAGU","Tidak Setuju","Setuju",2,1,2,3,5,"Laki-laki","S1",
+86,"SS","SS","SS","S","S","Setuju","Sangat Setuju","Setuju","Tidak Setuju",5,5,5,3,5,"Perempuan","D3",30
+87,"N","N","TS","SS","S","Setuju","Setuju","RAGU-RAGU","Ragu-ragu",5,4,4,3,3,"Laki-laki","D3",25
+88,"TS","N","S","N","-","Ragu-ragu","Ragu-ragu","Tidak Setuju","TIDAK SETUJU",3,3,2,4,3,"Perempuan","S1",37
+89,"SS","SS","SS","S","S","Tidak Setuju","RAGU-RAGU","Ragu-ragu","Tidak Setuju",3,2,4,3,3,"Laki-laki","S2",47
+90,"TS","N","N","STS","TS","Sangat Tidak Setuju","Tidak Setuju","Ragu-ragu","Ragu-ragu",2,1,2,2,3,"Perempuan","SMA",25
+91,"N","N","N","S","SS","Setuju","Setuju","Sangat Setuju","Tidak Setuju",3,3,2,2,2,"Perempuan","S1",24
+92,"N","S","TS","N","STS","Ragu-ragu","Setuju","Setuju","Ragu-ragu",1,3,3,2,1,"Perempuan","S1",32
+93,"TS","N","N","TS","N","Tidak Setuju","Tidak Setuju","RAGU-RAGU","Tidak Setuju",4,2,2,4,4,"Laki-laki","SMA",31
+94,"TS","TS","TS","S","TS","Ragu-ragu","Ragu-ragu","RAGU-RAGU","Ragu-ragu",2,1,2,2,1,"Laki-laki","S2",25
+95,"TS","N","N","N","STS","Tidak Setuju","Setuju","Tidak Setuju","Ragu-ragu",3,3,3,3,1,"Laki-laki","S1",18
+96,"SS","S","SS","S","N","SETUJU","Ragu-ragu","Sangat Setuju","Tidak Setuju",4,5,5,5,5,"Perempuan","SMA",27
+97,"S","S","S","N","N","RAGU-RAGU","Setuju","Setuju","Ragu-ragu",3,4,3,5,5,"Perempuan","D3",36
+98,"N","TS","TS","S","TS","Setuju","Sangat Setuju","Sangat Setuju","Tidak Setuju",3,3,4,3,3,"Laki-laki","S1",30
+99,"SS","SS","SS","S","SS","Setuju","Ragu-ragu","Setuju","RAGU-RAGU",3,3,3,2,4,"Perempuan","S2",30
+100,"N","N","S","N","N","Setuju","Ragu-ragu","Setuju","Tidak Setuju",3,3,3,2,2,"Laki-laki","SMA",25
+101,"S","N","N","N","S","Tidak Setuju","Ragu-ragu","Ragu-ragu","Ragu-ragu",3,3,1,3,5,"Laki-laki","SMA",37
+102,"STS","STS","STS","STS","TS","Setuju","Tidak Setuju","Ragu-ragu","Setuju",2,2,1,4,3,"Laki-laki","SMA",
+103,"N","N","N","N","N","Sangat Setuju","Setuju","Setuju","Ragu-ragu",3,3,3,3,4,"Laki-laki","S1",30
+104,"N","N","N","N","N","RAGU-RAGU","Ragu-ragu","Setuju","Ragu-ragu",4,3,3,2,3,"Laki-laki","S1",35
+105,"TS","TS","N","TS","N","Ragu-ragu","TIDAK SETUJU","Setuju","Tidak Setuju",2,4,2,3,3,"Perempuan","S1",23
+106,"S","S","SS","S","SS","Setuju","Setuju","RAGU-RAGU","Ragu-ragu",5,4,5,5,5,"Perempuan","SMA",38
+107,"SS","SS","SS","SS","N","Setuju","Sangat Setuju","Setuju","Tidak Setuju",4,5,3,4,4,"Laki-laki","SMA",23
+108,"N","N","S","SS","STS","Tidak Setuju","Setuju","Ragu-ragu","Tidak Setuju",3,4,3,4,4,"Laki-laki","S1",27
+109,"SS","N","N","S","TS","Ragu-ragu","Sangat Setuju","Setuju","Sangat Tidak Setuju",5,5,5,5,4,"Laki-laki","S1",32
+110,"N","TS","N","N","N","Setuju","Ragu-ragu","Setuju","RAGU-RAGU",3,3,5,3,4,"Perempuan","S2",28
+111,"SS","N","S","N","S","Setuju","Tidak Setuju","Ragu-ragu","Setuju",3,5,3,3,3,"Perempuan","SMA",39
+112,"TS","N","TS","S","STS","Ragu-ragu","Sangat Setuju","Setuju","Tidak Setuju",2,4,3,4,4,"Laki-laki","D3",36
+113,"TS","TS","STS","N","TS","Tidak Setuju","Ragu-ragu","Ragu-ragu","Ragu-ragu",3,2,4,3,3,"Perempuan","SMA",30
+114,"TS","S","TS","TS","TS","Sangat Setuju","Sangat Setuju","Setuju","Tidak Setuju",4,5,5,5,5,"Perempuan","S2",30
+115,"S","S","S","SS","SS","Setuju","Ragu-ragu","Setuju","Ragu-ragu",4,4,4,5,4,"Laki-laki","D3",24
+116,"STS","STS","TS","S","S","Tidak Setuju","Tidak Setuju","Sangat Tidak Setuju","Setuju",1,2,1,1,1,"Perempuan","S2",31
+117,"TS","STS","TS","TS","N","Ragu-ragu","Tidak Setuju","Tidak Setuju","TIDAK SETUJU",2,3,3,2,2,"Perempuan","S1",32
+118,"TS","TS","N","TS","N","SETUJU","RAGU-RAGU","Sangat Tidak Setuju","Ragu-ragu",2,2,1,2,3,"Perempuan","SMA",28
+119,"S","S","S","S","N","Tidak Setuju","Tidak Setuju","Ragu-ragu","Tidak Setuju",3,3,2,4,3,"Laki-laki","D3",32
+120,"TS","N","N","STS","TS","Setuju","Setuju","Tidak Setuju","Ragu-ragu",2,3,3,3,4,"Laki-laki","S1",35
+121,"S","N","SS","S","S","Ragu-ragu","Ragu-ragu","Ragu-ragu","Setuju",5,5,4,4,5,"Laki-laki","SMA",36
+122,"S","TS","N","SS","N","SANGAT SETUJU","Sangat Setuju","Setuju","Tidak Setuju",5,5,4,5,4,"Perempuan","SMA",33
+123,"TS","TS","TS","STS","S","Ragu-ragu","RAGU-RAGU","Tidak Setuju","Sangat Setuju",2,2,1,3,3,"Laki-laki","S1",26
+124,"SS","N","S","S","S","Ragu-ragu","Ragu-ragu","Tidak Setuju","Ragu-ragu",5,9,4,4,5,"Perempuan","D3",37
+125,"STS","TS","STS","N","STS","Ragu-ragu","Ragu-ragu","Setuju","Sangat Setuju",2,2,1,3,2,"Perempuan","D3",40
+126,"S","N","S","S","N","Tidak Setuju","Setuju","SANGAT SETUJU","Ragu-ragu",2,3,3,3,2,"Perempuan","S1",34
+127,"STS","TS","TS","STS","S","SANGAT SETUJU","Sangat Tidak Setuju","Sangat Tidak Setuju","TIDAK SETUJU",3,2,2,3,3,"Laki-laki","S1",16
+128,"N","S","S","S","N","Ragu-ragu","TIDAK SETUJU","RAGU-RAGU","Tidak Setuju",4,4,3,3,5,"Laki-laki","D3",32
+129,"N","N","N","TS","S","Tidak Setuju","Tidak Setuju","Sangat Tidak Setuju","Setuju",3,3,2,3,2,"Laki-laki","SMA",26
+130,"S","N","N","S","N","Tidak Setuju","Tidak Setuju","RAGU-RAGU","Setuju",2,2,3,1,3,"Laki-laki","S1",35
+131,"N","S","S","TS","STS","Ragu-ragu","Sangat Tidak Setuju","Ragu-ragu","Sangat Setuju",2,3,3,3,4,"Laki-laki","S1",39
+132,"N","SS","TS","N","S","SANGAT SETUJU","Ragu-ragu","Ragu-ragu","RAGU-RAGU",4,3,4,5,4,"Laki-laki","S1",37
+133,"TS","N","TS","TS","S","RAGU-RAGU","Setuju","Tidak Setuju","Ragu-ragu",3,3,3,3,3,"Perempuan","SMA",27
+134,"S","N","N","N","S","Ragu-ragu","Tidak Setuju","Setuju","Setuju",3,3,4,4,3,"Laki-laki","SMA",23
+135,"N","N","N","S","N","Ragu-ragu","Tidak Setuju","Tidak Setuju","Ragu-ragu",2,4,2,3,1,"Laki-laki","S1",33
+136,"N","S","S","S","S","Sangat Setuju","Setuju",,"Sangat Tidak Setuju",4,3,2,3,2,"Perempuan","SMA",28
+137,"S","N","N","S","S","Setuju","Setuju","Ragu-ragu","Tidak Setuju",4,4,5,4,4,"Laki-laki","SMA",29
+138,"TS","TS","S","S","STS","Tidak Setuju","Tidak Setuju","Tidak Setuju","Sangat Setuju",2,2,2,3,1,"Perempuan","SMA",21
+139,"N","TS","TS","N","N","Ragu-ragu","Tidak Setuju","Tidak Setuju","Ragu-ragu",3,2,3,3,2,"Laki-laki","S2",26
+140,"S",,"S","S","N","Setuju","Setuju","Setuju","Ragu-ragu",4,4,4,,3,"Perempuan","S1",33
+141,"S","TS","S","SS","SS","Ragu-ragu","Tidak Setuju","Ragu-ragu","Setuju",1,1,1,2,1,"Laki-laki","S2",30
+142,"SS","SS","SS","SS","SS","Sangat Setuju","Sangat Setuju","Sangat Setuju","Sangat Tidak Setuju",5,3,4,5,5,"Perempuan","SMA",36
+143,"TS","TS","TS","N","N","Tidak Setuju","Setuju","Tidak Setuju","Ragu-ragu",2,3,3,1,3,"Laki-laki","SMA",34
+144,"N","N","S","S","N","TIDAK SETUJU","Tidak Setuju","Ragu-ragu","Ragu-ragu",5,4,4,5,3,"Perempuan","SMA",25
+145,"N","STS","N","S","N","Setuju","Setuju","SETUJU","Tidak Setuju",5,3,4,2,4,"Laki-laki","SMA",28
+146,"STS","TS","TS","TS","STS","Tidak Setuju","Sangat Tidak Setuju","SANGAT SETUJU","Setuju",3,2,3,3,2,"Perempuan","SMA",39
+147,"TS","N","N","N","SS","Tidak Setuju","Tidak Setuju","Ragu-ragu","Sangat Setuju",3,3,3,3,4,"Laki-laki","SMA",21
+148,"TS","TS","STS","N","TS","Setuju","Setuju","Tidak Setuju","Setuju",5,4,4,4,5,"Perempuan","D3",34
+149,"TS","N","TS","TS","SS","Tidak Setuju","Tidak Setuju","Ragu-ragu","Tidak Setuju",2,2,3,,3,"Laki-laki","D3",23
+150,"N","N","S","TS","S","TIDAK SETUJU","Ragu-ragu","Sangat Setuju","RAGU-RAGU",2,2,2,1,1,"Laki-laki","SMA",33
+151,"N","TS","N","N","S","Ragu-ragu","Ragu-ragu","Ragu-ragu","Ragu-ragu",2,3,5,3,4,"Laki-laki","S1",33
+152,"S","S","N","S","SS","Ragu-ragu","Setuju","Setuju","TIDAK SETUJU",4,3,4,5,4,"Laki-laki","S1",26
+153,"N","N","TS","TS","S","Ragu-ragu","Ragu-ragu","Setuju","Setuju",2,2,1,1,3,"Laki-laki","D3",28
+154,"S","S","N","N","S","Tidak Setuju","Setuju","Sangat Tidak Setuju","Ragu-ragu",3,3,2,1,2,"Perempuan","SMA",27
+155,"S","S","SS","S","N","TIDAK SETUJU","Ragu-ragu","Ragu-ragu","Tidak Setuju",4,3,2,4,5,"Laki-laki","S1",40
+156,"STS","STS","TS","STS","STS","Tidak Setuju","Setuju","Tidak Setuju","Ragu-ragu",1,2,2,3,1,"Laki-laki","D3",32
+157,"N","S","S","TS","TS","Ragu-ragu","Setuju","Ragu-ragu","Ragu-ragu",3,2,5,3,3,"Perempuan","D3",36
+158,"SS","S","N","S","N","Ragu-ragu","Ragu-ragu","Ragu-ragu","SANGAT TIDAK SETUJU",3,1,2,3,2,"Laki-laki","S2",43
+159,"S","N","N","N","N","Ragu-ragu","RAGU-RAGU","Setuju","Tidak Setuju",2,9,3,1,3,"Laki-laki","S1",30
+160,"N","TS","N","N","TS","Ragu-ragu","SETUJU","Sangat Setuju","Ragu-ragu",5,5,3,4,4,"Perempuan","D3",27

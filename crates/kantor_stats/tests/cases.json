@@ -1,0 +1,66 @@
+[
+  {"name": "mtcars_describe", "data": "mtcars.csv", "spec": {"analyses": [
+    {"analysis": "descriptives", "variables": ["mpg", "hp", "wt", "qsec", "drat"]},
+    {"analysis": "frequencies", "variables": ["cyl", "gear"]},
+    {"analysis": "normality", "variables": ["mpg", "hp", "wt", "qsec"]},
+    {"analysis": "normality", "variables": ["mpg", "qsec"], "by": "am"}
+  ]}},
+  {"name": "mtcars_correlation", "data": "mtcars.csv", "spec": {"analyses": [
+    {"analysis": "correlation", "variables": ["mpg", "hp", "wt", "qsec", "drat"]},
+    {"analysis": "correlation", "variables": ["mpg", "hp", "wt", "qsec"], "method": "spearman"}
+  ]}},
+  {"name": "mtcars_regression", "data": "mtcars.csv", "spec": {"alpha": 0.05, "analyses": [
+    {"analysis": "regression", "dependent": "mpg", "independents": ["wt", "hp", "qsec"], "residuals": true},
+    {"analysis": "regression", "dependent": "mpg", "independents": ["wt", "hp", "wt_lb", "drat"]},
+    {"analysis": "regression", "dependent": "qsec", "independents": ["hp"]}
+  ]}},
+  {"name": "mtcars_crosstab", "data": "mtcars.csv", "spec": {"analyses": [
+    {"analysis": "crosstab", "row": "cyl", "column": "am"},
+    {"analysis": "crosstab", "row": "vs", "column": "am"},
+    {"analysis": "crosstab", "row": "gear", "column": "carb"}
+  ]}},
+  {"name": "toothgrowth", "data": "toothgrowth.csv", "spec": {"analyses": [
+    {"analysis": "one_sample_t", "variables": ["len"], "test_value": 18},
+    {"analysis": "independent_t", "variables": ["len"], "group": "supp"},
+    {"analysis": "anova", "variables": ["len"], "group": "dose"},
+    {"analysis": "mann_whitney", "variables": ["len"], "group": "supp"},
+    {"analysis": "kruskal_wallis", "variables": ["len"], "group": "dose"},
+    {"analysis": "normality", "variables": ["len"], "by": "supp"}
+  ]}},
+  {"name": "toothgrowth_alpha10", "data": "toothgrowth.csv", "spec": {"alpha": 0.10, "analyses": [
+    {"analysis": "independent_t", "variables": ["len"], "group": "dose", "groups": [2, 0.5]},
+    {"analysis": "anova", "variables": ["len"], "group": "supp"}
+  ]}},
+  {"name": "sleep", "data": "sleep_wide.csv", "spec": {"analyses": [
+    {"analysis": "paired_t", "pairs": [["extra1", "extra2"]]},
+    {"analysis": "wilcoxon", "pairs": [["extra1", "extra2"]]},
+    {"analysis": "mann_whitney", "variables": ["extra1"], "group": "id", "groups": [1, 2]}
+  ]}},
+  {"name": "survey", "data": "survey.csv", "spec": {
+    "missing_values": [9],
+    "recode": [{"items": ["X1_1", "X1_2", "X1_3", "X1_4", "X1_5", "X2_1", "X2_2", "X2_3", "X2_4"], "scale": "agree5", "reverse": ["X2_4"]}],
+    "scores": [
+      {"name": "X1", "items": ["X1_1", "X1_2", "X1_3", "X1_4", "X1_5"]},
+      {"name": "X2", "items": ["X2_1", "X2_2", "X2_3", "X2_4"]},
+      {"name": "Y", "items": ["Y_1", "Y_2", "Y_3", "Y_4", "Y_5"]}
+    ],
+    "analyses": [
+      {"analysis": "validity", "items": ["X1_1", "X1_2", "X1_3", "X1_4", "X1_5"]},
+      {"analysis": "validity", "items": ["Y_1", "Y_2", "Y_3", "Y_4", "Y_5"], "criterion": "corrected"},
+      {"analysis": "reliability", "items": ["X1_1", "X1_2", "X1_3", "X1_4", "X1_5"]},
+      {"analysis": "reliability", "items": ["X2_1", "X2_2", "X2_3", "X2_4"]},
+      {"analysis": "reliability", "items": ["Y_1", "Y_2", "Y_3", "Y_4", "Y_5"]},
+      {"analysis": "descriptives", "variables": ["X1", "X2", "Y", "age"]},
+      {"analysis": "frequencies", "variables": ["gender", "education", "Y_2"]},
+      {"analysis": "regression", "dependent": "Y", "independents": ["X1", "X2"]},
+      {"analysis": "correlation", "variables": ["X1", "X2", "Y", "age"], "method": "spearman", "missing": "listwise"},
+      {"analysis": "correlation", "variables": ["X1", "X2", "Y", "age"]},
+      {"analysis": "crosstab", "row": "gender", "column": "education"},
+      {"analysis": "independent_t", "variables": ["Y", "X1"], "group": "gender"},
+      {"analysis": "anova", "variables": ["Y"], "group": "education"},
+      {"analysis": "mann_whitney", "variables": ["X1"], "group": "gender"},
+      {"analysis": "kruskal_wallis", "variables": ["Y"], "group": "education"},
+      {"analysis": "normality", "variables": ["X1", "X2", "Y"], "by": "gender"},
+      {"analysis": "one_sample_t", "variables": ["Y"], "test_value": 15}
+    ]}}
+]

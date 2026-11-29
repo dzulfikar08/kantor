@@ -1,0 +1,17 @@
+[package]
+name = "kantor_stats"
+description = "SPSS-style statistics for survey and thesis data: descriptives, frequencies, item validity, Cronbach's alpha, correlations, normality tests, linear regression with classical assumption tests, t-tests, one-way ANOVA with Tukey HSD, chi-square crosstabs, nonparametric tests and Likert recoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json.workspace = true

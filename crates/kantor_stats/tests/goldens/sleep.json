@@ -1,0 +1,101 @@
+{
+  "case": "sleep",
+  "sources": {
+    "R": "4.5.3",
+    "car": "3.1.5",
+    "nortest": "1.0.4",
+    "lmtest": "0.9.40",
+    "psych": "2.6.9"
+  },
+  "cases": 10,
+  "results": [
+    {
+      "analysis": "paired_t",
+      "tests": [
+        {
+          "first": {
+            "group": "extra1",
+            "n": 10,
+            "mean": 0.75,
+            "sd": 1.78900965775916,
+            "se_mean": 0.565734527455728
+          },
+          "second": {
+            "group": "extra2",
+            "n": 10,
+            "mean": 2.33,
+            "sd": 2.00224873579683,
+            "se_mean": 0.633166644731069
+          },
+          "n": 10,
+          "correlation": 0.795170205833578,
+          "correlation_sig": 0.00596499579691846,
+          "mean": -1.58,
+          "sd": 1.22999548327987,
+          "se_mean": 0.388958723888395,
+          "t": -4.06212768338204,
+          "df": 9,
+          "sig": 0.00283289019738427,
+          "sig_one_sided": 0.00141644509869214,
+          "mean_difference": -1.58,
+          "se_difference": 0.388958723888395,
+          "ci_lower": -2.45988576327698,
+          "ci_upper": -0.700114236723018,
+          "cohen_d": -1.28455756259105
+        }
+      ]
+    },
+    {
+      "analysis": "wilcoxon",
+      "tests": [
+        {
+          "first": "extra1",
+          "second": "extra2",
+          "negative": {
+            "n": 0,
+            "mean_rank": null,
+            "sum_of_ranks": 0
+          },
+          "positive": {
+            "n": 9,
+            "mean_rank": 5,
+            "sum_of_ranks": 45
+          },
+          "ties": 1,
+          "total": 10,
+          "z": -2.66791125027939,
+          "sig": 0.00763244164820552,
+          "based_on": "negative"
+        }
+      ]
+    },
+    {
+      "analysis": "mann_whitney",
+      "group": "id",
+      "tests": [
+        {
+          "variable": "extra1",
+          "ranks": [
+            {
+              "group": "1",
+              "n": 1,
+              "mean_rank": 2,
+              "sum_of_ranks": 2
+            },
+            {
+              "group": "2",
+              "n": 1,
+              "mean_rank": 1,
+              "sum_of_ranks": 1
+            }
+          ],
+          "u": 0,
+          "w": 1,
+          "z": -1,
+          "sig": 0.317310507862914,
+          "exact_sig": 1
+        }
+      ]
+    }
+  ]
+}
