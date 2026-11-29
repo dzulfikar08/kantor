@@ -1,0 +1,24 @@
+[package]
+name = "kantor_history"
+description = "Version history for Kantor documents (no GPUI): lineage IDs in the package, a deduplicated local store, recognising returned copies (ADR 0009)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+kantor_core.workspace = true
+log.workspace = true
+ring.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

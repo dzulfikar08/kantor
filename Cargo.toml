@@ -64,6 +64,7 @@ kantor_ooxml = { path = "crates/kantor_ooxml" }
 kantor_pdf = { path = "crates/kantor_pdf" }
 kantor_pls = { path = "crates/kantor_pls" }
 kantor_sandbox = { path = "crates/kantor_sandbox" }
+kantor_history = { path = "crates/kantor_history" }
 kantor_keystore = { path = "crates/kantor_keystore" }
 kantor_theme = { path = "crates/kantor_theme" }
 kantor_ui = { path = "crates/kantor_ui" }
