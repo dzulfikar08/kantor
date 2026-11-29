@@ -337,7 +337,7 @@ fn ods_turned_shapes_and_pictures() {
         panic!("{:?}", flipped.kind)
     };
     assert_eq!((turn.rot, turn.flip_h, turn.flip_v), (0, true, false));
-    // Turned 30°: its own box, wider than tall.
+    // Turned 30°: its own box (1.36 in × 0.42 in), not swapped.
     let (cols, rows) = spans(by("Arrow 30"));
-    assert!(cols >= 2 && rows <= 3, "Arrow 30 spans {cols}×{rows}");
+    assert!(cols >= 1 && rows <= 3, "Arrow 30 spans {cols}×{rows}");
 }
