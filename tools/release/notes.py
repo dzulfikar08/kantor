@@ -376,6 +376,24 @@ def is_app_code(path: str) -> bool:
 # ── commands ─────────────────────────────────────────────────────────────
 
 
+def released_since(base: str, data: object) -> bool:
+    """True when the branch made a release: releases.json has a newer
+    version than on `base`. A release moves the branch's notes out of
+    changes/, so they count as its notes."""
+    try:
+        newest = data["releases"][0]["version"]
+    except (KeyError, IndexError, TypeError):
+        return False
+    try:
+        old = json.loads(git("show", f"{base}:{RELEASES_JSON}"))
+    except subprocess.CalledProcessError:
+        return True  # releases.json is new on this branch
+    try:
+        return version_key(newest) > version_key(old["releases"][0]["version"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return False
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     notes, errors = load_notes(ROOT)
     path = ROOT / RELEASES_JSON
@@ -402,7 +420,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             files = []
         code = [p for s, p in files if is_app_code(p)]
         added = [p for s, p in files if s == "A" and is_note_path(p)]
-        if code and not added:
+        if code and not added and not released_since(args.base, data):
             shown = "\n    ".join(code[:8]) + ("\n    …" if len(code) > 8 else "")
             errors.append(
                 "this branch changes the app but adds no note in changes/:\n    "
