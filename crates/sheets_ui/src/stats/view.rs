@@ -21,7 +21,7 @@ use crate::SheetsView;
 
 /// Roughly how wide `s` is at the tables' font size.
 fn text_w(s: &str) -> f32 {
-    s.chars().count() as f32 * 6.6
+    s.chars().count() as f32 * 7.2
 }
 
 /// Column widths for `table`: label columns as wide as their text, value
@@ -43,19 +43,30 @@ fn widths(table: &OutTable) -> Vec<f32> {
             .unwrap_or_default();
         let word = head.split_whitespace().map(text_w).fold(0f32, f32::max);
         if j < table.stub {
-            *wj = wj.max(word).clamp(40.0, 300.0) + 14.0;
+            *wj = wj.max(word).clamp(40.0, 320.0) + 20.0;
         } else {
-            *wj = wj.max(word).max(text_w(&head).min(96.0)).clamp(36.0, 160.0) + 16.0;
+            *wj = wj
+                .max(word)
+                .max(text_w(&head).min(104.0))
+                .clamp(36.0, 170.0)
+                + 20.0;
         }
     }
-    // A spanning head wider than its columns widens them.
-    for row in &table.header {
+    // A head over several columns (or over one, above the last row) wider
+    // than its columns widens them; it may wrap onto two lines.
+    let last = table.header.len().saturating_sub(1);
+    for row in &table.header[..last] {
         let mut j = 0;
         for head in row {
             let span = head.span.max(1);
-            if span > 1 && j + span <= n {
+            if !head.text.is_empty() && j + span <= n {
                 let have: f32 = w[j..j + span].iter().sum();
-                let need = text_w(&head.text).min(320.0) + 16.0;
+                let word = head
+                    .text
+                    .split_whitespace()
+                    .map(text_w)
+                    .fold(0f32, f32::max);
+                let need = word.max(text_w(&head.text) / 2.0).min(320.0) + 18.0;
                 if need > have {
                     let extra = (need - have) / span as f32;
                     for x in &mut w[j..j + span] {
@@ -127,9 +138,9 @@ impl SheetsView {
         cx: &mut Context<Self>,
     ) -> Div {
         let t_ = tokens(cx);
-        let ink = t_.paper_ink;
-        let muted = t_.paper_ink.opacity(0.62);
-        let rule = t_.paper_ink.opacity(0.35);
+        let ink = t_.fg;
+        let muted = t_.fg_muted;
+        let rule = t_.border_strong;
         let w = widths(table);
         let total: f32 = w.iter().sum();
         let n = w.len();
@@ -176,6 +187,7 @@ impl SheetsView {
                         .w(px(wj))
                         .px(SPACE_3)
                         .py(px(2.))
+                        .whitespace_nowrap()
                         .text_size(FONT_SMALL)
                         .text_color(ink)
                         .when(stub, |d| d.font_weight(FontWeight::MEDIUM))
@@ -249,8 +261,8 @@ impl SheetsView {
 
     fn render_run(&self, i: usize, r: &Rendered, cx: &mut Context<Self>) -> AnyElement {
         let t_ = tokens(cx);
-        let ink = t_.paper_ink;
-        let muted = t_.paper_ink.opacity(0.62);
+        let ink = t_.fg;
+        let muted = t_.fg_muted;
         let log = self.stats.log.as_ref();
         let source = log
             .and_then(|l| l.runs.get(i))
@@ -544,7 +556,7 @@ impl SheetsView {
             .h_full()
             .overflow_y_scroll()
             .track_scroll(&self.stats.scroll)
-            .bg(t_.desk)
+            .bg(t_.bg)
             .p(SPACE_8);
         if empty {
             page = page.child(
@@ -552,8 +564,8 @@ impl SheetsView {
                     .p(SPACE_9)
                     .gap(SPACE_4)
                     .rounded(RADIUS_MD)
-                    .bg(t_.paper)
-                    .text_color(t_.paper_ink)
+                    .bg(t_.surface)
+                    .text_color(t_.fg)
                     .child(
                         div()
                             .text_size(FONT_TITLE)
@@ -571,7 +583,7 @@ impl SheetsView {
                     .w_full()
                     .px(SPACE_9)
                     .pt(SPACE_8)
-                    .bg(t_.paper)
+                    .bg(t_.surface)
                     .when(i == 0, |d| d.rounded_t(RADIUS_MD))
                     .when(i + 1 == rendered.len(), |d| d.rounded_b(RADIUS_MD))
                     .child(self.render_run(i, r, cx)),
@@ -579,6 +591,7 @@ impl SheetsView {
         }
         v_flex()
             .size_full()
+            .when_some(self.stats.focus.clone(), |d, h| d.track_focus(&h))
             .child(bar)
             .child(
                 h_flex()
@@ -629,7 +642,7 @@ mod tests {
                 for (j, c) in row.iter().enumerate() {
                     // Longer labels wrap.
                     assert!(
-                        w[j] >= text_w(&c.text).min(300.0),
+                        w[j] >= text_w(&c.text).min(320.0),
                         "{}: {:?}",
                         t.title,
                         c.text

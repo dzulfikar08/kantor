@@ -71,6 +71,8 @@ pub(crate) struct StatsState {
     /// The Output tab is shown instead of the grid.
     pub(crate) shown: bool,
     scroll: ScrollHandle,
+    /// The Output tab's focus (so the workbook's shortcuts reach it).
+    focus: Option<FocusHandle>,
     selected: Option<usize>,
     pub(crate) dialog: Option<AnalysisDialog>,
     pub(crate) recode: Option<RecodeDialog>,
@@ -86,6 +88,7 @@ impl Default for StatsState {
             rendered: Vec::new(),
             shown: false,
             scroll: ScrollHandle::new(),
+            focus: None,
             selected: None,
             dialog: None,
             recode: None,
@@ -315,12 +318,27 @@ impl SheetsView {
             self.stats_no_data(cx);
             return;
         };
-        let memory = self
-            .stats
-            .log
-            .as_ref()
-            .and_then(|l| l.memory.get(&kind))
-            .cloned();
+        // A dialog never used takes its sibling's choices (Validity's
+        // items for Reliability, the regression's for the assumption tests).
+        let sibling = match kind {
+            Kind::Validity => Some(Kind::Reliability),
+            Kind::Reliability => Some(Kind::Validity),
+            Kind::Regression => Some(Kind::ClassicalAssumptions),
+            Kind::ClassicalAssumptions => Some(Kind::Regression),
+            Kind::IndependentT => Some(Kind::MannWhitney),
+            Kind::MannWhitney => Some(Kind::IndependentT),
+            Kind::Anova => Some(Kind::KruskalWallis),
+            Kind::KruskalWallis => Some(Kind::Anova),
+            Kind::PairedT => Some(Kind::Wilcoxon),
+            Kind::Wilcoxon => Some(Kind::PairedT),
+            _ => None,
+        };
+        let memory = self.stats.log.as_ref().and_then(|l| {
+            l.memory
+                .get(&kind)
+                .or_else(|| sibling.and_then(|k| l.memory.get(&k)))
+                .cloned()
+        });
         let state = DialogState::new(kind, data::columns(&data.table), memory.as_ref());
         let mut d = AnalysisDialog::new(state, data, window, cx);
         d.fill_groups(window, cx);
@@ -399,6 +417,12 @@ impl SheetsView {
         self.chart_tab = None;
         self.pls.shown = None;
         self.stats.shown = true;
+        let focus = self
+            .stats
+            .focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .clone();
+        window.focus(&focus, cx);
         cx.notify();
     }
 
@@ -766,7 +790,6 @@ impl SheetsView {
             .iter()
             .map(|c| c.unmapped.values().sum::<usize>())
             .sum();
-        let rows = table.rows();
         let (cells, written, new_sheet) = match target {
             RecodeTarget::NewSheet => {
                 let base = tf("{} coded", &[&sheet_name]);
@@ -784,26 +807,26 @@ impl SheetsView {
                         .find(|n| book.sheet_name_taken(n, None).is_ok())
                         .unwrap_or_else(|| base.clone())
                 };
+                // The data is copied (formats, dates and all), then the
+                // recoded columns get their numbers (an answer off the scale
+                // an empty cell), at the rows they came from.
                 let mut cells = Vec::new();
                 for (j, col) in table.columns.iter().enumerate() {
-                    cells.push((
-                        0,
-                        j as u32,
-                        prep::input_of(&kantor_stats::Cell::Text(col.name.clone()))
-                            .unwrap_or_default(),
-                    ));
+                    if !changed.iter().any(|c| c == &col.name) {
+                        continue;
+                    }
                     for (i, cell) in col.cells.iter().enumerate() {
-                        if let Some(s) = prep::input_of(cell) {
-                            cells.push((i as u32 + 1, j as u32, s));
+                        if let Some(&r) = row_at.get(i) {
+                            let input = prep::input_of(cell).unwrap_or_default();
+                            cells.push((r - range.top, j as u32, input));
                         }
                     }
                 }
-                let n = table.columns.len().max(1) as u32;
                 let written = CellRange {
                     top: 0,
                     left: 0,
-                    bottom: rows as u32,
-                    right: n - 1,
+                    bottom: range.bottom - range.top,
+                    right: range.right - range.left,
                 };
                 (cells, (name.clone(), written), Some(name))
             }
@@ -860,6 +883,7 @@ impl SheetsView {
                         let at = b.tabs().len();
                         let s = b.insert_sheet(at)?;
                         b.rename_sheet(s, name)?;
+                        b.copy_cells(sheet, range, s, 0, 0, false)?;
                         s
                     }
                     None => sheet,
@@ -874,7 +898,14 @@ impl SheetsView {
                 log.source = Some((name, range_name(r)));
             }
             self.stats_store(window, cx);
-            if new_sheet.is_some() {
+            if let Some(name) = &new_sheet {
+                let at = {
+                    let book = &self.table.read(cx).delegate().book;
+                    book.sheet_names().iter().position(|n| n == name)
+                };
+                if let Some(at) = at {
+                    self.show_sheet(at as u32, cx);
+                }
                 self.select_cell(0, 0, cx);
             }
             self.load_selected_into_formula(window, cx);

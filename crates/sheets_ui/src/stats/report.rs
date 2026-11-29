@@ -290,8 +290,23 @@ fn doc_table(t: &OutTable, caption: &str) -> Value {
             Value::Array(cells)
         })
         .collect();
+    // Columns of numbers are right-aligned, words (Valid, Diterima) left.
     let align: Vec<&str> = (0..n)
-        .map(|j| if j < t.stub { "left" } else { "right" })
+        .map(|j| {
+            let numbers = t
+                .rows
+                .iter()
+                .any(|r| r.get(j).is_some_and(|c| c.value.is_some()));
+            let words = t.rows.iter().any(|r| {
+                r.get(j)
+                    .is_some_and(|c| c.value.is_none() && !c.text.is_empty())
+            });
+            if j < t.stub || (words && !numbers) {
+                "left"
+            } else {
+                "right"
+            }
+        })
         .collect();
     let mut v = json!({
         "type": "table",

@@ -39,7 +39,7 @@ pub const SCALES: [(Scale, &str); 4] = [
     (Scale::Frequency5, tk("Frequency (Selalu … Tidak Pernah)")),
     (
         Scale::Satisfaction5,
-        tk("Satisfaction (Sangat Puas … Sangat Tidak Puas)"),
+        tk("Satisfaction (Sangat Puas … Tidak Puas)"),
     ),
 ];
 
@@ -139,6 +139,42 @@ pub fn rows_for(table: &Table, scale: Scale, old: Option<&[RecodeRow]>) -> Vec<R
             }
         })
         .collect()
+}
+
+/// A scale answer as people write it: `SS`, `Sangat Setuju`, `Strongly
+/// agree`.
+fn answer_case(a: &str) -> String {
+    const ENGLISH: [&str; 12] = [
+        "agree",
+        "disagree",
+        "neutral",
+        "neither",
+        "undecided",
+        "always",
+        "often",
+        "sometimes",
+        "rarely",
+        "never",
+        "satisfied",
+        "dissatisfied",
+    ];
+    if a.len() <= 3 {
+        return a.to_uppercase();
+    }
+    let english = a.split(' ').any(|w| ENGLISH.contains(&w));
+    a.split(' ')
+        .enumerate()
+        .map(|(i, w)| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(first) if i == 0 || !english => {
+                    first.to_uppercase().chain(c).collect::<String>()
+                }
+                _ => w.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Recode the checked columns (and reverse the marked ones).
@@ -399,7 +435,10 @@ impl SheetsView {
                 }
             }
             seen.into_iter()
-                .map(|(v, a)| format!("{v} = {}", a.join(" / ")))
+                .map(|(v, a)| {
+                    let a: Vec<String> = a.iter().map(|x| answer_case(x)).collect();
+                    format!("{v} = {}", a.join(" / "))
+                })
                 .collect()
         };
         let all = |on: bool| {
@@ -454,7 +493,7 @@ impl SheetsView {
                     )
                     .child(
                         v_flex()
-                            .w(px(250.))
+                            .w(px(280.))
                             .flex_none()
                             .gap(SPACE_2)
                             .child(card::note(t("Scale:"), false, cx))
@@ -784,6 +823,9 @@ mod tests {
                 .collect(),
         );
         assert_eq!(detect(&four).0, Scale::Agree4);
+        assert_eq!(answer_case("sangat setuju"), "Sangat Setuju");
+        assert_eq!(answer_case("sts"), "STS");
+        assert_eq!(answer_case("strongly agree"), "Strongly agree");
     }
 
     #[std::prelude::v1::test]

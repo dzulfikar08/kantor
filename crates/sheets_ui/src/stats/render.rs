@@ -545,18 +545,18 @@ fn reliability(d: &kantor_stats::reliability::ReliabilityResult, f: &Fmt, out: &
     if d.alpha >= ALPHA_MIN {
         out.findings.push(good(f.tf(
             "Cronbach's Alpha {} > {}: the items are reliable",
-            &[&a, &f.level(ALPHA_MIN)],
+            &[&a, &f.plain(ALPHA_MIN, 2)],
         )));
         if d.alpha < ALPHA_STRICT {
             out.findings.push(plain(f.tf(
                 "Some supervisors ask for the stricter {}; this alpha is below it",
-                &[&f.level(ALPHA_STRICT)],
+                &[&f.plain(ALPHA_STRICT, 2)],
             )));
         }
     } else {
         out.findings.push(poor(f.tf(
             "Cronbach's Alpha {} < {}: the items are not reliable",
-            &[&a, &f.level(ALPHA_MIN)],
+            &[&a, &f.plain(ALPHA_MIN, 2)],
         )));
     }
 }
@@ -773,6 +773,7 @@ fn regression(
         .collect();
 
     // Model Summary (with Durbin–Watson).
+    let mut summary = None;
     if !only_assumptions || show.durbin_watson {
         let title = if only_assumptions {
             f.t("Autocorrelation Test: Model Summary")
@@ -805,8 +806,14 @@ fn regression(
         s.row(row);
         s.footnotes.push(predictors_note(f, preds, "a"));
         s.footnotes.push(dependent_note(f, dep, "b"));
+        summary = Some(s);
+    }
+    // The regression shows the Model Summary first; the assumption tests
+    // put Durbin–Watson last, in a thesis' order.
+    if !only_assumptions && let Some(s) = summary.take() {
         out.tables.push(s);
     }
+    let findings_from = out.findings.len();
 
     if !only_assumptions {
         // ANOVA (F test).
@@ -1085,6 +1092,10 @@ fn regression(
         }
     }
 
+    if let Some(s) = summary.take() {
+        out.tables.push(s);
+    }
+
     // Autocorrelation: Durbin–Watson.
     if show.durbin_watson {
         let dw = g.summary.durbin_watson;
@@ -1105,6 +1116,8 @@ fn regression(
     if only_assumptions {
         return;
     }
+    // The regression's own findings come before its assumption tests'.
+    let assumptions = out.findings.len() - findings_from;
     out.findings
         .push(plain(f.tf("Regression equation: {}", &[&equation(g, f)])));
     let a = &g.anova;
@@ -1167,6 +1180,8 @@ fn regression(
             &f.plain(g.summary.adjusted_r_square, 3),
         ],
     )));
+    let own = out.findings.len() - findings_from - assumptions;
+    out.findings[findings_from..].rotate_right(own);
 }
 
 fn ci_head(f: &Fmt, alpha: f64) -> String {

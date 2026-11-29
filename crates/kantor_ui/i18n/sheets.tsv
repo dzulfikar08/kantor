@@ -1655,7 +1655,7 @@ numbers	angka
 Agreement, 5 points (SS … STS)	Persetujuan, 5 poin (SS … STS)
 Agreement, 4 points (SS, S, TS, STS)	Persetujuan, 4 poin (SS, S, TS, STS)
 Frequency (Selalu … Tidak Pernah)	Frekuensi (Selalu … Tidak Pernah)
-Satisfaction (Sangat Puas … Sangat Tidak Puas)	Kepuasan (Sangat Puas … Sangat Tidak Puas)
+Satisfaction (Sangat Puas … Tidak Puas)	Kepuasan (Sangat Puas … Tidak Puas)
 Recode Likert Answers	Recode Jawaban Likert
 Data: {} · {} cases. Text answers become numbers; answers not on the scale become empty cells.	Data: {} · {} kasus. Jawaban teks menjadi angka; jawaban di luar skala menjadi sel kosong.
 Select all text columns	Pilih semua kolom teks
