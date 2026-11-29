@@ -401,6 +401,12 @@ function page(t, other) {
           </article>
           ${windowsCard(t)}
         </div>
+        <div class="licence" id="licence">
+          <h3>${t.licH3}</h3>
+          <dl class="more">
+            ${t.lic.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join("\n            ")}
+          </dl>
+        </div>
       </div>
     </section>
 
