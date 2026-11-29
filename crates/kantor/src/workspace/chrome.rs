@@ -150,15 +150,20 @@ impl Workspace {
         let in_doc = self.active.is_some();
         let split_right = {
             let entity = entity.clone();
-            icon_button("split-right", IconName::Columns2, false, cx)
-                .tip(i18n::t("Split right"), Some("Ctrl+\\"))
-                .on_click(move |_, window, cx| {
-                    let _ = entity.update(cx, |ws, cx| ws.split_right(&SplitRight, window, cx));
-                })
+            icon_button(
+                "split-right",
+                gpui_kit::assets::IconName::Columns2,
+                false,
+                cx,
+            )
+            .tip(i18n::t("Split right"), Some("Ctrl+\\"))
+            .on_click(move |_, window, cx| {
+                let _ = entity.update(cx, |ws, cx| ws.split_right(&SplitRight, window, cx));
+            })
         };
         let split_down = {
             let entity = entity.clone();
-            icon_button("split-down", IconName::Rows2, false, cx)
+            icon_button("split-down", gpui_kit::assets::IconName::Rows2, false, cx)
                 .tip(i18n::t("Split down"), Some("Ctrl+Alt+\\"))
                 .on_click(move |_, window, cx| {
                     let _ = entity.update(cx, |ws, cx| ws.split_down(&SplitDown, window, cx));
