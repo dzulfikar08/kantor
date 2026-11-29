@@ -126,7 +126,7 @@ fn read(file: &Path) -> Result<Vec<u8>> {
 }
 
 /// The history `file` belongs to: by its stamp, else by its bytes.
-fn manifest_of(store: &Store, file: &Path) -> Result<Manifest> {
+pub(crate) fn manifest_of(store: &Store, file: &Path) -> Result<Manifest> {
     let bytes = read(file)?;
     if let Some(s) = stamp::read(&bytes)
         && let Some(m) = store.manifest(&s.lineage)?
@@ -139,7 +139,7 @@ fn manifest_of(store: &Store, file: &Path) -> Result<Manifest> {
     bail!("{} has no version history here", file.display())
 }
 
-fn local_time(secs: u64) -> String {
+pub(crate) fn local_time(secs: u64) -> String {
     use chrono::{Local, TimeZone as _};
     Local
         .timestamp_opt(secs as i64, 0)
@@ -148,7 +148,7 @@ fn local_time(secs: u64) -> String {
         .unwrap_or_default()
 }
 
-fn kind_name(k: Kind) -> &'static str {
+pub(crate) fn kind_name(k: Kind) -> &'static str {
     match k {
         Kind::Auto => "auto",
         Kind::Named => "named",
@@ -403,7 +403,7 @@ fn save(store: &Store, file: &Path, opts: &Opts) -> Result<()> {
     Ok(())
 }
 
-fn find_version<'a>(m: &'a Manifest, which: &str) -> Result<&'a Version> {
+pub(crate) fn find_version<'a>(m: &'a Manifest, which: &str) -> Result<&'a Version> {
     if which == "newest" {
         return m.newest().context("no versions");
     }

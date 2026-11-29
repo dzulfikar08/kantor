@@ -17,7 +17,7 @@ mod chrome;
 mod closing;
 mod cloud;
 mod doc;
-mod history;
+pub(crate) mod history;
 mod home;
 mod macro_books;
 mod naming;

@@ -116,7 +116,7 @@ fn write_version(store: &Store, lineage: &str, version: &str, to: &Path) -> anyh
 }
 
 /// Earlier versions opened read-only are written here.
-fn versions_dir() -> Option<PathBuf> {
+pub(crate) fn versions_dir() -> Option<PathBuf> {
     Some(kantor_core::dirs::cache_dir()?.join("versions"))
 }
 
