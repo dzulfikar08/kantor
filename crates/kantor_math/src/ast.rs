@@ -39,6 +39,104 @@ impl Equation {
     pub fn is_empty(&self) -> bool {
         self.lines.iter().all(|l| l.is_empty())
     }
+
+    /// The equation number of a numbered display equation, without its
+    /// brackets (`3.1`): `#(3.1)` ending the last row of the one equation
+    /// array it is, as Word's numbered equations and [`Self::set_number`]
+    /// write it.
+    pub fn number(&self) -> Option<String> {
+        self.clone().take_number()
+    }
+
+    /// Takes the number away (see [`Self::number`]), leaving the equation
+    /// as it was before [`Self::set_number`]: a one-row array without
+    /// alignment points becomes a plain row again. Equations numbered
+    /// otherwise (several numbers, a number on another row) are left as
+    /// they are.
+    pub fn take_number(&mut self) -> Option<String> {
+        if !self.display {
+            return None;
+        }
+        let [line] = self.lines.as_mut_slice() else {
+            return None;
+        };
+        let [Node::EqArray { rows }] = line.as_mut_slice() else {
+            return None;
+        };
+        let at = |r: &Row| {
+            r.iter().enumerate().find_map(|(k, n)| match n {
+                Node::Text(t) if !t.style.normal => t.text.find('#').map(|i| (k, i)),
+                _ => None,
+            })
+        };
+        let numbered = rows.iter().filter(|&r| at(r).is_some()).count();
+        let last = rows.last_mut()?;
+        let (k, i) = at(&*last)?;
+        if numbered != 1 {
+            return None;
+        }
+        let rest = plain_text(&last[k + 1..]);
+        let Node::Text(t) = &mut last[k] else {
+            return None;
+        };
+        let mut num = t.text[i + 1..].to_owned();
+        num.push_str(&rest);
+        t.text.truncate(i);
+        let keep = if t.text.is_empty() { k } else { k + 1 };
+        last.truncate(keep);
+        let num = num.trim();
+        let num = num
+            .strip_prefix('(')
+            .and_then(|n| n.strip_suffix(')'))
+            .unwrap_or(num)
+            .trim()
+            .to_owned();
+        let aligned = |r: &Row| {
+            r.iter()
+                .any(|n| matches!(n, Node::Text(t) if !t.style.normal && t.text.contains('&')))
+        };
+        if rows.len() == 1 && !aligned(&rows[0]) {
+            let row = rows.pop().unwrap_or_default();
+            *line = row;
+        }
+        Some(num)
+    }
+
+    /// Numbers a display equation as Word does: `#(number)` at the end of
+    /// an equation array (the equation becomes a one-row array unless it
+    /// is one already), which Word and Kantor draw at the right margin.
+    /// Any number it had is replaced; `None` or a blank number only takes
+    /// it away. Inline equations aren't numbered.
+    pub fn set_number(&mut self, number: Option<&str>) {
+        self.take_number();
+        let Some(n) = number.map(str::trim).filter(|n| !n.is_empty()) else {
+            return;
+        };
+        if !self.display {
+            return;
+        }
+        let Some(line) = self.lines.first_mut() else {
+            return;
+        };
+        let n = if n.starts_with('(') {
+            n.to_owned()
+        } else {
+            format!("({n})")
+        };
+        let num = Node::Text(Run::new(format!("#{n}")));
+        match line.as_mut_slice() {
+            [Node::EqArray { rows }] => {
+                if let Some(last) = rows.last_mut() {
+                    push(last, num);
+                }
+            }
+            _ => {
+                let mut row = std::mem::take(line);
+                push(&mut row, num);
+                *line = vec![Node::EqArray { rows: vec![row] }];
+            }
+        }
+    }
 }
 
 /// `m:jc` of a math paragraph.

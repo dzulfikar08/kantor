@@ -132,32 +132,11 @@ const EQUATION_KEYS: &[&str] = &["type", "latex", "display", "number", "id"];
 /// equation; a display equation with `number` gets Word's equation
 /// number (`#(n)` in an equation array, at the right margin).
 pub(crate) fn math_xml(latex: &str, display: bool, number: Option<&str>) -> Result<String> {
-    use kantor_math::{Node, Run};
     let mut eq = kantor_math::latex::parse(latex, display)
         .map_err(|e| anyhow!("the equation `{latex}` isn't LaTeX Kantor reads: {e}"))?;
     eq.display = display;
-    if let Some(n) = number.map(str::trim).filter(|n| !n.is_empty())
-        && display
-        && let Some(line) = eq.lines.first_mut()
-    {
-        let n = if n.starts_with('(') {
-            n.to_owned()
-        } else {
-            format!("({n})")
-        };
-        let num = Node::Text(Run::new(format!("#{n}")));
-        match line.as_mut_slice() {
-            [Node::EqArray { rows }] => {
-                if let Some(last) = rows.last_mut() {
-                    last.push(num);
-                }
-            }
-            _ => {
-                let mut row = std::mem::take(line);
-                row.push(num);
-                *line = vec![Node::EqArray { rows: vec![row] }];
-            }
-        }
+    if number.is_some_and(|n| !n.trim().is_empty()) {
+        eq.set_number(number);
     }
     Ok(kantor_math::omml::write(
         &eq,
@@ -383,6 +362,10 @@ pub struct Writer<'a> {
     pub lists: Vec<(u32, u32)>,
     last_list: Option<u32>,
     pub targets: HashMap<String, Target>,
+    /// After [`Self::collect`]: the first Heading 1's text, `None` when
+    /// the document has none (`{heading}` then shows nothing rather than
+    /// Word's "Error! No text of specified style in document.").
+    heading1: Option<Option<String>>,
     seq: HashMap<String, u32>,
     track: Option<Track>,
     pub warnings: Vec<String>,
@@ -473,6 +456,7 @@ impl<'a> Writer<'a> {
             lists: Vec::new(),
             last_list: None,
             targets: HashMap::new(),
+            heading1: None,
             seq: HashMap::new(),
             track: None,
             warnings: Vec::new(),
@@ -596,6 +580,7 @@ impl<'a> Writer<'a> {
     /// an `id`, so references may point forward.
     pub fn collect(&mut self, blocks: &[Map<String, Value>]) -> Result<()> {
         let mut counters = [0u32; 9];
+        let mut heading1 = None;
         let mut figures = 0;
         let mut tables = 0;
         fn add(w: &mut Writer, id: Option<&str>, t: Target) -> Result<()> {
@@ -634,6 +619,9 @@ impl<'a> Writer<'a> {
                         &RunFmt::default(),
                         self.md,
                     )?);
+                    if level == 1 && heading1.is_none() {
+                        heading1 = Some(text.clone());
+                    }
                     let bookmark = self.new_ref();
                     add(
                         self,
@@ -677,9 +665,22 @@ impl<'a> Writer<'a> {
                         },
                     )?;
                 }
+                // Its title is a Heading 1.
+                "bibliography" => {
+                    if heading1.is_none() && get(o, "title") != Some(&Value::Bool(false)) {
+                        heading1 = Some(
+                            opt_str(o, "title")
+                                .ok()
+                                .flatten()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| self.look.labels.bibliography.clone()),
+                        );
+                    }
+                }
                 _ => {}
             }
         }
+        self.heading1 = Some(heading1);
         Ok(())
     }
 
@@ -2312,7 +2313,13 @@ impl<'a> Writer<'a> {
                 "subject" => x.push_str(&self.field("SUBJECT", &p.subject, "")),
                 "author" => x.push_str(&self.field("AUTHOR", &p.author, "")),
                 "company" => x.push_str(&self.field("DOCPROPERTY Company", &p.company, "")),
-                "heading" => x.push_str(&self.field("STYLEREF \"Heading 1\"", &first_h1, "")),
+                // No Heading 1 anywhere: nothing, as Word would show its
+                // error text on every page.
+                "heading" => match self.heading1.clone() {
+                    Some(None) => {}
+                    Some(Some(h1)) => x.push_str(&self.field("STYLEREF \"Heading 1\"", &h1, "")),
+                    None => x.push_str(&self.field("STYLEREF \"Heading 1\"", &first_h1, "")),
+                },
                 "date" => x.push_str(&self.text_runs(&p.date, "")),
                 "version" => x.push_str(&self.text_runs(&p.version, "")),
                 "status" => x.push_str(&self.text_runs(&p.status, "")),
@@ -3131,6 +3138,40 @@ mod tests {
         let p = dir.join("dot.png");
         std::fs::write(&p, img.png()).unwrap();
         p
+    }
+
+    /// Every header and footer part of a built document, joined.
+    fn headers_and_footers(bytes: &[u8]) -> String {
+        let z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let names: Vec<String> = z
+            .file_names()
+            .filter(|n| n.starts_with("word/header") || n.starts_with("word/footer"))
+            .map(str::to_owned)
+            .collect();
+        names.iter().map(|n| part(bytes, n)).collect()
+    }
+
+    #[std::prelude::v1::test]
+    fn heading_token_without_a_heading_1_shows_nothing() {
+        // The report preset's header shows `{heading}`: a STYLEREF to
+        // Heading 1, which Word fills with "Error! No text of specified
+        // style in document." when there's none.
+        let doc = json!({
+            "preset": "report",
+            "blocks": [{"h2": "Research model"}, "Text."]
+        });
+        let hf = headers_and_footers(&build(&doc, None).unwrap().bytes);
+        assert!(!hf.is_empty());
+        assert!(!hf.contains("STYLEREF") && !hf.contains("Error!"), "{hf}");
+        // With one (unnumbered, no id) the field is there, showing it.
+        let doc = json!({
+            "preset": "report",
+            "numbered_headings": false,
+            "blocks": [{"h2": "Before"}, {"h1": "Method"}, "Text."]
+        });
+        let hf = headers_and_footers(&build(&doc, None).unwrap().bytes);
+        assert!(hf.contains("STYLEREF") && hf.contains(">Method<"), "{hf}");
+        assert!(!hf.contains("Error!"), "{hf}");
     }
 
     #[std::prelude::v1::test]

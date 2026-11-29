@@ -3873,14 +3873,32 @@ impl PagedDocument {
 
     /// Caret rectangle for a byte index of a paragraph.
     pub fn caret(&self, para: usize, index: usize) -> Option<CaretRect> {
-        let layout = &self.layouts.get(para)?.layout;
+        let pl = self.layouts.get(para)?;
+        let layout = &pl.layout;
         let cursor = Cursor::from_byte_index(layout, index, Affinity::Downstream);
         let r = cursor.geometry(layout, 1.0);
         let line = self.layout_line_of(para, index)?;
         let (page, dy, dx) = self.origin(para, line)?;
+        let mut x = r.x0 as f32;
+        // Just after a display equation: at its end, as in Word, not at
+        // the end of the line it fills (its number is further right).
+        if let Some(obj) = index.checked_sub(OBJECT.len_utf8())
+            && let Some((_, ml, _)) = pl.maths.iter().find(|m| m.0 == obj)
+            && let Some(l) = layout.get(line)
+        {
+            for item in l.items() {
+                if let PositionedLayoutItem::InlineBox(b) = item
+                    && pl.objects.get(b.id as usize).is_some_and(|o| o.0 == obj)
+                    && ml.body[1] < b.width - 0.5
+                    && (x - (b.x + b.width)).abs() < 0.5
+                {
+                    x = b.x + ml.body[1].max(0.0);
+                }
+            }
+        }
         Some(CaretRect {
             page,
-            x: dx + r.x0 as f32,
+            x: dx + x,
             top: r.y0 as f32 + dy,
             height: (r.y1 - r.y0) as f32,
         })
