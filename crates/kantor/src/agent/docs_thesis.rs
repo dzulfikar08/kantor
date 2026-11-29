@@ -209,7 +209,7 @@ pub fn template(p: &Profile, d: &Details) -> Value {
         format!("{} {}", w("FAKULTAS", "FACULTY OF"), faculty.to_uppercase()),
         university.to_uppercase(),
         city.to_uppercase(),
-        year,
+        year.clone(),
     ]
     .iter()
     .enumerate()
@@ -253,7 +253,7 @@ pub fn template(p: &Profile, d: &Details) -> Value {
     };
     blocks.push(json!({"type": "paragraph", "text": statement}));
     blocks.push(
-        json!({"type": "paragraph", "text": format!("{city}, [tanggal] {year}\n\n\n\n{name}"),
+        json!({"type": "paragraph", "text": format!("{city}, {} {year}\n\n\n\n{name}", w("[tanggal]", "[date]")),
         "align": "right", "first_line": 0, "line_spacing": 1.15, "space_before": 24}),
     );
     // Preface and abstracts.
