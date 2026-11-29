@@ -45,6 +45,9 @@ fn shared_hook() -> Option<HistoryHook> {
         let store = Store::open_default()?;
         let hook = HistoryHook::new(store, Policy::default());
         hook.set_author(Some(Settings::load().author_name()));
+        if let Some(dir) = versions_dir() {
+            hook.ignore_under(dir);
+        }
         hook.install();
         Some(hook)
     })
@@ -75,6 +78,34 @@ enum Bar {
     Older { newest: Version },
     NewerCopy { base: Option<Version>, stamp: Stamp },
     Edited { since: Version },
+}
+
+/// Where version `v` of `m` (a document at `path`) is written to be opened:
+/// `<versions>/<lineage>/<name> (<when>).<ext>`.
+fn version_file(path: &Path, m: &Manifest, v: &Version) -> Option<PathBuf> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "docx".into());
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Document".into());
+    let label = when(v.time).replace(':', ".");
+    Some(
+        versions_dir()?
+            .join(&m.lineage)
+            .join(format!("{stem} ({label}).{ext}")),
+    )
+}
+
+fn write_version(store: &Store, lineage: &str, version: &str, to: &Path) -> anyhow::Result<()> {
+    let bytes = store.read(lineage, version)?;
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    kantor_core::fsx::write_atomic(to, &bytes)?;
+    Ok(())
 }
 
 /// Earlier versions opened read-only are written here.
@@ -371,30 +402,12 @@ impl Workspace {
             return;
         };
         let Some(m) = h.manifest.clone() else { return };
-        let ext = h
-            .path
-            .extension()
-            .map(|e| e.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "docx".into());
-        let stem = h
-            .path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Document".into());
-        let label = when(version.time).replace(':', ".");
-        let Some(dir) = versions_dir().map(|d| d.join(&m.lineage)) else {
+        let Some(file) = version_file(&h.path, &m, &version) else {
             return;
         };
-        let file = dir.join(format!("{stem} ({label}).{ext}"));
-        let vid = version.id.clone();
-        let lineage = m.lineage.clone();
-        let target = file.clone();
-        let task = cx.background_spawn(async move {
-            let bytes = store.read(&lineage, &vid)?;
-            std::fs::create_dir_all(&dir)?;
-            kantor_core::fsx::write_atomic(&target, &bytes)?;
-            anyhow::Ok(())
-        });
+        let (vid, lineage, target) = (version.id.clone(), m.lineage.clone(), file.clone());
+        let task =
+            cx.background_spawn(async move { write_version(&store, &lineage, &vid, &target) });
         let title = m.title.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -413,6 +426,183 @@ impl Workspace {
                     }
                 }
                 Err(e) => ws.notice(format!("{e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Compare `old` with `new` and open the comparison read-only (`what`:
+    /// the banner's description of the two sides).
+    pub(super) fn compare_paths(
+        &mut self,
+        old: PathBuf,
+        new: PathBuf,
+        what: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dir) = versions_dir().map(|d| d.join("compare")) else {
+            return;
+        };
+        let stem = new
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Document".into());
+        self.notice(tr("Comparing…", "Membandingkan…").into(), cx);
+        let task = cx.background_spawn(async move {
+            let cmp = crate::compare::compare_files(&old, &new)?;
+            let out = dir.join(format!(
+                "{stem} ({}).{}",
+                tr("changes", "perubahan"),
+                cmp.kind.extension()
+            ));
+            std::fs::create_dir_all(&dir)?;
+            let (summary, identical) = (cmp.summary.clone(), cmp.identical);
+            if !identical {
+                cmp.write(&out)?;
+            }
+            anyhow::Ok((out, summary, identical))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| match result {
+                Ok((_, _, true)) => ws.notice(
+                    tr(
+                        "No differences: the two versions are the same.",
+                        "Tidak ada perbedaan: kedua versi sama.",
+                    )
+                    .into(),
+                    cx,
+                ),
+                Ok((out, summary, false)) => {
+                    // A comparison already open shows the new file.
+                    if let Some((_, pane)) = ws.find_path(&out, cx) {
+                        ws.reload_view(pane, window, cx);
+                    } else {
+                        ws.open_paths(None, vec![out.clone()], window, cx);
+                    }
+                    if let Some((_, pane)) = ws.find_path(&out, cx) {
+                        ws.set_read_only(pane, Some(ReadOnly::Comparison { what, summary }), cx);
+                    }
+                }
+                Err(e) => ws.notice(format!("{e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Compare version `version` with the document's saved file.
+    fn compare_version(
+        &mut self,
+        pane: PaneId,
+        version: Version,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(store), Some(h)) = (self.history_store(), self.history.docs.get(&pane)) else {
+            return;
+        };
+        let Some(m) = h.manifest.clone() else { return };
+        let Some(file) = version_file(&h.path, &m, &version) else {
+            return;
+        };
+        let new = h.path.clone();
+        if self.docs.get(&pane).is_some_and(|d| d.view.is_dirty(cx)) {
+            self.notice(
+                tr(
+                    "Comparing with the saved file: changes not saved yet aren't included.",
+                    "Membandingkan dengan berkas tersimpan: perubahan yang belum disimpan tidak disertakan.",
+                )
+                .into(),
+                cx,
+            );
+        }
+        let what = fill(
+            tr(
+                "Changes from the version saved {} to the current file",
+                "Perubahan dari versi yang disimpan {} ke berkas saat ini",
+            ),
+            &[&when(version.time)],
+        );
+        let (vid, lineage, target) = (version.id.clone(), m.lineage.clone(), file.clone());
+        let task =
+            cx.background_spawn(async move { write_version(&store, &lineage, &vid, &target) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |ws, window, cx| match result {
+                Ok(()) => ws.compare_paths(file, new, what, window, cx),
+                Err(e) => ws.notice(format!("{e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// The bar's Compare: the version this copy came from, with this copy.
+    fn compare_bar(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+        let base = match self.history.docs.get(&pane).and_then(|h| h.bar.clone()) {
+            Some(Bar::Edited { since }) => Some(since),
+            Some(Bar::NewerCopy { base, .. }) => base,
+            _ => None,
+        };
+        let base = base.or_else(|| {
+            self.history
+                .docs
+                .get(&pane)
+                .and_then(|h| h.manifest.as_ref())
+                .and_then(|m| m.newest().cloned())
+        });
+        if let Some(v) = base {
+            self.compare_version(pane, v, window, cx);
+        }
+    }
+
+    /// Palette: Compare with File… (the picked file is the older side).
+    pub(super) fn compare_with_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pane) = self.focused_pane_id() else {
+            return;
+        };
+        let Some(new) = self.docs.get(&pane).and_then(|d| d.view.path(cx)) else {
+            self.notice(
+                tr("Save the document first.", "Simpan dokumen dulu.").into(),
+                cx,
+            );
+            return;
+        };
+        if crate::compare::Kind::of(&new).is_none() {
+            self.notice(
+                tr(
+                    "Only .docx, .xlsx and .pptx files can be compared.",
+                    "Hanya berkas .docx, .xlsx dan .pptx yang dapat dibandingkan.",
+                )
+                .into(),
+                cx,
+            );
+            return;
+        }
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("Compare with", "Bandingkan dengan").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let Some(old) = paths.into_iter().next() else {
+                return;
+            };
+            let name = |p: &Path| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            };
+            let what = fill(
+                tr("Changes from “{}” to “{}”", "Perubahan dari “{}” ke “{}”"),
+                &[&name(&old), &name(&new)],
+            );
+            let _ = this.update_in(cx, |ws, window, cx| {
+                ws.compare_paths(old, new, what, window, cx)
             });
         })
         .detach();
@@ -550,7 +740,7 @@ impl Workspace {
             cx,
             move |name, _, cx| {
                 let (store, lineage, vid) = (store.clone(), m.lineage.clone(), version.id.clone());
-                let _ = ws.update(cx, |ws, cx| {
+                let _ = ws.update(cx, |_, cx| {
                     let task =
                         cx.background_spawn(
                             async move { store.set_label(&lineage, &vid, Some(name)) },
@@ -707,6 +897,8 @@ impl Workspace {
         };
         let ws = cx.entity().downgrade();
         let ws2 = ws.clone();
+        let ws3 = ws.clone();
+        let can_compare = !matches!(bar, Bar::Older { .. });
         Some(
             h_flex()
                 .flex_none()
@@ -734,6 +926,17 @@ impl Workspace {
                                     }
                                     _ => ws.add_to_history(pane, cx),
                                 });
+                            }),
+                    )
+                })
+                .when(can_compare, |d| {
+                    d.child(
+                        Button::new(("history-bar-compare", pane as usize))
+                            .small()
+                            .outline()
+                            .label(tr("Compare", "Bandingkan"))
+                            .on_click(move |_, window, cx| {
+                                let _ = ws3.update(cx, |ws, cx| ws.compare_bar(pane, window, cx));
                             }),
                     )
                 })
@@ -894,6 +1097,13 @@ impl Workspace {
                             ))
                             .when(!current, |d| {
                                 d.child(button(
+                                    "version-compare",
+                                    tr("Compare", "Bandingkan"),
+                                    Workspace::compare_version,
+                                ))
+                            })
+                            .when(!current, |d| {
+                                d.child(button(
                                     "version-restore",
                                     tr("Restore", "Pulihkan"),
                                     Workspace::restore_version,
@@ -912,6 +1122,9 @@ impl Workspace {
     }
 }
 
+/// What [`ask_name`] calls with the name.
+type NameDone = Rc<dyn Fn(String, &mut Window, &mut App)>;
+
 /// Ask for a name (`initial` filled in); `done` gets the trimmed name, not
 /// called on Cancel.
 fn ask_name(
@@ -922,7 +1135,7 @@ fn ask_name(
     cx: &mut App,
     done: impl Fn(String, &mut Window, &mut App) + 'static,
 ) {
-    let done: Rc<dyn Fn(String, &mut Window, &mut App)> = Rc::new(done);
+    let done: NameDone = Rc::new(done);
     let input = cx.new(|cx| {
         let mut s = InputState::new(window, cx).placeholder(tr("Version name", "Nama versi"));
         s.set_value(initial, window, cx);

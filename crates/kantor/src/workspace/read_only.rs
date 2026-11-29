@@ -37,6 +37,9 @@ pub(super) enum ReadOnly {
     /// An earlier version from the version history (`title` saved `when`),
     /// opened to look at or copy from: never editable (Save As keeps a copy).
     OldVersion { title: String, when: String },
+    /// Two versions compared (`what`), the differences shown in the file
+    /// (Docs: as tracked changes); `summary` counts them.
+    Comparison { what: String, summary: String },
 }
 
 impl ReadOnly {
@@ -61,6 +64,10 @@ impl ReadOnly {
             )
             .into(),
             Self::OldVersion { title, when } => fill_old_version(title, when),
+            Self::Comparison { what, summary } => format!(
+                "{what}: {summary}. {}",
+                tr("Read-only.", "Hanya baca.")
+            ),
             Self::Locked { owner, free: true } => format!(
                 "{owner} {}",
                 tr(
@@ -191,7 +198,10 @@ impl Workspace {
         match self.read_only(pane) {
             Some(ReadOnly::Manual) => self.set_read_only(pane, None, cx),
             Some(ReadOnly::Locked { .. }) => self.edit_now(pane, window, cx),
-            Some(ReadOnly::SignedVersion | ReadOnly::OldVersion { .. }) | None => {}
+            Some(
+                ReadOnly::SignedVersion | ReadOnly::OldVersion { .. } | ReadOnly::Comparison { .. },
+            )
+            | None => {}
         }
     }
 
@@ -208,9 +218,14 @@ impl Workspace {
             ReadOnly::Locked { free: true, .. } => (tr("Edit now", "Edit sekarang"), t.success),
             ReadOnly::Locked { .. } => (tr("Check again", "Periksa lagi"), t.warning),
             ReadOnly::Manual => (tr("Allow Editing", "Izinkan Pengeditan"), t.warning),
-            ReadOnly::SignedVersion | ReadOnly::OldVersion { .. } => ("", t.info),
+            ReadOnly::SignedVersion | ReadOnly::OldVersion { .. } | ReadOnly::Comparison { .. } => {
+                ("", t.info)
+            }
         };
-        let has_action = !matches!(ro, ReadOnly::SignedVersion | ReadOnly::OldVersion { .. });
+        let has_action = !matches!(
+            ro,
+            ReadOnly::SignedVersion | ReadOnly::OldVersion { .. } | ReadOnly::Comparison { .. }
+        );
         Some(
             h_flex()
                 .flex_none()

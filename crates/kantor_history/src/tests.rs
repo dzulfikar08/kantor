@@ -506,6 +506,15 @@ fn hook_stamps_saves_and_keeps_versions() {
     let out = hook.before_write(&other, docx("unrelated"));
     assert_ne!(stamp::read(&out).unwrap().lineage, s1.lineage);
 
+    // Ignored folders: bytes untouched.
+    let skip = dir.path().join("versions");
+    hook.ignore_under(skip.clone());
+    let plain = docx("compared");
+    assert_eq!(
+        hook.before_write(&skip.join("a.docx"), plain.clone()),
+        plain
+    );
+
     // Turned off: bytes untouched.
     hook.set_enabled(false);
     let plain = docx("off");

@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod convert;
+pub mod diff;
 pub mod docs;
 mod docs_bench;
 pub mod history;

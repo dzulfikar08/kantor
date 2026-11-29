@@ -269,3 +269,58 @@ fn command_line() {
     let (ok, _) = cli(&data, &["list", file_s]);
     assert!(!ok);
 }
+
+#[test]
+fn diff_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        let mut doc = docs_engine::Document::new();
+        doc.insert_text(docs_engine::Selection::default(), text, None);
+        doc.save_as(&path).unwrap();
+        path
+    };
+    let a = write("a.docx", "The budget is ten million rupiah.");
+    let b = write("b.docx", "The budget is twelve million rupiah.");
+    let c = write("c.docx", "The budget is ten million rupiah.");
+    let out = dir.path().join("changes.docx");
+    let run = |args: &[&std::ffi::OsStr]| {
+        Command::new(env!("CARGO_BIN_EXE_kantor"))
+            .arg("diff")
+            .args(args)
+            .env("KANTOR_DATA_DIR", dir.path().join("data"))
+            .output()
+            .expect("kantor runs")
+    };
+    let o = run(&[
+        a.as_os_str(),
+        b.as_os_str(),
+        "--json".as_ref(),
+        "--out".as_ref(),
+        out.as_os_str(),
+    ]);
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["identical"], false);
+    assert!(v["summary"].as_str().unwrap().contains("changed"), "{v}");
+    // The comparison file opens; accepting everything gives the newer text.
+    docs_engine::Document::open(&out).unwrap();
+
+    let o = run(&[a.as_os_str(), c.as_os_str()]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+
+    let x = dir.path().join("x.xlsx");
+    std::fs::write(&x, b"x").unwrap();
+    let o = run(&[a.as_os_str(), x.as_os_str()]);
+    assert_eq!(o.status.code(), Some(2));
+}

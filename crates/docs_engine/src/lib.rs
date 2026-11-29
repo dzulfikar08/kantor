@@ -21,6 +21,7 @@ pub mod cite_edit;
 mod code_track;
 pub mod columns;
 mod comment_thread;
+pub mod compare;
 mod document;
 pub mod docx;
 mod edit;

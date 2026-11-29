@@ -37,6 +37,9 @@ struct Inner {
     labels: Mutex<HashMap<PathBuf, String>>,
     listeners: Mutex<Vec<Listener>>,
     jobs: Mutex<Sender<Job>>,
+    /// Folders whose files are never stamped or kept (comparison files,
+    /// earlier versions opened read-only).
+    ignored: Mutex<Vec<PathBuf>>,
 }
 
 enum Job {
@@ -68,6 +71,7 @@ impl HistoryHook {
             labels: Mutex::new(HashMap::new()),
             listeners: Mutex::new(Vec::new()),
             jobs: Mutex::new(tx),
+            ignored: Mutex::new(Vec::new()),
         });
         let weak = Arc::downgrade(&inner);
         let spawned = std::thread::Builder::new()
@@ -107,6 +111,17 @@ impl HistoryHook {
     /// The name versions are recorded under.
     pub fn set_author(&self, author: Option<String>) {
         *lock(&self.inner.author) = author.filter(|a| !a.trim().is_empty());
+    }
+
+    /// Never stamp or keep files under `dir`.
+    pub fn ignore_under(&self, dir: PathBuf) {
+        lock(&self.inner.ignored).push(dir);
+    }
+
+    fn ignored(&self, path: &Path) -> bool {
+        lock(&self.inner.ignored)
+            .iter()
+            .any(|d| path.starts_with(d))
     }
 
     /// Name the version the next save of `path` makes.
@@ -153,7 +168,7 @@ impl HistoryHook {
 
 impl kantor_core::save_hook::SaveHook for HistoryHook {
     fn before_write(&self, path: &Path, bytes: Vec<u8>) -> Vec<u8> {
-        if !self.enabled() || !is_ooxml_path(path) || !stamp::is_zip(&bytes) {
+        if !self.enabled() || !is_ooxml_path(path) || !stamp::is_zip(&bytes) || self.ignored(path) {
             return bytes;
         }
         let prior = self.prior(path, stamp::read(&bytes));
