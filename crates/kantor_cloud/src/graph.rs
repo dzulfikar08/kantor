@@ -12,6 +12,7 @@
 
 use serde_json::Value;
 
+use crate::revisions::Revision;
 use crate::{Client, Entry, Error, Precondition, Progress, Reply, percent_encode, reply_wait};
 
 /// The signed-in user's drive.
@@ -121,7 +122,13 @@ impl Client {
     /// pre-authorised address, fetched without the token.
     pub(crate) fn graph_get(&self, path: &str) -> Result<crate::Fetched, Error> {
         let url = format!("{}/content", self.graph_item(path));
-        let r = self.api_send(&|| self.request_url("GET", &url), &[])?;
+        self.graph_download(&url)
+    }
+
+    /// `GET` a `…/content` address, following the redirect to the
+    /// pre-authorised address without the token.
+    fn graph_download(&self, url: &str) -> Result<crate::Fetched, Error> {
+        let r = self.api_send(&|| self.request_url("GET", url), &[])?;
         let r = match r.status {
             301 | 302 | 303 | 307 | 308 => {
                 let to = r
@@ -299,6 +306,54 @@ impl Client {
                 _ => return Err(session_error(r)),
             }
         }
+    }
+}
+
+impl Client {
+    /// The versions OneDrive keeps of the file at `path`, newest first
+    /// (the first is the file as it is now).
+    pub(crate) fn graph_revisions(&self, path: &str) -> Result<Vec<Revision>, Error> {
+        let mut url = Some(format!("{}/versions", self.graph_item(path)));
+        let mut out = Vec::new();
+        while let Some(u) = url.take() {
+            let r = self.graph_json("GET", &u, None)?;
+            if r.status != 200 {
+                return Err(r.error());
+            }
+            let v = r.json()?;
+            out.extend(v["value"].as_array().into_iter().flatten().map(revision_of));
+            url = v["@odata.nextLink"].as_str().map(str::to_owned);
+        }
+        Ok(crate::revisions::newest_first(out, true))
+    }
+
+    /// The content of version `id` of the file at `path`.
+    pub(crate) fn graph_revision_content(&self, path: &str, id: &str) -> Result<Vec<u8>, Error> {
+        let url = format!(
+            "{}/versions/{}/content",
+            self.graph_item(path),
+            percent_encode(id)
+        );
+        Ok(self.graph_download(&url)?.bytes)
+    }
+}
+
+/// A Graph `driveItemVersion` (JSON).
+pub fn revision_of(v: &Value) -> Revision {
+    let by = &v["lastModifiedBy"]["user"];
+    Revision {
+        id: v["id"].as_str().unwrap_or_default().to_owned(),
+        time: v["lastModifiedDateTime"]
+            .as_str()
+            .and_then(crate::revisions::parse_time),
+        author: by["displayName"]
+            .as_str()
+            .or_else(|| by["email"].as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        size: v["size"].as_u64(),
+        current: false,
+        keep_forever: false,
     }
 }
 
