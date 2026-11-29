@@ -1178,11 +1178,11 @@ pub const SOURCES_NS: &str = "urn:kantor:citations:1";
 const CT_CUSTOM: &str = "application/vnd.openxmlformats-officedocument.custom-properties+xml";
 const REL_CUSTOM: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
-const REL_CUSTOM_XML: &str =
+pub(crate) const REL_CUSTOM_XML: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
-const REL_CUSTOM_XML_PROPS: &str =
+pub(crate) const REL_CUSTOM_XML_PROPS: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps";
-const CT_CUSTOM_XML_PROPS: &str =
+pub(crate) const CT_CUSTOM_XML_PROPS: &str =
     "application/vnd.openxmlformats-officedocument.customXmlProperties+xml";
 /// The source list part's datastore id (the same in every file).
 const SOURCES_ITEM_ID: &str = "{6B1F6A52-3C1D-4E0B-9A7E-4B414E544F52}";

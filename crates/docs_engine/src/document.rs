@@ -205,6 +205,17 @@ impl History {
     }
 }
 
+/// The state before an edit made of several steps (see
+/// [`Document::group_begin`]).
+pub(crate) struct Group {
+    paragraphs: Vec<Paragraph>,
+    tables: Tables,
+    page: PageGeometry,
+    side: HfState,
+    undo_len: usize,
+    sel: Selection,
+}
+
 /// What Ctrl+B / Ctrl+I / Ctrl+U toggle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toggle {
@@ -312,6 +323,18 @@ pub struct Document {
     /// Package parts citations changed (custom properties, the source
     /// list): written on save (see `crate::cite_edit`).
     pub(crate) cite_parts: Option<Arc<crate::cite_edit::CiteParts>>,
+    /// Style definitions changed in Kantor (thesis format), applied to the
+    /// original `styles.xml` on save (see [`crate::style_edit`]).
+    pub(crate) style_edits: Arc<Vec<crate::style_edit::StyleEdit>>,
+    /// Style edits were made in this session: saves compare `styles.xml`
+    /// with the original patched by [`Self::style_edits`].
+    pub(crate) styles_touched: bool,
+    /// The package as first opened: its `styles.xml` is what style edits
+    /// apply to (also after saves, so undoing them restores it).
+    pub(crate) styles_origin: Option<docx::Package>,
+    /// The thesis format profile the document follows: `None` as in the
+    /// file (see [`crate::thesis`]); `Some(None)` removed.
+    pub(crate) thesis: Option<Option<Arc<crate::thesis::Profile>>>,
 }
 
 /// Where an imported document came from.
@@ -389,6 +412,10 @@ impl Document {
             merge_view: None,
             password: None,
             cite_parts: None,
+            style_edits: Arc::default(),
+            styles_touched: false,
+            styles_origin: None,
+            thesis: None,
         }
     }
 
@@ -558,7 +585,12 @@ impl Document {
             merge_view: None,
             password: None,
             cite_parts: None,
+            style_edits: Arc::default(),
+            styles_touched: false,
+            styles_origin: None,
+            thesis: None,
         };
+        doc.styles_origin = doc.package.clone();
         let mut paras = std::mem::take(&mut doc.paragraphs);
         crate::float::share_parts(&mut paras, &doc);
         doc.paragraphs = paras;
@@ -835,6 +867,10 @@ impl Document {
             merge_view: None,
             password: self.password.clone(),
             cite_parts: self.cite_parts.clone(),
+            style_edits: self.style_edits.clone(),
+            styles_touched: self.styles_touched,
+            styles_origin: self.styles_origin.clone(),
+            thesis: self.thesis.clone(),
         }
     }
 
@@ -1105,6 +1141,57 @@ impl Document {
             page: None,
             hf,
         });
+    }
+
+    /// Start an edit made of several steps that undo as one (see
+    /// [`Self::group_end`]).
+    pub(crate) fn group_begin(&self, sel: Selection) -> Group {
+        Group {
+            paragraphs: self.paragraphs.clone(),
+            tables: self.tables.clone(),
+            page: self.page,
+            side: self.side_state(),
+            undo_len: self.history.undo.len(),
+            sel,
+        }
+    }
+
+    /// Make the steps since `g` one undo step; `false` when they changed
+    /// nothing (then there is no step).
+    pub(crate) fn group_end(&mut self, g: Group, after: Selection) -> bool {
+        let h = &mut self.history;
+        if h.undo.len() < g.undo_len {
+            return true;
+        }
+        h.undo.truncate(g.undo_len);
+        let side = self.side_state();
+        let now = &self.paragraphs;
+        let before = &g.paragraphs;
+        let same_side = side == g.side;
+        if *now == *before && self.tables == g.tables && self.page == g.page && same_side {
+            return false;
+        }
+        let start = before.iter().zip(now).take_while(|(x, y)| x == y).count();
+        let tail = before[start..]
+            .iter()
+            .rev()
+            .zip(now[start..].iter().rev())
+            .take_while(|(x, y)| x == y)
+            .count();
+        let cmd = Command {
+            id: 0,
+            start,
+            old: before[start..before.len() - tail].to_vec(),
+            new: now[start..now.len() - tail].to_vec(),
+            before: g.sel,
+            after,
+            kind: Kind::Other,
+            tables: (self.tables != g.tables).then(|| Box::new((g.tables, self.tables.clone()))),
+            page: (self.page != g.page).then_some((g.page, self.page)),
+            hf: (!same_side).then(|| Box::new((g.side, side))),
+        };
+        self.history.push(cmd, true);
+        true
     }
 
     pub(crate) fn push_command(
