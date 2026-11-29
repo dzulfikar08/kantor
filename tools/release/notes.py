@@ -273,7 +273,21 @@ def update_changelog(text: str, release: dict) -> tuple[str, bool]:
     else:
         section = changelog_section(release)
     new = text[:body_start] + "\n\n" + section.rstrip("\n") + "\n\n" + text[body_end:]
-    return new, bool(hand)
+    return compare_links(new, release["version"]), bool(hand)
+
+
+LINK_UNRELEASED = re.compile(r"^\[Unreleased\]: (\S+)/compare/v(\S+)\.\.\.HEAD$", re.M)
+
+
+def compare_links(text: str, version: str) -> str:
+    """Point [Unreleased] at the new version and add the new version's link."""
+    m = LINK_UNRELEASED.search(text)
+    if not m or f"\n[{version}]: " in text:
+        return text
+    repo, prev = m.group(1), m.group(2)
+    links = (f"[Unreleased]: {repo}/compare/v{version}...HEAD\n"
+             f"[{version}]: {repo}/compare/v{prev}...v{version}")
+    return text[:m.start()] + links + text[m.end():]
 
 
 # ── Cargo version ────────────────────────────────────────────────────────

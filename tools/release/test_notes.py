@@ -144,3 +144,15 @@ class Releases(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompareLinks(unittest.TestCase):
+    def test_release_moves_unreleased_and_adds_link(self):
+        text = ("# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\nx\n\n"
+                "[Unreleased]: https://github.com/o/r/compare/v0.1.0...HEAD\n"
+                "[0.1.0]: https://github.com/o/r/releases/tag/v0.1.0\n")
+        out = notes.compare_links(text, "0.2.0")
+        self.assertIn("[Unreleased]: https://github.com/o/r/compare/v0.2.0...HEAD\n"
+                      "[0.2.0]: https://github.com/o/r/compare/v0.1.0...v0.2.0\n"
+                      "[0.1.0]: ", out)
+        self.assertEqual(notes.compare_links(out, "0.2.0"), out)
