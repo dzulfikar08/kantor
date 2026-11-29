@@ -406,7 +406,15 @@ page setup, headings recognised from their text when they aren't styled
 Latar Belakang" a Heading 2), captions typed by hand numbered with SEQ
 fields, fonts and spacing set by hand in body text, sections and page
 numbers, a table of contents under DAFTAR ISI, and every field updated.
-Applying it again changes nothing.
+Headers and footers keep their own content (a running title): only the
+page number is added, moved or taken out, and what was kept is reported
+(`kept`). The title page, the approval page and table cells keep single
+spacing (tables: `text.table_line_spacing`); bibliography entries take
+`bibliography.line_spacing` within an entry and `space_after_pt` between
+entries. Fixed-width tables and pictures wider than the new text area are
+made as wide as it (`fitted`; columns keep their proportions, percentage
+widths are left alone), and captions on the wrong side of their table or
+figure are moved (`moved`). Applying it again changes nothing.
 
 `check --thesis` reports (codes in `check`, `category`, `args`, and
 whether Kantor can fix it):
@@ -415,10 +423,10 @@ whether Kantor can fix it):
 |---|---|
 | `page` | `page_size`, `margins` |
 | `text` | `font`, `font_size`, `line_spacing`, `first_line`, `alignment` |
-| `headings` | `heading_unstyled` (a heading typed as bold text), `heading_level`, `chapter_new_page`, `chapter_format`, `heading_number` (1.1 then 1.3), `empty_heading` |
-| `captions` | `caption_missing_table`, `caption_missing_figure`, `caption_table_below`, `caption_figure_above`, `caption_typed` (no SEQ field), `caption_number` (Tabel 3.1 in BAB IV), `caption_style`, `not_referenced` |
+| `headings` | `heading_unstyled` (a heading typed as bold text), `heading_level`, `chapter_new_page`, `chapter_format`, `heading_number` (1.1 then 1.3), `appendix_number` (Lampiran 1, 3; `parts.appendix_numbers`: `arabic` or `letter`), `empty_heading` |
+| `captions` | `caption_missing_table`, `caption_missing_figure`, `caption_table_below`, `caption_figure_above`, `caption_table_above`, `caption_figure_below` (all four with a fix that moves the caption), `table_too_wide`, `figure_too_wide` (wider than the text area; fix: fit), `equation_number` ((3.1) per chapter, as captions), `equation_number_place` (not at the right margin), `caption_typed` (no SEQ field), `caption_number` (Tabel 3.1 in BAB IV), `caption_style`, `not_referenced` |
 | `contents` | `toc_missing`, `list_tables_missing`, `list_figures_missing`, `toc_stale`, `list_stale` |
-| `citations` | `bibliography_missing`, `cite_no_entry` ("Kotler, 2016" with no entry), `entry_not_cited` |
+| `citations` | `bibliography_missing`, `cite_no_entry` ("Kotler, 2016" with no entry), `entry_not_cited`, `bib_unsorted` (author-date styles; fix: sort typed entries, not a Zotero/Mendeley field) |
 | `page_numbers` | `numbers_missing`, `numbers_front`, `numbers_restart`, `numbers_chapter_first`, `numbers_body` |
 | `typing` | `double_space`, `decimal_mixed` (3,45 and 2.5 in one text), `placeholder` (template text left) |
 | `general` | `no_profile` |

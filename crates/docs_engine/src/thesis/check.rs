@@ -10,7 +10,7 @@ use crate::section::{HfKind, HfType, PageField, page_field, para_sect};
 use crate::style::ResolvedLine;
 
 use super::detect::{self, Caption, Outline, PartKind, Role, all_bold, is_figure, line_text};
-use super::{Fix, NumberAt, PT_PER_CM, PageNumbers, Profile};
+use super::{CaptionAt, Fix, NumberAt, PT_PER_CM, PageNumbers, Profile};
 
 /// Groups of findings, in the order the panel lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -168,6 +168,12 @@ pub const CODES: &[(&str, Category, Severity, &str)] = &[
         "“{}”: the number should be {}",
     ),
     (
+        "appendix_number",
+        Category::Headings,
+        Severity::Warning,
+        "“{}”: the appendix number should be {}",
+    ),
+    (
         "empty_heading",
         Category::Headings,
         Severity::Warning,
@@ -196,6 +202,42 @@ pub const CODES: &[(&str, Category, Severity, &str)] = &[
         Category::Captions,
         Severity::Warning,
         "“{}” is above its figure; figure captions go below",
+    ),
+    (
+        "caption_table_above",
+        Category::Captions,
+        Severity::Warning,
+        "“{}” is above its table; table captions go below",
+    ),
+    (
+        "caption_figure_below",
+        Category::Captions,
+        Severity::Warning,
+        "“{}” is below its figure; figure captions go above",
+    ),
+    (
+        "table_too_wide",
+        Category::Captions,
+        Severity::Warning,
+        "A table is {} cm wide; the text area is {} cm",
+    ),
+    (
+        "figure_too_wide",
+        Category::Captions,
+        Severity::Warning,
+        "A picture is {} cm wide; the text area is {} cm",
+    ),
+    (
+        "equation_number",
+        Category::Captions,
+        Severity::Warning,
+        "Equation {} should be numbered {}",
+    ),
+    (
+        "equation_number_place",
+        Category::Captions,
+        Severity::Info,
+        "Equation {}: its number isn't at the right margin (use a right tab or Word's equation number)",
     ),
     (
         "caption_typed",
@@ -270,6 +312,12 @@ pub const CODES: &[(&str, Category, Severity, &str)] = &[
         "“{}” is never cited in the text",
     ),
     (
+        "bib_unsorted",
+        Category::Citations,
+        Severity::Warning,
+        "The bibliography isn't in alphabetical order (from “{}”)",
+    ),
+    (
         "numbers_missing",
         Category::PageNumbers,
         Severity::Warning,
@@ -309,7 +357,7 @@ pub const CODES: &[(&str, Category, Severity, &str)] = &[
         "decimal_mixed",
         Category::Typing,
         Severity::Info,
-        "Decimals are written with a comma {} times and with a point {} times (for example {})",
+        "Decimals are written with a comma {} time{s} and with a point {} time{s} (for example {})",
     ),
     (
         "placeholder",
@@ -334,7 +382,8 @@ pub struct Issue {
     pub fix: Option<Fix>,
 }
 
-/// Fill a template's `{}` in order.
+/// Fill a template's `{}` in order; `{s}` is an English plural ending for
+/// the number before it ("1 time", "2 times").
 pub fn fill(template: &str, args: &[String]) -> String {
     let mut out = String::new();
     let mut it = args.iter();
@@ -345,6 +394,25 @@ pub fn fill(template: &str, args: &[String]) -> String {
             out.push_str(a);
         }
         rest = &rest[i + 2..];
+    }
+    out.push_str(rest);
+    plurals(&out)
+}
+
+/// `{s}` after a word made "s" unless the number before that word is 1
+/// ("1 section{s}" → "1 section", "3 section{s}" → "3 sections").
+pub fn plurals(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("{s}") {
+        out.push_str(&rest[..i]);
+        let mut words = out.split_whitespace().rev();
+        let _word = words.next();
+        let one = words.next() == Some("1");
+        if !one {
+            out.push('s');
+        }
+        rest = &rest[i + 3..];
     }
     out.push_str(rest);
     out
@@ -415,6 +483,30 @@ pub fn check(doc: &Document, profile: &Profile) -> Vec<Issue> {
     citations(doc, profile, &o, &mut out);
     page_numbers_into(doc, profile, &o, &mut out);
     typing(doc, profile, &o, &mut out);
+    for (i, _, want) in appendix_numbers(doc, profile, &o) {
+        let t = line_text(&doc.paragraphs()[i]);
+        out.push(Issue::new(
+            "appendix_number",
+            Some(i),
+            vec![quote(&t), want],
+            Some(Fix::AppendixNumber(i)),
+        ));
+    }
+    if let Some(slots) = unsorted_bibliography(doc, profile, &o) {
+        let keys: Vec<String> = slots
+            .iter()
+            .map(|&k| bib_sort_key(&line_text(&doc.paragraphs()[k])))
+            .collect();
+        let at = (1..keys.len())
+            .find(|&k| keys[k] < keys[k - 1])
+            .map_or(slots[0], |k| slots[k]);
+        out.push(Issue::new(
+            "bib_unsorted",
+            Some(at),
+            vec![quote(&line_text(&doc.paragraphs()[at]))],
+            Some(Fix::SortBibliography),
+        ));
+    }
     out.sort_by_key(|i| (i.category, i.para.unwrap_or(0)));
     out
 }
@@ -770,18 +862,25 @@ pub(crate) fn caption_label_number(c: &Caption, sep: &str) -> String {
 
 fn captions(doc: &Document, profile: &Profile, o: &Outline, out: &mut Vec<Issue>) {
     let paras = doc.paragraphs();
+    let caps = &profile.captions;
     for (start, end) in tables(o, paras) {
-        if caption_near(o, start, true).is_some_and(|(_, c)| c.table) {
+        let above = caption_near(o, start, true).filter(|(_, c)| c.table);
+        let below = caption_near(o, end, false).filter(|(_, c)| c.table);
+        let (right, wrong, code) = match caps.table_at {
+            CaptionAt::Above => (above, below, "caption_table_below"),
+            CaptionAt::Below => (below, above, "caption_table_above"),
+        };
+        if right.is_some() {
             continue;
         }
-        match caption_near(o, end, false) {
-            Some((k, c)) if c.table => out.push(Issue::new(
-                "caption_table_below",
+        match wrong {
+            Some((k, _)) => out.push(Issue::new(
+                code,
                 Some(k),
                 vec![quote(&line_text(&paras[k]))],
-                None,
+                Some(Fix::MoveCaption(k)),
             )),
-            _ => out.push(Issue::new(
+            None => out.push(Issue::new(
                 "caption_missing_table",
                 Some(start),
                 Vec::new(),
@@ -793,17 +892,23 @@ fn captions(doc: &Document, profile: &Profile, o: &Outline, out: &mut Vec<Issue>
         if p.cell.is_some() || o.chapter[i].is_none() || !is_figure(p) {
             continue;
         }
-        if caption_near(o, i, false).is_some_and(|(_, c)| !c.table) {
+        let above = caption_near(o, i, true).filter(|(_, c)| !c.table);
+        let below = caption_near(o, i, false).filter(|(_, c)| !c.table);
+        let (right, wrong, code) = match caps.figure_at {
+            CaptionAt::Below => (below, above, "caption_figure_above"),
+            CaptionAt::Above => (above, below, "caption_figure_below"),
+        };
+        if right.is_some() {
             continue;
         }
-        match caption_near(o, i, true) {
-            Some((k, c)) if !c.table => out.push(Issue::new(
-                "caption_figure_above",
+        match wrong {
+            Some((k, _)) => out.push(Issue::new(
+                code,
                 Some(k),
                 vec![quote(&line_text(&paras[k]))],
-                None,
+                Some(Fix::MoveCaption(k)),
             )),
-            _ => out.push(Issue::new(
+            None => out.push(Issue::new(
                 "caption_missing_figure",
                 Some(i),
                 Vec::new(),
@@ -811,6 +916,20 @@ fn captions(doc: &Document, profile: &Profile, o: &Outline, out: &mut Vec<Issue>
             )),
         }
     }
+    let cm = |tw: u32| num(crate::page::twips_to_cm(tw) as f32);
+    for w in too_wide(doc, profile) {
+        out.push(Issue::new(
+            if w.table.is_some() {
+                "table_too_wide"
+            } else {
+                "figure_too_wide"
+            },
+            Some(w.para),
+            vec![cm(w.width), cm(w.text_width)],
+            Some(Fix::FitWidth(w.para)),
+        ));
+    }
+    equations(doc, profile, o, out);
     // Numbers, fields and style.
     let sep = &profile.captions.separator;
     let mut counts = [0u32; 2];
@@ -1331,6 +1450,313 @@ pub(crate) fn page_numbers_into(
             Some(Fix::PageNumbers),
         ));
     }
+}
+
+/// A caption on the wrong side of its table or figure, and the paragraph
+/// index it belongs before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Misplaced {
+    pub caption: usize,
+    pub to: usize,
+}
+
+/// Captions on the wrong side of their table or figure (in order).
+pub(crate) fn misplaced_captions(doc: &Document, profile: &Profile, o: &Outline) -> Vec<Misplaced> {
+    let paras = doc.paragraphs();
+    let caps = &profile.captions;
+    let mut out = Vec::new();
+    for (start, end) in tables(o, paras) {
+        let above = caption_near(o, start, true).filter(|(_, c)| c.table);
+        let below = caption_near(o, end, false).filter(|(_, c)| c.table);
+        match caps.table_at {
+            CaptionAt::Above if above.is_none() => {
+                if let Some((k, _)) = below {
+                    out.push(Misplaced {
+                        caption: k,
+                        to: start,
+                    });
+                }
+            }
+            CaptionAt::Below if below.is_none() => {
+                if let Some((k, _)) = above {
+                    out.push(Misplaced {
+                        caption: k,
+                        to: end + 1,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    for (i, p) in paras.iter().enumerate() {
+        if p.cell.is_some() || o.chapter[i].is_none() || !is_figure(p) {
+            continue;
+        }
+        let above = caption_near(o, i, true).filter(|(_, c)| !c.table);
+        let below = caption_near(o, i, false).filter(|(_, c)| !c.table);
+        match caps.figure_at {
+            CaptionAt::Below if below.is_none() => {
+                if let Some((k, _)) = above {
+                    out.push(Misplaced {
+                        caption: k,
+                        to: i + 1,
+                    });
+                }
+            }
+            CaptionAt::Above if above.is_none() => {
+                if let Some((k, _)) = below {
+                    out.push(Misplaced { caption: k, to: i });
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort_by_key(|m| m.caption);
+    out.dedup_by_key(|m| m.caption);
+    out
+}
+
+/// A table or picture wider than the text area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Wide {
+    /// The table's first paragraph, or the picture's.
+    pub para: usize,
+    pub table: Option<u32>,
+    /// Twips.
+    pub width: u32,
+    pub text_width: u32,
+}
+
+/// Tables (fixed width: not a percentage of the page) and pictures wider
+/// than the guide's text area (by more than a millimetre).
+pub(crate) fn too_wide(doc: &Document, profile: &Profile) -> Vec<Wide> {
+    let paras = doc.paragraphs();
+    let sections = doc.sections();
+    let width_at = |i: usize| {
+        let g = sections[doc.section_of(i)].props.page;
+        if g.width > g.height {
+            profile.text_width(Some((g.margin_left, g.margin_right)))
+        } else {
+            profile.text_width(None)
+        }
+    };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (i, p) in paras.iter().enumerate() {
+        if let Some(c) = p.cell {
+            if !seen.insert(c.table) {
+                continue;
+            }
+            let Some(t) = doc.table(c.table) else {
+                continue;
+            };
+            let pct = t
+                .tbl_pr
+                .as_deref()
+                .and_then(crate::xml::parse)
+                .and_then(|e| e.child("tblW").map(|w| w.attr("type") == Some("pct")))
+                .unwrap_or(false);
+            if pct {
+                continue;
+            }
+            let avail = width_at(i);
+            let width: u32 = t.column_widths(avail).iter().sum::<u32>() + t.indent.max(0) as u32;
+            if width > avail + 57 {
+                out.push(Wide {
+                    para: i,
+                    table: Some(c.table),
+                    width,
+                    text_width: avail,
+                });
+            }
+            continue;
+        }
+        let widest = p
+            .objects()
+            .filter_map(|(_, o)| match o {
+                crate::model::Object::Image(img) => Some((img.cx.max(0) / 635) as u32),
+                _ => None,
+            })
+            .max();
+        if let Some(w) = widest {
+            let avail = width_at(i);
+            if w > avail + 57 {
+                out.push(Wide {
+                    para: i,
+                    table: None,
+                    width: w,
+                    text_width: avail,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Equations' numbers: (3.1) per chapter (or 1, 2, 3 through the
+/// document, as captions are numbered), at the right margin.
+fn equations(doc: &Document, profile: &Profile, o: &Outline, out: &mut Vec<Issue>) {
+    let paras = doc.paragraphs();
+    let sep = &profile.captions.separator;
+    let mut chapter = None;
+    let mut n = 0u32;
+    for (i, p) in paras.iter().enumerate() {
+        let Some(ch) = o.chapter[i] else { continue };
+        if p.cell.is_some() {
+            continue;
+        }
+        let Some((number, right)) = equation_number(p) else {
+            continue;
+        };
+        if chapter != Some(ch) {
+            chapter = Some(ch);
+            if profile.captions.per_chapter {
+                n = 0;
+            }
+        }
+        n += 1;
+        let want = if profile.captions.per_chapter {
+            format!("{ch}{sep}{n}")
+        } else {
+            n.to_string()
+        };
+        if number != want {
+            out.push(Issue::new(
+                "equation_number",
+                Some(i),
+                vec![format!("({number})"), format!("({want})")],
+                None,
+            ));
+        }
+        if !right {
+            out.push(Issue::new(
+                "equation_number_place",
+                Some(i),
+                vec![format!("({number})")],
+                None,
+            ));
+        }
+    }
+}
+
+/// A numbered equation's number ("3.1") and whether it is at the right
+/// margin: Word's equation number (`#(3.1)` in the equation) or a number
+/// typed after the equation following a tab.
+pub(crate) fn equation_number(p: &Paragraph) -> Option<(String, bool)> {
+    let mut any = false;
+    for (_, obj) in p.objects() {
+        let crate::model::Object::Opaque(op) = obj else {
+            continue;
+        };
+        if !crate::equation::is_equation(obj) {
+            continue;
+        }
+        any = true;
+        let t = crate::xml::inner_text(&op.xml, &["t"]);
+        if let Some(at) = t.find("#(")
+            && let Some(end) = t[at..].find(')')
+        {
+            let n = t[at + 2..at + end].trim().to_owned();
+            if !n.is_empty() {
+                return Some((n, true));
+            }
+        }
+    }
+    if !any {
+        return None;
+    }
+    // Typed after it: "(3.1)" as the paragraph's last word.
+    let text: String = p
+        .text
+        .chars()
+        .filter(|&c| c != crate::model::OBJECT)
+        .collect();
+    let trimmed = text.trim_end();
+    let open = trimmed.rfind('(')?;
+    let inner = trimmed[open..].strip_prefix('(')?.strip_suffix(')')?;
+    if inner.is_empty()
+        || !inner
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+    {
+        return None;
+    }
+    let before = &trimmed[..open];
+    let right = before.trim_end_matches(' ').ends_with('\t');
+    Some((inner.to_owned(), right))
+}
+
+/// Appendix titles whose number isn't the profile's numbering:
+/// (paragraph, number written, number wanted).
+pub(crate) fn appendix_numbers(
+    doc: &Document,
+    profile: &Profile,
+    o: &Outline,
+) -> Vec<(usize, String, String)> {
+    let Some(start) = o.body_start else {
+        return Vec::new();
+    };
+    let paras = doc.paragraphs();
+    let mut n = 0;
+    let mut out = Vec::new();
+    for (i, r) in o.roles.iter().enumerate() {
+        if i < start || *r != Role::Part(PartKind::Appendix) {
+            continue;
+        }
+        let t = line_text(&paras[i]);
+        let Some(tok) = t.split_whitespace().nth(1) else {
+            continue;
+        };
+        let have = tok.trim_end_matches(['.', ':']);
+        let numbered = have.parse::<u32>().is_ok()
+            || (have.chars().count() == 1 && have.chars().all(|c| c.is_ascii_alphabetic()));
+        if !numbered {
+            continue;
+        }
+        n += 1;
+        let want = profile.parts.appendix_numbers.label(n);
+        if have != want {
+            out.push((i, have.to_owned(), want));
+        }
+    }
+    out
+}
+
+/// How bibliography entries sort: lower case, letters and digits.
+pub(crate) fn bib_sort_key(t: &str) -> String {
+    let s: String = t
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The typed bibliography's entries when they aren't in alphabetical order
+/// and the profile's style wants them so (not a bibliography field: its
+/// citation manager sorts it).
+pub(crate) fn unsorted_bibliography(
+    doc: &Document,
+    profile: &Profile,
+    o: &Outline,
+) -> Option<Vec<usize>> {
+    if !profile.bibliography.alphabetical() || !doc.bibliographies().is_empty() {
+        return None;
+    }
+    let paras = doc.paragraphs();
+    let slots: Vec<usize> = o
+        .bibliography
+        .clone()?
+        .filter(|&k| o.roles[k] == Role::Reference && paras[k].cell.is_none())
+        .collect();
+    if slots.len() < 2 {
+        return None;
+    }
+    let keys: Vec<String> = slots
+        .iter()
+        .map(|&k| bib_sort_key(&line_text(&paras[k])))
+        .collect();
+    keys.windows(2).any(|w| w[1] < w[0]).then_some(slots)
 }
 
 // ── typing ────────────────────────────────────────────────────────────────

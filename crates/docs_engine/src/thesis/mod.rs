@@ -20,7 +20,7 @@ pub mod store;
 
 use serde::{Deserialize, Serialize};
 
-pub use apply::{ApplySummary, Fix};
+pub use apply::{ApplySummary, Fix, KeptHf};
 pub use check::{Category, Issue, Severity};
 pub use detect::{Outline, Role};
 
@@ -91,6 +91,35 @@ pub enum PageNumbers {
     LowerRoman,
     UpperRoman,
     Arabic,
+}
+
+/// How appendices are numbered ("Lampiran 1", "Appendix A").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppendixNumbers {
+    Arabic,
+    Letter,
+}
+
+impl AppendixNumbers {
+    /// The `n`th appendix's number (`3`, `C`).
+    pub fn label(self, n: u32) -> String {
+        match self {
+            Self::Arabic => n.to_string(),
+            Self::Letter => {
+                // A … Z, then AA, AB…
+                let mut n = n.max(1);
+                let mut s = Vec::new();
+                while n > 0 {
+                    n -= 1;
+                    s.push(b'A' + (n % 26) as u8);
+                    n /= 26;
+                }
+                s.reverse();
+                String::from_utf8(s).unwrap_or_default()
+            }
+        }
+    }
 }
 
 /// Captions above or below what they label.
@@ -264,9 +293,21 @@ pub struct BibRules {
     pub style: String,
     pub title: String,
     pub hanging_cm: f32,
-    /// Within an entry; entries are apart by `space_after_pt`.
+    /// Within an entry (single by most guides).
     pub line_spacing: f32,
+    /// Between entries (12 pt: a blank line; 0: none).
     pub space_after_pt: f32,
+}
+
+impl BibRules {
+    /// Entries in alphabetical order (author-date styles: APA, Harvard,
+    /// Chicago author-date, MLA), not in citation order (IEEE, Vancouver).
+    pub fn alphabetical(&self) -> bool {
+        let s = self.style.to_ascii_lowercase();
+        !["ieee", "vancouver", "numeric", "nature", "acs", "ama"]
+            .iter()
+            .any(|n| s.contains(n))
+    }
 }
 
 impl Default for BibRules {
@@ -304,6 +345,8 @@ pub struct Parts {
     pub figures: String,
     pub appendices_list: String,
     pub appendix: String,
+    /// "Lampiran 1, 2, 3" or "Appendix A, B, C".
+    pub appendix_numbers: AppendixNumbers,
     pub chapters: Vec<ChapterTemplate>,
 }
 
@@ -324,6 +367,7 @@ impl Default for Parts {
             figures: "DAFTAR GAMBAR".into(),
             appendices_list: "DAFTAR LAMPIRAN".into(),
             appendix: "LAMPIRAN".into(),
+            appendix_numbers: AppendixNumbers::Arabic,
             chapters: vec![
                 ch(
                     "PENDAHULUAN",
@@ -485,6 +529,7 @@ impl Profile {
                 figures: "LIST OF FIGURES".into(),
                 appendices_list: "LIST OF APPENDICES".into(),
                 appendix: "APPENDIX".into(),
+                appendix_numbers: AppendixNumbers::Letter,
                 chapters: vec![
                     ch(
                         "INTRODUCTION",
@@ -617,6 +662,17 @@ impl Profile {
         }
     }
 
+    /// The width of the text area in twips: across the page between the
+    /// margins, or on a landscape page (margins `left` and `right` kept as
+    /// the section has them) the turned paper's.
+    pub fn text_width(&self, landscape: Option<(u32, u32)>) -> u32 {
+        let g = self.geometry();
+        match landscape {
+            Some((l, r)) => g.height.saturating_sub(l + r),
+            None => g.width.saturating_sub(g.margin_left + g.margin_right),
+        }
+    }
+
     /// A chapter's number as headings write it (`IV`, `4`).
     pub fn chapter_label(&self, n: u32) -> String {
         match self.headings.chapter_numerals {
@@ -713,6 +769,19 @@ mod tests {
         assert_eq!(from_roman("XIV"), Some(14));
         assert_eq!(from_roman("IIII"), None);
         assert_eq!(from_roman("BAB"), None);
+    }
+
+    #[test]
+    fn appendix_labels() {
+        assert_eq!(AppendixNumbers::Arabic.label(3), "3");
+        assert_eq!(AppendixNumbers::Letter.label(1), "A");
+        assert_eq!(AppendixNumbers::Letter.label(27), "AA");
+        assert!(Profile::skripsi().bibliography.alphabetical());
+        let b = BibRules {
+            style: "ieee".into(),
+            ..BibRules::default()
+        };
+        assert!(!b.alphabetical());
     }
 
     #[test]

@@ -19,7 +19,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use docs_engine::thesis::{
-    CaptionAt, Category, Fix, Issue, NumberAt, Numerals, PageNumbers, Profile, Severity, check,
+    AppendixNumbers, CaptionAt, Category, Fix, Issue, NumberAt, Numerals, PageNumbers, Profile,
+    Severity, check,
 };
 use docs_engine::{Position, Selection};
 use gpui_kit::assets::IconName as Lucide;
@@ -67,6 +68,10 @@ pub(crate) const MESSAGES: &[(&str, &str)] = &[
         tk("“{}” isn't centred, bold and in capitals"),
     ),
     ("heading_number", tk("“{}”: the number should be {}")),
+    (
+        "appendix_number",
+        tk("“{}”: the appendix number should be {}"),
+    ),
     ("empty_heading", tk("An empty heading")),
     ("caption_missing_table", tk("A table without a caption")),
     ("caption_missing_figure", tk("A figure without a caption")),
@@ -77,6 +82,29 @@ pub(crate) const MESSAGES: &[(&str, &str)] = &[
     (
         "caption_figure_above",
         tk("“{}” is above its figure; figure captions go below"),
+    ),
+    (
+        "caption_table_above",
+        tk("“{}” is above its table; table captions go below"),
+    ),
+    (
+        "caption_figure_below",
+        tk("“{}” is below its figure; figure captions go above"),
+    ),
+    (
+        "table_too_wide",
+        tk("A table is {} cm wide; the text area is {} cm"),
+    ),
+    (
+        "figure_too_wide",
+        tk("A picture is {} cm wide; the text area is {} cm"),
+    ),
+    ("equation_number", tk("Equation {} should be numbered {}")),
+    (
+        "equation_number_place",
+        tk(
+            "Equation {}: its number isn't at the right margin (use a right tab or Word's equation number)",
+        ),
     ),
     (
         "caption_typed",
@@ -102,6 +130,10 @@ pub(crate) const MESSAGES: &[(&str, &str)] = &[
     ),
     ("cite_no_entry", tk("“{}” has no entry in the bibliography")),
     ("entry_not_cited", tk("“{}” is never cited in the text")),
+    (
+        "bib_unsorted",
+        tk("The bibliography isn't in alphabetical order (from “{}”)"),
+    ),
     ("numbers_missing", tk("The pages have no page numbers")),
     (
         "numbers_front",
@@ -122,7 +154,9 @@ pub(crate) const MESSAGES: &[(&str, &str)] = &[
     ("double_space", tk("Two spaces in a row")),
     (
         "decimal_mixed",
-        tk("Decimals are written with a comma {} times and with a point {} times (for example {})"),
+        tk(
+            "Decimals are written with a comma {} time{s} and with a point {} time{s} (for example {})",
+        ),
     ),
     ("placeholder", tk("Template text left: {}")),
 ];
@@ -168,7 +202,13 @@ pub fn issue_text(lang: Lang, i: &Issue) -> String {
             // and caption numbers such as 1.3 don't).
             let measure = matches!(
                 i.code,
-                "page_size" | "margins" | "font_size" | "line_spacing" | "first_line"
+                "page_size"
+                    | "margins"
+                    | "font_size"
+                    | "line_spacing"
+                    | "first_line"
+                    | "table_too_wide"
+                    | "figure_too_wide"
             );
             if lang == Lang::Id && measure && a.chars().any(|c| c.is_ascii_digit()) {
                 return a.replace('.', ",");
@@ -178,7 +218,13 @@ pub fn issue_text(lang: Lang, i: &Issue) -> String {
         .collect();
     let refs: Vec<&dyn std::fmt::Display> =
         args.iter().map(|a| a as &dyn std::fmt::Display).collect();
-    fill(t_in(lang, template), &refs)
+    check::plurals(&fill(t_in(lang, template), &refs))
+}
+
+/// A template with a count: `{s}` endings made English plurals
+/// ("1 section", "2 sections"); Indonesian has none.
+fn tfn(template: &'static str, args: &[&dyn std::fmt::Display]) -> String {
+    check::plurals(&fill(t(template), args))
 }
 
 /// A category's name in `lang`.
@@ -433,8 +479,8 @@ impl DocsView {
             let sel = self.doc.clamp_selection(self.sel);
             self.edited(sel, window, cx);
             let mut l = vec![tf("Format: {}", &[&profile.name])];
-            l.push(tf(
-                "Page setup: {} cm margins on {} paper ({} sections changed)",
+            l.push(tfn(
+                tk("Page setup: {} cm margins on {} paper ({} section{s} changed)"),
                 &[
                     &format!(
                         "{} / {} / {} / {}",
@@ -447,8 +493,8 @@ impl DocsView {
                     &s.pages,
                 ],
             ));
-            l.push(tf(
-                "Styles: {} {} pt, line spacing {} ({} styles set)",
+            l.push(tfn(
+                tk("Styles: {} {} pt, line spacing {} ({} style{s} set)"),
                 &[
                     &profile.text.font,
                     &num(profile.text.size_pt),
@@ -458,6 +504,18 @@ impl DocsView {
             ));
             l.push(tf("Headings set: {}", &[&s.headings]));
             l.push(tf("Captions numbered with fields: {}", &[&s.captions]));
+            if s.moved > 0 {
+                l.push(tf(
+                    "Captions moved to their side of the table or figure: {}",
+                    &[&s.moved],
+                ));
+            }
+            if s.fitted > 0 {
+                l.push(tf(
+                    "Tables and pictures fitted to the text width: {}",
+                    &[&s.fitted],
+                ));
+            }
             l.push(tf(
                 "Paragraphs whose fonts, spacing or indents were reset: {}",
                 &[&s.paragraphs],
@@ -467,6 +525,34 @@ impl DocsView {
             }
             if s.page_numbers {
                 l.push(t("Sections and page numbers set: i, ii, iii before the first chapter, 1, 2, 3 from it").to_owned());
+            }
+            for k in &s.kept {
+                l.push(match (k.footer, k.locked, k.number_in_text) {
+                    (false, true, _) => tf(
+                        "Header left as it is (Kantor can't edit it): “{}”",
+                        &[&k.text],
+                    ),
+                    (true, true, _) => tf(
+                        "Footer left as it is (Kantor can't edit it): “{}”",
+                        &[&k.text],
+                    ),
+                    (false, _, true) => tf(
+                        "Header kept: its page number is part of “{}”, so it wasn't moved",
+                        &[&k.text],
+                    ),
+                    (true, _, true) => tf(
+                        "Footer kept: its page number is part of “{}”, so it wasn't moved",
+                        &[&k.text],
+                    ),
+                    (false, _, false) => tf(
+                        "Header kept: “{}” (only the page number was placed)",
+                        &[&k.text],
+                    ),
+                    (true, _, false) => tf(
+                        "Footer kept: “{}” (only the page number was placed)",
+                        &[&k.text],
+                    ),
+                });
             }
             l.push(t("All of it is one step: Ctrl+Z undoes it").to_owned());
             l
@@ -1485,6 +1571,57 @@ impl DocsView {
                     })
                     .collect(),
                 );
+                let bib_lines = choose(
+                    "thesis-bib-ls",
+                    [1.0f32, 1.5, 2.0]
+                        .into_iter()
+                        .map(|ls| {
+                            (
+                                num(ls),
+                                (profile.bibliography.line_spacing - ls).abs() < 0.01,
+                                Box::new(move |p: &mut Profile| p.bibliography.line_spacing = ls)
+                                    as Box<dyn Fn(&mut Profile)>,
+                            )
+                        })
+                        .collect(),
+                );
+                let bib_gap = choose(
+                    "thesis-bib-gap",
+                    vec![
+                        (
+                            t("A blank line").to_owned(),
+                            profile.bibliography.space_after_pt > 0.5,
+                            Box::new(|p: &mut Profile| {
+                                p.bibliography.space_after_pt = p.text.size_pt
+                            }) as Box<dyn Fn(&mut Profile)>,
+                        ),
+                        (
+                            t("None").to_owned(),
+                            profile.bibliography.space_after_pt <= 0.5,
+                            Box::new(|p: &mut Profile| p.bibliography.space_after_pt = 0.0)
+                                as Box<dyn Fn(&mut Profile)>,
+                        ),
+                    ],
+                );
+                let appendix = choose(
+                    "thesis-app",
+                    [AppendixNumbers::Arabic, AppendixNumbers::Letter]
+                        .into_iter()
+                        .map(|n| {
+                            (
+                                format!(
+                                    "{} {}, {}",
+                                    profile.parts.appendix,
+                                    n.label(1),
+                                    n.label(2)
+                                ),
+                                profile.parts.appendix_numbers == n,
+                                Box::new(move |p: &mut Profile| p.parts.appendix_numbers = n)
+                                    as Box<dyn Fn(&mut Profile)>,
+                            )
+                        })
+                        .collect(),
+                );
                 let margins = h_flex().gap(SPACE_2).children((1..=4).map(|k| {
                     let label = [t("Top"), t("Left"), t("Bottom"), t("Right")][k - 1];
                     v_flex()
@@ -1570,6 +1707,7 @@ impl DocsView {
                     .child(section(t("Headings")))
                     .child(field(t("Chapter word").to_owned(), &inputs[8], REM * 8.))
                     .child(labelled(t("Chapter numbers").to_owned(), numerals))
+                    .child(labelled(t("Appendices").to_owned(), appendix))
                     .child(section(t("Page numbers")))
                     .child(labelled(t("Front matter").to_owned(), front))
                     .child(labelled(t("Chapter's first page").to_owned(), first_at))
@@ -1581,6 +1719,8 @@ impl DocsView {
                     .child(section(t("Bibliography")))
                     .child(field(t("Title").to_owned(), &inputs[11], REM * 14.))
                     .child(labelled(t("Citation style").to_owned(), styles))
+                    .child(labelled(t("Line spacing in an entry").to_owned(), bib_lines))
+                    .child(labelled(t("Between entries").to_owned(), bib_gap))
                     .child(buttons)
             }
         };

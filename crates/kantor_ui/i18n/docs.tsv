@@ -492,7 +492,7 @@ Chapters on a new page	Bab di halaman baru
 Citation style	Gaya sitasi
 Citations	Sitasi
 Contents and lists	Daftar isi dan daftar lain
-Decimals are written with a comma {} times and with a point {} times (for example {})	Desimal ditulis dengan koma {} kali dan dengan titik {} kali (misalnya {})
+Decimals are written with a comma {} time{s} and with a point {} time{s} (for example {})	Desimal ditulis dengan koma {} kali dan dengan titik {} kali (misalnya {})
 Export…	Ekspor…
 Faculty	Fakultas
 Figure label	Label gambar
@@ -526,7 +526,7 @@ Nothing to fix there	Tidak ada yang perlu diperbaiki di sana
 Numbered per chapter (4.1)	Dinomori per bab (4.1)
 Page numbers should start again at 1 (1, 2, 3) on the first chapter	Nomor halaman seharusnya dimulai lagi dari 1 (1, 2, 3) pada bab pertama
 Page setup	Pengaturan halaman
-Page setup: {} cm margins on {} paper ({} sections changed)	Pengaturan halaman: margin {} cm pada kertas {} ({} bagian diubah)
+Page setup: {} cm margins on {} paper ({} section{s} changed)	Pengaturan halaman: margin {} cm pada kertas {} ({} bagian diubah)
 Pages after a chapter's first should have their number at the {}	Halaman selain halaman pertama bab seharusnya bernomor di {}
 Paragraphs whose fonts, spacing or indents were reset: {}	Paragraf yang font, spasi, atau indennya diatur ulang: {}
 Profile	Format
@@ -539,7 +539,7 @@ Size (pt)	Ukuran (pt)
 Sources are cited but there is no bibliography ({})	Ada sumber yang dikutip tetapi tidak ada daftar pustaka ({})
 Student number (NIM)	Nomor induk mahasiswa (NIM)
 Study program	Program studi
-Styles: {} {} pt, line spacing {} ({} styles set)	Gaya: {} {} pt, spasi baris {} ({} gaya diatur)
+Styles: {} {} pt, line spacing {} ({} style{s} set)	Gaya: {} {} pt, spasi baris {} ({} gaya diatur)
 Table captions above	Keterangan tabel di atas
 Table label	Label tabel
 Tables and figures	Tabel dan gambar
@@ -590,3 +590,23 @@ top right	kanan atas
 “{}” isn't centred, bold and in capitals	“{}” tidak rata tengah, tebal, dan huruf kapital
 “{}” isn't in the Caption style	“{}” tidak memakai gaya Keterangan
 “{}”: the number should be {}	“{}”: nomornya seharusnya {}
+“{}” is above its table; table captions go below	“{}” ada di atas tabelnya; keterangan tabel diletakkan di bawah
+“{}” is below its figure; figure captions go above	“{}” ada di bawah gambarnya; keterangan gambar diletakkan di atas
+A table is {} cm wide; the text area is {} cm	Sebuah tabel selebar {} cm; bidang teks {} cm
+A picture is {} cm wide; the text area is {} cm	Sebuah gambar selebar {} cm; bidang teks {} cm
+Equation {} should be numbered {}	Persamaan {} seharusnya bernomor {}
+Equation {}: its number isn't at the right margin (use a right tab or Word's equation number)	Persamaan {}: nomornya tidak di margin kanan (gunakan tab kanan atau nomor persamaan Word)
+“{}”: the appendix number should be {}	“{}”: nomor lampirannya seharusnya {}
+The bibliography isn't in alphabetical order (from “{}”)	Daftar pustaka tidak urut abjad (mulai dari “{}”)
+Captions moved to their side of the table or figure: {}	Keterangan yang dipindah ke sisi tabel atau gambarnya: {}
+Tables and pictures fitted to the text width: {}	Tabel dan gambar yang disesuaikan dengan lebar teks: {}
+Header left as it is (Kantor can't edit it): “{}”	Header dibiarkan apa adanya (Kantor tidak dapat mengeditnya): “{}”
+Footer left as it is (Kantor can't edit it): “{}”	Footer dibiarkan apa adanya (Kantor tidak dapat mengeditnya): “{}”
+Header kept: its page number is part of “{}”, so it wasn't moved	Header dipertahankan: nomor halamannya bagian dari “{}”, jadi tidak dipindah
+Footer kept: its page number is part of “{}”, so it wasn't moved	Footer dipertahankan: nomor halamannya bagian dari “{}”, jadi tidak dipindah
+Header kept: “{}” (only the page number was placed)	Header dipertahankan: “{}” (hanya nomor halaman yang diatur)
+Footer kept: “{}” (only the page number was placed)	Footer dipertahankan: “{}” (hanya nomor halaman yang diatur)
+A blank line	Satu baris kosong
+Appendices	Lampiran
+Line spacing in an entry	Spasi baris dalam satu entri
+Between entries	Antarentri

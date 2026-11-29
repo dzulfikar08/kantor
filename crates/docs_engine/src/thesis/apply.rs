@@ -11,7 +11,7 @@ use crate::model::{
     Fonts, LineRule, LineSpacing, OBJECT, Object, Paragraph, Position, RunProps, Selection,
 };
 use crate::object::FieldMark;
-use crate::section::{HfKind, HfType, NumFormat, para_sect};
+use crate::section::{HfKind, HfType, NumFormat, PageField, page_field, para_sect};
 use crate::style_edit::StyleEdit;
 
 use super::check::{self, Issue};
@@ -40,6 +40,16 @@ pub enum Fix {
     UpdateFields,
     /// Sections and page numbers as the profile says.
     PageNumbers,
+    /// The table starting at this paragraph, or the picture in it, made as
+    /// wide as the text area (columns keep their proportions).
+    FitWidth(usize),
+    /// A caption moved to the side of its table or figure the profile asks
+    /// for.
+    MoveCaption(usize),
+    /// The bibliography's entries in alphabetical order (typed entries).
+    SortBibliography,
+    /// An appendix title's number as the profile numbers them.
+    AppendixNumber(usize),
 }
 
 impl Fix {
@@ -50,7 +60,8 @@ impl Fix {
             | Self::Paragraph(i)
             | Self::Heading(i)
             | Self::Caption(i)
-            | Self::DoubleSpace(i) => Some(i),
+            | Self::DoubleSpace(i)
+            | Self::AppendixNumber(i) => Some(i),
             _ => None,
         }
     }
@@ -73,8 +84,27 @@ pub struct ApplySummary {
     pub page_numbers: bool,
     /// Tables of contents and lists added.
     pub contents: usize,
+    /// Tables and pictures made narrower to fit the text area.
+    pub fitted: usize,
+    /// Captions moved above their tables or below their figures.
+    pub moved: usize,
+    /// Headers and footers whose own content was kept.
+    pub kept: Vec<KeptHf>,
     /// Anything changed (one undo step).
     pub changed: bool,
+}
+
+/// A header or footer whose content Apply kept (only its page number was
+/// added, moved or taken out).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptHf {
+    pub footer: bool,
+    /// Its text, shortened.
+    pub text: String,
+    /// Its page number is part of that text ("Halaman 3"): left as it is.
+    pub number_in_text: bool,
+    /// Kantor can't edit it: left as it is, page number too.
+    pub locked: bool,
 }
 
 /// Twips from centimetres.
@@ -124,12 +154,21 @@ impl Document {
                 _ => {
                     let a = self.fix_fonts(profile, &o, i);
                     let b = self.fix_paragraph(profile, &o, i);
-                    if a || b {
+                    let c = self.fix_compact(profile, &o, i);
+                    if a || b || c {
                         s.paragraphs += 1;
                     }
                 }
             }
         }
+        s.moved = self.move_captions(profile, None);
+        let o = detect::analyze(self, profile);
+        for i in 0..self.paragraphs.len() {
+            if self.fix_figure(&o, i) {
+                s.paragraphs += 1;
+            }
+        }
+        s.fitted = self.fit_wide(profile, None);
         // Headings that start their page by themselves (Heading 1 with a
         // page break before): typed page breaks before them would leave
         // blank pages.
@@ -146,7 +185,7 @@ impl Document {
                 s.contents += 1;
             }
         }
-        s.page_numbers = self.thesis_page_numbers(profile, false);
+        s.page_numbers = self.thesis_page_numbers(profile, false, &mut s.kept);
         self.set_thesis_profile(Some(profile.clone()));
         self.update_all_fields(cx, lay_out);
         let after = self.clamp_selection(sel);
@@ -191,6 +230,7 @@ impl Document {
                 Fix::Heading(i) => self.fix_heading(profile, &o, i),
                 Fix::Caption(i) => self.fix_caption(profile, &o, i),
                 Fix::DoubleSpace(i) => self.fix_double_space(i),
+                Fix::AppendixNumber(i) => self.fix_appendix_number(profile, &o, i),
                 _ => false,
             };
             n += usize::from(done);
@@ -198,7 +238,27 @@ impl Document {
         let mut fields = paras
             .iter()
             .any(|f| matches!(f, Fix::Caption(_) | Fix::Heading(_)));
-        for f in fixes.iter().filter(|f| f.para().is_none()) {
+        // Captions moved last first (a move shifts only the paragraphs
+        // between the caption and its table or figure).
+        let mut moves: Vec<usize> = fixes
+            .iter()
+            .filter_map(|f| match f {
+                Fix::MoveCaption(k) => Some(*k),
+                _ => None,
+            })
+            .collect();
+        moves.sort_unstable_by(|a, b| b.cmp(a));
+        moves.dedup();
+        for k in moves {
+            let n_moved = self.move_captions(profile, Some(k));
+            n += n_moved;
+            fields |= n_moved > 0;
+        }
+        let mut kept = Vec::new();
+        for f in fixes
+            .iter()
+            .filter(|f| f.para().is_none() && !matches!(f, Fix::MoveCaption(_)))
+        {
             let done = match f {
                 Fix::Page => self.thesis_pages(profile, sel) > 0,
                 Fix::InsertContents(k) => {
@@ -209,7 +269,9 @@ impl Document {
                     fields = true;
                     true
                 }
-                Fix::PageNumbers => self.thesis_page_numbers(profile, true),
+                Fix::PageNumbers => self.thesis_page_numbers(profile, true, &mut kept),
+                Fix::FitWidth(i) => self.fit_wide(profile, Some(*i)) > 0,
+                Fix::SortBibliography => self.sort_bibliography(profile),
                 _ => false,
             };
             n += usize::from(done);
@@ -583,10 +645,283 @@ impl Document {
         p.props.style = Some(style);
         clear_para_direct(&mut p);
         clear_run_direct(&mut p);
+        // Above its table or figure: kept on the page with it.
+        if object_follows(&self.paragraphs, i) {
+            p.props.extras.push("<w:keepNext/>");
+        }
         if p == old {
             return false;
         }
         self.paragraphs[i] = p;
+        true
+    }
+
+    /// Paragraphs that keep single spacing (or the profile's table
+    /// spacing) when the body text is double spaced: table cells, the title
+    /// page and the approval page (its signature blocks). Their first line
+    /// isn't indented either. Returns whether it changed.
+    fn fix_compact(&mut self, profile: &Profile, o: &Outline, i: usize) -> bool {
+        let Some(p) = self.paragraphs.get(i) else {
+            return false;
+        };
+        let lines = if p.cell.is_some() {
+            profile.text.table_line_spacing
+        } else if compact_front(o, i) {
+            1.0
+        } else {
+            return false;
+        };
+        let rp = self.resolve_para(p);
+        let mut q = p.clone();
+        let line_ok = match rp.line {
+            crate::style::ResolvedLine::Multiple(m) => (m - lines).abs() <= 0.05,
+            // Exact or at-least spacing set on purpose stays.
+            _ => true,
+        };
+        if !line_ok {
+            q.props.line = Some(LineSpacing {
+                line: line240(lines),
+                rule: LineRule::Auto,
+            });
+        }
+        if rp.first_line_pt > 0.5 && q.props.indent.first.is_none() {
+            q.props.indent.first = Some(0);
+        }
+        if q == *p {
+            return false;
+        }
+        self.paragraphs[i] = q;
+        true
+    }
+
+    /// A picture's paragraph in a chapter: centred, single spaced (double
+    /// spacing makes a picture's line taller), not indented, and kept with
+    /// its caption when the caption is below it.
+    fn fix_figure(&mut self, o: &Outline, i: usize) -> bool {
+        let Some(p) = self.paragraphs.get(i) else {
+            return false;
+        };
+        if p.cell.is_some() || o.chapter[i].is_none() || !detect::is_figure(p) {
+            return false;
+        }
+        let rp = self.resolve_para(p);
+        let mut q = p.clone();
+        if !matches!(rp.line, crate::style::ResolvedLine::Multiple(m) if (m - 1.0).abs() <= 0.05) {
+            q.props.line = Some(LineSpacing {
+                line: 240,
+                rule: LineRule::Auto,
+            });
+        }
+        if rp.first_line_pt.abs() > 0.5 {
+            q.props.indent.first = Some(0);
+        }
+        if rp.align != crate::model::Align::Center {
+            q.props.align = Some(crate::model::Align::Center);
+            q.props.extras.remove("jc");
+        }
+        let caption_below = matches!(
+            next_filled(&self.paragraphs, o, i),
+            Some(k) if matches!(&o.roles[k], Role::Caption(c) if !c.table)
+        );
+        let keeps = q
+            .props
+            .extras
+            .iter()
+            .any(|x| crate::model::element_name(x) == "keepNext");
+        if caption_below && !keeps {
+            q.props.extras.push("<w:keepNext/>");
+        }
+        if q == *p {
+            return false;
+        }
+        self.paragraphs[i] = q;
+        true
+    }
+
+    /// An appendix title's number as the profile numbers appendices
+    /// ("LAMPIRAN 3" for the third).
+    fn fix_appendix_number(&mut self, profile: &Profile, o: &Outline, i: usize) -> bool {
+        let Some((_, have, want)) = check::appendix_numbers(self, profile, o)
+            .into_iter()
+            .find(|a| a.0 == i)
+        else {
+            return false;
+        };
+        let p = &self.paragraphs[i];
+        // The number's place: the first word after the appendix word.
+        let first_end = p
+            .text
+            .char_indices()
+            .find(|(_, c)| c.is_whitespace())
+            .map_or(p.text.len(), |(k, _)| k);
+        let Some(rel) = p.text[first_end..].find(have.as_str()) else {
+            return false;
+        };
+        let from = first_end + rel;
+        let props = p.props_at(from);
+        let mut q = p.clone();
+        q.delete(from..from + have.len());
+        q.insert(from, &want, props);
+        q.normalize();
+        self.paragraphs[i] = q;
+        true
+    }
+
+    /// Captions on the wrong side of their table or figure moved (the one
+    /// at paragraph `only`, or all): above tables and below figures, or as
+    /// the profile says. Returns how many moved.
+    fn move_captions(&mut self, profile: &Profile, only: Option<usize>) -> usize {
+        let mut n = 0;
+        loop {
+            let o = detect::analyze(self, profile);
+            let wrong = check::misplaced_captions(self, profile, &o);
+            let next = match only {
+                Some(k) => wrong.into_iter().find(|m| m.caption == k),
+                None => wrong.into_iter().last(),
+            };
+            let Some(m) = next else { break };
+            let mut cap = self.paragraphs[m.caption].clone();
+            // A section break it ends stays where it was.
+            let sect = para_sect(&cap).map(str::to_owned);
+            if let Some(x) = &sect {
+                cap.props.extras.remove("sectPr");
+                let mut keep = Paragraph::default();
+                keep.props.extras.push(x);
+                self.paragraphs[m.caption] = keep;
+            } else {
+                self.paragraphs.remove(m.caption);
+            }
+            let removed = sect.is_none();
+            let mut to = m.to;
+            if removed && to > m.caption {
+                to -= 1;
+            }
+            let follows = to < self.paragraphs.len() && {
+                let q = &self.paragraphs[to];
+                q.cell.is_some() || detect::is_figure(q)
+            };
+            cap.props.extras.remove("keepNext");
+            if follows {
+                cap.props.extras.push("<w:keepNext/>");
+            }
+            self.paragraphs.insert(to, cap);
+            n += 1;
+            if only.is_some() || n > 500 {
+                break;
+            }
+        }
+        n
+    }
+
+    /// Tables and pictures wider than the text area made as wide as it
+    /// (the table starting at paragraph `only`, or the pictures in it, or
+    /// all of them): columns keep their proportions, pictures their aspect.
+    /// Tables whose width is a percentage of the page follow it anyway.
+    /// Returns how many changed.
+    fn fit_wide(&mut self, profile: &Profile, only: Option<usize>) -> usize {
+        let mut n = 0;
+        for w in check::too_wide(self, profile) {
+            if only.is_some_and(|k| k != w.para) {
+                continue;
+            }
+            match w.table {
+                Some(id) => {
+                    let Some(t) = self.tables.get(&id) else {
+                        continue;
+                    };
+                    let mut t = t.clone();
+                    let avail = w.text_width.saturating_sub(t.indent.max(0) as u32);
+                    let widths = t.column_widths(avail);
+                    let total: u32 = widths.iter().sum();
+                    if total == 0 {
+                        continue;
+                    }
+                    let f = avail as f64 / total as f64;
+                    let scale = |v: u32| ((v as f64 * f).floor() as u32).max(1);
+                    t.grid = widths.iter().map(|&v| scale(v)).collect();
+                    for row in &mut t.rows {
+                        for c in &mut row.cells {
+                            if let Some(cw) = c.width {
+                                c.tc_pr = Some(
+                                    crate::edit::with_tcw(c.tc_pr.as_deref(), scale(cw)).into(),
+                                );
+                                c.refresh();
+                            }
+                        }
+                    }
+                    if let Some(x) = t.tbl_pr.clone() {
+                        let dxa = crate::xml::parse(&x)
+                            .and_then(|e| e.child("tblW").map(|c| c.attr("type") == Some("dxa")))
+                            .unwrap_or(false);
+                        if dxa {
+                            let new: u32 = t.grid.iter().sum();
+                            t.tbl_pr = Some(
+                                crate::table_props::set_tbl_pr_child(
+                                    &x,
+                                    "tblW",
+                                    Some(format!("<w:tblW w:w=\"{new}\" w:type=\"dxa\"/>")),
+                                )
+                                .into(),
+                            );
+                        }
+                    }
+                    self.tables.insert(id, t);
+                    n += 1;
+                }
+                None => {
+                    let avail = w.text_width as i64 * 635;
+                    let mut p = self.paragraphs[w.para].clone();
+                    let mut changed = false;
+                    for run in &mut p.runs {
+                        let Some(Object::Image(img)) = &run.object else {
+                            continue;
+                        };
+                        if img.cx <= avail || img.cx <= 0 {
+                            continue;
+                        }
+                        let mut im = (**img).clone();
+                        let cy = (img.cy as f64 * avail as f64 / img.cx as f64).round() as i64;
+                        if let Some(x) = &im.xml {
+                            let x = x
+                                .replace(&format!("cx=\"{}\"", img.cx), &format!("cx=\"{avail}\""))
+                                .replace(&format!("cy=\"{}\"", img.cy), &format!("cy=\"{cy}\""));
+                            im.xml = Some(x.into());
+                        }
+                        im.cx = avail;
+                        im.cy = cy;
+                        run.object = Some(Object::Image(Arc::new(im)));
+                        changed = true;
+                    }
+                    if changed {
+                        self.paragraphs[w.para] = p;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
+    /// The bibliography's typed entries in alphabetical order (each keeps
+    /// its formatting; empty lines between them stay). Not for a
+    /// bibliography field: Refresh Citations sorts that. Returns whether
+    /// it changed.
+    fn sort_bibliography(&mut self, profile: &Profile) -> bool {
+        let o = detect::analyze(self, profile);
+        let Some(slots) = check::unsorted_bibliography(self, profile, &o) else {
+            return false;
+        };
+        let mut entries: Vec<Paragraph> =
+            slots.iter().map(|&k| self.paragraphs[k].clone()).collect();
+        entries.sort_by_key(|p| check::bib_sort_key(&line_text(p)));
+        for (k, mut p) in slots.iter().copied().zip(entries) {
+            // A section break stays with its place.
+            p.props.extras.remove("sectPr");
+            if let Some(x) = para_sect(&self.paragraphs[k]).map(str::to_owned) {
+                p.props.extras.push(&x);
+            }
+            self.paragraphs[k] = p;
+        }
         true
     }
 
@@ -876,7 +1211,12 @@ impl Document {
     /// page has its number where the profile says, numbered 1, 2, 3 from
     /// the first chapter. Only when the check finds them wrong, unless
     /// `always`. Returns whether anything changed.
-    fn thesis_page_numbers(&mut self, profile: &Profile, always: bool) -> bool {
+    fn thesis_page_numbers(
+        &mut self,
+        profile: &Profile,
+        always: bool,
+        kept: &mut Vec<KeptHf>,
+    ) -> bool {
         let o = detect::analyze(self, profile);
         if o.body_start.is_none() {
             return false;
@@ -888,6 +1228,28 @@ impl Document {
                 return false;
             }
         }
+        // The headers and footers the pages show now: their content is kept
+        // (only the page number is placed as the profile says).
+        let old = {
+            let secs = self.sections();
+            let body = self.section_of(o.body_start.unwrap_or(0));
+            let at = |si: usize, kind: HfKind, ty: HfType| {
+                let ty = if ty == HfType::First && !secs[si].props.title_page {
+                    HfType::Default
+                } else {
+                    ty
+                };
+                self.story_index_for(&secs, si, kind, ty)
+            };
+            let both =
+                |si: usize, ty: HfType| [at(si, HfKind::Header, ty), at(si, HfKind::Footer, ty)];
+            OldHf {
+                front: both(0, HfType::Default),
+                body: both(body, HfType::Default),
+                body_first: both(body, HfType::First),
+            }
+        };
+        let mut seen = std::collections::HashSet::new();
         // Page breaks before units: the sections start the pages.
         let units = o.units();
         for &u in units.iter().rev() {
@@ -952,28 +1314,6 @@ impl Document {
         };
         let first_unit = self.section_of(first);
         let unit_sections: Vec<usize> = units.iter().map(|&u| self.section_of(u)).collect();
-        let story = |doc: &mut Document, kind: HfKind, at: Option<NumberAt>| -> String {
-            let mut st = doc.new_story(kind);
-            let style = match kind {
-                HfKind::Header => "Header",
-                HfKind::Footer => "Footer",
-            };
-            let mut pp = crate::model::ParaProps::default();
-            if doc.styles.get(style).is_some() {
-                pp.style = Some(style.to_owned());
-            }
-            let p = match at.and_then(NumberAt::align) {
-                Some(a) => crate::section::hf_line("{PAGE}", &RunProps::default(), &pp, Some(a)),
-                None => Paragraph {
-                    props: pp,
-                    ..Paragraph::default()
-                },
-            };
-            st.doc.paragraphs = vec![p];
-            let id = st.rel_id.clone();
-            doc.stories.push(st);
-            id
-        };
         let place = |at: NumberAt, top: bool| -> Option<NumberAt> {
             (at != NumberAt::None && at.is_top() == top).then_some(at)
         };
@@ -1002,8 +1342,20 @@ impl Document {
                             Some(format!("<{pfx}titlePg/>")),
                         );
                     }
-                    let h = story(self, HfKind::Header, place(rules.front_at, true));
-                    let f = story(self, HfKind::Footer, place(rules.front_at, false));
+                    let h = self.number_story(
+                        HfKind::Header,
+                        old.front[0],
+                        place(rules.front_at, true),
+                        kept,
+                        &mut seen,
+                    );
+                    let f = self.number_story(
+                        HfKind::Footer,
+                        old.front[1],
+                        place(rules.front_at, false),
+                        kept,
+                        &mut seen,
+                    );
                     refs.push((HfKind::Header, HfType::Default, h));
                     refs.push((HfKind::Footer, HfType::Default, f));
                 }
@@ -1029,10 +1381,34 @@ impl Document {
                         |_| true,
                         Some(format!("<{pfx}pgNumType {pfx}start=\"1\"/>")),
                     );
-                    let hf = story(self, HfKind::Header, place(rules.chapter_first_at, true));
-                    let ff = story(self, HfKind::Footer, place(rules.chapter_first_at, false));
-                    let hd = story(self, HfKind::Header, place(rules.body_at, true));
-                    let fd = story(self, HfKind::Footer, place(rules.body_at, false));
+                    let hf = self.number_story(
+                        HfKind::Header,
+                        old.body_first[0],
+                        place(rules.chapter_first_at, true),
+                        kept,
+                        &mut seen,
+                    );
+                    let ff = self.number_story(
+                        HfKind::Footer,
+                        old.body_first[1],
+                        place(rules.chapter_first_at, false),
+                        kept,
+                        &mut seen,
+                    );
+                    let hd = self.number_story(
+                        HfKind::Header,
+                        old.body[0],
+                        place(rules.body_at, true),
+                        kept,
+                        &mut seen,
+                    );
+                    let fd = self.number_story(
+                        HfKind::Footer,
+                        old.body[1],
+                        place(rules.body_at, false),
+                        kept,
+                        &mut seen,
+                    );
                     refs.push((HfKind::Header, HfType::Default, hd));
                     refs.push((HfKind::Header, HfType::First, hf));
                     refs.push((HfKind::Footer, HfType::Default, fd));
@@ -1045,6 +1421,190 @@ impl Document {
             self.set_sect_xml(&sections, si, xml);
         }
         true
+    }
+}
+
+/// The first paragraph after `i` that isn't empty (over at most two empty
+/// ones).
+fn next_filled(paras: &[Paragraph], o: &Outline, i: usize) -> Option<usize> {
+    let mut k = i;
+    for _ in 0..3 {
+        k += 1;
+        let p = paras.get(k)?;
+        if o.roles.get(k) != Some(&Role::Empty) || p.cell.is_some() || detect::is_figure(p) {
+            return Some(k);
+        }
+    }
+    None
+}
+
+/// Whether a table or a picture follows paragraph `i` (over at most two
+/// empty paragraphs).
+pub(crate) fn object_follows(paras: &[Paragraph], i: usize) -> bool {
+    let mut k = i;
+    for _ in 0..3 {
+        k += 1;
+        let Some(p) = paras.get(k) else {
+            return false;
+        };
+        if p.cell.is_some() || detect::is_figure(p) {
+            return true;
+        }
+        if !line_text(p).is_empty() || p.objects().next().is_some() {
+            return false;
+        }
+    }
+    false
+}
+
+/// Paragraph `i` is on the title page (before the first heading) or the
+/// approval page, which keep single spacing.
+fn compact_front(o: &Outline, i: usize) -> bool {
+    let first = o.roles.iter().position(|r| r.heading_level().is_some());
+    if first.is_some_and(|f| i < f) {
+        return true;
+    }
+    let Some(a) = o
+        .roles
+        .iter()
+        .position(|r| *r == Role::Part(PartKind::Approval))
+    else {
+        return false;
+    };
+    let end = (a + 1..o.roles.len())
+        .find(|&k| o.roles[k].heading_level() == Some(1))
+        .unwrap_or(o.roles.len());
+    i > a && i < end && matches!(o.roles[i], Role::Body | Role::Empty)
+}
+
+/// The headers and footers (story indexes, header then footer) the front
+/// matter, the chapters' pages and the chapters' first pages showed before
+/// Apply.
+struct OldHf {
+    front: [Option<usize>; 2],
+    body: [Option<usize>; 2],
+    body_first: [Option<usize>; 2],
+}
+
+impl Document {
+    /// A new header or footer for pages that showed story `old`: a copy of
+    /// it with its page number where `at` says (added, moved, or taken out
+    /// when the number goes on the other side of the page). Content other
+    /// than the number is kept and reported in `kept` once per story; a
+    /// number typed inside other text ("Halaman 3") stays where it is.
+    /// Returns its relationship id.
+    fn number_story(
+        &mut self,
+        kind: HfKind,
+        old: Option<usize>,
+        at: Option<NumberAt>,
+        kept: &mut Vec<KeptHf>,
+        seen: &mut std::collections::HashSet<usize>,
+    ) -> String {
+        let footer = kind == HfKind::Footer;
+        let mut st = self.new_story(kind);
+        let style = if footer { "Footer" } else { "Header" };
+        let mut pp = crate::model::ParaProps::default();
+        if self.styles.get(style).is_some() {
+            pp.style = Some(style.to_owned());
+        }
+        let mut rp = RunProps::default();
+        let mut paras: Vec<Paragraph> = Vec::new();
+        let mut slot = None;
+        let mut in_text = false;
+        if let Some(k) = old {
+            let src = &self.stories[k];
+            if src.locked.is_some() {
+                if seen.insert(k) {
+                    let text: Vec<String> = src
+                        .doc
+                        .paragraphs
+                        .iter()
+                        .map(line_text)
+                        .filter(|t| !t.is_empty())
+                        .collect();
+                    kept.push(KeptHf {
+                        footer,
+                        text: check::quote(&text.join(" / ")),
+                        number_in_text: false,
+                        locked: true,
+                    });
+                }
+                return src.rel_id.clone();
+            }
+            let mut doc = src.doc.clone();
+            doc.clear_history();
+            st.root_tag = src.root_tag.clone();
+            st.rels_from = Some(src.part.clone());
+            for p in &doc.paragraphs {
+                let page = p
+                    .objects()
+                    .any(|(_, o)| page_field(o) == Some(PageField::Page));
+                if page && p.cell.is_none() && line_text(p).is_empty() {
+                    // The number alone on its line: replaced by the
+                    // profile's, in its place and formatting.
+                    if slot.is_none() {
+                        slot = Some(paras.len());
+                        pp = p.props.clone();
+                        pp.extras.remove("sectPr");
+                        if let Some((_, run)) = p.run_ranges().find(|(_, r)| {
+                            r.object.as_ref().and_then(page_field) == Some(PageField::Page)
+                        }) {
+                            rp = run.props.clone();
+                        }
+                    }
+                    continue;
+                }
+                in_text |= page;
+                paras.push(p.clone());
+            }
+            st.doc = doc;
+        }
+        let blank = |p: &Paragraph| {
+            p.cell.is_none() && line_text(p).is_empty() && p.objects().next().is_none()
+        };
+        let text: Vec<String> = paras
+            .iter()
+            .map(line_text)
+            .filter(|t| !t.is_empty())
+            .collect();
+        let has_content = paras.iter().any(|p| !blank(p));
+        if !has_content {
+            paras.clear();
+            slot = None;
+        }
+        if let Some(a) = at.and_then(NumberAt::align)
+            && !in_text
+        {
+            let line = crate::section::hf_line("{PAGE}", &rp, &pp, Some(a));
+            let i = slot.unwrap_or(if footer { paras.len() } else { 0 });
+            paras.insert(i.min(paras.len()), line);
+        }
+        if paras.is_empty() {
+            paras.push(Paragraph {
+                props: pp,
+                ..Paragraph::default()
+            });
+        }
+        st.doc.paragraphs = paras;
+        if has_content
+            && let Some(k) = old
+            && seen.insert(k)
+        {
+            kept.push(KeptHf {
+                footer,
+                text: check::quote(&if text.is_empty() {
+                    "…".to_owned()
+                } else {
+                    text.join(" / ")
+                }),
+                number_in_text: in_text,
+                locked: false,
+            });
+        }
+        let id = st.rel_id.clone();
+        self.stories.push(st);
+        id
     }
 }
 

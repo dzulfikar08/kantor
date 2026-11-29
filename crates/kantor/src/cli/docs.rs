@@ -501,6 +501,11 @@ fn thesis(o: &Opts) -> Outcome {
                     "file": out.display().to_string(), "profile": p.id, "changed": s.changed,
                     "styles": s.styles, "pages": s.pages, "headings": s.headings, "captions": s.captions,
                     "paragraphs": s.paragraphs, "page_numbers": s.page_numbers, "contents": s.contents,
+                    "fitted": s.fitted, "moved": s.moved,
+                    "kept": s.kept.iter().map(|k| serde_json::json!({
+                        "part": if k.footer { "footer" } else { "header" }, "text": k.text,
+                        "number_in_text": k.number_in_text, "locked": k.locked,
+                    })).collect::<Vec<_>>(),
                 })
             );
             Ok(Ok(()))

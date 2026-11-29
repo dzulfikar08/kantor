@@ -158,28 +158,63 @@ impl Workspace {
                     .children(hints),
             )
             .child({
-                let entity = cx.entity().downgrade();
+                // New thesis: Skripsi, Tesis or an English thesis; the
+                // interface language's is the default (the label opens it).
+                let default = if i18n::lang() == i18n::Lang::Id {
+                    "skripsi"
+                } else {
+                    "thesis"
+                };
+                let open = |id: &'static str| {
+                    let entity = cx.entity().downgrade();
+                    move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        let _ = entity.update(cx, |ws, cx| ws.new_thesis(id, window, cx));
+                    }
+                };
+                let chip = |id: &'static str, label: &'static str| {
+                    let on = id == default;
+                    div()
+                        .id(SharedString::from(format!("home-thesis-{id}")))
+                        .px(SPACE_3)
+                        .py(SPACE_1)
+                        .rounded(RADIUS_SM)
+                        .border_1()
+                        .border_color(if on { t.docs } else { t.border })
+                        .text_color(if on { t.fg } else { t.fg_muted })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(t.hover).text_color(t.fg))
+                        .child(i18n::t(label))
+                        .on_click(open(id))
+                };
                 h_flex()
                     .id("home-thesis")
                     .gap(SPACE_3)
                     .px(SPACE_5)
-                    .py(SPACE_3)
+                    .py(SPACE_2)
                     .rounded(RADIUS_MD)
                     .border_1()
                     .border_color(t.border)
-                    .cursor_pointer()
-                    .hover(|s| s.bg(t.hover).border_color(t.border_strong))
                     .text_size(FONT_SMALL)
                     .text_color(t.fg)
                     .child(
-                        gpui_kit::component::Icon::new(gpui_kit::assets::IconName::FileText)
-                            .with_size(ICON_MD)
-                            .text_color(t.docs),
+                        h_flex()
+                            .id("home-thesis-open")
+                            .gap(SPACE_3)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(t.fg_muted))
+                            .child(
+                                gpui_kit::component::Icon::new(
+                                    gpui_kit::assets::IconName::FileText,
+                                )
+                                .with_size(ICON_MD)
+                                .text_color(t.docs),
+                            )
+                            .child(i18n::t("New thesis from the template:"))
+                            .on_click(open(default)),
                     )
-                    .child(i18n::t("New thesis (skripsi, tesis) from the template…"))
-                    .on_click(move |_, window, cx| {
-                        let _ = entity.update(cx, |ws, cx| ws.new_thesis("skripsi", window, cx));
-                    })
+                    .child(chip("skripsi", i18n::tk("Skripsi")))
+                    .child(chip("tesis", i18n::tk("Tesis")))
+                    .child(chip("thesis", i18n::tk("Thesis (English)")))
             })
             .child({
                 let entity = cx.entity().downgrade();
