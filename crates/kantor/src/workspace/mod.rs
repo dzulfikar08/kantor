@@ -527,7 +527,7 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             let built = task.await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                match built.and_then(docs_engine::Document::open_bytes) {
+                match built.and_then(docs_engine::Document::from_template_bytes) {
                     Ok(doc) => {
                         ws.message = SharedString::default();
                         let view = DocView::Docs(

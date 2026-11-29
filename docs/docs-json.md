@@ -59,7 +59,8 @@ The same JSON always gives a byte-identical `.docx`.
 
 Top-level keys:
 
-- `preset`: `report` (default), `proposal` or `letter` (below).
+- `preset`: `report` (default), `proposal`, `letter`, or a thesis format:
+  `skripsi`, `tesis`, `thesis` (below).
 - `accent`: the client's brand colour. Headings, numbers, bullets, links,
   table rules and the first chart series follow it; the preset's tints are
   mixed from it.
@@ -299,6 +300,13 @@ error.
   the title and the company, the footer the current section and
   the page number.
 - `letter`: no cover, no numbering, no header; page numbers from page 2.
+- `skripsi`, `tesis`, `thesis`: the generic thesis formats of
+  [Thesis format](#thesis-format): Times New Roman 12 in black, double
+  spacing (`tesis`: 1.5) with a 1.25 cm first-line indent, A4 with 4 cm
+  top and left and 3 cm bottom and right margins, Heading 1 centred, bold
+  and on a new page (write chapters as `{"h1": "BAB I\nPENDAHULUAN"}`),
+  typed heading numbers (`{"h2": "1.1 Latar Belakang"}`), tables with a
+  grid, and captions numbered per chapter (`labels.chapter`).
 
 Every look keeps to one accent with neutral inks; corners and rules are
 plain. Fonts are Office fonts (Calibri, Cambria) so the file looks the same
@@ -356,6 +364,69 @@ Palette names (anywhere a colour goes): `accent`, `ink`, `muted`, `rule`,
 `cover.logo`, and `labels` in their language (`lang: "id-ID"` does it for
 Indonesian). Keep the preset's structure; change `styles` only where their
 own style guide says so.
+
+## Thesis format
+
+Skripsi, tesis and theses follow their campus's writing guide (*pedoman
+penulisan*). Kantor keeps a guide's rules as a **thesis format profile**:
+paper and margins, font and size, line spacing and first-line indent,
+chapter headings (the word, Roman or Arabic numbers, centred, capitals,
+on a new page), page numbers (the front matter i, ii, iii; each chapter's
+first page and the other pages: where the number goes), captions (labels,
+above tables and below figures, numbered per chapter as Tabel 4.1) and the
+bibliography (style, title, hanging indent). Kantor ships three:
+`skripsi` (Indonesian S1), `tesis` (S2, 1.5 spacing) and `thesis`
+(English). A document keeps the profile it follows in a custom XML part
+that Word leaves alone; the app's Thesis Format… edits a profile and saves,
+imports or exports it as a `.json` file, which is how a campus's rules are
+shared. `kantor docs thesis profile skripsi` prints one to start from.
+
+```sh
+kantor docs thesis new -o skripsi.docx [--profile tesis] [--details me.json]
+kantor docs thesis apply draft.docx -o formatted.docx [--profile kampus.json]
+kantor docs check draft.docx --thesis [skripsi|tesis|thesis|kampus.json] [--json]
+```
+
+`new` writes the template: title page (from `--details`: `title`, `name`,
+`nim`, `program`, `faculty`, `university`, `city`, `year`; placeholders
+such as `[Nama Mahasiswa]` otherwise), approval page, statement of
+originality, preface, abstracts, the table of contents and the lists of
+tables, figures and appendices (fields), BAB I to V with their usual
+subsections, the bibliography (a Zotero bibliography field) and the
+appendices; the front matter numbered i, ii, iii without a number on the
+title page, then each chapter a section of its own numbered 1, 2, 3 from
+BAB I, its first page numbered at the bottom centre and the other pages at
+the top right.
+
+`apply` formats an existing document as the profile says, as one undo step
+in the app: style definitions (Normal, Heading 1 to 4, Caption, the
+contents and bibliography styles; nothing else in `styles.xml` changes),
+page setup, headings recognised from their text when they aren't styled
+("BAB I" and its title on the next line become one centred Heading 1; "1.1
+Latar Belakang" a Heading 2), captions typed by hand numbered with SEQ
+fields, fonts and spacing set by hand in body text, sections and page
+numbers, a table of contents under DAFTAR ISI, and every field updated.
+Applying it again changes nothing.
+
+`check --thesis` reports (codes in `check`, `category`, `args`, and
+whether Kantor can fix it):
+
+| category | checks |
+|---|---|
+| `page` | `page_size`, `margins` |
+| `text` | `font`, `font_size`, `line_spacing`, `first_line`, `alignment` |
+| `headings` | `heading_unstyled` (a heading typed as bold text), `heading_level`, `chapter_new_page`, `chapter_format`, `heading_number` (1.1 then 1.3), `empty_heading` |
+| `captions` | `caption_missing_table`, `caption_missing_figure`, `caption_table_below`, `caption_figure_above`, `caption_typed` (no SEQ field), `caption_number` (Tabel 3.1 in BAB IV), `caption_style`, `not_referenced` |
+| `contents` | `toc_missing`, `list_tables_missing`, `list_figures_missing`, `toc_stale`, `list_stale` |
+| `citations` | `bibliography_missing`, `cite_no_entry` ("Kotler, 2016" with no entry), `entry_not_cited` |
+| `page_numbers` | `numbers_missing`, `numbers_front`, `numbers_restart`, `numbers_chapter_first`, `numbers_body` |
+| `typing` | `double_space`, `decimal_mixed` (3,45 and 2.5 in one text), `placeholder` (template text left) |
+| `general` | `no_profile` |
+
+Citations are matched to the bibliography by the first author's surname
+and the year, whether they are typed ("Sugiyono (2019)", "(Hair et al.,
+2017; Ghozali, 2018)") or Zotero/Mendeley fields. The MCP `docs_check`
+tool takes `thesis` (a profile id or file, or `true`) for the same report.
 
 ## Reading a document
 

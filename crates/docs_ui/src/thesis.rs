@@ -1308,8 +1308,9 @@ impl DocsView {
                             chip(SharedString::from(format!("{id}-{k}")), label, on).on_click(
                                 move |_, _, cx| {
                                     let set = set.clone();
-                                    let _ = v
-                                        .update(cx, |this, cx| this.profile_choice(|p| set(p), cx));
+                                    let _ = v.update(cx, |this, cx| {
+                                        this.profile_choice(|p| (set.as_ref())(p), cx)
+                                    });
                                 },
                             ),
                         );
@@ -1423,7 +1424,8 @@ impl DocsView {
                         (
                             t("Justified").to_owned(),
                             profile.text.justify,
-                            Box::new(|p: &mut Profile| p.text.justify = !p.text.justify),
+                            Box::new(|p: &mut Profile| p.text.justify = !p.text.justify)
+                                as Box<dyn Fn(&mut Profile)>,
                         ),
                     ],
                 );
@@ -1445,7 +1447,7 @@ impl DocsView {
                                     CaptionAt::Above => CaptionAt::Below,
                                     CaptionAt::Below => CaptionAt::Above,
                                 }
-                            }),
+                            }) as Box<dyn Fn(&mut Profile)>,
                         ),
                     ],
                 );

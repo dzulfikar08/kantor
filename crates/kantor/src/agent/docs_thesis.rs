@@ -34,6 +34,11 @@ pub fn look(p: &Profile) -> Value {
     let size = t.size_pt;
     let font = &t.font;
     let pg = &p.page;
+    let chapter = if p.captions.per_chapter {
+        p.headings.chapter_word.clone()
+    } else {
+        String::new()
+    };
     let head_tail = |at: NumberAt| -> (Value, Value) {
         let spec = |a: NumberAt| match a {
             NumberAt::TopLeft | NumberAt::BottomLeft => json!({"left": "{page}"}),
@@ -95,7 +100,7 @@ pub fn look(p: &Profile) -> Value {
             "figure": p.captions.figure, "table": p.captions.table,
             "contents": p.parts.contents, "figures": p.parts.figures, "tables": p.parts.tables,
             "bibliography": p.bibliography.title,
-            "chapter": if p.captions.per_chapter { p.headings.chapter_word.clone() } else { String::new() }
+            "chapter": chapter
         },
         "cover_style": {"kind": "none"},
         "header": front_h,
@@ -262,7 +267,7 @@ pub fn template(p: &Profile, d: &Details) -> Value {
         "Tuliskan abstrak dalam satu paragraf (150 sampai 250 kata): latar belakang, tujuan, metode, hasil, dan kesimpulan",
         "Write the abstract in one paragraph (150 to 250 words): background, aims, method, results and conclusion",
     )));
-    blocks.push(json!({"type": "paragraph", "text": format!("**{}** [kata kunci 1], [kata kunci 2], [kata kunci 3]", w("Kata kunci:", "Keywords:")), "first_line": 0}));
+    blocks.push(json!({"type": "paragraph", "text": w("**Kata kunci:** [kata kunci 1], [kata kunci 2], [kata kunci 3]", "**Keywords:** [keyword 1], [keyword 2], [keyword 3]"), "first_line": 0}));
     if !pp.abstract_en.trim().is_empty() && pp.abstract_en != pp.abstract_local {
         blocks.push(h1(&pp.abstract_en));
         blocks.push(hint("Write the abstract in English"));
@@ -375,7 +380,7 @@ fn capitalised(s: &str) -> String {
 /// The New Thesis template as a `.docx`, with the profile kept in it.
 pub fn build(p: &Profile, d: &Details) -> Result<Vec<u8>> {
     let built = super::docs_author::build(&template(p, d), None)?;
-    let mut doc = docs_engine::Document::open_bytes(built.bytes)?;
+    let mut doc = docs_engine::Document::from_template_bytes(built.bytes)?;
     doc.set_thesis_profile(Some(p.clone()));
     doc.to_docx_bytes()
 }
@@ -469,7 +474,7 @@ mod tests {
                 year: "2026".into(),
             };
             let bytes = build(&p, &d).unwrap();
-            let doc = docs_engine::Document::open_bytes(bytes).unwrap();
+            let doc = docs_engine::Document::from_template_bytes(bytes).unwrap();
             assert_eq!(doc.thesis_profile().as_deref(), Some(&p));
             let issues = thesis::check::check(&doc, &p);
             let bad: Vec<_> = issues

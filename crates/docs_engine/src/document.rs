@@ -684,7 +684,7 @@ impl Document {
 
     /// A new, untitled document from `.docx` bytes (a template): unsaved
     /// changes only once it is edited.
-    pub fn open_bytes(bytes: Vec<u8>) -> anyhow::Result<Self> {
+    pub fn from_template_bytes(bytes: Vec<u8>) -> anyhow::Result<Self> {
         Ok(Self::from_read(docx::read(bytes)?, None))
     }
 
