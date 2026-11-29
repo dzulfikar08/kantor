@@ -190,9 +190,7 @@ pub fn describe(e: &AiError) -> String {
         AiError::InsufficientCredits { .. } if SELLS_CREDITS => {
             i18n::t("Not enough Paparan AI credits. Top up to continue.").to_owned()
         }
-        AiError::InsufficientCredits { .. } => {
-            i18n::t("Not enough Paparan AI credits.").to_owned()
-        }
+        AiError::InsufficientCredits { .. } => i18n::t("Not enough Paparan AI credits.").to_owned(),
         AiError::RateLimited {
             retry_after: Some(s),
             ..
