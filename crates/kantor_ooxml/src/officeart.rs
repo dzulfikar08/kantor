@@ -180,11 +180,17 @@ fn cust_geom_of(s: &S) -> Option<String> {
             (0..n).filter_map(|k| u16_at(b, 6 + k * 2)).collect()
         })
         .unwrap_or_default();
-    // A second try reads LibreOffice's arcs (see below) when the segments
-    // leave vertices over.
+    // Tries, while the segments leave vertices over:
+    // 0. Office's reading: a line of count 0 is one line;
+    // 1. a line of count 0 as no line, as LibreOffice writes them;
+    // 2. that, with the vertices left over by 1 read as LibreOffice's arcs
+    //    (see below), which only LibreOffice writes;
+    // 3. arcs with Office's lines (the vertices left over by 0).
     let mut arcs_left = 0usize;
-    let mut tried = false;
+    let mut try_no = 0;
+    let mut left_over = [0usize; 2];
     let (path, no_fill) = loop {
+        let zero_lines = matches!(try_no, 1 | 2);
         let mut path = String::new();
         let mut it = pts.iter().copied().peekable();
         let mut no_fill = false;
@@ -210,7 +216,8 @@ fn cust_geom_of(s: &S) -> Option<String> {
                 let count = (seg & 0x1FFF) as usize;
                 match kind {
                     0 => {
-                        for _ in 0..count.max(1) {
+                        let count = if zero_lines { count } else { count.max(1) };
+                        for _ in 0..count {
                             let Some(p) = it.next() else { break };
                             // LibreOffice writes its arcs (ODF's arcangleto) as
                             // a "line" with two vertices: the radii, then the
@@ -276,7 +283,8 @@ fn cust_geom_of(s: &S) -> Option<String> {
                         }
                     }
                     3 => path.push_str("<a:close/>"),
-                    4 => break,
+                    // End of a subpath; another may follow.
+                    4 => {}
                     5 => {
                         // Escapes: a code and how many times it repeats.
                         let code = (seg >> 8) & 0x1F;
@@ -353,11 +361,29 @@ fn cust_geom_of(s: &S) -> Option<String> {
         }
         // Vertices the segments don't account for: the path can't be
         // trusted, unless they are LibreOffice's arcs.
-        if tried || segs.is_empty() || rest == 0 {
+        if segs.is_empty() || try_no == 3 {
             return None;
         }
-        tried = true;
-        arcs_left = rest;
+        if try_no < 2 {
+            left_over[try_no] = rest;
+        }
+        try_no += 1;
+        arcs_left = match try_no {
+            2 => left_over[1],
+            3 => left_over[0],
+            _ => 0,
+        };
+        if try_no >= 2 && arcs_left == 0 {
+            // Nothing over to read as arcs: the path can't be followed.
+            if try_no == 3 {
+                return None;
+            }
+            try_no = 3;
+            arcs_left = left_over[0];
+            if arcs_left == 0 {
+                return None;
+            }
+        }
     };
     let fill = if no_fill { " fill=\"none\"" } else { "" };
     // A path that reaches past its geometry box (LibreOffice's ellipses
@@ -526,4 +552,103 @@ pub fn arrowhead(v: u32) -> Option<&'static str> {
         5 => "arrow",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// An `IMsoArray` of 2-byte elements.
+    fn array16(items: &[u16]) -> Vec<u8> {
+        let n = items.len() as u16;
+        let mut out = [n, n, 2]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<_>>();
+        out.extend(items.iter().flat_map(|v| v.to_le_bytes()));
+        out
+    }
+
+    /// An `IMsoArray` of points with 2-byte coordinates (`cbElem` 4).
+    fn points(items: &[(i16, i16)]) -> Vec<u8> {
+        let n = items.len() as u16;
+        let mut out = [n, n, 4]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<_>>();
+        for (x, y) in items {
+            out.extend(x.to_le_bytes());
+            out.extend(y.to_le_bytes());
+        }
+        out
+    }
+
+    fn geom(verts: Vec<u8>, segs: Vec<u8>) -> Option<String> {
+        let props = HashMap::from([(0x142, 100), (0x143, 100)]);
+        let complex = HashMap::from([(0x145, verts), (0x146, segs)]);
+        cust_geom(&props, &complex)
+    }
+
+    #[test]
+    fn subpaths_after_an_end_are_read() {
+        // Two triangles, each ended by msopathEnd (0x8000).
+        let verts = points(&[(0, 0), (50, 0), (0, 50), (60, 60), (100, 60), (60, 100)]);
+        let segs = array16(&[
+            0x4000, 0x0002, 0x6001, 0x8000, 0x4000, 0x0002, 0x6001, 0x8000,
+        ]);
+        let g = geom(verts, segs).expect("a path");
+        assert_eq!(g.matches("<a:moveTo>").count(), 2, "{g}");
+        assert_eq!(g.matches("<a:lnTo>").count(), 4, "{g}");
+    }
+
+    #[test]
+    fn a_line_of_count_zero_is_one_line() {
+        // Office: 0x0000 draws one line.
+        let verts = points(&[(0, 0), (100, 0), (100, 100)]);
+        let segs = array16(&[0x4000, 0x0000, 0x0000, 0x6001, 0x8000]);
+        let g = geom(verts, segs).expect("a path");
+        assert_eq!(g.matches("<a:lnTo>").count(), 2, "{g}");
+    }
+
+    /// LibreOffice's `can` in an .xls (tests/corpus/xls/turned.xls, "Can 90"):
+    /// three subpaths (body, top, outline) with guide-made vertices, its arcs
+    /// as radii-then-angles pairs and a line of count 0 that takes no vertex.
+    #[test]
+    fn libreoffice_can() {
+        let props = HashMap::from([(0x147, 25000)]);
+        let complex = HashMap::from([
+            (
+                0x145,
+                hex(
+                    "1400140008000000000008000080100000800800008011000080120000800f0000800b00008010000080080000801300008014000080000000000800008010000080080000801500008016000080100000800800008017000080180000800f000080080000801000008008000080190000801a00008010000080080000801b0000801c0000800f0000800b00008010000080080000801d0000801e0000800000000008000080",
+                ),
+            ),
+            (
+                0x146,
+                hex(
+                    "1400140002000040010001000100016000ab0080004002000160000000ab00800040020001000100010000aa0080",
+                ),
+            ),
+            (
+                0x156,
+                hex(
+                    "1f001f00080004008a106b0800000100ff7f6b08010001a0010401000004008000000000470100a002040000470106e004044701020406a00304000004040160000406040100012007040100ff7f0060080408040000002009040000000000806b080000080401008a100100020001006b080100020000006b080000000000008a100000000001008a10010002000000b4000000000000004cff0000000000000000000000000000b400000000000000b400000000000000b4000000000000000000000000000000b4000000000000000000000000000000b400000000000000b400000000000000b4000000000000000000000000000000b40000000000",
+                ),
+            ),
+        ]);
+        let g = cust_geom(&props, &complex).expect("the can's path");
+        assert_eq!(g.matches("<a:moveTo>").count(), 3, "{g}");
+        // Seven half ellipses, two Béziers each.
+        assert_eq!(g.matches("<a:cubicBezTo>").count(), 14, "{g}");
+        assert_eq!(g.matches("<a:lnTo>").count(), 3, "{g}");
+        // 4234 wide (the ellipse's 2 × 2117), 1644 + 511 tall.
+        assert!(g.contains("<a:path w=\"4234\" h=\"2155\""), "{g}");
+    }
 }

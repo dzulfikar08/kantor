@@ -510,13 +510,16 @@ impl Skipped {
     }
 }
 
-/// The objects of a sheet from its drawing and `OBJ`s.
+/// The objects of a sheet from its drawing and `OBJ`s. `own_boxes`: the
+/// file anchors turned objects by their own box (LibreOffice's `.xls`),
+/// not by OfficeArt's turned box (Excel's).
 pub(crate) fn sheet_objects(
     drawing: &[u8],
     objs: Vec<RawObj>,
     geometry: &Geometry,
     blips: &[Option<Blip>],
     ctx: &Context,
+    own_boxes: bool,
     skipped: &mut Skipped,
 ) -> Vec<Object> {
     let pairs: Vec<(Shape, RawObj)> = shapes(drawing).into_iter().zip(objs).collect();
@@ -538,6 +541,7 @@ pub(crate) fn sheet_objects(
         children: &children,
         blips,
         ctx,
+        own_boxes,
     };
     let mut out = Vec::new();
     for (i, (shape, obj)) in pairs.iter().enumerate() {
@@ -558,7 +562,12 @@ pub(crate) fn sheet_objects(
             _ => file_rot,
         };
         out.push(Object {
-            anchor: drawingml_anchor(geometry.anchor(&anchor), file_rot, carried, geometry),
+            anchor: drawingml_anchor(
+                geometry.anchor(&anchor),
+                !own_boxes && crate::drawing::officeart_swaps_box(file_rot),
+                carried,
+                geometry,
+            ),
             name: shape.name.clone(),
             descr: shape.descr.clone(),
             hidden: shape.hidden,
@@ -575,6 +584,8 @@ struct Build<'a> {
     children: &'a [Vec<usize>],
     blips: &'a [Option<Blip>],
     ctx: &'a Context<'a>,
+    /// See [`sheet_objects`].
+    own_boxes: bool,
 }
 
 impl Build<'_> {
@@ -613,7 +624,7 @@ impl Build<'_> {
             let mut members = Vec::new();
             for &c in &self.children[i] {
                 let (cs, _) = &self.pairs[c];
-                let Some(rect) = cs.child.map(|r| child_rect(r, cs)) else {
+                let Some(rect) = cs.child.map(|r| child_rect(r, cs, self.own_boxes)) else {
                     skipped.shapes += 1;
                     continue;
                 };
@@ -683,13 +694,14 @@ impl Build<'_> {
 }
 
 /// A sheet object's anchor as DrawingML has it. OfficeArt anchors an
-/// object turned by `file_rot` (60 000ths) from 45° up to 135° (or 225° up
-/// to 315°) by its box turned a quarter; DrawingML, which the object is
-/// written as, more than 45° and less than 135° by the turn it `carried`
-/// into the drawing. Where the two differ (exactly 45° and 225°, or an
-/// object written without its turn), the box is turned back.
-fn drawingml_anchor(anchor: Anchor, file_rot: i32, carried: i32, g: &Geometry) -> Anchor {
-    if crate::drawing::officeart_swaps_box(file_rot) == crate::drawing::swaps_box(carried) {
+/// object turned from 45° up to 135° (or 225° up to 315°) by its box turned
+/// a quarter (`file_swaps`; LibreOffice's `.xls` never does); DrawingML,
+/// which the object is written as, more than 45° and less than 135° by the
+/// turn it `carried` into the drawing. Where the two differ (exactly 45°
+/// and 225°, an object written without its turn, LibreOffice's), the box
+/// is turned.
+fn drawingml_anchor(anchor: Anchor, file_swaps: bool, carried: i32, g: &Geometry) -> Anchor {
+    if file_swaps == crate::drawing::swaps_box(carried) {
         return anchor;
     }
     anchor.with_rect(crate::drawing::quarter_turned(anchor.rect(g)), g)
@@ -698,16 +710,11 @@ fn drawingml_anchor(anchor: Anchor, file_rot: i32, carried: i32, g: &Geometry) -
 /// A child anchor (left, top, right, bottom) as `[x, y, w, h]`. OfficeArt
 /// stores a shape turned by 45° to 135° (or 225° to 315°) by the box it
 /// covers turned, DrawingML by its own box: the sides swap about the
-/// centre.
-fn child_rect(r: [i32; 4], shape: &Shape) -> [i64; 4] {
+/// centre. `own_boxes`: the file stores its own box (LibreOffice's).
+fn child_rect(r: [i32; 4], shape: &Shape, own_boxes: bool) -> [i64; 4] {
     let [l, t, rr, b] = r.map(i64::from);
     let (w, h) = ((rr - l).max(0), (b - t).max(0));
-    let rot = shape
-        .props
-        .get(&0x04)
-        .map_or(0.0, |&v| f64::from(v as i32) / 65536.0)
-        .rem_euclid(360.0);
-    if (45.0..135.0).contains(&rot) || (225.0..315.0).contains(&rot) {
+    if !own_boxes && crate::drawing::officeart_swaps_box(shape.turn().rot) {
         let (cx, cy) = (l + w / 2, t + h / 2);
         [cx - h / 2, cy - w / 2, h, w]
     } else {
@@ -2645,7 +2652,8 @@ mod tests {
         }
         .with_rect(tall, &g);
         let rect = |rot_deg: i32, carried_deg: i32| {
-            drawingml_anchor(anchor, rot_deg * 60_000, carried_deg * 60_000, &g).rect(&g)
+            let file_swaps = crate::drawing::officeart_swaps_box(rot_deg * 60_000);
+            drawingml_anchor(anchor, file_swaps, carried_deg * 60_000, &g).rect(&g)
         };
         let close = |a: [f64; 4], b: [f64; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.5);
         let wide = [24.0, 140.0, 160.0, 80.0];
@@ -2661,6 +2669,133 @@ mod tests {
         assert!(close(rect(90, 0), wide), "{:?}", rect(90, 0));
         // 135° and 315°: neither rule swaps.
         assert!(close(rect(135, 135), tall));
+        // LibreOffice's own box of a shape turned 90° becomes the turned
+        // box; at 30° it stays.
+        let lo = |deg: i32| drawingml_anchor(anchor, false, deg * 60_000, &g).rect(&g);
+        assert!(close(lo(90), wide), "{:?}", lo(90));
+        assert!(close(lo(30), tall), "{:?}", lo(30));
+    }
+
+    /// An OfficeArt record: version and instance, type, body.
+    fn record(ver: u16, inst: u16, typ: u16, body: &[u8]) -> Vec<u8> {
+        let mut out = (ver | inst << 4).to_le_bytes().to_vec();
+        out.extend(typ.to_le_bytes());
+        out.extend((body.len() as u32).to_le_bytes());
+        out.extend(body);
+        out
+    }
+
+    fn container(typ: u16, parts: &[Vec<u8>]) -> Vec<u8> {
+        record(0xF, 0, typ, &parts.concat())
+    }
+
+    /// A sheet's drawing with one group turned 90° (OfficeArt: its anchor
+    /// is its box turned, 2 columns × 8 rows from B2) holding a rectangle
+    /// that fills it.
+    fn turned_group_drawing() -> Vec<u8> {
+        let fsp = |typ: u16, flags: u32| {
+            record(
+                2,
+                typ,
+                0xF00A,
+                &[1024u32.to_le_bytes(), flags.to_le_bytes()].concat(),
+            )
+        };
+        let rect4 = |r: [i32; 4]| r.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        // rotation (0x0004) = 90° in 16.16 fixed point.
+        let rot = record(
+            3,
+            1,
+            0xF00B,
+            &[&4u16.to_le_bytes()[..], &(90u32 << 16).to_le_bytes()].concat(),
+        );
+        // Columns 1..3, rows 1..9, no offsets (flags 2: move, don't size).
+        let anchor: Vec<u8> = [2u16, 1, 0, 1, 0, 3, 0, 9, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let patriarch = container(
+            0xF004,
+            &[record(1, 0, 0xF009, &rect4([0, 0, 0, 0])), fsp(0, 0x5)],
+        );
+        let group = container(
+            0xF004,
+            &[
+                record(1, 0, 0xF009, &rect4([0, 0, 1000, 500])),
+                fsp(0, 0x201),
+                rot,
+                record(0, 0, 0xF010, &anchor),
+                record(0, 0, 0xF011, &[]),
+            ],
+        );
+        let member = container(
+            0xF004,
+            &[
+                fsp(1, 0x202),
+                record(0, 0, 0xF00F, &rect4([0, 0, 1000, 500])),
+                record(0, 0, 0xF011, &[]),
+            ],
+        );
+        let groups = container(0xF003, &[group, member]);
+        container(0xF002, &[container(0xF003, &[patriarch, groups])])
+    }
+
+    #[test]
+    fn turned_groups_keep_their_turn() {
+        let sheets = ["Sheet1".to_owned()];
+        let ctx = Context {
+            base: (0, 0),
+            sheets: &sheets,
+            xti: &[],
+            own_book: &[],
+            names: &[],
+            formats: &[],
+        };
+        let g = Geometry::default();
+        let objs = || {
+            vec![
+                RawObj {
+                    ot: Some(0x00),
+                    chart: None,
+                    text: None,
+                },
+                RawObj {
+                    ot: Some(0x02),
+                    chart: None,
+                    text: None,
+                },
+            ]
+        };
+        let drawing = turned_group_drawing();
+        let mut skipped = Skipped::default();
+        let objects = sheet_objects(&drawing, objs(), &g, &[], &ctx, false, &mut skipped);
+        assert_eq!(objects.len(), 1);
+        let ObjectKind::Group { turn, members, .. } = &objects[0].kind else {
+            panic!("a group")
+        };
+        assert_eq!(turn.rot, 5_400_000);
+        assert_eq!(members.len(), 1);
+        // Excel's turned box is DrawingML's too: the anchor stays 128 × 160.
+        let r = objects[0].anchor.rect(&g);
+        assert!(
+            (r[2] - 128.0).abs() < 0.5 && (r[3] - 160.0).abs() < 0.5,
+            "{r:?}"
+        );
+        // Written with its turn on the group's own transform.
+        let part = Parts::default().drawing(&objects, &[], &|_: &str| None);
+        assert!(
+            part.xml.contains("<xdr:grpSpPr><a:xfrm rot=\"5400000\">"),
+            "{}",
+            part.xml
+        );
+        // The same records from LibreOffice (own boxes): the anchor is
+        // turned into DrawingML's.
+        let objects = sheet_objects(&drawing, objs(), &g, &[], &ctx, true, &mut skipped);
+        let r = objects[0].anchor.rect(&g);
+        assert!(
+            (r[2] - 160.0).abs() < 0.5 && (r[3] - 128.0).abs() < 0.5,
+            "{r:?}"
+        );
     }
 
     #[test]
