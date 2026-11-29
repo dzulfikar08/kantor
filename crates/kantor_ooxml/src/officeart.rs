@@ -189,11 +189,14 @@ fn cust_geom_of(s: &S) -> Option<String> {
     let mut arcs_left = 0usize;
     let mut try_no = 0;
     let mut left_over = [0usize; 2];
-    let (path, no_fill) = loop {
+    // Subpaths (each ended by msopathEnd): their path, no fill, no line.
+    let subpaths = loop {
         let zero_lines = matches!(try_no, 1 | 2);
+        let mut subpaths: Vec<(String, bool, bool)> = Vec::new();
         let mut path = String::new();
         let mut it = pts.iter().copied().peekable();
         let mut no_fill = false;
+        let mut no_stroke = false;
         let mut cur = (0i64, 0i64);
         let cubic = |path: &mut String, a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
             let r = |p: (f64, f64)| (p.0.round() as i64, p.1.round() as i64);
@@ -283,8 +286,14 @@ fn cust_geom_of(s: &S) -> Option<String> {
                         }
                     }
                     3 => path.push_str("<a:close/>"),
-                    // End of a subpath; another may follow.
-                    4 => {}
+                    // End of a subpath; another may follow, filled and
+                    // stroked its own way.
+                    4 => {
+                        if !path.is_empty() {
+                            subpaths.push((std::mem::take(&mut path), no_fill, no_stroke));
+                        }
+                        (no_fill, no_stroke) = (false, false);
+                    }
                     5 => {
                         // Escapes: a code and how many times it repeats.
                         let code = (seg >> 8) & 0x1F;
@@ -341,9 +350,10 @@ fn cust_geom_of(s: &S) -> Option<String> {
                                 }
                             }
                             0xA => no_fill = true,
-                            // NoLine, AutoLine, AutoCurve, CornerLine and the
-                            // like change no geometry.
-                            0xB..=0x14 => {}
+                            0xB => no_stroke = true,
+                            // AutoLine, AutoCurve, CornerLine and the like
+                            // change no geometry.
+                            0xC..=0x14 => {}
                             _ => {
                                 for _ in 0..n {
                                     it.next();
@@ -356,8 +366,15 @@ fn cust_geom_of(s: &S) -> Option<String> {
             }
         }
         let rest = it.count();
-        if path.starts_with("<a:moveTo>") && (segs.is_empty() || rest == 0) {
-            break (path, no_fill);
+        if !path.is_empty() {
+            subpaths.push((path, no_fill, no_stroke));
+        }
+        // Every vertex used, and every vertex left over read as an arc.
+        if !subpaths.is_empty()
+            && subpaths.iter().all(|(p, ..)| p.starts_with("<a:moveTo>"))
+            && (segs.is_empty() || (rest == 0 && arcs_left == 0))
+        {
+            break subpaths;
         }
         // Vertices the segments don't account for: the path can't be
         // trusted, unless they are LibreOffice's arcs.
@@ -385,19 +402,29 @@ fn cust_geom_of(s: &S) -> Option<String> {
             }
         }
     };
-    let fill = if no_fill { " fill=\"none\"" } else { "" };
     // A path that reaches past its geometry box (LibreOffice's ellipses
     // are written at twice their box) is fitted by its own extent.
     let (mut w, mut h) = (right - left, bottom - top);
-    for part in path.split("<a:pt x=\"").skip(1) {
+    for part in subpaths
+        .iter()
+        .flat_map(|(p, ..)| p.split("<a:pt x=\"").skip(1))
+    {
         let mut nums = part.split('"').filter_map(|v| v.parse::<i64>().ok());
         if let (Some(x), Some(y)) = (nums.next(), nums.next()) {
             w = w.max(x);
             h = h.max(y);
         }
     }
+    let paths: String = subpaths
+        .iter()
+        .map(|(path, no_fill, no_stroke)| {
+            let fill = if *no_fill { " fill=\"none\"" } else { "" };
+            let stroke = if *no_stroke { " stroke=\"0\"" } else { "" };
+            format!("<a:path w=\"{w}\" h=\"{h}\"{fill}{stroke}>{path}</a:path>")
+        })
+        .collect();
     Some(format!(
-        "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"{w}\" h=\"{h}\"{fill}>{path}</a:path></a:pathLst></a:custGeom>"
+        "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst>{paths}</a:pathLst></a:custGeom>"
     ))
 }
 
@@ -622,7 +649,14 @@ mod tests {
     /// as radii-then-angles pairs and a line of count 0 that takes no vertex.
     #[test]
     fn libreoffice_can() {
-        let props = HashMap::from([(0x147, 25000)]);
+        // The geometry box is empty: the path's extent is its box.
+        let props = HashMap::from([
+            (0x140, 0),
+            (0x141, 0),
+            (0x142, 0),
+            (0x143, 0),
+            (0x147, 25000),
+        ]);
         let complex = HashMap::from([
             (
                 0x145,
@@ -648,7 +682,12 @@ mod tests {
         // Seven half ellipses, two Béziers each.
         assert_eq!(g.matches("<a:cubicBezTo>").count(), 14, "{g}");
         assert_eq!(g.matches("<a:lnTo>").count(), 3, "{g}");
-        // 4234 wide (the ellipse's 2 × 2117), 1644 + 511 tall.
-        assert!(g.contains("<a:path w=\"4234\" h=\"2155\""), "{g}");
+        // Three paths 4234 wide (the ellipse's 2 × 2117), 1644 + 511 tall:
+        // the body filled without a line, the top too, the outline lined
+        // without a fill.
+        assert_eq!(g.matches("<a:path w=\"4234\" h=\"2155\"").count(), 3, "{g}");
+        assert_eq!(g.matches(" stroke=\"0\"").count(), 2, "{g}");
+        assert_eq!(g.matches(" fill=\"none\"").count(), 1, "{g}");
+        assert!(g.contains("fill=\"none\">"), "{g}");
     }
 }
