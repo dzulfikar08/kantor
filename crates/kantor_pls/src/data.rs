@@ -14,6 +14,9 @@ pub struct Data {
     rows: usize,
     /// Row-major values.
     values: Vec<f64>,
+    /// Column → the labels of a text column read as categories (the value
+    /// k stands for `labels[k - 1]`).
+    levels: std::collections::BTreeMap<usize, Vec<String>>,
 }
 
 /// How rows with missing values are treated (SmartPLS's options).
@@ -48,6 +51,7 @@ impl Data {
             names,
             rows: rows.len(),
             values,
+            levels: Default::default(),
         })
     }
 
@@ -94,6 +98,34 @@ impl Data {
 
     pub fn column_values(&self, col: usize) -> Vec<f64> {
         (0..self.rows).map(|r| self.get(r, col)).collect()
+    }
+
+    /// Say that column `col` holds categories coded 1, 2, … for `labels`
+    /// (a text column such as a group: "Pria", "Wanita").
+    pub fn set_levels(&mut self, col: usize, labels: Vec<String>) {
+        self.levels.insert(col, labels);
+    }
+
+    /// The categories' labels of column `col`, if it was text.
+    pub fn levels(&self, col: usize) -> Option<&[String]> {
+        self.levels.get(&col).map(Vec::as_slice)
+    }
+
+    /// How a value of column `col` is shown: its category's label, else
+    /// the number (without ".0").
+    pub fn label(&self, col: usize, value: f64) -> String {
+        if let Some(l) = self.levels.get(&col)
+            && value.fract() == 0.0
+            && value >= 1.0
+            && let Some(s) = l.get(value as usize - 1)
+        {
+            return s.clone();
+        }
+        if value.fract() == 0.0 && value.abs() < 1e15 {
+            format!("{}", value as i64)
+        } else {
+            format!("{value}")
+        }
     }
 
     /// Treat `code` (e.g. -99) as missing.

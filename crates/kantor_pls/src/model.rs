@@ -96,16 +96,56 @@ pub enum WeightMode {
     ModeB,
 }
 
-/// How a higher-order construct is estimated (reserved: not estimated yet).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// How a higher-order construct is estimated (docs/decisions/0014).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HigherOrder {
     /// The lower-order constructs' indicators repeated on the higher-order
-    /// construct.
+    /// construct, in one model (Lohmöller 1989; Becker et al. 2012).
+    #[default]
     RepeatedIndicators,
-    /// Stage one's lower-order construct scores become the higher-order
-    /// construct's indicators.
+    /// Embedded two-stage: stage one is the repeated-indicators model; its
+    /// lower-order construct scores become the higher-order construct's
+    /// indicators in stage two (Ringle et al. 2012; Sarstedt et al. 2019).
+    #[serde(alias = "embedded_two_stage", alias = "embedded")]
     TwoStage,
+    /// Disjoint two-stage: stage one links the lower-order constructs to
+    /// the higher-order construct's neighbours directly (Becker et al. 2012;
+    /// seminr's approach); stage two as embedded.
+    #[serde(alias = "disjoint")]
+    DisjointTwoStage,
+}
+
+impl HigherOrder {
+    /// Stage one's scores become indicators (not repeated indicators).
+    pub fn two_stage(self) -> bool {
+        self != HigherOrder::RepeatedIndicators
+    }
+}
+
+/// How an interaction term (moderation) is formed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InteractionMethod {
+    /// The product of the predictor's and the moderator's construct scores
+    /// from the model without interaction terms (SmartPLS 4's default).
+    #[default]
+    TwoStage,
+    /// Every product of the predictor's and the moderator's standardized
+    /// indicators measures the interaction term (Chin et al. 2003).
+    ProductIndicator,
+}
+
+/// An interaction term: the construct `of[0] × of[1]`, the predictor
+/// times the moderator. Its paths go to the constructs whose path from the
+/// predictor is moderated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interaction {
+    /// `[predictor, moderator]`.
+    pub of: [String; 2],
+    #[serde(default)]
+    pub method: InteractionMethod,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -120,12 +160,17 @@ pub struct Construct {
     /// Default: Mode A for reflective, Mode B for composite constructs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weights: Option<WeightMode>,
-    /// Lower-order constructs of a higher-order construct (a later phase:
-    /// `estimate` refuses models with them).
+    /// Lower-order constructs of a higher-order construct (which then has
+    /// no indicators of its own).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dimensions: Vec<String>,
+    /// How the higher-order construct is estimated (repeated indicators
+    /// unless given).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub higher_order: Option<HigherOrder>,
+    /// An interaction term (no indicators of its own).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<Interaction>,
 }
 
 impl Construct {
@@ -145,6 +190,38 @@ impl Construct {
             weights: Some(weights),
             ..Default::default()
         }
+    }
+
+    /// A higher-order construct of `dimensions`.
+    pub fn higher_order(name: &str, dimensions: &[&str], how: HigherOrder) -> Self {
+        Self {
+            name: name.to_owned(),
+            dimensions: dimensions.iter().map(|s| (*s).to_owned()).collect(),
+            higher_order: Some(how),
+            ..Default::default()
+        }
+    }
+
+    /// The interaction term `predictor × moderator`.
+    pub fn interaction(
+        name: &str,
+        predictor: &str,
+        moderator: &str,
+        how: InteractionMethod,
+    ) -> Self {
+        Self {
+            name: name.to_owned(),
+            interaction: Some(Interaction {
+                of: [predictor.to_owned(), moderator.to_owned()],
+                method: how,
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A higher-order construct (it has dimensions).
+    pub fn is_higher_order(&self) -> bool {
+        !self.dimensions.is_empty() || self.higher_order.is_some()
     }
 
     pub fn weight_mode(&self) -> WeightMode {
@@ -300,6 +377,96 @@ pub struct Options {
     /// `None`: no bootstrap.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bootstrap: Option<Bootstrap>,
+    /// PLSpredict (out-of-sample prediction); `None`: not run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub predict: Option<Predict>,
+    /// Importance-performance map analysis; `None`: not run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ipma: Option<Ipma>,
+    /// Multigroup analysis (and MICOM); `None`: not run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mga: Option<Mga>,
+}
+
+/// Which constructs predict an endogenous construct in PLSpredict.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PredictApproach {
+    /// From the exogenous constructs through the whole model (Shmueli et
+    /// al. 2016; SmartPLS).
+    #[default]
+    Earliest,
+    /// From the construct's direct antecedents (Danks 2021).
+    Direct,
+}
+
+/// PLSpredict settings (Shmueli et al. 2016, 2019).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Predict {
+    /// k of the k-fold cross-validation (10); 0 or at least the number of
+    /// cases: leave one out.
+    pub folds: usize,
+    /// Repetitions of the random split into folds (10), averaged.
+    pub repetitions: usize,
+    pub seed: u64,
+    pub approach: PredictApproach,
+}
+
+impl Default for Predict {
+    fn default() -> Self {
+        Self {
+            folds: 10,
+            repetitions: 10,
+            seed: 1,
+            approach: PredictApproach::Earliest,
+        }
+    }
+}
+
+/// Importance-performance map analysis settings (Ringle & Sarstedt 2016).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ipma {
+    /// The target construct.
+    pub target: String,
+    /// The answer scale `[min, max]` (e.g. `[1, 5]`) that 0 and 100 stand
+    /// for; each indicator's observed minimum and maximum when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<[f64; 2]>,
+}
+
+/// Multigroup analysis settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Mga {
+    /// The data column that says which group a case is in (numbers, or
+    /// text read as categories).
+    pub group: String,
+    /// The groups to compare (values or labels); every group when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
+    /// Permutations for the permutation test and MICOM (1000).
+    pub permutations: usize,
+    /// Bootstrap subsamples per group for PLS-MGA and the parametric tests
+    /// (1000).
+    pub bootstrap: usize,
+    pub seed: u64,
+    /// Run MICOM steps 1 to 3 (measurement invariance).
+    pub micom: bool,
+}
+
+impl Default for Mga {
+    fn default() -> Self {
+        Self {
+            group: String::new(),
+            groups: Vec::new(),
+            permutations: 1000,
+            bootstrap: 1000,
+            seed: 1,
+            micom: true,
+        }
+    }
 }
 
 impl Default for Options {
@@ -312,6 +479,9 @@ impl Default for Options {
             missing: Missing::Listwise,
             missing_value: None,
             bootstrap: None,
+            predict: None,
+            ipma: None,
+            mga: None,
         }
     }
 }

@@ -5,6 +5,7 @@
 //! Subsample `b` draws from its own ChaCha8 stream (seed, stream `b`), so
 //! results are the same on any number of threads.
 
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rand_chacha::ChaCha8Rng;
@@ -16,7 +17,56 @@ use crate::data::Moments;
 use crate::dist::{normal_cdf, normal_quantile, t_two_tailed};
 use crate::linalg::Mat;
 use crate::model::{Bootstrap, Measurement, Options, SignChanges};
+use crate::plan::Pipeline;
 use crate::spec::Spec;
+
+/// Where the model's indicators come from for a weighting of the rows.
+pub(crate) enum Source<'a> {
+    /// The prepared data (n × p, centred, the spec's order).
+    Fixed(&'a [f64]),
+    /// Built again for each weighting (interaction terms, two-stage
+    /// higher-order constructs): `cols[i]` is the pipeline column of the
+    /// spec's indicator i.
+    Derived {
+        pipe: &'a Pipeline,
+        cols: &'a [usize],
+    },
+}
+
+impl Source<'_> {
+    pub fn n(&self, p: usize) -> usize {
+        match self {
+            Source::Fixed(x) => x.len() / p.max(1),
+            Source::Derived { pipe, .. } => pipe.n,
+        }
+    }
+
+    /// The indicators (n × p, row-major) with row r counted `counts[r]`
+    /// times.
+    pub fn rows(&self, p: usize, counts: Option<&[u32]>) -> Option<Cow<'_, [f64]>> {
+        match self {
+            Source::Fixed(x) => Some(Cow::Borrowed(x)),
+            Source::Derived { pipe, cols } => {
+                let aug = pipe.build(counts)?;
+                let m = pipe.names.len();
+                let n = pipe.n;
+                let mut x = vec![0.0; n * p];
+                for r in 0..n {
+                    for (i, &c) in cols.iter().enumerate() {
+                        x[r * p + i] = aug[r * m + c];
+                    }
+                }
+                Some(Cow::Owned(x))
+            }
+        }
+    }
+
+    /// The correlation matrix of the rows counted `counts` times.
+    pub fn corr(&self, p: usize, counts: &[u32]) -> Option<Mat> {
+        let x = self.rows(p, Some(counts))?;
+        Moments::of(&x, p, Some(counts)).correlation(p)
+    }
+}
 
 /// What a bootstrap statistic is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +146,7 @@ fn signed(k: &Key) -> bool {
 }
 
 /// A uniform index below `n` (Lemire's unbiased multiply-and-reject).
-fn below(rng: &mut ChaCha8Rng, n: usize) -> usize {
+pub(crate) fn below(rng: &mut ChaCha8Rng, n: usize) -> usize {
     let n64 = n as u64;
     let threshold = n64.wrapping_neg() % n64;
     loop {
@@ -143,13 +193,13 @@ fn run_one(
 }
 
 #[cfg(feature = "parallel")]
-fn map_range<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+pub(crate) fn map_range<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
     use rayon::prelude::*;
     (0..n).into_par_iter().map(f).collect()
 }
 
 #[cfg(not(feature = "parallel"))]
-fn map_range<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+pub(crate) fn map_range<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
     (0..n).map(f).collect()
 }
 
@@ -185,12 +235,12 @@ impl Progress {
         )
     }
 
-    fn start(&self, total: usize) {
+    pub(crate) fn start(&self, total: usize) {
         self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
 
-    fn step(&self) {
+    pub(crate) fn step(&self) {
         self.done.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -256,7 +306,7 @@ fn opt(x: f64) -> Option<f64> {
 }
 
 /// R's quantile type 7 of sorted values.
-fn quantile(sorted: &[f64], q: f64) -> f64 {
+pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
     if sorted.is_empty() || !q.is_finite() {
         return f64::NAN;
     }
@@ -266,9 +316,9 @@ fn quantile(sorted: &[f64], q: f64) -> f64 {
     sorted[lo] + (h - lo as f64) * (sorted[hi] - sorted[lo])
 }
 
-/// Bootstrap `x` (the model's indicators, centred, n × p row-major).
+/// Bootstrap the model's indicators from `src`.
 pub(crate) fn run(
-    x: &[f64],
+    src: &Source,
     spec: &Spec,
     opts: &Options,
     boot: &Bootstrap,
@@ -277,7 +327,7 @@ pub(crate) fn run(
     progress: Option<&Progress>,
 ) -> Result<BootstrapResults, crate::Error> {
     let p = spec.p();
-    let n = x.len() / p;
+    let n = src.n(p);
     if let Some(pr) = progress {
         pr.start(boot.samples + if boot.bca { n } else { 0 });
     }
@@ -302,7 +352,7 @@ pub(crate) fn run(
         for _ in 0..n {
             counts[below(&mut rng, n)] += 1;
         }
-        let sb = Moments::of(x, p, Some(&counts)).correlation(p)?;
+        let sb = src.corr(p, &counts)?;
         let c = run_one(&sb, spec, opts, original, signs)?;
         let mut v = values(&keys, &sb, spec, &c);
         if v.iter()
@@ -331,13 +381,23 @@ pub(crate) fn run(
     let ok: Vec<&Vec<f64>> = runs.iter().flatten().map(|r| &r.0).collect();
     // Jackknife (leave one row out) for the BCa acceleration.
     let jack: Option<Vec<Vec<f64>>> = boot.bca.then(|| {
-        let full = Moments::of(x, p, None);
+        let full = match src {
+            Source::Fixed(x) => Some((Moments::of(x, p, None), *x)),
+            Source::Derived { .. } => None,
+        };
         let rows: Vec<Option<Vec<f64>>> = map_range(n, |i| {
             if stopped() {
                 return None;
             }
             let _done = Tick(&tick);
-            let sj = full.without(x, p, i).correlation(p)?;
+            let sj = match &full {
+                Some((m, x)) => m.without(x, p, i).correlation(p)?,
+                None => {
+                    let mut counts = vec![1u32; n];
+                    counts[i] = 0;
+                    src.corr(p, &counts)?
+                }
+            };
             let c = run_one(&sj, spec, opts, original, SignChanges::Construct)?;
             Some(values(&keys, &sj, spec, &c))
         });
@@ -472,7 +532,7 @@ pub(crate) fn run(
 
 /// Counts one estimation as done when dropped (whichever way the closure
 /// returns).
-struct Tick<'a, F: Fn()>(&'a F);
+pub(crate) struct Tick<'a, F: Fn()>(pub(crate) &'a F);
 
 impl<F: Fn()> Drop for Tick<'_, F> {
     fn drop(&mut self) {

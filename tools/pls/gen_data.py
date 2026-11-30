@@ -20,6 +20,12 @@ Datasets:
                cells (for mean replacement).
   many         12 constructs, 3-4 indicators each, a layered network;
                n = 500, 1-7.
+  moderation   X -> Y moderated by M (Y = 0.45 X + 0.2 M - 0.25 X*M +
+               noise), a group column G (1, 2) whose groups differ in
+               X -> Y; n = 300, 1-5 (round 2: moderation, MGA, MICOM).
+  hoc          a higher-order construct H of three dimensions A, B, C,
+               X -> H -> Y; n = 250, 1-7 (round 2: higher-order
+               constructs, IPMA, PLSpredict).
 """
 
 import math
@@ -150,8 +156,51 @@ def many():
     write("many", draw(spec, 500, 1212, (1, 7)))
 
 
+def items(name, loadings, lat, lo, hi, rng, row):
+    for i, l in enumerate(loadings, 1):
+        x = l * lat + math.sqrt(max(0.05, 1 - l * l)) * rng.gauss(0, 1)
+        row[f"{name}_{i}"] = likert(x, lo, hi, rng)
+
+
+def moderation():
+    rng = random.Random(30061)
+    rows = []
+    for k in range(300):
+        g = 1 if k % 5 < 3 else 2
+        x = rng.gauss(0, 1)
+        m = 0.3 * x + math.sqrt(1 - 0.09) * rng.gauss(0, 1)
+        bx = 0.55 if g == 1 else 0.2
+        y = bx * x + 0.2 * m - 0.25 * x * m + 0.75 * rng.gauss(0, 1)
+        row = {}
+        items("X", [0.82, 0.78, 0.74, 0.7], x, 1, 5, rng, row)
+        items("M", [0.8, 0.76, 0.72], m, 1, 5, rng, row)
+        items("Y", [0.84, 0.8, 0.77, 0.7], y / 1.1, 1, 5, rng, row)
+        row["G"] = g
+        rows.append(row)
+    write("moderation", rows)
+
+
+def hoc():
+    rng = random.Random(25012)
+    rows = []
+    for _ in range(250):
+        x = rng.gauss(0, 1)
+        h = 0.5 * x + math.sqrt(0.75) * rng.gauss(0, 1)
+        row = {}
+        items("X", [0.8, 0.77, 0.73], x, 1, 7, rng, row)
+        for name, l, ls in [("A", 0.75, [0.82, 0.8, 0.71]), ("B", 0.82, [0.85, 0.78, 0.76]), ("C", 0.68, [0.79, 0.74, 0.8, 0.7])]:
+            d = l * h + math.sqrt(1 - l * l) * rng.gauss(0, 1)
+            items(name, ls, d, 1, 7, rng, row)
+        y = 0.6 * h + 0.8 * rng.gauss(0, 1)
+        items("Y", [0.86, 0.83, 0.79], y, 1, 7, rng, row)
+        rows.append(row)
+    write("hoc", rows)
+
+
 if __name__ == "__main__":
     ecsi()
     corp()
     mediation()
     many()
+    moderation()
+    hoc()

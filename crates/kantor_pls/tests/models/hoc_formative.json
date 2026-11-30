@@ -1,0 +1,65 @@
+{
+ "constructs": [
+  {
+   "name": "X",
+   "indicators": [
+    "X_1",
+    "X_2",
+    "X_3"
+   ]
+  },
+  {
+   "name": "A",
+   "indicators": [
+    "A_1",
+    "A_2",
+    "A_3"
+   ]
+  },
+  {
+   "name": "B",
+   "indicators": [
+    "B_1",
+    "B_2",
+    "B_3"
+   ]
+  },
+  {
+   "name": "C",
+   "indicators": [
+    "C_1",
+    "C_2",
+    "C_3",
+    "C_4"
+   ]
+  },
+  {
+   "name": "H",
+   "dimensions": [
+    "A",
+    "B",
+    "C"
+   ],
+   "higher_order": "two_stage",
+   "type": "composite"
+  },
+  {
+   "name": "Y",
+   "indicators": [
+    "Y_1",
+    "Y_2",
+    "Y_3"
+   ]
+  }
+ ],
+ "paths": [
+  [
+   "X",
+   "H"
+  ],
+  [
+   "H",
+   "Y"
+  ]
+ ]
+}
