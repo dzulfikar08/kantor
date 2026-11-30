@@ -293,10 +293,10 @@ impl QualView {
         let page_bounds = self.page_viewport.clone();
         let area_bounds = self.viewport.clone();
         let entity = cx.entity().downgrade();
-        let canvas = canvas(
+        let page_canvas = canvas(
             move |bounds, _, _| page_bounds.set(bounds),
             move |bounds, _, window, cx| {
-                window.paint_quad(fill(bounds, paper));
+                window.paint_quad(gpui_kit::fill(bounds, paper));
                 if let Some(img) = &image {
                     let _ = window.paint_image(
                         bounds,
@@ -319,7 +319,10 @@ impl QualView {
                 let ts = window.text_system().clone();
                 for (r, color, name, active) in &labels {
                     let b = at(r);
-                    window.paint_quad(fill(b, color.opacity(if *active { 0.28 } else { 0.16 })));
+                    window.paint_quad(gpui_kit::fill(
+                        b,
+                        color.opacity(if *active { 0.28 } else { 0.16 }),
+                    ));
                     window.paint_quad(
                         outline(b, *color, BorderStyle::Solid).border_widths(if *active {
                             px(3.)
@@ -340,7 +343,7 @@ impl QualView {
                     };
                     let line = ts.shape_line(name.clone(), px(11.), &[run], None);
                     let tag = Bounds::new(b.origin, size(line.width + px(8.), px(16.)));
-                    window.paint_quad(fill(tag, *color));
+                    window.paint_quad(gpui_kit::fill(tag, *color));
                     let _ = line.paint(
                         point(b.origin.x + px(4.), b.origin.y + px(1.)),
                         px(14.),
@@ -352,7 +355,7 @@ impl QualView {
                 }
                 if let Some(r) = &sel {
                     let b = at(r);
-                    window.paint_quad(fill(b, accent.opacity(0.12)));
+                    window.paint_quad(gpui_kit::fill(b, accent.opacity(0.12)));
                     window.paint_quad(outline(b, accent, BorderStyle::Solid).border_widths(px(2.)));
                 }
             },
@@ -483,7 +486,7 @@ impl QualView {
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_page_down))
                             .on_mouse_move(cx.listener(Self::on_page_move))
                             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_page_up))
-                            .child(canvas),
+                            .child(page_canvas),
                     )
                     .child(hint)
                     .children(picker),
