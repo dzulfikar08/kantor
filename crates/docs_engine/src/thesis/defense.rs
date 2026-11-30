@@ -1596,12 +1596,12 @@ pub fn extract(doc: &Document, profile: &Profile) -> Defense {
                     });
                     cur_sec = Some(chapters[ci].sections.len() - 1);
                 } else if let Some(si) = cur_sec {
+                    let kind = chapters[ci].kind;
                     let s = &mut chapters[ci].sections[si];
                     s.subsections.push(title.clone());
                     // "2.4.1 Hipotesis Penelitian" under a framework section.
-                    let sub = topic_of(title, chapters[ci].kind);
+                    let sub = topic_of(title, kind);
                     if sub == Topic::Hypotheses && s.topic != Topic::Hypotheses {
-                        let kind = chapters[ci].kind;
                         chapters[ci].sections.push(Section {
                             number: numbers
                                 .iter()
