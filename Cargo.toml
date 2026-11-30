@@ -78,6 +78,7 @@ notes_ui = { path = "crates/notes_ui" }
 pdf_engine = { path = "crates/pdf_engine" }
 pdf_ui = { path = "crates/pdf_ui" }
 qual_engine = { path = "crates/qual_engine" }
+qual_ui = { path = "crates/qual_ui" }
 sheets_engine = { path = "crates/sheets_engine" }
 sheets_script = { path = "crates/sheets_script" }
 sheets_scene = { path = "crates/sheets_scene" }

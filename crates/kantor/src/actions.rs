@@ -22,6 +22,7 @@ actions!(
         NewDocument,
         NewPresentation,
         NewNote,
+        NewQualProject,
         OpenFile,
         OpenFromCloud,
         SaveToCloud,

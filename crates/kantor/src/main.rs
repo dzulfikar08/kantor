@@ -56,6 +56,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     \x20      kantor pls <run|check|schema> --model MODEL.json --data DATA ...\n\
     \x20      kantor stats <run|schema> --spec SPEC.json [--data DATA] ...\n\
     \x20      kantor stats import-survey ANSWERS.csv -o DATA.xlsx [--lang id|en]\n\
+    \x20      kantor qual <new|import|code|list|segments|matrix|words|merge|agreement|export> PROJECT.kqual ...\n\
     \x20      kantor agent run --skill DIR --dir DIR --model ID --base-url URL PROMPT\n\
     \n\
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\
@@ -74,6 +75,8 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     `kantor pls` runs PLS-SEM (as SmartPLS does) on survey data (kantor pls --help).\n\
     `kantor stats` runs SPSS-style statistics (validity, reliability, regression,\n\
     t-tests, ANOVA, chi-square, nonparametric tests) on survey data (kantor stats --help).\n\
+    `kantor qual` codes interview and FGD transcripts and exports the codebook, matrices\n\
+    and a thematic analysis report (kantor qual --help).\n\
     `kantor agent run` lets a model make decks, documents and workbooks in one folder\n\
     with these tools, following a skill (kantor agent --help).";
 
@@ -95,6 +98,7 @@ fn parse_args() -> Result<Args> {
             Some("--sheets") => app = Some(AppKind::Sheets),
             Some("--slides") => app = Some(AppKind::Slides),
             Some("--notes") => app = Some(AppKind::Notes),
+            Some("--qual") => app = Some(AppKind::Qual),
             Some(s) if s.starts_with('-') => bail!("unknown option {s}\n\n{USAGE}"),
             // A launcher that passes URLs (`%U`) sends file:// ones.
             Some(s) if s.contains("://") => match open_files::path_from_url(s) {
@@ -131,6 +135,7 @@ fn main() {
                     | "agent"
                     | "pls"
                     | "stats"
+                    | "qual"
                     | "history"
                     | "diff"
             )
@@ -188,6 +193,11 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         std::process::exit(cli::diff::main(&args));
     }
+    if raw.first().map(String::as_str) == Some("qual") {
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        std::process::exit(cli::qual::main(&args));
+    }
     if raw.first().map(String::as_str) == Some("stats") {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
         let args: Vec<_> = std::env::args_os().skip(2).collect();
@@ -240,6 +250,12 @@ fn main() {
         slides_ui::init(cx);
         pdf_ui::init(cx);
         notes_ui::init(cx);
+        qual_ui::init(cx);
+        cx.set_global(qual_ui::QualHooks {
+            write_docx: agent::qual::write_docx_for_ui,
+            write_xlsx: agent::qual::write_xlsx_for_ui,
+            read_grid: agent::qual::read_grid_for_ui,
+        });
 
         ai::init(cx);
         workspace::init_cloud_panels(cx);

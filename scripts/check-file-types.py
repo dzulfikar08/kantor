@@ -47,6 +47,8 @@ EXPECTED = {
     "pdf": "com.adobe.pdf",
     "md": "net.daringfireball.markdown",
     "markdown": "net.daringfireball.markdown",
+    "kqual": "id.paparanai.kantor.qualitative",
+    "qdpx": "org.qdasoftware.refi-qda.project",
 }
 # Declared by macOS itself: no import needed.
 SYSTEM = {
@@ -100,6 +102,8 @@ MIME = {
     "pdf": "application/pdf",
     "md": "text/markdown",
     "markdown": "text/markdown",
+    "kqual": "application/x-kantor-qual",
+    "qdpx": "application/x-qdpx",
 }
 SHEETS = {"xlsx", "xlsm", "xls", "xlt", "xlsb", "ods", "csv", "tsv"}
 

@@ -67,6 +67,8 @@ pub enum AppKind {
     Pdf,
     /// Markdown notes.
     Notes,
+    /// Qualitative coding projects (`.kqual`; `.qdpx` imports).
+    Qual,
 }
 
 impl AppKind {
@@ -83,6 +85,7 @@ impl AppKind {
             "pptx" | "ppt" | "pps" | "pot" | "odp" | "otp" => Some(Self::Slides),
             "pdf" => Some(Self::Pdf),
             "md" | "markdown" => Some(Self::Notes),
+            "kqual" | "qdpx" => Some(Self::Qual),
             _ => None,
         }
     }
@@ -95,6 +98,7 @@ impl AppKind {
             Self::Slides => t.slides,
             Self::Pdf => t.danger,
             Self::Notes => t.info,
+            Self::Qual => t.warning,
         }
     }
 
@@ -105,6 +109,7 @@ impl AppKind {
             Self::Slides => "Slides",
             Self::Pdf => "PDF",
             Self::Notes => "Notes",
+            Self::Qual => kantor_ui::i18n::tr("Qualitative", "Kualitatif"),
         }
     }
 }
@@ -402,6 +407,17 @@ impl Workspace {
                     notes_ui::NotesEvent::Reread => {
                         let path = view.read(cx).path(cx);
                         ws.recovery_reloaded(id, path)
+                    }
+                }),
+            ],
+            DocView::Qual(e) => vec![
+                cx.observe_in(e, window, move |ws, _, window, cx| {
+                    on_change(ws, window, cx)
+                }),
+                // A transcript's original file opens in Docs.
+                cx.subscribe_in(e, window, |ws, _, event, window, cx| match event {
+                    qual_ui::QualEvent::Open(path) => {
+                        ws.open_paths(None, vec![path.clone()], window, cx)
                     }
                 }),
             ],
@@ -771,6 +787,27 @@ impl Workspace {
 
     fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
         self.launch(AppKind::Notes, None, window, cx);
+    }
+
+    /// Run `f` if the focused document is a qualitative project.
+    pub(super) fn with_qual(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut qual_ui::QualView, &mut Window, &mut Context<qual_ui::QualView>),
+    ) {
+        if let Some(DocView::Qual(view)) = self.focused_view() {
+            view.update(cx, |v, cx| f(v, window, cx));
+        }
+    }
+
+    pub(super) fn new_qual_project(
+        &mut self,
+        _: &NewQualProject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.launch(AppKind::Qual, None, window, cx);
     }
 
     fn new_spreadsheet(&mut self, _: &NewSpreadsheet, window: &mut Window, cx: &mut Context<Self>) {
@@ -1189,6 +1226,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::new_document))
             .on_action(cx.listener(Self::new_presentation))
             .on_action(cx.listener(Self::new_note))
+            .on_action(cx.listener(Self::new_qual_project))
             .on_action(cx.listener(Self::open_file))
             .on_action(cx.listener(Self::open_from_cloud))
             .on_action(cx.listener(Self::save_to_cloud))

@@ -163,6 +163,7 @@ fn app_of(kind: AppKind) -> recovery::App {
         AppKind::Slides => recovery::App::Slides,
         AppKind::Pdf => recovery::App::Pdf,
         AppKind::Notes => recovery::App::Notes,
+        AppKind::Qual => recovery::App::Qual,
     }
 }
 
@@ -173,6 +174,7 @@ fn kind_of(app: recovery::App) -> AppKind {
         recovery::App::Slides => AppKind::Slides,
         recovery::App::Pdf => AppKind::Pdf,
         recovery::App::Notes => AppKind::Notes,
+        recovery::App::Qual => AppKind::Qual,
     }
 }
 

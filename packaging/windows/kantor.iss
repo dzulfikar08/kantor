@@ -5,7 +5,7 @@
 ; Installs to %LOCALAPPDATA%\Programs\Kantor: kantor.exe (the app), kantor.com
 ; (the command line, see crates/kantor_console), licences. Adds a Start menu
 ; shortcut, an optional desktop icon, an uninstall entry under Settings > Apps,
-; and "Open with" entries for .xlsx/.xlsm/.xls/.xlt/.xlsb/.ods/.csv/.tsv, .docx/.rtf/.doc/.dot/.odt/.ott and .pptx/.ppt/.pps/.pot/.odp/.otp, .pdf and .md/.markdown that
+; and "Open with" entries for .xlsx/.xlsm/.xls/.xlt/.xlsb/.ods/.csv/.tsv, .docx/.rtf/.doc/.dot/.odt/.ott and .pptx/.ppt/.pps/.pot/.odp/.otp, .pdf, .md/.markdown and .kqual/.qdpx that
 ; don't take over the user's default apps.
 ;
 ; The in-app updater (crates/kantor_update) downloads a newer installer and runs
@@ -123,6 +123,9 @@ Root: HKA; Subkey: "Software\Classes\Kantor.PDF\shell\open\command"; ValueType: 
 Root: HKA; Subkey: "Software\Classes\Kantor.Note"; ValueType: string; ValueName: ""; ValueData: "Markdown note"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Kantor.Note\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\kantor.exe"",0"
 Root: HKA; Subkey: "Software\Classes\Kantor.Note\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\kantor.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Kantor.Qual"; ValueType: string; ValueName: ""; ValueData: "Qualitative coding project"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Kantor.Qual\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\kantor.exe"",0"
+Root: HKA; Subkey: "Software\Classes\Kantor.Qual\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\kantor.exe"" ""%1"""
 
 Root: HKA; Subkey: "Software\Classes\.xlsx\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Sheet"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.xlsm\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Sheet"; ValueData: ""; Flags: uninsdeletevalue
@@ -147,6 +150,8 @@ Root: HKA; Subkey: "Software\Classes\.otp\OpenWithProgids"; ValueType: string; V
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "Kantor.PDF"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Note"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Note"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.kqual\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Qual"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.qdpx\OpenWithProgids"; ValueType: string; ValueName: "Kantor.Qual"; ValueData: ""; Flags: uninsdeletevalue
 
 ; "Open with" > "Choose another app" lists kantor.exe for these types.
 Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Kantor"; Flags: uninsdeletekey
@@ -174,6 +179,8 @@ Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; Va
 Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; ValueType: string; ValueName: ".md"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; ValueType: string; ValueName: ".markdown"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; ValueType: string; ValueName: ".kqual"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\kantor.exe\SupportedTypes"; ValueType: string; ValueName: ".qdpx"; ValueData: ""
 
 ; Settings > Apps > Default apps can offer Kantor for these types.
 Root: HKA; Subkey: "Software\Kantor\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Kantor"; Flags: uninsdeletekey
@@ -201,6 +208,8 @@ Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: s
 Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "Kantor.PDF"
 Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: string; ValueName: ".md"; ValueData: "Kantor.Note"
 Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: string; ValueName: ".markdown"; ValueData: "Kantor.Note"
+Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: string; ValueName: ".kqual"; ValueData: "Kantor.Qual"
+Root: HKA; Subkey: "Software\Kantor\Capabilities\FileAssociations"; ValueType: string; ValueName: ".qdpx"; ValueData: "Kantor.Qual"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Kantor"; ValueData: "Software\Kantor\Capabilities"; Flags: uninsdeletevalue
 
 [Run]

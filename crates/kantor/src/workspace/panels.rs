@@ -522,6 +522,42 @@ impl Workspace {
                         )),
                 )
             }
+            Some(DocView::Qual(view)) => {
+                let v = view.read(cx);
+                let p = v.project();
+                let tr = i18n::tr;
+                v_flex().gap(SPACE_7).child(
+                    v_flex()
+                        .gap(SPACE_5)
+                        .child(section_label(
+                            tr("Qualitative project", "Proyek kualitatif"),
+                            cx,
+                        ))
+                        .child(field(i18n::t("File"), v.doc_name(cx), false))
+                        .child(field(
+                            tr("Transcripts", "Transkrip"),
+                            p.sources.len().to_string(),
+                            false,
+                        ))
+                        .child(field(
+                            tr("Cases", "Kasus"),
+                            p.cases.len().to_string(),
+                            false,
+                        ))
+                        .child(field(tr("Codes", "Kode"), p.codes.len().to_string(), false))
+                        .child(field(
+                            tr("Coded segments", "Segmen berkode"),
+                            p.segments.len().to_string(),
+                            false,
+                        ))
+                        .child(field(tr("Memos", "Memo"), p.memos.len().to_string(), false))
+                        .child(field(
+                            tr("Coders", "Pengode"),
+                            p.coders.len().to_string(),
+                            false,
+                        )),
+                )
+            }
             None => v_flex().child(
                 div()
                     .text_size(FONT_SMALL)

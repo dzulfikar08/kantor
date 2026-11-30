@@ -93,7 +93,7 @@ pub fn illustrative(quotes: &[Quote], n: usize) -> Vec<&Quote> {
         }
     };
     let mut order: Vec<&Quote> = quotes.iter().collect();
-    order.sort_by_key(|q| score(*q));
+    order.sort_by_key(|q| score(q));
     let mut out: Vec<&Quote> = Vec::new();
     // Who said it: the case, else the transcript.
     let mut seen: Vec<(Option<Id>, Id)> = Vec::new();
@@ -116,7 +116,7 @@ pub fn illustrative(quotes: &[Quote], n: usize) -> Vec<&Quote> {
         }
     }
     let pos = |q: &Quote| quotes.iter().position(|x| x.segment == q.segment);
-    out.sort_by_key(|q| pos(*q));
+    out.sort_by_key(|q| pos(q));
     out
 }
 
