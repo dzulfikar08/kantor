@@ -1,0 +1,19 @@
+# Temporary (branch cb-sem): quick engine checks while kantor_sem is built.
+name: sem-quick
+on:
+  push:
+    branches: [cb-sem]
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo fmt -p kantor_sem -p kantor_pls --check || true
+      - run: cargo clippy -p kantor_sem -p kantor_pls --all-targets -- -D warnings
+      - run: cargo test -p kantor_sem -p kantor_pls

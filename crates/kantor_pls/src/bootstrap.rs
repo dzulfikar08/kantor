@@ -271,12 +271,15 @@ impl Progress {
         )
     }
 
-    pub(crate) fn start(&self, total: usize) {
+    /// A new run of `total` steps (engines sharing this type, such as
+    /// `kantor_sem`, call it).
+    pub fn start(&self, total: usize) {
         self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
 
-    pub(crate) fn step(&self) {
+    /// One step done.
+    pub fn step(&self) {
         self.done.fetch_add(1, Ordering::Relaxed);
     }
 }

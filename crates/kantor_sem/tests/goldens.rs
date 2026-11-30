@@ -1,0 +1,469 @@
+//! kantor_sem against lavaan (tools/sem/goldens.R): estimates, standard
+//! errors, standardized values, R², fit indices, modification indices,
+//! normalized residuals and indirect effects; the AMOS-only statistics
+//! against their formulas computed in R.
+
+use std::path::PathBuf;
+
+use kantor_sem::{Data, Model, ParamKind, SemOptions, SemResults};
+use serde_json::Value;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests")
+}
+
+/// A CSV with a header; text columns become categories (1, 2, … in order
+/// of appearance).
+fn read_csv(name: &str) -> Data {
+    let text = std::fs::read_to_string(dir().join("data").join(name)).unwrap();
+    let mut lines = text.lines();
+    let names: Vec<String> = lines.next().unwrap().split(',').map(str::to_owned).collect();
+    let rows: Vec<Vec<String>> = lines
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.split(',').map(str::to_owned).collect())
+        .collect();
+    let mut levels: Vec<Option<Vec<String>>> = vec![None; names.len()];
+    let mut cols: Vec<(String, Vec<f64>)> = Vec::new();
+    for (c, name) in names.iter().enumerate() {
+        let text_col = rows.iter().any(|r| r[c].parse::<f64>().is_err());
+        let mut labels: Vec<String> = Vec::new();
+        let values = rows
+            .iter()
+            .map(|r| {
+                if text_col {
+                    let k = match labels.iter().position(|l| *l == r[c]) {
+                        Some(k) => k,
+                        None => {
+                            labels.push(r[c].clone());
+                            labels.len() - 1
+                        }
+                    };
+                    (k + 1) as f64
+                } else {
+                    r[c].parse().unwrap()
+                }
+            })
+            .collect();
+        if text_col {
+            levels[c] = Some(labels);
+        }
+        cols.push((name.clone(), values));
+    }
+    let mut data = Data::from_columns(cols).unwrap();
+    for (c, l) in levels.into_iter().enumerate() {
+        if let Some(l) = l {
+            data.set_levels(c, l);
+        }
+    }
+    data
+}
+
+fn golden(name: &str) -> Value {
+    let text = std::fs::read_to_string(dir().join("goldens").join(format!("{name}.json"))).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+fn close(what: &str, got: f64, want: f64, tol: f64) {
+    let ok = (got - want).abs() <= tol * (1.0 + want.abs());
+    assert!(ok, "{what}: got {got}, want {want}");
+}
+
+fn run(g: &Value) -> SemResults {
+    let model: Model = serde_json::from_value(g["model"].clone()).unwrap();
+    let mut opts: SemOptions = kantor_sem::options_of(&model);
+    opts.mi_threshold = 0.0;
+    let data = read_csv(g["data"].as_str().unwrap());
+    kantor_sem::estimate(&data, &model, &opts).unwrap()
+}
+
+/// The estimate a lavaan parameter row stands for.
+fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
+    let (lhs, op, rhs) = (
+        row["lhs"].as_str().unwrap(),
+        row["op"].as_str().unwrap(),
+        row["rhs"].as_str().unwrap(),
+    );
+    let found = match op {
+        "=~" => r.find(ParamKind::Loading, lhs, rhs),
+        "~" => r.find(ParamKind::Path, rhs, lhs),
+        _ if lhs == rhs => [
+            ParamKind::Variance,
+            ParamKind::DisturbanceVariance,
+            ParamKind::ErrorVariance,
+        ]
+        .iter()
+        .find_map(|&k| r.find(k, lhs, rhs)),
+        _ => [
+            ParamKind::Covariance,
+            ParamKind::DisturbanceCovariance,
+            ParamKind::ErrorCovariance,
+        ]
+        .iter()
+        .find_map(|&k| r.find(k, lhs, rhs)),
+    };
+    found.unwrap_or_else(|| panic!("no estimate for {lhs} {op} {rhs}"))
+}
+
+fn check_params(r: &SemResults, g: &Value) {
+    for row in g["params"].as_array().unwrap() {
+        let e = ours(r, row);
+        let what = format!(
+            "{} {} {}",
+            row["lhs"].as_str().unwrap(),
+            row["op"].as_str().unwrap(),
+            row["rhs"].as_str().unwrap()
+        );
+        close(&format!("{what} est"), e.estimate, row["est"].as_f64().unwrap(), 1e-6);
+        close(&format!("{what} std"), e.std, row["std"].as_f64().unwrap(), 1e-6);
+        if row["free"].as_bool().unwrap() {
+            assert!(e.free, "{what} should be free");
+            close(&format!("{what} se"), e.se, row["se"].as_f64().unwrap(), 1e-5);
+            if let Some(z) = row["z"].as_f64() {
+                close(&format!("{what} z"), e.cr, z, 1e-5);
+            }
+        } else {
+            assert!(!e.free, "{what} should be fixed");
+        }
+    }
+}
+
+fn check_fit(r: &SemResults, g: &Value, robust: bool) {
+    let f = &g["fit"];
+    let get = |k: &str| f[k].as_f64().unwrap_or_else(|| panic!("fit {k}"));
+    let fit = &r.fit;
+    assert_eq!(fit.npar as f64, get("npar"));
+    assert_eq!(fit.df as f64, get("df"));
+    close("chisq", fit.chi2, get("chisq"), 1e-7);
+    close("pvalue", fit.p, get("pvalue"), 1e-6);
+    close("baseline", fit.baseline_chi2, get("baseline.chisq"), 1e-7);
+    close("cfi", fit.cfi, get("cfi"), 1e-7);
+    close("tli", fit.tli, get("tli"), 1e-7);
+    close("nfi", fit.nfi, get("nfi"), 1e-7);
+    close("rfi", fit.rfi, get("rfi"), 1e-7);
+    close("ifi", fit.ifi, get("ifi"), 1e-7);
+    close("pnfi", fit.pnfi, get("pnfi"), 1e-7);
+    close("rmsea", fit.rmsea, get("rmsea"), 1e-7);
+    close("rmsea lo", fit.rmsea_lo90, get("rmsea.ci.lower"), 1e-5);
+    close("rmsea hi", fit.rmsea_hi90, get("rmsea.ci.upper"), 1e-5);
+    close("pclose", fit.pclose, get("rmsea.pvalue"), 1e-5);
+    close("rmr", fit.rmr, get("rmr"), 1e-7);
+    close("srmr", fit.srmr, get("srmr_bentler"), 1e-7);
+    close("gfi", fit.gfi, get("gfi"), 1e-7);
+    close("agfi", fit.agfi, get("agfi"), 1e-7);
+    close("pgfi", fit.pgfi, get("pgfi"), 1e-7);
+    close("ecvi", fit.ecvi, get("ecvi"), 1e-7);
+    assert_eq!(fit.hoelter05, get("cn_05").floor(), "hoelter .05");
+    assert_eq!(fit.hoelter01, get("cn_01").floor(), "hoelter .01");
+    if robust {
+        let rb = fit.robust.as_ref().expect("robust statistics");
+        close("scaled chisq", rb.chi2, get("chisq.scaled"), 1e-6);
+        close("scaling", rb.scaling, get("chisq.scaling.factor"), 1e-6);
+        close("scaled p", rb.p, get("pvalue.scaled"), 1e-6);
+        close("scaled baseline", rb.baseline_chi2, get("baseline.chisq.scaled"), 1e-6);
+        close("cfi scaled", rb.cfi, get("cfi.scaled"), 1e-6);
+        close("tli scaled", rb.tli, get("tli.scaled"), 1e-6);
+        close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), 1e-6);
+        for row in g["params"].as_array().unwrap() {
+            if row["free"].as_bool().unwrap() {
+                let e = ours(r, row);
+                close("robust se", e.robust_se.unwrap(), row["se"].as_f64().unwrap(), 1e-5);
+            }
+        }
+    }
+}
+
+fn check_r2(r: &SemResults, g: &Value) {
+    for (name, v) in g["r2"].as_object().unwrap() {
+        let s = r.smc.iter().find(|s| &s.name == name).unwrap_or_else(|| panic!("R² {name}"));
+        close(&format!("R² {name}"), s.value, v.as_f64().unwrap(), 1e-6);
+    }
+}
+
+fn check_mi(r: &SemResults, g: &Value) {
+    let rows = g["mi"].as_array().unwrap();
+    let mut matched = 0;
+    for mi in &r.modification {
+        let found = rows.iter().find(|row| {
+            let (lhs, op, rhs) = (
+                row["lhs"].as_str().unwrap(),
+                row["op"].as_str().unwrap(),
+                row["rhs"].as_str().unwrap(),
+            );
+            match (op, mi.kind) {
+                ("=~", ParamKind::Loading) => lhs == mi.from && rhs == mi.to,
+                ("~", ParamKind::Path) => lhs == mi.to && rhs == mi.from,
+                ("~~", k) if k.is_covariance() => {
+                    (lhs == mi.from && rhs == mi.to) || (lhs == mi.to && rhs == mi.from)
+                }
+                _ => false,
+            }
+        });
+        if let Some(row) = found {
+            close(&format!("MI {} {}", mi.from, mi.to), mi.mi, row["mi"].as_f64().unwrap(), 1e-5);
+            close(&format!("EPC {} {}", mi.from, mi.to), mi.epc, row["epc"].as_f64().unwrap(), 1e-5);
+            matched += 1;
+        }
+    }
+    assert!(matched > 0, "no modification index matched lavaan's");
+    // Every lavaan index of 4 or more on a covariance or loading is ours too.
+    for row in rows {
+        let op = row["op"].as_str().unwrap();
+        if row["mi"].as_f64().unwrap() >= 4.0 && op != "~" {
+            let (lhs, rhs) = (row["lhs"].as_str().unwrap(), row["rhs"].as_str().unwrap());
+            let both_constructs = r.is_construct(lhs) && r.is_construct(rhs);
+            if both_constructs {
+                continue;
+            }
+            assert!(
+                r.modification.iter().any(|m| (m.from == lhs && m.to == rhs)
+                    || (m.from == rhs && m.to == lhs)),
+                "missing MI {lhs} {op} {rhs}"
+            );
+        }
+    }
+}
+
+fn matrix(m: &Value) -> (Vec<String>, Vec<Vec<f64>>) {
+    let names = m["names"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    let values = m["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.as_array().unwrap().iter().map(|v| v.as_f64().unwrap_or(0.0)).collect())
+        .collect();
+    (names, values)
+}
+
+fn check_matrices(r: &SemResults, g: &Value) {
+    let (names, implied) = matrix(&g["implied"]);
+    let (_, normalized) = matrix(&g["normalized"]);
+    for (i, a) in names.iter().enumerate() {
+        for (j, b) in names.iter().enumerate() {
+            close(
+                &format!("implied {a},{b}"),
+                r.implied_cov.get(a, b).unwrap(),
+                implied[i][j],
+                1e-7,
+            );
+            close(
+                &format!("normalized residual {a},{b}"),
+                r.std_residuals.get(a, b).unwrap_or(0.0),
+                normalized[i][j],
+                1e-5,
+            );
+        }
+    }
+}
+
+fn check_indirect(r: &SemResults, g: &Value) {
+    for row in g["indirect"].as_array().unwrap() {
+        let (f, t) = (row["from"].as_str().unwrap(), row["to"].as_str().unwrap());
+        let e = r
+            .indirect
+            .iter()
+            .find(|e| e.from == f && e.to == t)
+            .unwrap_or_else(|| panic!("indirect {f} -> {t}"));
+        close(&format!("indirect {f} -> {t}"), e.estimate, row["value"].as_f64().unwrap(), 1e-6);
+        let spec_sum: f64 = r
+            .specific_indirect
+            .iter()
+            .filter(|s| s.path.first().map(String::as_str) == Some(f)
+                && s.path.last().map(String::as_str) == Some(t))
+            .map(|s| s.estimate)
+            .sum();
+        close("specific indirect effects add up", spec_sum, e.estimate, 1e-9);
+    }
+}
+
+fn check_amos(r: &SemResults, g: &Value) {
+    let a = &g["amos"];
+    let arr = |k: &str| -> Vec<f64> {
+        a[k].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect()
+    };
+    let n = &r.normality;
+    for (j, v) in n.variables.iter().enumerate() {
+        close("skew", v.skew, arr("skew")[j], 1e-8);
+        close("skew c.r.", v.skew_cr, arr("skew_cr")[j], 1e-8);
+        close("kurtosis", v.kurtosis, arr("kurtosis")[j], 1e-8);
+        close("kurtosis c.r.", v.kurtosis_cr, arr("kurtosis_cr")[j], 1e-8);
+    }
+    close("multivariate kurtosis", n.multivariate_kurtosis, a["multivariate_kurtosis"].as_f64().unwrap(), 1e-8);
+    close("multivariate c.r.", n.multivariate_cr, a["multivariate_cr"].as_f64().unwrap(), 1e-8);
+    close("Mardia skewness", n.mardia_skewness, a["mardia_skewness"].as_f64().unwrap(), 1e-8);
+    let rows = arr("mahalanobis_rows");
+    let d2 = arr("mahalanobis");
+    for k in 0..rows.len() {
+        assert_eq!(r.outliers[k].row as f64, rows[k], "outlier {k}");
+        close("d²", r.outliers[k].d2, d2[k], 1e-8);
+    }
+    for rel in a["reliability"].as_array().unwrap() {
+        let name = rel["name"].as_str().unwrap();
+        let c = r.validity.constructs.iter().find(|c| c.name == name).unwrap();
+        close(&format!("CR {name}"), c.cr, rel["cr"].as_f64().unwrap(), 1e-6);
+        close(&format!("AVE {name}"), c.ave, rel["ave"].as_f64().unwrap(), 1e-6);
+    }
+    for h in a["htmt"].as_array().unwrap() {
+        let (x, y) = (h["a"].as_str().unwrap(), h["b"].as_str().unwrap());
+        let got = r.validity.htmt.get(x, y).or_else(|| r.validity.htmt.get(y, x)).unwrap();
+        close(&format!("HTMT {x} {y}"), got, h["value"].as_f64().unwrap(), 1e-9);
+    }
+}
+
+fn full(name: &str, robust: bool) {
+    let g = golden(name);
+    let r = run(&g);
+    assert!(r.converged, "{name} converged");
+    check_params(&r, &g);
+    check_fit(&r, &g, robust);
+    check_r2(&r, &g);
+    check_mi(&r, &g);
+    check_matrices(&r, &g);
+    check_indirect(&r, &g);
+    if !g["amos"].is_null() {
+        check_amos(&r, &g);
+    }
+}
+
+#[test]
+fn hs_cfa() {
+    full("hs_cfa", false);
+}
+
+#[test]
+fn hs_cfa_normal_likelihood() {
+    full("hs_cfa_normal", false);
+}
+
+#[test]
+fn hs_cfa_unit_variance() {
+    full("hs_cfa_unit_variance", false);
+}
+
+#[test]
+fn hs_cfa_correlated_errors() {
+    full("hs_cfa_correlated_errors", false);
+}
+
+#[test]
+fn hs_cfa_satorra_bentler() {
+    let g = golden("hs_cfa_mlm");
+    let r = run(&g);
+    check_fit(&r, &g, true);
+}
+
+#[test]
+fn political_democracy() {
+    full("poldem", false);
+}
+
+#[test]
+fn likert_questionnaire() {
+    full("likert", false);
+}
+
+#[test]
+fn multigroup_invariance() {
+    let g = golden("hs_multigroup");
+    let r = run(&g);
+    let mg = r.multigroup.as_ref().expect("multigroup results");
+    let names: Vec<&str> = mg.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Pasteur", "Grant-White"]);
+    for step in &mg.steps {
+        let want = &g["steps"][&step.model];
+        close(&format!("{} chisq", step.model), step.chi2, want["chisq"].as_f64().unwrap(), 1e-7);
+        assert_eq!(step.df as f64, want["df"].as_f64().unwrap());
+        close(&format!("{} cfi", step.model), step.cfi, want["cfi"].as_f64().unwrap(), 1e-7);
+        close(&format!("{} rmsea", step.model), step.rmsea, want["rmsea"].as_f64().unwrap(), 1e-7);
+        close(&format!("{} srmr", step.model), step.srmr, want["srmr"].as_f64().unwrap(), 1e-6);
+    }
+    // The configural model's estimates per group.
+    for row in g["steps"]["configural"]["params"].as_array().unwrap() {
+        let gi = row["group"].as_u64().unwrap() as usize - 1;
+        let (lhs, op, rhs) = (
+            row["lhs"].as_str().unwrap(),
+            row["op"].as_str().unwrap(),
+            row["rhs"].as_str().unwrap(),
+        );
+        let est = mg.groups[gi].estimates.iter().find(|e| match op {
+            "=~" => e.kind == ParamKind::Loading && e.from == lhs && e.to == rhs,
+            _ => (e.from == lhs && e.to == rhs) || (e.from == rhs && e.to == lhs),
+        });
+        let e = est.unwrap_or_else(|| panic!("group {gi} {lhs} {op} {rhs}"));
+        close(&format!("group {gi} {lhs} {op} {rhs}"), e.estimate, row["est"].as_f64().unwrap(), 1e-6);
+        if row["free"].as_bool().unwrap() {
+            close("group se", e.se, row["se"].as_f64().unwrap(), 1e-5);
+        }
+    }
+}
+
+#[test]
+fn bootstrap_is_seeded_and_brackets_the_estimates() {
+    let g = golden("poldem");
+    let mut model: Model = serde_json::from_value(g["model"].clone()).unwrap();
+    model.sem.get_or_insert_with(SemOptions::default).bootstrap = Some(kantor_sem::SemBootstrap {
+        samples: 200,
+        seed: 7,
+        alpha: 0.05,
+        bollen_stine: true,
+    });
+    let opts = kantor_sem::options_of(&model);
+    let data = read_csv("poldem.csv");
+    let a = kantor_sem::estimate(&data, &model, &opts).unwrap();
+    let b = kantor_sem::estimate(&data, &model, &opts).unwrap();
+    let info = a.bootstrap.as_ref().unwrap();
+    assert!(info.failed < 20, "{} resamples failed", info.failed);
+    for (x, y) in a.estimates.iter().zip(&b.estimates) {
+        let (bx, by) = (x.boot.as_ref().unwrap(), y.boot.as_ref().unwrap());
+        assert_eq!(bx.se.to_bits(), by.se.to_bits(), "same seed, same results");
+        if x.free {
+            assert!(bx.lo <= x.estimate && x.estimate <= bx.hi, "{} {}", x.from, x.to);
+            // Bootstrap SEs near the ML ones (75 cases, 200 resamples).
+            assert!(bx.se > 0.4 * x.se && bx.se < 2.5 * x.se, "{} {}: {} vs {}", x.from, x.to, bx.se, x.se);
+        }
+    }
+    let ie = a.indirect.iter().find(|e| e.from == "ind60" && e.to == "dem65").unwrap();
+    let bs = ie.boot.as_ref().unwrap();
+    assert!(bs.bc_lo > 0.0, "the indirect effect of ind60 on dem65 is positive: {bs:?}");
+    assert!(ie.mediation.is_some());
+    let p = a.fit.bollen_stine_p.unwrap();
+    assert!((0.0..=1.0).contains(&p));
+}
+
+#[test]
+fn check_and_errors() {
+    let data = read_csv("hs.csv");
+    let model: Model = serde_json::from_str(
+        r#"{"constructs":[{"name":"F","indicators":["x1","x2"]}],"paths":[]}"#,
+    )
+    .unwrap();
+    let opts = SemOptions::default();
+    let f = kantor_sem::check(&data, &model, &opts);
+    assert!(f.iter().any(|f| f.check == "two_indicators"), "{f:?}");
+    let err = kantor_sem::estimate(&data, &model, &opts).unwrap_err();
+    assert!(matches!(err, kantor_sem::Error::Model(_)), "{err:?}");
+    let formative: Model = serde_json::from_str(
+        r#"{"constructs":[{"name":"F","indicators":["x1","x2","x3"],"type":"composite"}]}"#,
+    )
+    .unwrap();
+    assert!(kantor_sem::check(&data, &formative, &opts)
+        .iter()
+        .any(|f| f.check == "sem_formative"));
+    let missing: Model = serde_json::from_str(
+        r#"{"constructs":[{"name":"F","indicators":["x1","x2","nope"]}]}"#,
+    )
+    .unwrap();
+    assert!(kantor_sem::check(&data, &missing, &opts)
+        .iter()
+        .any(|f| f.check == "missing_column"));
+    // A model JSON with the CB-SEM fields round-trips.
+    let text = r#"{"constructs":[{"name":"F","indicators":["x1","x2","x3"]}],"estimator":"cb_sem","covariances":[["x1","x2"]],"sem":{"likelihood":"normal"}}"#;
+    let m: Model = serde_json::from_str(text).unwrap();
+    assert_eq!(m.estimator, kantor_sem::Estimator::CbSem);
+    let back: Model = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
+    assert_eq!(back, m);
+}

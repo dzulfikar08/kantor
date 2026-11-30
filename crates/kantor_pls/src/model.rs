@@ -15,6 +15,21 @@ pub struct Model {
     pub constructs: Vec<Construct>,
     #[serde(default, deserialize_with = "paths_de")]
     pub paths: Vec<Path>,
+    /// Which estimator the model is for: PLS-SEM (`kantor_pls`) or
+    /// covariance-based SEM (`kantor_sem`, docs/decisions/0015-cb-sem.md).
+    /// Only Kantor's editor reads it; each engine estimates any model it
+    /// is given.
+    #[serde(default, skip_serializing_if = "Estimator::is_pls")]
+    pub estimator: Estimator,
+    /// CB-SEM's two-headed arrows that aren't free by default: correlated
+    /// errors (between two indicators), covariances between endogenous
+    /// constructs' disturbances, or between exogenous constructs when
+    /// `sem.exogenous_covariances` is off. PLS ignores them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covariances: Vec<Covariance>,
+    /// CB-SEM settings saved with the model (`kantor_sem`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sem: Option<SemOptions>,
     /// Estimation settings saved with the model (overridden by the caller's
     /// `Options` where it sets them; see `Options::merged`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -244,6 +259,170 @@ impl Path {
         Self {
             from: from.to_owned(),
             to: to.to_owned(),
+        }
+    }
+}
+
+/// A two-headed arrow (CB-SEM): a covariance between two constructs'
+/// (disturbances') or two indicators' errors.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "CovarianceSpec", into = "[String; 2]")]
+pub struct Covariance {
+    pub a: String,
+    pub b: String,
+}
+
+impl Covariance {
+    pub fn new(a: &str, b: &str) -> Self {
+        Self {
+            a: a.to_owned(),
+            b: b.to_owned(),
+        }
+    }
+
+    /// Whether it joins `x` and `y` (either way round).
+    pub fn joins(&self, x: &str, y: &str) -> bool {
+        (self.a == x && self.b == y) || (self.a == y && self.b == x)
+    }
+}
+
+/// `["e1", "e2"]` or `{"between": ["e1", "e2"]}`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CovarianceSpec {
+    Pair(String, String),
+    Between { between: (String, String) },
+}
+
+impl From<CovarianceSpec> for Covariance {
+    fn from(s: CovarianceSpec) -> Self {
+        let (a, b) = match s {
+            CovarianceSpec::Pair(a, b) => (a, b),
+            CovarianceSpec::Between { between } => between,
+        };
+        Self { a, b }
+    }
+}
+
+impl From<Covariance> for [String; 2] {
+    fn from(c: Covariance) -> Self {
+        [c.a, c.b]
+    }
+}
+
+/// Which engine a model is drawn for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Estimator {
+    /// PLS-SEM (SmartPLS).
+    #[default]
+    Pls,
+    /// Covariance-based SEM by maximum likelihood (AMOS, LISREL).
+    #[serde(alias = "cbsem", alias = "sem", alias = "ml")]
+    CbSem,
+}
+
+impl Estimator {
+    pub fn is_pls(&self) -> bool {
+        *self == Estimator::Pls
+    }
+}
+
+/// The ML fit function's sample size and covariance divisor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Likelihood {
+    /// The sample covariance matrix with N − 1 and chi² = (N − 1) F, as
+    /// AMOS and LISREL do (lavaan's `likelihood = "wishart"`).
+    #[default]
+    Wishart,
+    /// The ML covariance matrix with N and chi² = N F (lavaan's and Mplus'
+    /// default).
+    Normal,
+}
+
+/// How each construct's scale is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Identification {
+    /// The first indicator's loading is 1 (AMOS's default when a
+    /// construct is drawn).
+    #[default]
+    #[serde(alias = "marker_variable")]
+    Marker,
+    /// Exogenous constructs' variances are 1 and all their loadings are
+    /// free; endogenous constructs keep a marker indicator.
+    #[serde(alias = "fixed_variance", alias = "std_lv")]
+    UnitVariance,
+}
+
+/// CB-SEM bootstrap (AMOS's "Perform bootstrap"): ML on every resample.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SemBootstrap {
+    /// Resamples (AMOS's default is 200; 2000 is common for indirect
+    /// effects).
+    pub samples: usize,
+    pub seed: u64,
+    /// The confidence intervals' level is 1 − alpha (0.05: 95%).
+    pub alpha: f64,
+    /// Bollen–Stine bootstrap p value for the chi² test.
+    pub bollen_stine: bool,
+}
+
+impl Default for SemBootstrap {
+    fn default() -> Self {
+        Self {
+            samples: 2000,
+            seed: 1,
+            alpha: 0.05,
+            bollen_stine: false,
+        }
+    }
+}
+
+/// CB-SEM settings (`kantor_sem`, docs/pls-json.md).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SemOptions {
+    pub likelihood: Likelihood,
+    pub identification: Identification,
+    /// Exogenous constructs covary freely (the double arrows AMOS users
+    /// draw between them); off: only the listed `covariances`.
+    pub exogenous_covariances: bool,
+    pub max_iterations: usize,
+    pub missing: Missing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_value: Option<f64>,
+    /// Modification indices at least this large are listed (AMOS's 4).
+    pub mi_threshold: f64,
+    /// Satorra–Bentler scaled chi² and robust standard errors (MLM).
+    pub robust: bool,
+    /// `None`: no bootstrap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bootstrap: Option<SemBootstrap>,
+    /// Multigroup analysis: the grouping column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// The groups compared (values or labels); every group when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
+}
+
+impl Default for SemOptions {
+    fn default() -> Self {
+        Self {
+            likelihood: Likelihood::Wishart,
+            identification: Identification::Marker,
+            exogenous_covariances: true,
+            max_iterations: 500,
+            missing: Missing::Listwise,
+            missing_value: None,
+            mi_threshold: 4.0,
+            robust: false,
+            bootstrap: None,
+            group: None,
+            groups: Vec::new(),
         }
     }
 }

@@ -1,0 +1,226 @@
+# Reference results for kantor_sem (CB-SEM) from lavaan, written to
+# crates/kantor_sem/tests/goldens/*.json, with the datasets in
+# crates/kantor_sem/tests/data/.
+#
+#   Rscript tools/sem/goldens.R
+#
+# Data: HolzingerSwineford1939 and PoliticalDemocracy as lavaan ships
+# them (Holzinger & Swineford 1939; Bollen 1989), and a synthetic
+# 250-respondent Likert questionnaire (simulated here with a fixed seed,
+# answers cut to 1-5).
+#
+# lavaan is run with likelihood = "wishart" (AMOS's and LISREL's default:
+# S with N - 1, chi² = (N - 1) F) unless a case says "normal", expected
+# information, and its Gauss-Newton optimizer with tight tolerances so
+# the estimates are exact to 1e-9. Robust cases use estimator = "MLM"
+# (Satorra-Bentler). Every value is deterministic.
+#
+# Some AMOS outputs have no lavaan function: Mardia's multivariate
+# kurtosis and its critical ratio, univariate skewness and kurtosis with
+# critical ratios, Mahalanobis d², construct reliability, AVE and HTMT are
+# computed here from their published formulas, independently of Kantor's
+# code.
+#
+# Only R packages are run (lavaan is GPL); no code of theirs is copied.
+
+suppressPackageStartupMessages({
+  library(jsonlite)
+  library(lavaan)
+})
+
+script_dir <- dirname(normalizePath(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE))))
+root <- normalizePath(file.path(script_dir, "..", ".."))
+tests <- file.path(root, "crates", "kantor_sem", "tests")
+dir.create(file.path(tests, "data"), showWarnings = FALSE)
+dir.create(file.path(tests, "goldens"), showWarnings = FALSE)
+
+write_data <- function(df, name) {
+  write.csv(df, file.path(tests, "data", name), row.names = FALSE, quote = FALSE)
+}
+
+hs <- HolzingerSwineford1939[, c("id", "sex", "school", paste0("x", 1:9))]
+hs$school <- as.character(hs$school)
+write_data(hs, "hs.csv")
+pd <- PoliticalDemocracy
+write_data(pd, "poldem.csv")
+
+# A questionnaire: Quality (QU1-4) and Trust (TR1-4) -> Satisfaction
+# (SA1-4) -> Loyalty (LO1-4), Quality -> Loyalty; 5-point answers.
+set.seed(20261130)
+pop <- '
+  QU =~ 0.8*QU1 + 0.75*QU2 + 0.7*QU3 + 0.65*QU4
+  TR =~ 0.8*TR1 + 0.7*TR2 + 0.75*TR3 + 0.6*TR4
+  SA =~ 0.85*SA1 + 0.8*SA2 + 0.7*SA3 + 0.75*SA4
+  LO =~ 0.8*LO1 + 0.75*LO2 + 0.8*LO3 + 0.55*LO4
+  SA ~ 0.4*QU + 0.3*TR
+  LO ~ 0.5*SA + 0.2*QU
+  QU ~~ 0.4*TR
+  QU1 ~~ 0.15*QU2
+'
+raw <- simulateData(pop, sample.nobs = 250, standardized = TRUE)
+cut5 <- function(v) as.integer(cut(v, breaks = c(-Inf, -1.5, -0.5, 0.4, 1.3, Inf)))
+lk <- as.data.frame(lapply(raw, cut5))
+lk <- lk[, c(paste0("QU", 1:4), paste0("TR", 1:4), paste0("SA", 1:4), paste0("LO", 1:4))]
+lk$gender <- ifelse(seq_len(nrow(lk)) %% 2 == 0, "F", "M")
+write_data(lk, "likert.csv")
+
+gn <- list(optim.method = "GN", gn.args = list(tol_x = 1e-13, tol_g = 1e-12, max_iter = 2000))
+
+params_of <- function(fit) {
+  pe <- parameterEstimates(fit, standardized = TRUE)
+  pe <- pe[pe$op %in% c("=~", "~", "~~"), ]
+  lapply(seq_len(nrow(pe)), function(i) list(
+    lhs = pe$lhs[i], op = pe$op[i], rhs = pe$rhs[i], group = if (is.null(pe$group)) 1 else pe$group[i],
+    est = pe$est[i], se = pe$se[i], z = if (is.na(pe$z[i])) NULL else pe$z[i],
+    std = pe$std.all[i], free = pe$se[i] > 0))
+}
+fit_of <- function(fit) {
+  f <- unclass(fitMeasures(fit))
+  keep <- c("npar", "chisq", "df", "pvalue", "baseline.chisq", "baseline.df", "cfi", "tli", "nfi", "rfi",
+            "ifi", "pnfi", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper", "rmsea.pvalue", "rmr", "srmr_bentler",
+            "gfi", "agfi", "pgfi", "ecvi", "cn_05", "cn_01",
+            "chisq.scaled", "chisq.scaling.factor", "pvalue.scaled", "baseline.chisq.scaled",
+            "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled")
+  as.list(f[intersect(keep, names(f))])
+}
+mat_of <- function(m) list(names = rownames(m), values = unname(lapply(seq_len(nrow(m)), function(i) unname(m[i, ]))))
+
+# AMOS-style statistics from their formulas.
+amos_extra <- function(x, fit) {
+  x <- as.matrix(x)
+  n <- nrow(x); p <- ncol(x)
+  ctr <- scale(x, scale = FALSE)
+  m2 <- colMeans(ctr^2); m3 <- colMeans(ctr^3); m4 <- colMeans(ctr^4)
+  skew <- m3 / m2^1.5; kurt <- m4 / m2^2 - 3
+  S <- crossprod(ctr) / n
+  d <- ctr %*% solve(S) %*% t(ctr)
+  b2 <- mean(diag(d)^2); b1 <- sum(d^3) / n^2
+  mk <- b2 - p * (p + 2)
+  md <- mahalanobis(x, colMeans(x), cov(x))
+  ord <- order(-md)
+  std <- standardizedSolution(fit)
+  lam <- std[std$op == "=~", ]
+  rel <- lapply(unique(lam$lhs), function(f) {
+    l <- lam$est.std[lam$lhs == f]
+    list(name = f, cr = sum(l)^2 / (sum(l)^2 + sum(1 - l^2)), ave = mean(l^2))
+  })
+  R <- abs(cor(x))
+  blocks <- split(lam$rhs, lam$lhs)
+  facs <- unique(lam$lhs)
+  mono <- function(b) if (length(b) < 2) 1 else mean(R[b, b][upper.tri(R[b, b])])
+  htmt <- list()
+  for (a in seq_along(facs)) for (b in seq_len(a - 1)) {
+    ba <- blocks[[facs[a]]]; bb <- blocks[[facs[b]]]
+    htmt[[length(htmt) + 1]] <- list(a = facs[a], b = facs[b],
+      value = mean(R[ba, bb]) / sqrt(mono(ba) * mono(bb)))
+  }
+  list(skew = unname(skew), skew_cr = unname(skew / sqrt(6 / n)), kurtosis = unname(kurt),
+       kurtosis_cr = unname(kurt / sqrt(24 / n)), multivariate_kurtosis = mk,
+       multivariate_cr = mk / sqrt(8 * p * (p + 2) / n), mardia_skewness = b1,
+       mahalanobis_rows = ord[1:10], mahalanobis = unname(md[ord[1:10]]),
+       reliability = rel, htmt = htmt)
+}
+
+indirect_of <- function(fit) {
+  B <- lavInspect(fit, "est")$beta
+  if (is.null(B)) return(list())
+  A <- solve(diag(nrow(B)) - B)
+  Ind <- A - diag(nrow(B)) - B
+  out <- list()
+  for (t in rownames(B)) for (f in colnames(B)) if (abs(Ind[t, f]) > 1e-12)
+    out[[length(out) + 1]] <- list(from = f, to = t, value = Ind[t, f])
+  out
+}
+
+run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
+  args <- c(list(syntax, data = data), gn, list(...))
+  fit <- do.call(sem, args)
+  stopifnot(lavInspect(fit, "converged"))
+  mi <- modindices(fit, minimum.value = 0)
+  out <- list(
+    case = name, data = data_file, model = model, lavaan = syntax,
+    params = params_of(fit), fit = fit_of(fit),
+    r2 = as.list(lavInspect(fit, "r2")),
+    mi = lapply(seq_len(nrow(mi)), function(i) list(lhs = mi$lhs[i], op = mi$op[i], rhs = mi$rhs[i],
+                                                    mi = mi$mi[i], epc = mi$epc[i])),
+    implied = mat_of(fitted(fit)$cov),
+    normalized = mat_of(resid(fit, type = "normalized")$cov),
+    indirect = indirect_of(fit))
+  if (extra) out$amos <- amos_extra(data[, lavNames(fit, "ov")], fit)
+  write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+        file.path(tests, "goldens", paste0(name, ".json")))
+  invisible(fit)
+}
+
+hs_model <- list(constructs = list(
+  list(name = "visual", indicators = c("x1", "x2", "x3")),
+  list(name = "textual", indicators = c("x4", "x5", "x6")),
+  list(name = "speed", indicators = c("x7", "x8", "x9"))), paths = list())
+hs_syntax <- "visual =~ x1 + x2 + x3\n textual =~ x4 + x5 + x6\n speed =~ x7 + x8 + x9"
+
+run_case("hs_cfa", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart"))), hs_syntax, hs,
+         extra = TRUE, likelihood = "wishart")
+run_case("hs_cfa_normal", "hs.csv", c(hs_model, list(sem = list(likelihood = "normal"))), hs_syntax, hs,
+         likelihood = "normal")
+run_case("hs_cfa_unit_variance", "hs.csv",
+         c(hs_model, list(sem = list(likelihood = "wishart", identification = "unit_variance"))),
+         hs_syntax, hs, likelihood = "wishart", std.lv = TRUE)
+run_case("hs_cfa_correlated_errors", "hs.csv",
+         c(hs_model, list(covariances = list(c("x7", "x8")), sem = list(likelihood = "wishart"))),
+         paste(hs_syntax, "\n x7 ~~ x8"), hs, likelihood = "wishart")
+run_case("hs_cfa_mlm", "hs.csv", c(hs_model, list(sem = list(likelihood = "normal", robust = TRUE))),
+         hs_syntax, hs, estimator = "MLM")
+
+pd_model <- list(constructs = list(
+  list(name = "ind60", indicators = c("x1", "x2", "x3")),
+  list(name = "dem60", indicators = c("y1", "y2", "y3", "y4")),
+  list(name = "dem65", indicators = c("y5", "y6", "y7", "y8"))),
+  paths = list(c("ind60", "dem60"), c("ind60", "dem65"), c("dem60", "dem65")),
+  covariances = list(c("y1", "y5"), c("y2", "y4"), c("y2", "y6"), c("y3", "y7"), c("y4", "y8"), c("y6", "y8")),
+  sem = list(likelihood = "wishart"))
+pd_syntax <- "ind60 =~ x1 + x2 + x3
+ dem60 =~ y1 + y2 + y3 + y4
+ dem65 =~ y5 + y6 + y7 + y8
+ dem60 ~ ind60
+ dem65 ~ ind60 + dem60
+ y1 ~~ y5
+ y2 ~~ y4 + y6
+ y3 ~~ y7
+ y4 ~~ y8
+ y6 ~~ y8"
+run_case("poldem", "poldem.csv", pd_model, pd_syntax, pd, extra = TRUE, likelihood = "wishart")
+
+lk_model <- list(constructs = list(
+  list(name = "Quality", indicators = paste0("QU", 1:4)),
+  list(name = "Trust", indicators = paste0("TR", 1:4)),
+  list(name = "Satisfaction", indicators = paste0("SA", 1:4)),
+  list(name = "Loyalty", indicators = paste0("LO", 1:4))),
+  paths = list(c("Quality", "Satisfaction"), c("Trust", "Satisfaction"), c("Satisfaction", "Loyalty"),
+               c("Quality", "Loyalty")),
+  sem = list(likelihood = "wishart"))
+lk_syntax <- "Quality =~ QU1 + QU2 + QU3 + QU4
+ Trust =~ TR1 + TR2 + TR3 + TR4
+ Satisfaction =~ SA1 + SA2 + SA3 + SA4
+ Loyalty =~ LO1 + LO2 + LO3 + LO4
+ Satisfaction ~ Quality + Trust
+ Loyalty ~ Satisfaction + Quality"
+run_case("likert", "likert.csv", lk_model, lk_syntax, lk, extra = TRUE, likelihood = "wishart")
+
+# Multigroup (HS by school): configural, metric, structural (no paths: the
+# same as metric, so only two steps).
+mg <- list()
+for (step in c("configural", "metric")) {
+  eq <- if (step == "metric") "loadings" else ""
+  args <- c(list(hs_syntax, data = hs, group = "school", likelihood = "wishart", group.equal = eq), gn)
+  fit <- do.call(cfa, args)
+  f <- unclass(fitMeasures(fit))
+  mg[[step]] <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
+                     srmr = f[["srmr_bentler_nomean"]], params = params_of(fit),
+                     groups = lavInspect(fit, "group.label"))
+}
+write(toJSON(list(case = "hs_multigroup", data = "hs.csv",
+                  model = c(hs_model, list(sem = list(likelihood = "wishart", group = "school"))),
+                  steps = mg), auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+      file.path(tests, "goldens", "hs_multigroup.json"))
+
+cat("lavaan", format(packageVersion("lavaan")), "\n")

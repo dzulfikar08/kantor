@@ -64,6 +64,7 @@ kantor_ooxml = { path = "crates/kantor_ooxml" }
 kantor_pdf = { path = "crates/kantor_pdf" }
 kantor_pls = { path = "crates/kantor_pls" }
 kantor_stats = { path = "crates/kantor_stats" }
+kantor_sem = { path = "crates/kantor_sem" }
 kantor_sandbox = { path = "crates/kantor_sandbox" }
 kantor_history = { path = "crates/kantor_history" }
 kantor_keystore = { path = "crates/kantor_keystore" }
@@ -135,5 +136,8 @@ opt-level = 2
 [profile.dev.package.kantor_pls]
 opt-level = 2
 # Tukey HSD integrates the studentized range distribution numerically.
+# CB-SEM bootstraps fit the model thousands of times.
+[profile.dev.package.kantor_sem]
+opt-level = 2
 [profile.dev.package.kantor_stats]
 opt-level = 2
