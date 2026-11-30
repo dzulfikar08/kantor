@@ -117,13 +117,11 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
     found.unwrap_or_else(|| panic!("no estimate for {lhs} {op} {rhs}"))
 }
 
-/// lavaan lists the constructs' means, fixed at 0, with a mean
-/// structure; Kantor (as AMOS) reports only free ones.
-fn fixed_construct_mean(r: &SemResults, row: &Value) -> bool {
-    row["op"] == "~1"
-        && r.is_construct(row["lhs"].as_str().unwrap())
-        && !row["free"].as_bool().unwrap()
-        && row["est"].as_f64().unwrap() == 0.0
+/// lavaan lists the constructs' means (and, with ordinal indicators,
+/// the indicators' intercepts) fixed at 0; Kantor (as AMOS) reports only
+/// free ones.
+fn fixed_construct_mean(_r: &SemResults, row: &Value) -> bool {
+    row["op"] == "~1" && !row["free"].as_bool().unwrap() && row["est"].as_f64().unwrap() == 0.0
 }
 
 fn check_params(r: &SemResults, g: &Value, se: bool) {
@@ -705,11 +703,14 @@ fn multigroup(name: &str) {
             .iter()
             .find(|e| e.from == lhs)
             .unwrap_or_else(|| panic!("latent mean {lhs} in group {gi}"));
+        // The construct means sit on a flat stretch of the likelihood:
+        // lavaan's and Kantor's optima agree to about 3e-6 here while chi²
+        // agrees to 1e-7.
         close(
             &format!("latent mean {lhs} group {gi}"),
             e.estimate,
             row["est"].as_f64().unwrap(),
-            1e-6,
+            1e-5,
         );
         if row["free"].as_bool().unwrap() {
             let tol = if fiml { 1e-5 } else { 5e-4 };

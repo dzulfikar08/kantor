@@ -45,6 +45,11 @@
         ]
       }
     },
+    "labels": {
+      "description": "CB-SEM parameter labels: parameter → label. Parameters with the same label are held equal (in every group); a number fixes the parameter. Parameters: \"F -> x1\" (loading or path), \"A <-> B\" (covariance), \"x1\" (variance or error variance), \"x1 ~ 1\" (intercept or mean); lavaan's \"F =~ x1\", \"Y ~ X\", \"A ~~ B\" too. PLS ignores them.",
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
     "sem": {"$ref": "#/$defs/sem"},
     "layout": {"$ref": "#/$defs/layout"}
   },
@@ -54,6 +59,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "cross_loadings": {"type": "array", "description": "CB-SEM: [construct, indicator] pairs drawn as cross-loadings (the box is another construct's)", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}},
         "name": {"type": "string", "description": "The model's name"},
         "positions": {
           "type": "object",
@@ -131,10 +137,13 @@
         "identification": {"description": "marker (default: each construct's first loading is 1) or unit_variance (exogenous constructs' variances are 1).", "enum": ["marker", "unit_variance"]},
         "exogenous_covariances": {"description": "Exogenous constructs covary freely (default true).", "type": "boolean"},
         "max_iterations": {"type": "integer", "minimum": 1},
-        "missing": {"enum": ["listwise", "mean"]},
+        "missing": {"description": "listwise (default), mean (replacement) or fiml (full information maximum likelihood: every answer; normal likelihood).", "enum": ["listwise", "mean", "fiml"]},
         "missing_value": {"type": "number"},
         "mi_threshold": {"description": "List modification indices from this value (default 4, as AMOS).", "type": "number"},
-        "robust": {"description": "Satorra-Bentler scaled chi2 and robust standard errors.", "type": "boolean"},
+        "robust": {"description": "Satorra-Bentler scaled chi2 and robust standard errors (MLM).", "type": "boolean"},
+        "estimator": {"description": "ml (default), mlm (Satorra-Bentler), mlr (Yuan-Bentler scaled chi2 and Huber-White standard errors, also with FIML) or wlsmv (ordinal indicators: thresholds, polychoric correlations, DWLS, scaled-shifted chi2).", "enum": ["ml", "mlm", "mlr", "wlsmv"]},
+        "ordinal": {"description": "Indicators with ordinal answers (WLSMV); every indicator when estimator is wlsmv and this is empty.", "type": "array", "items": {"type": "string"}},
+        "means": {"description": "Estimate means and intercepts (always with FIML and multigroup).", "type": "boolean"},
         "bootstrap": {
           "type": "object",
           "additionalProperties": false,
@@ -157,7 +166,7 @@
         "weighting": {"enum": ["path", "centroid", "factorial"], "default": "path"},
         "max_iterations": {"type": "integer", "minimum": 1, "default": 300},
         "stop": {"type": "number", "exclusiveMinimum": 0, "default": 1e-7},
-        "missing": {"enum": ["listwise", "mean"], "default": "listwise"},
+        "missing": {"enum": ["listwise", "mean", "fiml"], "default": "listwise", "description": "fiml is CB-SEM's; PLS-SEM deletes rows listwise."},
         "missing_value": {"type": "number", "description": "A number that means missing, e.g. -99."},
         "bootstrap": {
           "type": "object",

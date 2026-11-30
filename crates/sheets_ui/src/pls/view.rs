@@ -3495,7 +3495,6 @@ impl PlsView {
             )
     }
 
-    /// CB-SEM settings.
     /// CB-SEM: the selected parameter's label.
     fn render_label_input(&self, side: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let t_ = tokens(cx);
@@ -3511,6 +3510,7 @@ impl PlsView {
         )))
     }
 
+    /// CB-SEM settings.
     fn render_sem_settings(&self, side: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();

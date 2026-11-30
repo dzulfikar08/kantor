@@ -304,7 +304,7 @@ Checked against seminr 2.6.0, cSEM 0.7.1 and SmartPLS 4 (the goldens of
 The same model JSON runs covariance-based SEM by maximum likelihood, what
 AMOS and LISREL do ([decision 0015](decisions/0015-cb-sem.md); engine
 `kantor_sem`). Constructs must be reflective; interaction terms and
-higher-order constructs are PLS-only. Three fields are CB-SEM's own (PLS
+higher-order constructs are PLS-only. Four fields are CB-SEM's own (PLS
 ignores them):
 
 ```json
@@ -317,6 +317,7 @@ ignores them):
   ],
   "paths": [["Quality", "Satisfaction"], ["Satisfaction", "Loyalty"], ["Quality", "Loyalty"]],
   "covariances": [["QU1", "QU2"]],
+  "labels": {"Quality -> QU2": "a", "Quality -> QU3": "a"},
   "sem": {"likelihood": "wishart", "bootstrap": {"samples": 2000, "seed": 1}}
 }
 ```
@@ -333,16 +334,32 @@ ignores them):
   default); `identification` `marker` (first loading 1, AMOS's default) or
   `unit_variance` (exogenous constructs' variances 1; endogenous ones keep a
   marker); `exogenous_covariances` (true); `robust` (Satorra–Bentler);
-  `mi_threshold` (4); `missing` and `missing_value`; `bootstrap`
-  (`samples`, `seed`, `alpha`, `bollen_stine`); `group` and `groups`
-  (multigroup invariance). A construct with one indicator is an observed
-  variable: loading 1, error variance 0.
+  `estimator` `ml` (default), `mlm`, `mlr` (Yuan–Bentler scaled chi² and
+  Huber–White S.E., lavaan's and Mplus' MLR; with FIML too) or `wlsmv`
+  (ordinal answers); `ordinal` (the ordinal indicators; all of them when
+  empty with `wlsmv`); `means` (estimate means and intercepts, AMOS's
+  option; always on with FIML and across groups); `mi_threshold` (4);
+  `missing` (`listwise`, `mean` or `fiml`: full information maximum
+  likelihood, every answer of every case with at least one) and
+  `missing_value`; `bootstrap` (`samples`, `seed`, `alpha`,
+  `bollen_stine`); `group` and `groups` (multigroup invariance). A
+  construct with one indicator is an observed variable: loading 1, error
+  variance 0.
+- `labels`: parameter → label, as AMOS's and lavaan's: parameters with the
+  same label are held equal (in every group), a number fixes the
+  parameter. Write a parameter as `F -> x1` (a loading; an indicator may
+  load on two constructs: list it under both), `A -> B` (a path), `A <->
+  B` (a covariance), `x1` or `F` (a variance or error variance), `x1 ~ 1`
+  (an intercept); lavaan's `F =~ x1`, `Y ~ X` and `A ~~ B` work too.
 
 ```sh
 kantor sem check --model model.json --data survey.xlsx
 kantor sem run   --model model.json --data survey.xlsx --out laporan.docx --out hasil.xlsx --lang id
 kantor sem run   --model model.json --data survey.xlsx --bootstrap 2000 --bollen-stine --robust --json
 kantor sem run   --model model.json --data survey.xlsx --group gender
+kantor sem run   --model model.json --data survey.xlsx --missing fiml --estimator mlr
+kantor sem run   --model model.json --data likert.xlsx --estimator wlsmv
+kantor sem run   --model model.json --data survey.xlsx --label "Quality -> QU2=a" --label "Quality -> QU3=a"
 ```
 
 What is estimated (AMOS's output, with its names):
@@ -350,16 +367,23 @@ What is estimated (AMOS's output, with its names):
 - **Estimates**: regression weights (paths and loadings), covariances,
   variances (errors e1…, disturbances d1…), each with Estimate, S.E., C.R.
   and P (AMOS prints *** for p < .001), standardized values (correlations
-  for covariances), squared multiple correlations. Standard errors from
-  the expected information.
+  for covariances), squared multiple correlations; intercepts with a mean
+  structure; thresholds with WLSMV. Standard errors from the expected
+  information (complete data) or the observed information (FIML, as
+  lavaan); MLR's are Huber–White, WLSMV's robust (E⁻¹ΔᵀWΓWΔE⁻¹).
 - **Fit**: CMIN (chi²), DF, P, CMIN/DF, RMR, SRMR, GFI, AGFI, PGFI, NFI,
   RFI, IFI, TLI, CFI, PRATIO, PNFI, PCFI, NCP, RMSEA with its 90% interval
   and PCLOSE, AIC (chi² + 2q), BIC (chi² + q ln N), ECVI, HOELTER .05 and
   .01; with `robust`, the Satorra–Bentler scaled chi², its scaling factor
   and p, robust CFI, TLI and RMSEA and robust S.E.; with
-  `bootstrap.bollen_stine`, the Bollen–Stine p. `fit_checks` in the
-  summary gives each index's usual cut-off and verdict (good, marginal,
-  poor).
+  `bootstrap.bollen_stine`, the Bollen–Stine p. MLR adds the
+  Yuan–Bentler scaled chi² and WLSMV the mean- and variance-adjusted
+  (scaled-shifted) one, with scaled CFI, TLI and RMSEA, which the checks
+  then use. With FIML chi² is −2 times the log-likelihood ratio against the
+  saturated model (estimated by EM) and GFI, AGFI and PGFI aren't given (as
+  AMOS); WLSMV's chi² is (N − 1) times the DWLS minimum and it has no GFI,
+  RMR, AIC or BIC. `fit_checks` in the summary gives each index's usual
+  cut-off and verdict (good, marginal, poor).
 - **Validity**: construct reliability (CR), AVE, MSV, MaxR(H) from the
   standardized loadings; the constructs' implied correlations, the
   Fornell–Larcker table and HTMT (absolute indicator correlations, as
@@ -379,15 +403,20 @@ What is estimated (AMOS's output, with its names):
   cores): bootstrap S.E., percentile and bias-corrected intervals and the
   bias-corrected two-tailed p (AMOS); a mediation type for each indirect
   effect from the bias-corrected intervals (Zhao, Lynch & Chen 2010).
-- **Multigroup** (`--group`): configural, metric (equal loadings) and
-  structural (also equal paths) models, each step's chi², df, CFI, TLI,
-  RMSEA, SRMR and Δchi², Δdf, p, ΔCFI; the configural model's estimates per
-  group.
+- **Multigroup** (`--group`, with a mean structure): configural, metric
+  (equal loadings), scalar (and equal intercepts; construct means free
+  but in the first group) and strict (and equal error variances) models,
+  each against the one before (lavaan's `measurementInvariance`
+  sequence), and structural (equal loadings and paths) against metric;
+  each step's chi², df, CFI, TLI, RMSEA, SRMR and Δchi², Δdf, p, ΔCFI; the
+  configural model's estimates per group and the scalar model's construct
+  means (differences from the first group).
 
 The summary (`--json`, `pls_run` with `estimator: "cb_sem"`) holds
 `fit` (with `checks`), `loadings`, `paths`, `covariances`, `r2`,
 `validity`, `htmt`, `indirect`, `specific_indirect`,
 `modification_indices` (the 15 largest), `normality`,
-`outliers_p1_below_001`, `bootstrap`, `multigroup`, `warnings` and
-`rule_of_thumb_flags`. The full results (`.json`) are `SemResults`
+`outliers_p1_below_001`, `bootstrap`, `multigroup` (with
+`latent_means`), `equal_parameters`, `intercepts`, `estimator`,
+`missing`, `missing_cases`, `warnings` and `rule_of_thumb_flags`. The full results (`.json`) are `SemResults`
 serialised.

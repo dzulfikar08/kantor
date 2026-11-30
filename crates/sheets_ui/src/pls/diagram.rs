@@ -345,11 +345,27 @@ impl Diagram {
 
     /// The construct an indicator belongs to.
     pub fn construct_of(&self, indicator: &str) -> Option<&str> {
-        self.model
+        let cross = |c: &str| {
+            self.model.layout.as_ref().is_some_and(|l| {
+                l.cross_loadings
+                    .iter()
+                    .any(|[a, b]| a == c && b == indicator)
+            })
+        };
+        let mut with = self
+            .model
             .constructs
             .iter()
-            .find(|c| c.indicators.iter().any(|i| i == indicator))
-            .map(|c| c.name.as_str())
+            .filter(|c| c.indicators.iter().any(|i| i == indicator));
+        let first = with.clone().find(|c| !cross(&c.name));
+        first.or_else(|| with.next()).map(|c| c.name.as_str())
+    }
+
+    fn forget_cross(&mut self, construct: &str, indicator: &str) {
+        if let Some(l) = self.model.layout.as_mut() {
+            l.cross_loadings
+                .retain(|[a, b]| !(a == construct && b == indicator));
+        }
     }
 
     pub fn has_path(&self, from: &str, to: &str) -> bool {
@@ -468,6 +484,9 @@ impl Diagram {
         if let Some(c) = self.construct_mut(construct) {
             c.indicators.push(indicator.to_owned());
         }
+        self.layout_mut()
+            .cross_loadings
+            .push([construct.to_owned(), indicator.to_owned()]);
         true
     }
 
@@ -982,6 +1001,7 @@ impl Diagram {
         for i in indicators {
             l.indicators.remove(i);
         }
+        l.cross_loadings.retain(|[_, b]| !indicators.contains(b));
     }
 
     /// Move `indicators` to construct `name` (from wherever they were).
@@ -1076,6 +1096,11 @@ impl Diagram {
         if let Some(side) = l.sides.remove(old) {
             l.sides.insert(new.to_owned(), side);
         }
+        for pair in &mut l.cross_loadings {
+            if pair[0] == old {
+                pair[0] = new.to_owned();
+            }
+        }
         Ok(())
     }
 
@@ -1134,6 +1159,8 @@ impl Diagram {
             l.positions.remove(g);
             l.sides.remove(g);
         }
+        l.cross_loadings
+            .retain(|[a, b]| !gone.contains(a) && !indicators.contains(b));
         for i in &indicators {
             l.indicators.remove(i);
         }
@@ -2207,6 +2234,11 @@ mod tests {
     fn cross_loadings_and_labels() {
         let mut d = three();
         d.set_estimator(Estimator::CbSem);
+        // No implied two-headed arrows over the line.
+        d.set_sem_options(SemOptions {
+            exogenous_covariances: false,
+            ..Default::default()
+        });
         let owner = d.construct_of("CUSA1").unwrap().to_owned();
         let other = d
             .model

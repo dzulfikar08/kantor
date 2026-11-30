@@ -80,6 +80,10 @@ pub struct Layout {
     /// their construct's side when absent).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub indicators: BTreeMap<String, [f64; 2]>,
+    /// CB-SEM cross-loadings drawn as such: `[construct, indicator]`
+    /// pairs whose indicator's box is another construct's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cross_loadings: Vec<[String; 2]>,
 }
 
 /// Where a construct's indicators are drawn in the path diagram.
