@@ -35,6 +35,7 @@ pub mod slides_schema;
 pub mod slides_style;
 pub mod slides_thesis;
 pub mod stats;
+pub mod survey;
 
 use std::path::PathBuf;
 

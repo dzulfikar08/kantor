@@ -3403,6 +3403,7 @@ impl Render for SheetsView {
             .children(self.render_stats_dialog(cx))
             .children(self.render_recode_dialog(cx))
             .children(self.render_score_dialog(cx))
+            .children(self.render_survey_dialog(cx))
             .children(self.render_macros_dialog(cx))
             .children(self.render_macro_dialog(cx))
             .children(self.render_filter_menu(cx))

@@ -329,6 +329,10 @@ pub struct OutputLog {
     pub source: Option<(String, String)>,
     #[serde(default)]
     pub next_id: u64,
+    /// What the last Import Questionnaire made (its constructs feed the
+    /// Analyze dialogs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub survey: Option<super::survey::SurveyInfo>,
 }
 
 /// The columns an analysis reads.
@@ -405,7 +409,10 @@ impl OutputLog {
 
     /// Nothing worth keeping in the workbook.
     pub fn is_empty(&self) -> bool {
-        self.runs.is_empty() && self.memory.is_empty() && self.source.is_none()
+        self.runs.is_empty()
+            && self.memory.is_empty()
+            && self.source.is_none()
+            && self.survey.is_none()
     }
 
     /// The pool index of `col` (added when it isn't there yet).

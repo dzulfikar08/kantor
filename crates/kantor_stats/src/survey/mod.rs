@@ -102,7 +102,7 @@ impl Kind {
             Kind::Name => lang.pick("Name", "Nama"),
             Kind::Id => lang.pick("ID", "ID"),
             Kind::Demographic => lang.pick("Category", "Kategori"),
-            Kind::Likert => lang.pick("Likert item", "Butir Likert"),
+            Kind::Likert => lang.pick("Likert item", "Item Likert"),
             Kind::Numeric => lang.pick("Number", "Angka"),
             Kind::Text => lang.pick("Open text", "Teks bebas"),
             Kind::MultiSelect => lang.pick("Checkboxes", "Kotak centang"),
@@ -323,7 +323,7 @@ impl Check {
             Check::IdenticalAnswers => lang.pick("Identical answers", "Jawaban identik"),
             Check::StraightLining => lang.pick("Same answer to all items", "Jawaban sama semua"),
             Check::Speeder => lang.pick("Very fast", "Terlalu cepat"),
-            Check::Incomplete => lang.pick("Blank items", "Butir kosong"),
+            Check::Incomplete => lang.pick("Blank items", "Item kosong"),
         }
     }
 }
@@ -366,7 +366,7 @@ impl Flag {
                 format!("answered {} to all {} items", a(0), a(1))
             }
             (Check::StraightLining, Lang::Id) => {
-                format!("menjawab {} pada semua {} butir", a(0), a(1))
+                format!("menjawab {} pada semua {} item", a(0), a(1))
             }
             (Check::Speeder, Lang::En) => format!(
                 "finished in {} (median {}): less than a third of the usual time",
@@ -379,7 +379,7 @@ impl Flag {
                 a(1)
             ),
             (Check::Incomplete, Lang::En) => format!("{} of {} items blank", a(0), a(1)),
-            (Check::Incomplete, Lang::Id) => format!("{} dari {} butir kosong", a(0), a(1)),
+            (Check::Incomplete, Lang::Id) => format!("{} dari {} item kosong", a(0), a(1)),
         }
     }
 }
@@ -423,13 +423,13 @@ impl Notice {
             (notices::DUPLICATE_NAME, Lang::En) => format!("Two columns are named {}: rename one.", a(0)),
             (notices::DUPLICATE_NAME, Lang::Id) => format!("Dua kolom bernama {}: ganti salah satunya.", a(0)),
             (notices::UNGROUPED, Lang::En) => format!("{} Likert items have no construct yet: select them and type the construct.", a(0)),
-            (notices::UNGROUPED, Lang::Id) => format!("{} butir Likert belum punya konstruk: pilih butirnya lalu ketik konstruknya.", a(0)),
+            (notices::UNGROUPED, Lang::Id) => format!("{} item Likert belum punya konstruk: pilih item-itemnya lalu ketik konstruknya.", a(0)),
             (notices::OFF_SCALE, Lang::En) => format!("{}: answers not on the scale are left blank: {}", a(0), a(1)),
             (notices::OFF_SCALE, Lang::Id) => format!("{}: jawaban di luar skala dikosongkan: {}", a(0), a(1)),
             (notices::SECTION_ROW, Lang::En) => "The first row holds section headings: they became the constructs.".to_owned(),
             (notices::SECTION_ROW, Lang::Id) => "Baris pertama berisi judul bagian: dijadikan konstruk.".to_owned(),
             (notices::ONE_ITEM, Lang::En) => format!("Construct {} has a single item: validity and reliability need two or more.", a(0)),
-            (notices::ONE_ITEM, Lang::Id) => format!("Konstruk {} hanya punya satu butir: uji validitas dan reliabilitas butuh dua atau lebih.", a(0)),
+            (notices::ONE_ITEM, Lang::Id) => format!("Konstruk {} hanya punya satu item: uji validitas dan reliabilitas butuh dua atau lebih.", a(0)),
             (code, _) => code.to_owned(),
         }
     }
@@ -691,12 +691,6 @@ fn classify(header: &str, cells: &[&Cell]) -> (Kind, Option<Family>) {
         d.dedup();
         d.len()
     };
-    if names::demographic_header(header) {
-        if !all_numbers || distinct(&texts) <= 6 {
-            return (Kind::Demographic, None);
-        }
-        return (Kind::Numeric, None);
-    }
     let ints = numbers.iter().filter(|x| small_int(**x)).count();
     if let Some((f, words)) = best_family(&texts)
         && words * 2 >= n
@@ -704,6 +698,13 @@ fn classify(header: &str, cells: &[&Cell]) -> (Kind, Option<Family>) {
     {
         return (Kind::Likert, Some(f));
     }
+    if names::demographic_header(header) {
+        if !all_numbers || distinct(&texts) <= 6 {
+            return (Kind::Demographic, None);
+        }
+        return (Kind::Numeric, None);
+    }
+
     if all_numbers {
         let max = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         if ints == n
@@ -1116,13 +1117,13 @@ pub fn constructs(plan: &Plan) -> Vec<Construct> {
     out
 }
 
+/// A Likert column's plan index, codes per case (reversed where
+/// marked) and raw codes.
+type ItemValues = (usize, Vec<Option<f64>>, Vec<Option<f64>>);
+
 /// The coded values of the Likert columns: `(plan index, codes per case
 /// (reversed where marked), raw codes)`.
-fn coded_items(
-    grid: &[Vec<Cell>],
-    plan: &Plan,
-    rows: &[usize],
-) -> Vec<(usize, Vec<Option<f64>>, Vec<Option<f64>>)> {
+fn coded_items(grid: &[Vec<Cell>], plan: &Plan, rows: &[usize]) -> Vec<ItemValues> {
     plan.columns
         .iter()
         .enumerate()
@@ -1160,7 +1161,7 @@ pub fn refresh(grid: &[Vec<Cell>], plan: &mut Plan) {
     // Reverse-coding hints: wording, and a negative corrected item–total
     // correlation within the construct.
     for c in plan.constructs.clone() {
-        let members: Vec<&(usize, Vec<Option<f64>>, Vec<Option<f64>>)> = items
+        let members: Vec<&ItemValues> = items
             .iter()
             .filter(|(i, _, _)| plan.columns[*i].construct.as_deref() == Some(c.name.as_str()))
             .collect();
@@ -1508,7 +1509,8 @@ pub fn import(grid: &[Vec<Cell>], plan: &Plan) -> Result<Imported, Error> {
                     );
                 }
                 if col.reverse {
-                    row.note = join_note(&row.note, lang.pick("Reverse-coded", "Dikode terbalik"));
+                    row.note =
+                        join_note(&row.note, lang.pick("Reverse-coded", "Dibalik (reverse)"));
                 }
             }
             Kind::MultiSelect => {
@@ -1643,7 +1645,7 @@ pub fn import(grid: &[Vec<Cell>], plan: &Plan) -> Result<Imported, Error> {
                     "{} (r = {})",
                     lang.pick(
                         "Check: may be reverse-coded",
-                        "Periksa: mungkin perlu dikode terbalik"
+                        "Periksa: mungkin perlu dibalik (reverse)"
                     ),
                     fmt_r(r)
                 ),
@@ -1805,7 +1807,7 @@ pub fn sheets(imp: &Imported) -> Vec<OutSheet> {
         rows.push(
             match lang {
                 Lang::En => ["Construct", "Label", "Items", "Number of items"],
-                Lang::Id => ["Konstruk", "Label", "Butir", "Jumlah butir"],
+                Lang::Id => ["Konstruk", "Label", "Item", "Jumlah item"],
             }
             .iter()
             .map(|h| text(*h))

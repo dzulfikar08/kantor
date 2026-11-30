@@ -832,6 +832,22 @@ const SPECS: &[Spec] = &[
         false,
     ),
     (
+        "stats_import_survey",
+        "Import questionnaire answers",
+        "Google/Microsoft Forms export (`path`, .csv or .xlsx) to coded data: column kinds, Likert scales, constructs, reverse-coding hints, flagged duplicates, straight-lining, speeders. `output` writes a .xlsx (answers, data, codebook, checks); `plan` (as returned, edited) corrects it.",
+        || {
+            json!({
+                "path": {"type": "string"},
+                "output": {"type": "string"},
+                "lang": {"type": "string", "enum": ["en", "id"]},
+                "plan": {"type": ["object", "string"]},
+                "overwrite": {"type": "boolean"},
+            })
+        },
+        &["path"],
+        false,
+    ),
+    (
         "slides_go_to",
         "Show a slide",
         "Show a slide in the editor so the user sees it.",

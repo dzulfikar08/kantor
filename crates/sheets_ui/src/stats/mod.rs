@@ -8,8 +8,11 @@
 //! a PLS-SEM model tab) that lists the runs in order. The output is saved
 //! in the workbook (a custom XML part, see `sheets_engine::stats_output`),
 //! each run with a copy of the data it ran on, so reopening the file shows
-//! the same tables. **Recode Likert Answers…** and **Compute Total
-//! Score…** prepare questionnaire data in the workbook first.
+//! the same tables. **Import Questionnaire…** turns a Google Forms or
+//! Microsoft Forms export into coded data with a codebook (see
+//! docs/decisions/0013-questionnaire-import.md); **Recode Likert
+//! Answers…** and **Compute Total Score…** prepare questionnaire data in
+//! the workbook.
 //!
 //! - [`log`]: the output as kept in the workbook, results computed again
 //!   from it (no GPUI);
@@ -18,6 +21,7 @@
 //! - [`report`]: Insert as sheet, the results workbook and the APA-style
 //!   report (no GPUI);
 //! - [`dialog`], [`prep`]: the analysis dialogs and the data steps;
+//! - [`survey`], `survey_ui`: Import Questionnaire;
 //! - [`data`]: the data range read from the workbook;
 //! - `view`: the Output tab.
 //!
@@ -32,6 +36,8 @@ pub mod log;
 pub mod prep;
 pub mod render;
 pub mod report;
+pub mod survey;
+mod survey_ui;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -77,6 +83,7 @@ pub(crate) struct StatsState {
     pub(crate) dialog: Option<AnalysisDialog>,
     pub(crate) recode: Option<RecodeDialog>,
     pub(crate) score: Option<ScoreDialog>,
+    pub(crate) survey: Option<survey_ui::SurveyDialog>,
     /// The Output tab's last message (and whether it is an error).
     status: Option<(SharedString, bool)>,
 }
@@ -93,6 +100,7 @@ impl Default for StatsState {
             dialog: None,
             recode: None,
             score: None,
+            survey: None,
             status: None,
         }
     }
@@ -131,6 +139,14 @@ pub(crate) fn analyze_menu(
         })
     };
     let mut menu = menu
+        .item(item(t("Import Questionnaire…").to_owned(), |v, w, cx| {
+            v.stats_survey_doc(w, cx)
+        }))
+        .item(item(
+            t("Import Questionnaire from File…").to_owned(),
+            |v, w, cx| v.stats_survey_file_doc(w, cx),
+        ))
+        .separator()
         .item(item(
             t("Recode Likert Answers…").to_owned(),
             |v, w, cx| v.stats_recode_doc(w, cx),
@@ -298,6 +314,7 @@ impl SheetsView {
         self.stats.dialog = None;
         self.stats.recode = None;
         self.stats.score = None;
+        self.stats.survey = None;
         true
     }
 
@@ -339,7 +356,11 @@ impl SheetsView {
                 .or_else(|| sibling.and_then(|k| l.memory.get(&k)))
                 .cloned()
         });
-        let state = DialogState::new(kind, data::columns(&data.table), memory.as_ref());
+        let mut state = DialogState::new(kind, data::columns(&data.table), memory.as_ref());
+        state.constructs = self.stats_constructs(&data.table);
+        if memory.is_none() {
+            state.use_construct(0);
+        }
         let mut d = AnalysisDialog::new(state, data, window, cx);
         d.fill_groups(window, cx);
         self.stats.dialog = Some(d);
@@ -746,12 +767,36 @@ impl SheetsView {
             self.stats_no_data(cx);
             return;
         };
-        self.stats.score = Some(ScoreDialog::new(data, window, cx));
+        let groups = self.stats_constructs(&data.table);
+        self.stats.score = Some(ScoreDialog::new(data, groups, window, cx));
         cx.notify();
     }
 
+    /// The constructs of the data: from the last Import Questionnaire when
+    /// its items are there, else from the item names (`X1_1`, `X1.2` → X1).
+    fn stats_constructs(&self, table: &kantor_stats::Table) -> Vec<(String, Vec<String>)> {
+        let names: Vec<String> = table.columns.iter().map(|c| c.name.clone()).collect();
+        let imported = self
+            .stats
+            .log
+            .as_ref()
+            .and_then(|l| l.survey.as_ref())
+            .map(|s| s.groups_in(&names))
+            .unwrap_or_default();
+        let mut groups: Vec<(String, Vec<String>)> = imported
+            .into_iter()
+            .filter(|(n, _)| !names.iter().any(|c| c.eq_ignore_ascii_case(n)))
+            .collect();
+        if groups.is_empty() {
+            groups = prep::detect_groups(&names);
+        }
+        groups
+    }
+
     pub(crate) fn close_prep_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.stats.recode.take().is_some() | self.stats.score.take().is_some();
+        let open = self.stats.recode.take().is_some()
+            | self.stats.score.take().is_some()
+            | self.stats.survey.take().is_some();
         if open {
             if !self.stats.shown {
                 self.focus_grid(window, cx);

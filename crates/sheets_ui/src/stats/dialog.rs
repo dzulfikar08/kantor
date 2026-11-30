@@ -120,6 +120,9 @@ pub struct DialogState {
     pub listwise: bool,
     pub tukey: bool,
     pub show: Show,
+    /// The data's constructs `(name, items)`, offered as one-click item
+    /// lists in Validity and Reliability.
+    pub constructs: Vec<(String, Vec<String>)>,
 }
 
 impl DialogState {
@@ -150,11 +153,41 @@ impl DialogState {
             listwise: false,
             tukey: true,
             show: Show::default(),
+            constructs: Vec::new(),
         };
         if let Some(m) = memory {
             s.restore(m);
         }
         s
+    }
+
+    /// Whether the dialog takes a construct's items (Validity,
+    /// Reliability).
+    pub fn takes_constructs(&self) -> bool {
+        matches!(self.kind, Kind::Validity | Kind::Reliability) && !self.constructs.is_empty()
+    }
+
+    /// Put construct `k`'s items in the items box (replacing what is there).
+    pub fn use_construct(&mut self, k: usize) {
+        if !self.takes_constructs() {
+            return;
+        }
+        let Some((_, items)) = self.constructs.get(k).cloned() else {
+            return;
+        };
+        if let Some(t) = self.targets.first_mut() {
+            t.items.clear();
+            t.selected = None;
+        }
+        self.put(0, &items);
+    }
+
+    /// The construct whose items fill the items box, if one does.
+    pub fn construct_shown(&self) -> Option<usize> {
+        let items = &self.targets.first()?.items;
+        self.constructs.iter().position(|(_, c)| {
+            c.len() == items.len() && c.iter().zip(items).all(|(a, b)| a.eq_ignore_ascii_case(b))
+        })
     }
 
     fn has(&self, name: &str) -> bool {
@@ -1190,6 +1223,29 @@ impl SheetsView {
             .key_context("KantorStatsDialog")
             .on_action(cx.listener(|this, _: &input::Escape, w, cx| this.close_stats_dialog(w, cx)))
             .child(card::note(source, false, cx))
+            .children(s.takes_constructs().then(|| {
+                let shown = s.construct_shown();
+                let mut row =
+                    h_flex()
+                        .gap(SPACE_2)
+                        .flex_wrap()
+                        .child(card::note(t("Construct:"), false, cx));
+                for (k, (name, items)) in s.constructs.iter().enumerate() {
+                    let v = view.clone();
+                    row = row.child(
+                        Button::new(("stats-construct", k))
+                            .xsmall()
+                            .label(format!("{name} ({})", items.len()))
+                            .when_else(shown == Some(k), |b| b.primary(), |b| b.outline())
+                            .on_click(move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    this.stats_dialog_edit(cx, |s| s.use_construct(k));
+                                });
+                            }),
+                    );
+                }
+                row
+            }))
             .child(
                 h_flex()
                     .items_start()

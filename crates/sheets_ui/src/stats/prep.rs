@@ -307,9 +307,14 @@ impl RecodeDialog {
 }
 
 impl ScoreDialog {
-    pub(crate) fn new(data: Loaded, window: &mut Window, cx: &mut Context<SheetsView>) -> Self {
-        let names: Vec<String> = data.table.columns.iter().map(|c| c.name.clone()).collect();
-        let scores = detect_groups(&names)
+    /// The dialog on `data`, proposing a score per construct in `groups`.
+    pub(crate) fn new(
+        data: Loaded,
+        groups: Vec<(String, Vec<String>)>,
+        window: &mut Window,
+        cx: &mut Context<SheetsView>,
+    ) -> Self {
+        let scores = groups
             .into_iter()
             .map(|(name, items)| ScoreRow {
                 name,

@@ -567,6 +567,7 @@ pub(crate) fn render(active: &Active, compact: bool, cx: &mut Context<SheetsView
             .tooltip(i18n::t("PLS-SEM"))
             .dropdown_menu(move |menu, _, _| {
                 let (a, b) = (pls_view.clone(), pls_view.clone());
+                let (c, d) = (pls_view.clone(), pls_view.clone());
                 menu.item(
                     PopupMenuItem::new(i18n::t("PLS-SEM…")).on_click(move |_, w, cx| {
                         let _ = a.update(cx, |v, cx| v.pls_new_doc(w, cx));
@@ -577,6 +578,21 @@ pub(crate) fn render(active: &Active, compact: bool, cx: &mut Context<SheetsView
                         let _ = b.update(cx, |v, cx| v.pls_open_model_doc(w, cx));
                     },
                 ))
+                .separator()
+                .item(
+                    PopupMenuItem::new(i18n::t("Import Questionnaire…")).on_click(
+                        move |_, w, cx| {
+                            let _ = c.update(cx, |v, cx| v.stats_survey_doc(w, cx));
+                        },
+                    ),
+                )
+                .item(
+                    PopupMenuItem::new(i18n::t("Import Questionnaire from File…")).on_click(
+                        move |_, w, cx| {
+                            let _ = d.update(cx, |v, cx| v.stats_survey_file_doc(w, cx));
+                        },
+                    ),
+                )
             }),
     );
     // Analyze: SPSS-style statistics (dialogs, the Output tab).

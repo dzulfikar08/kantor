@@ -5,6 +5,8 @@
 //! kantor stats run --spec spec.json [--data survey.xlsx] [--sheet S] [--range A1:K300]
 //!                  [--json] [--out results.json] [--save-data prepared.csv]
 //! kantor stats schema > stats-json.schema.json
+//! kantor stats import-survey answers.csv -o data.xlsx [--lang id|en] [--plan plan.json]
+//!                  [--plan-out plan.json] [--json]
 //! ```
 //!
 //! The spec JSON and the results are described in docs/stats-json.md.
@@ -20,6 +22,7 @@ use crate::agent::stats;
 pub const SCHEMA: &str = include_str!("../../../../docs/stats-json.schema.json");
 
 pub const USAGE: &str = "usage: kantor stats run --spec SPEC.json [--data DATA] [options]\n\
+    \x20      kantor stats import-survey ANSWERS [-o DATA.xlsx] [--lang id|en] [--plan PLAN.json]\n\
     \x20      kantor stats schema\n\
     \n\
     SPSS-style statistics on survey or thesis data in a workbook or CSV file.\n\
@@ -34,8 +37,17 @@ pub const USAGE: &str = "usage: kantor stats run --spec SPEC.json [--data DATA] 
     Setuju ... Sangat Tidak Setuju, SS/S/N/TS/STS) into numbers and its\n\
     `scores` add totals.\n\
     \n\
-    \x20 run      run the analyses; prints SPSS-style tables (or --json)\n\
-    \x20 schema   print the JSON Schema of spec files\n\
+    \x20 run            run the analyses; prints SPSS-style tables (or --json)\n\
+    \x20 import-survey  a Google Forms or Microsoft Forms export (.csv, .xlsx) to\n\
+    \x20                coded data: prints the columns found (kind, variable name,\n\
+    \x20                construct from codes such as X1.1 or grid titles, Likert\n\
+    \x20                scale), reverse-coding hints and the respondents flagged\n\
+    \x20                (duplicates, same answer to every item, very fast); -o\n\
+    \x20                writes a .xlsx with the answers, the coded data, the\n\
+    \x20                codebook and the checks. --plan-out writes the plan to\n\
+    \x20                edit (kind, name, construct, reverse per column), --plan\n\
+    \x20                imports with it\n\
+    \x20 schema         print the JSON Schema of spec files\n\
     \n\
     Options:\n\
     \x20     --spec FILE         the spec (JSON)\n\
@@ -49,6 +61,9 @@ pub const USAGE: &str = "usage: kantor stats run --spec SPEC.json [--data DATA] 
     \x20 -o, --out FILE          also write the results as JSON\n\
     \x20     --save-data FILE    write the data after recodes and scores as CSV\n\
     \x20 -f, --force             overwrite existing output files\n\
+    \x20     --lang id|en        import-survey: language of the codebook and checks\n\
+    \x20     --plan FILE         import-survey: the plan to import with\n\
+    \x20     --plan-out FILE     import-survey: write the plan (JSON)\n\
     \x20 -h, --help              show this help\n\
     \n\
     Exit status: 0 when every analysis ran, 1 when one failed or the work\n\
@@ -65,6 +80,10 @@ struct Opts {
     out: Option<PathBuf>,
     save_data: Option<PathBuf>,
     force: bool,
+    input: Option<String>,
+    lang: Option<String>,
+    plan: Option<PathBuf>,
+    plan_out: Option<PathBuf>,
 }
 
 fn parse(args: &[OsString]) -> Result<Opts, String> {
@@ -96,6 +115,10 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
             "-o" | "--out" | "--output" => o.out = Some(PathBuf::from(value(&mut it, a)?)),
             "--save-data" => o.save_data = Some(PathBuf::from(value(&mut it, a)?)),
             "-f" | "--force" => o.force = true,
+            "--lang" => o.lang = Some(value(&mut it, a)?),
+            "--plan" => o.plan = Some(PathBuf::from(value(&mut it, a)?)),
+            "--plan-out" => o.plan_out = Some(PathBuf::from(value(&mut it, a)?)),
+            s if !s.starts_with('-') && o.input.is_none() => o.input = Some(s.to_owned()),
             s => return Err(format!("unknown argument {s}")),
         }
     }
@@ -123,6 +146,15 @@ pub fn main(args: &[OsString]) -> i32 {
         print!("{SCHEMA}");
         return 0;
     }
+    if cmd == "import-survey" {
+        return match import_survey(&opts) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("kantor stats import-survey: {e:#}");
+                1
+            }
+        };
+    }
     if cmd != "run" {
         eprintln!("kantor stats: unknown command {cmd}\n\n{USAGE}");
         return 2;
@@ -138,6 +170,51 @@ pub fn main(args: &[OsString]) -> i32 {
             1
         }
     }
+}
+
+/// `kantor stats import-survey`.
+fn import_survey(opts: &Opts) -> Result<()> {
+    use crate::agent::survey;
+    let Some(input) = &opts.input else {
+        bail!("give the answers file: kantor stats import-survey answers.csv -o data.xlsx");
+    };
+    let input = std::path::absolute(input).with_context(|| input.clone())?;
+    for out in [&opts.out, &opts.plan_out].into_iter().flatten() {
+        if out.exists() && !opts.force {
+            bail!("{} exists (use -f to overwrite)", out.display());
+        }
+    }
+    let lang = survey::lang_arg(opts.lang.as_deref())?;
+    let plan = match &opts.plan {
+        Some(p) => {
+            let abs = std::path::absolute(p).with_context(|| p.display().to_string())?;
+            Some(survey::plan_from(&json!(abs))?)
+        }
+        None => None,
+    };
+    let (grid, plan, imp) = survey::prepare(&input, lang, plan)?;
+    if let Some(p) = &opts.plan_out {
+        std::fs::write(p, serde_json::to_string_pretty(&plan)?)
+            .with_context(|| format!("can't write {}", p.display()))?;
+    }
+    let sheets = match &opts.out {
+        Some(out) => Some(survey::write_book(&grid, &imp, out)?),
+        None => None,
+    };
+    if opts.json {
+        let mut v = serde_json::to_value(&plan)?;
+        if let Some(s) = &sheets {
+            v["sheets"] = json!(s);
+        }
+        println!("{}", serde_json::to_string_pretty(&v)?);
+    } else {
+        print!("{}", survey::text_summary(&plan, lang));
+        match (&opts.out, &sheets) {
+            (Some(out), Some(s)) => println!("\nwrote {}: {}", out.display(), s.join(", ")),
+            _ => println!("\n(no file written: give -o DATA.xlsx)"),
+        }
+    }
+    Ok(())
 }
 
 fn run(opts: &Opts, spec_path: &str) -> Result<i32> {

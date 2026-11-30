@@ -49,7 +49,7 @@ fn identity(c: &Cell) -> String {
         .join(" ")
 }
 
-type Items = [(usize, Vec<Option<f64>>, Vec<Option<f64>>)];
+type Items = [super::ItemValues];
 
 /// Every flag, by case.
 pub(super) fn flags(grid: &[Vec<Cell>], plan: &Plan, rows: &[usize], items: &Items) -> Vec<Flag> {

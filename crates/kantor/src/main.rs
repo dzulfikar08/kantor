@@ -55,6 +55,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     \x20      kantor sheets merge TEMPLATE.xlsx DATA -o DIR [options]\n\
     \x20      kantor pls <run|check|schema> --model MODEL.json --data DATA ...\n\
     \x20      kantor stats <run|schema> --spec SPEC.json [--data DATA] ...\n\
+    \x20      kantor stats import-survey ANSWERS.csv -o DATA.xlsx [--lang id|en]\n\
     \x20      kantor agent run --skill DIR --dir DIR --model ID --base-url URL PROMPT\n\
     \n\
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\

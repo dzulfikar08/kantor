@@ -211,8 +211,10 @@ pub fn meta_header(header: &str) -> Option<MetaHeader> {
     None
 }
 
+/// A header short enough to name a characteristic (not a numbered
+/// statement that happens to mention one, as "P4. Saya aktif di kelas").
 fn short(header: &str) -> bool {
-    plain(header).split(' ').count() <= 6
+    item_code(header).is_none() && plain(header).split(' ').count() <= 5
 }
 
 /// A demographic question (gender, age, semester…): a short header naming
