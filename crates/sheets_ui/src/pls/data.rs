@@ -25,8 +25,14 @@ impl Loaded {
     /// categories (in order of appearance) so the engine can split the
     /// cases; the column then has no text cells left to report.
     pub fn code_groups(&mut self, opts: &kantor_pls::Options) {
-        let Some(m) = &opts.mga else { return };
-        let Some(col) = self.data.column(&m.group) else {
+        if let Some(m) = &opts.mga {
+            self.code_group_column(&m.group);
+        }
+    }
+
+    /// Code the text column `name` as categories (multigroup CB-SEM too).
+    pub fn code_group_column(&mut self, name: &str) {
+        let Some(col) = self.data.column(name) else {
             return;
         };
         let Some((_, texts)) = self.texts.iter().find(|(c, _)| *c == col) else {

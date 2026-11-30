@@ -32,6 +32,7 @@ slides_ui.workspace = true
 sheets_pdf.workspace = true
 # PLS-SEM: the engine behind Data ▸ PLS-SEM… and the model's JSON.
 kantor_pls.workspace = true
+kantor_sem.workspace = true
 # float_roundtrip: the output's data reads back exactly, so results
 # computed again on open are the same.
 serde_json = { workspace = true, features = ["float_roundtrip"] }

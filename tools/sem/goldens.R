@@ -78,7 +78,7 @@ fit_of <- function(fit) {
   f <- unclass(fitMeasures(fit))
   keep <- c("npar", "chisq", "df", "pvalue", "baseline.chisq", "baseline.df", "cfi", "tli", "nfi", "rfi",
             "ifi", "pnfi", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper", "rmsea.pvalue", "rmr", "srmr_bentler",
-            "gfi", "agfi", "pgfi", "ecvi", "cn_05", "cn_01",
+            "gfi_lisrel", "agfi_lisrel", "pgfi", "ecvi", "cn_05", "cn_01",
             "chisq.scaled", "chisq.scaling.factor", "pvalue.scaled", "baseline.chisq.scaled",
             "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled")
   as.list(f[intersect(keep, names(f))])

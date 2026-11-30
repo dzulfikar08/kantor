@@ -168,8 +168,10 @@ fn check_fit(r: &SemResults, g: &Value, robust: bool) {
     close("pclose", fit.pclose, get("rmsea.pvalue"), 1e-5);
     close("rmr", fit.rmr, get("rmr"), 1e-7);
     close("srmr", fit.srmr, get("srmr_bentler"), 1e-7);
-    close("gfi", fit.gfi, get("gfi"), 1e-7);
-    close("agfi", fit.agfi, get("agfi"), 1e-7);
+    // AMOS's GFI is LISREL's (lavaan's gfi_lisrel; lavaan's own gfi uses
+    // another weight matrix).
+    close("gfi", fit.gfi, get("gfi_lisrel"), 1e-7);
+    close("agfi", fit.agfi, get("agfi_lisrel"), 1e-7);
     close("pgfi", fit.pgfi, get("pgfi"), 1e-7);
     close("ecvi", fit.ecvi, get("ecvi"), 1e-7);
     assert_eq!(fit.hoelter05, get("cn_05").floor(), "hoelter .05");
@@ -528,9 +530,60 @@ fn multigroup_invariance() {
             1e-6,
         );
         if row["free"].as_bool().unwrap() {
-            close("group se", e.se, row["se"].as_f64().unwrap(), 1e-5);
+            // lavaan weights multigroup Wishart information by N_g / N and
+            // divides by N − G; Kantor uses each group's N_g − 1 as a
+            // separate analysis would (a relative difference of about
+            // 1e-4 here).
+            close("group se", e.se, row["se"].as_f64().unwrap(), 5e-4);
         }
     }
+}
+
+/// AMOS 26 User's Guide, Example 8 (Holzinger & Swineford's Grant-White
+/// girls, n = 73, two factors): AMOS's printed chi², df, p, GFI,
+/// standardized regression weights, squared multiple correlations and
+/// critical ratios (C.R. doesn't depend on the variables' units, so the
+/// rescaled lavaan copy of the data gives the same ones).
+#[test]
+fn amos_users_guide_example_8() {
+    let all = read_csv("hs.csv");
+    let (school, sex) = (all.column("school").unwrap(), all.column("sex").unwrap());
+    let names: Vec<String> = (1..=6).map(|i| format!("x{i}")).collect();
+    let cols: Vec<usize> = names.iter().map(|n| all.column(n).unwrap()).collect();
+    let rows: Vec<Vec<f64>> = (0..all.rows())
+        .filter(|&r| {
+            all.label(school, all.get(r, school)) == "Grant-White" && all.get(r, sex) == 2.0
+        })
+        .map(|r| cols.iter().map(|&c| all.get(r, c)).collect())
+        .collect();
+    assert_eq!(rows.len(), 73);
+    let data = Data::new(names, rows).unwrap();
+    let model: Model = serde_json::from_str(
+        r#"{"constructs":[{"name":"spatial","indicators":["x1","x2","x3"]},{"name":"verbal","indicators":["x4","x5","x6"]}]}"#,
+    )
+    .unwrap();
+    let r = kantor_sem::estimate(&data, &model, &SemOptions::default()).unwrap();
+    let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+    assert_eq!(r3(r.fit.chi2), 7.853);
+    assert_eq!(r.fit.df, 8);
+    assert_eq!(r3(r.fit.p), 0.448);
+    assert_eq!(r3(r.fit.gfi), 0.966);
+    let std: Vec<f64> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::Loading)
+        .map(|e| r3(e.std))
+        .collect();
+    assert_eq!(std, [0.703, 0.654, 0.736, 0.880, 0.827, 0.841]);
+    let smc: Vec<f64> = r.smc.iter().map(|s| r3(s.value)).collect();
+    assert_eq!(smc, [0.494, 0.428, 0.542, 0.774, 0.684, 0.708]);
+    let cr: Vec<f64> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::Loading && e.free)
+        .map(|e| r3(e.cr))
+        .collect();
+    assert_eq!(cr, [4.250, 4.405, 8.322, 8.482]);
 }
 
 #[test]

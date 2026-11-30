@@ -35,6 +35,7 @@ mod multigroup;
 mod normality;
 mod results;
 mod robust;
+pub mod rules;
 mod spec;
 
 pub use check::check;
