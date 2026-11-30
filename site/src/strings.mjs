@@ -192,7 +192,7 @@ export const en = {
       "The Output tab after the classical assumption tests and a regression: SPSS's tables, with what they mean written underneath.",
     statsH3: "Statistics like SPSS, for the questionnaire chapter",
     stats: [
-      ["From Google Forms answers", "<strong>Recode Likert Answers</strong> turns Sangat Setuju … Sangat Tidak Setuju (or SS … STS) into 5 … 1, reverse-coded items included, and <strong>Compute Total Score</strong> adds the X1, X2, Y totals."],
+      ["From Google Forms answers", "<strong>Import Questionnaire</strong> reads a Google Forms or Microsoft Forms export, codes Sangat Setuju … Sangat Tidak Setuju (or SS … STS) as 5 … 1, groups the items into X1, X2 and Y, suggests which items to reverse, flags duplicates and same-answer respondents, and writes a codebook. <strong>Compute Total Score</strong> adds the totals."],
       ["Validity and reliability", "Item-total r against the r table, and Cronbach's alpha with the Item-Total Statistics table, so you see which item to drop."],
       ["Classical assumptions in one go", "<strong>Uji Asumsi Klasik</strong> runs normality of the residuals (Kolmogorov-Smirnov), multicollinearity (VIF), heteroscedasticity (Glejser) and Durbin-Watson."],
       ["Regression and the other tests", "Multiple regression with t, F and R², t-tests, one-way ANOVA with Tukey, chi-square, correlations, Mann-Whitney, Wilcoxon, Kruskal-Wallis, descriptives and frequencies."],
@@ -201,6 +201,14 @@ export const en = {
     ],
     statsCheck:
       "Checked against R on every build, and against SPSS's own printed output for public textbook examples to the last digit SPSS prints. Where SPSS and R compute something differently, Kantor does it SPSS's way.",
+    importShot: "survey",
+    importShotAlt: "The Import Questionnaire dialog in Kantor Sheets: the columns of a Google Forms export with their type (Timestamp, Email, Name, Category, Checkboxes, Likert item), variable names X1.1 to Y.4 and constructs X1, X2 and Y. The side panel suggests reverse-coding the negatively worded item X1.4 (r = −.636), and below, the respondents flagged: blank items, the same answer to every item, a duplicate and a second submission.",
+    importShotCaption:
+      "Import Questionnaire on a Google Forms export: items coded and grouped, a reverse-coded item suggested, odd respondents flagged but kept.",
+    modShot: "pls-moderation",
+    modShotAlt: "Kantor Sheets PLS-SEM model with an interaction term SAT × SC pointing at LOY, path coefficients and p values on the arrows, and below it, on the Moderation tab, the simple slope plot of SAT → LOY at SC −1 SD, mean and +1 SD.",
+    modShotCaption:
+      "Moderation the way SmartPLS 4 does it: a two-stage interaction term, its f², and the simple slope plot for chapter 4.",
     shot: "pls",
     shotAlt:
       "Kantor Sheets with a PLS-SEM model tab. The path diagram shows construct X pointing to Y directly and through a mediator M, with ten indicators on M laid out in two staggered rows. The loadings sit on the indicator links, the paths show coefficients with bootstrap p values in brackets, and the significant paths are drawn in green. Below the diagram, the results pane lists reliability and convergent validity for each construct.",
@@ -211,11 +219,12 @@ export const en = {
       ["Draw the model", "Select the questionnaire data, drag the item columns onto the canvas to make constructs, then draw the paths. Reflective or formative constructs, PLS or consistent PLS (PLSc)."],
       ["Bootstrap", "5,000 subsamples by default, on every processor core, with a progress bar and a Stop button. t and p values, one- or two-tailed, with percentile and BCa intervals."],
       ["Every table your results chapter needs", "Loadings, Cronbach's alpha, rho_A, composite reliability, AVE, Fornell-Larcker, HTMT, cross-loadings, VIF, R², f², indirect effects, SRMR and NFI. Values outside the usual thresholds (Hair et al.) are marked."],
+      ["Moderation, mediation and beyond", "Two-stage interaction terms with f² and the simple slope plot, the type of each mediation (full or partial), higher-order constructs, PLSpredict, IPMA, and multigroup analysis with MICOM."],
       ["A report to start from", "Export an APA-style report in Indonesian or English (.docx) or every table as .xlsx, or insert the tables as a new sheet. The model is saved inside the workbook."],
       ["Ask Paparan AI to explain", 'Explain results hands the model, the data and the results to <a href="#paparan">Paparan AI</a>, which writes the discussion of the results (paid, and optional).'],
     ],
     plsCheck:
-      "Checked against SmartPLS 4's own output for 14 textbook models: the numbers match to the three decimals SmartPLS prints. There's no limit on the number of respondents.",
+      "Checked against SmartPLS 4's own output for 14 textbook models: the numbers match to the three decimals SmartPLS prints. Moderation, higher-order constructs, PLSpredict, IPMA and multigroup analysis are checked against the R packages seminr and cSEM. There's no limit on the number of respondents.",
     citeH3: "Citations that still work in Word",
     cite: [
       "Docs opens a thesis written with Zotero, Mendeley, Mendeley Cite, Word or EndNote with its citations intact, and saves it so your plug-in still works when you go back to Word.",
@@ -320,7 +329,7 @@ export const en = {
     "Excel: macros in .xlsm workbooks are kept when you save (Kantor doesn't run them, and says so); saving as .xlsx warns that they'll be left out, as Excel does. Pivot tables can be created, rearranged, grouped, refreshed and deleted, with calculated fields and items (items named by position too), Show Values As, filters (several per field when the pivot allows it) and styles.",
     "OpenDocument (.ods): charts are brought in as column, bar, line, area, pie, doughnut, scatter, radar, bubble and stock charts; freehand shapes, groups (with the charts inside them), hatched fills (as patterns) and form controls come in too (controls are drawn, not run).",
     "Excel: charts can be inserted (column, bar, line, pie, area, scatter) and changed in a Chart panel, including charts that came with the file (combo charts with a secondary axis, 3-D charts and the Office 2016 types too); chart sheets are shown, printed and edited (their chart in the Chart panel; Rename, Delete, Move or Copy, Tab Color, Hide and Unhide from the tab), and Move Chart puts a chart on its own chart sheet and back, keeping its data link and user shapes; shapes, text boxes and groups (with the charts inside them) are shown, printed and added (a text box and a few common shapes), and their text, fill (also a picture or a pattern), outline and shadow can be changed (Format Shape); 3-D effects are drawn approximately, and text with fields or equations is shown but not edited. Sparklines (line, column and win/loss) are shown and printed but can't be made or changed yet.",
-    "PLS-SEM: PLSpredict, IPMA, multigroup analysis, moderation with interaction terms and higher-order constructs aren't there yet.",
+    "PLS-SEM: moderated mediation, quadratic effects, CVPAT and FIMIX aren't there yet; PLSpredict and IPMA don't run on models with interaction terms or higher-order constructs, and multigroup analysis compares paths only.",
     "Statistics: logistic regression, factor analysis (KMO, Bartlett), repeated-measures and factorial ANOVA, and mediation or moderation (PROCESS) aren't there yet; Durbin-Watson is read with the 1.5 to 2.5 rule of thumb, and a copied table pastes into Word as plain text (use the .docx report instead).",
     "Citations: Word and EndNote citations are kept and listed but not restyled, footnote styles put the citation in the text, and punctuation can differ slightly from Zotero's own output, so Refresh Citations runs only when you ask.",
     "Equations: <code>\\newcommand</code>, colours and line breaks inside long inline equations aren't supported yet, and equations are always drawn in the STIX Two Math font.",
@@ -539,7 +548,7 @@ export const id = {
       "Tab Output setelah uji asumsi klasik dan regresi: tabel seperti SPSS, dengan artinya tertulis di bawahnya.",
     statsH3: "Statistik seperti SPSS, untuk bab hasil kuesioner",
     stats: [
-      ["Dari jawaban Google Forms", "<strong>Recode Jawaban Likert</strong> mengubah Sangat Setuju … Sangat Tidak Setuju (atau SS … STS) menjadi 5 … 1, termasuk butir yang dibalik, dan <strong>Hitung Skor Total</strong> menjumlahkan X1, X2, dan Y."],
+      ["Dari jawaban Google Forms", "<strong>Impor Kuesioner</strong> membaca ekspor Google Forms atau Microsoft Forms, mengodekan Sangat Setuju … Sangat Tidak Setuju (atau SS … STS) menjadi 5 … 1, mengelompokkan butir ke X1, X2, dan Y, menyarankan butir yang perlu dibalik, menandai responden duplikat dan yang menjawab sama semua, serta membuat buku kode. <strong>Hitung Skor Total</strong> menjumlahkan skornya."],
       ["Validitas dan reliabilitas", "r item-total dibandingkan dengan r tabel, dan Cronbach's alpha dengan tabel Item-Total Statistics, sehingga terlihat butir mana yang perlu dibuang."],
       ["Uji asumsi klasik sekali jalan", "<strong>Uji Asumsi Klasik</strong> menjalankan uji normalitas residual (Kolmogorov-Smirnov), multikolinearitas (VIF), heteroskedastisitas (Glejser), dan Durbin-Watson."],
       ["Regresi dan uji lainnya", "Regresi berganda dengan uji t, F, dan R², uji t, ANOVA satu arah dengan Tukey, chi-square, korelasi, Mann-Whitney, Wilcoxon, Kruskal-Wallis, statistik deskriptif, dan frekuensi."],
@@ -548,6 +557,14 @@ export const id = {
     ],
     statsCheck:
       "Dicek terhadap R di setiap build, dan terhadap output cetak SPSS sendiri untuk contoh buku teks publik sampai digit terakhir yang dicetak SPSS. Bila SPSS dan R menghitung dengan cara berbeda, Kantor mengikuti cara SPSS.",
+    importShot: "survey-id",
+    importShotAlt: "Dialog Impor Kuesioner di Kantor Sheets: daftar kolom ekspor Google Forms dengan jenis (Waktu, Email, Nama, Kategori, Kotak centang, Item Likert), nama variabel X1.1 sampai Y.4, dan konstruk X1, X2, Y. Panel kanan menyarankan agar item X1.4 yang berkalimat negatif dibalik (r = −0,636), dan di bawahnya responden yang ditandai: item kosong, jawaban sama semua, duplikat, dan mengisi dua kali.",
+    importShotCaption:
+      "Impor Kuesioner pada ekspor Google Forms: butir dikodekan dan dikelompokkan, butir yang perlu dibalik disarankan, responden janggal ditandai tanpa dihapus.",
+    modShot: "pls-moderation-id",
+    modShotAlt: "Model PLS-SEM di Kantor Sheets dengan term interaksi SAT × SC menuju LOY, koefisien jalur dan nilai p pada panah, dan di bawahnya, pada tab Moderasi, plot simple slope SAT → LOY pada SC −1 SB, rata-rata, dan +1 SB.",
+    modShotCaption:
+      "Moderasi seperti SmartPLS 4: term interaksi dua tahap, f²-nya, dan plot simple slope untuk Bab 4.",
     shot: "pls-id",
     shotAlt:
       "Kantor Sheets dengan tab model PLS-SEM. Diagram jalurnya menunjukkan konstruk X menuju Y secara langsung dan lewat mediator M, dengan sepuluh indikator M tersusun dalam dua baris berselang-seling. Nilai loading ada di garis indikator, jalur menampilkan koefisien dengan nilai p bootstrap dalam kurung, dan jalur yang signifikan berwarna hijau. Di bawah diagram, panel hasil menampilkan reliabilitas dan validitas konvergen tiap konstruk.",
@@ -558,11 +575,12 @@ export const id = {
       ["Gambar modelnya", "Pilih data kuesioner, seret kolom item ke kanvas untuk membuat konstruk, lalu tarik jalurnya. Konstruk reflektif atau formatif, PLS atau PLS konsisten (PLSc)."],
       ["Bootstrap", "Bawaannya 5.000 subsampel, memakai semua inti prosesor, lengkap dengan bilah kemajuan dan tombol Berhenti. Nilai t dan p satu atau dua arah, dengan interval persentil dan BCa."],
       ["Semua tabel untuk Bab 4", "Loading, Cronbach's alpha, rho_A, reliabilitas komposit, AVE, Fornell-Larcker, HTMT, cross-loading, VIF, R², f², efek tidak langsung, SRMR, dan NFI. Nilai yang di luar batas lazim (Hair dkk.) langsung ditandai."],
+      ["Moderasi, mediasi, dan lainnya", "Term interaksi dua tahap dengan f² dan plot simple slope, jenis setiap mediasi (penuh atau parsial), konstruk orde tinggi, PLSpredict, IPMA, dan analisis multigrup dengan MICOM."],
       ["Laporan sebagai titik awal", "Ekspor laporan gaya APA dalam Bahasa Indonesia atau Inggris (.docx) atau semua tabel sebagai .xlsx, atau sisipkan tabelnya ke lembar kerja baru. Modelnya ikut tersimpan di dalam buku kerja."],
       ["Minta Paparan AI menjelaskan", 'Tombol Jelaskan hasil mengirim model, data, dan hasilnya ke <a href="#paparan">Paparan AI</a>, yang lalu menuliskan pembahasan hasilnya (berbayar, dan tidak wajib).'],
     ],
     plsCheck:
-      "Sudah dicocokkan dengan keluaran SmartPLS 4 untuk 14 model dari buku teks: angkanya sama sampai tiga desimal yang dicetak SmartPLS. Jumlah responden tidak dibatasi.",
+      "Sudah dicocokkan dengan keluaran SmartPLS 4 untuk 14 model dari buku teks: angkanya sama sampai tiga desimal yang dicetak SmartPLS. Moderasi, konstruk orde tinggi, PLSpredict, IPMA, dan analisis multigrup dicocokkan dengan paket R seminr dan cSEM. Jumlah responden tidak dibatasi.",
     citeH3: "Sitasi yang tetap jalan di Word",
     cite: [
       "Docs membuka skripsi yang ditulis dengan Zotero, Mendeley, Mendeley Cite, Word, atau EndNote tanpa merusak sitasinya, lalu menyimpannya sehingga plug-in Anda tetap jalan saat kembali ke Word.",
@@ -667,7 +685,7 @@ export const id = {
     "Excel: makro di buku kerja .xlsm tetap tersimpan saat Anda menyimpan (Kantor tidak menjalankannya, dan memberi tahu Anda); menyimpan sebagai .xlsx memperingatkan bahwa makro akan dibuang, seperti di Excel. Pivot table bisa dibuat, disusun ulang, dikelompokkan, di-refresh, dan dihapus, lengkap dengan calculated field dan calculated item (item juga bisa disebut menurut posisinya), Show Values As, filter (beberapa per bidang bila pivot mengizinkannya), dan gaya.",
     "OpenDocument (.ods): grafik ikut terbuka sebagai grafik kolom, batang, garis, area, pai, donat, sebar, radar, gelembung, dan saham; bentuk gambar tangan bebas, grup bentuk (beserta grafik di dalamnya), isian arsir (sebagai pola), dan kontrol formulir juga ikut terbuka (kontrol hanya digambar, tidak dijalankan).",
     "Excel: grafik bisa disisipkan (kolom, batang, garis, pai, area, sebar) dan diubah lewat panel Grafik, termasuk grafik bawaan file (juga grafik kombinasi dengan sumbu sekunder, grafik 3-D, dan jenis Office 2016); chart sheet sudah ditampilkan, dicetak, dan bisa diubah (grafiknya lewat panel Grafik; Ganti Nama, Hapus, Pindah atau Salin, Warna Tab, Sembunyikan, dan Tampilkan dari tabnya), dan Pindahkan Grafik memindahkan grafik ke chart sheet sendiri dan sebaliknya, dengan tautan data dan bentuk penggunanya; bentuk (shape), kotak teks, dan grup (beserta grafik di dalamnya) sudah ditampilkan, dicetak, dan bisa ditambahkan (kotak teks dan beberapa bentuk umum), dan teks, isian (juga gambar atau pola), garis tepi, serta bayangannya bisa diubah (Format Bentuk); efek 3-D digambar secara mendekati, dan teks dengan bidang atau persamaan ditampilkan tetapi tidak bisa diedit. Sparkline (garis, kolom, dan menang/kalah) ditampilkan dan dicetak, tetapi belum bisa dibuat atau diubah.",
-    "PLS-SEM: PLSpredict, IPMA, analisis multigrup, moderasi dengan suku interaksi, dan konstruk orde tinggi belum tersedia.",
+    "PLS-SEM: mediasi termoderasi, efek kuadratik, CVPAT, dan FIMIX belum tersedia; PLSpredict dan IPMA tidak berjalan pada model dengan term interaksi atau konstruk orde tinggi, dan analisis multigrup hanya membandingkan jalur.",
     "Statistik: regresi logistik, analisis faktor (KMO, Bartlett), ANOVA pengukuran berulang dan faktorial, serta mediasi atau moderasi (PROCESS) belum ada; Durbin-Watson dibaca dengan patokan 1,5 sampai 2,5, dan tabel yang disalin masuk ke Word sebagai teks biasa (pakai laporan .docx).",
     "Sitasi: sitasi Word dan EndNote tetap tersimpan dan terdaftar tetapi gayanya tidak diubah, gaya catatan kaki menaruh sitasi di dalam teks, dan tanda bacanya bisa sedikit berbeda dari keluaran Zotero sendiri, jadi Perbarui Sitasi hanya berjalan saat Anda memintanya.",
     "Persamaan: <code>\\newcommand</code>, warna, dan pemenggalan baris di dalam persamaan sebaris yang panjang belum didukung, dan persamaan selalu digambar dengan fon STIX Two Math.",

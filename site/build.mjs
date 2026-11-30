@@ -84,7 +84,17 @@ function thesis(t) {
             ${h.stats.map(([dt, dd]) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`).join("\n            ")}
           </dl>
           <p class="thesis-check">${h.statsCheck}</p>
-        </div>
+        </div>${
+          h.importShot
+            ? `
+        <figure class="pap-shot">
+          <div class="window">
+          ${picture(h.importShot, h.importShotAlt, false)}
+          </div>
+          <figcaption class="caption">${h.importShotCaption}</figcaption>
+        </figure>`
+            : ""
+        }
         <figure class="pap-shot">
           <div class="window">
           ${picture(h.shot, h.shotAlt, false)}
@@ -110,6 +120,16 @@ function thesis(t) {
             </div>
           </div>
         </div>${
+          h.modShot
+            ? `
+        <figure class="pap-shot">
+          <div class="window">
+          ${picture(h.modShot, h.modShotAlt, false)}
+          </div>
+          <figcaption class="caption">${h.modShotCaption}</figcaption>
+        </figure>`
+            : ""
+        }${
           h.eqShot
             ? `
         <figure class="pap-shot thesis-eq-shot">

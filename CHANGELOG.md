@@ -14,6 +14,13 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-11-30
+
+### Added
+
+- **Sheets:** PLS-SEM models can now have moderation (interaction terms with simple slopes), higher-order constructs (repeated indicators or two-stage), and report each mediation as full, partial or none. New analyses: PLSpredict, the importance-performance map (IPMA) and multigroup analysis with MICOM.
+- **Sheets:** Import Questionnaire (Analyze menu) turns a Google Forms or Microsoft Forms export into analysis-ready data in one step: it recognises timestamps, emails, names, demographics, checkbox questions and Likert items on Indonesian and English scales, names the items by construct (X1.1, X1.2, Y.1), suggests reverse-coded items and flags duplicate submissions, identical answers to every item and very fast respondents without deleting anything. The coded data and a codebook are added as new sheets, and Validity, Reliability and Compute Total Score offer the constructs with one click.
+
 ## [0.35.0] - 2026-11-30
 
 ### Added
@@ -2856,7 +2863,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...v0.33.0
