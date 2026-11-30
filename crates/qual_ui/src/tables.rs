@@ -553,10 +553,10 @@ impl QualView {
         // The pairs that occur together most, as a list (the matrix is wide).
         let t = tokens(cx);
         let mut pairs: Vec<(usize, usize, usize)> = Vec::new();
-        for i in 0..m.rows.len() {
-            for j in i + 1..m.rows.len() {
-                if m.cells[i][j] > 0 {
-                    pairs.push((m.cells[i][j], i, j));
+        for (i, row) in m.cells.iter().enumerate() {
+            for (j, &n) in row.iter().enumerate().skip(i + 1) {
+                if n > 0 {
+                    pairs.push((n, i, j));
                 }
             }
         }
