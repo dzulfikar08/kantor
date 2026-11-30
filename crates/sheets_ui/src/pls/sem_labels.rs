@@ -57,10 +57,10 @@ pub fn diagram_labels(r: &SemResults, f: &Fmt, std: bool) -> SemDiagramLabels {
             k if k.is_covariance() => {
                 out.covariances.push(((e.from.clone(), e.to.clone()), v(e)));
             }
-            ParamKind::ErrorVariance | ParamKind::DisturbanceVariance | ParamKind::Variance => {
-                if !std {
-                    out.variances.insert(e.from.clone(), v(e));
-                }
+            ParamKind::ErrorVariance | ParamKind::DisturbanceVariance | ParamKind::Variance
+                if !std =>
+            {
+                out.variances.insert(e.from.clone(), v(e));
             }
             _ => {}
         }
@@ -373,8 +373,8 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     ));
     for (i, name) in sr.rows.iter().enumerate() {
         let mut row = vec![Cell::text(name.clone())];
-        for j in 0..sr.cols.len() {
-            let v = if j <= i { sr.values[i][j] } else { None };
+        for (j, v) in sr.values[i].iter().enumerate() {
+            let v = if j <= i { *v } else { None };
             row.push(match v {
                 Some(v) => Cell::num(f, Some(v)).flagged(v.abs() > rules::NORMALITY_CR),
                 None => Cell::text(""),

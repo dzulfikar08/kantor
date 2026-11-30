@@ -50,8 +50,8 @@ pub enum PlsEvent {
 
 /// What an estimation thread sends back.
 enum Outcome {
-    Pls(Result<Results, kantor_pls::Error>),
-    Sem(Result<SemResults, kantor_sem::Error>),
+    Pls(Box<Result<Results, kantor_pls::Error>>),
+    Sem(Box<Result<SemResults, kantor_sem::Error>>),
 }
 
 /// An estimation running on another thread.
@@ -1109,12 +1109,12 @@ impl PlsView {
         let data = loaded.data;
         let started = self.spawn(
             move |progress| {
-                Outcome::Pls(kantor_pls::estimate_with(
+                Outcome::Pls(Box::new(kantor_pls::estimate_with(
                     &data,
                     &model,
                     &opts,
                     Some(progress),
-                ))
+                )))
             },
             bootstrap,
             window,
@@ -1183,11 +1183,11 @@ impl PlsView {
                         }
                     }
                     Ok(Some(Outcome::Pls(r))) => {
-                        let _ = this.update(cx, |this, cx| this.finished(r, cx));
+                        let _ = this.update(cx, |this, cx| this.finished(*r, cx));
                         return;
                     }
                     Ok(Some(Outcome::Sem(r))) => {
-                        let _ = this.update(cx, |this, cx| this.finished_sem(r, cx));
+                        let _ = this.update(cx, |this, cx| this.finished_sem(*r, cx));
                         return;
                     }
                     Err(_) => {
@@ -1247,12 +1247,12 @@ impl PlsView {
         let data = loaded.data;
         let started = self.spawn(
             move |progress| {
-                Outcome::Sem(kantor_sem::estimate_with(
+                Outcome::Sem(Box::new(kantor_sem::estimate_with(
                     &data,
                     &model,
                     &opts,
                     Some(progress),
-                ))
+                )))
             },
             bootstrap,
             window,
