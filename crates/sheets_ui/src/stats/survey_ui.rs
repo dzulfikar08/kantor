@@ -433,7 +433,7 @@ impl SheetsView {
     }
 
     /// The panel at the right: what the selection is and the edits.
-    fn render_survey_panel(&self, d: &SurveyDialog, cx: &mut Context<Self>) -> Div {
+    fn render_survey_panel(&self, d: &SurveyDialog, cx: &mut Context<Self>) -> Stateful<Div> {
         let s = &d.state;
         let lang = s.plan.lang;
         let view = cx.entity().downgrade();
@@ -447,7 +447,7 @@ impl SheetsView {
                 .text_color(t_.fg_dim)
                 .child(text)
         };
-        let mut panel = v_flex().w(px(312.)).flex_none().gap(SPACE_2);
+        let mut panel = v_flex().gap(SPACE_2);
         match sel[..] {
             [i] => {
                 let c = &s.plan.columns[i];
@@ -687,7 +687,14 @@ impl SheetsView {
                     );
             }
         }
-        panel
+        // A fixed height, so the dialog doesn't grow with what is selected.
+        v_flex()
+            .id("survey-panel")
+            .w(px(312.))
+            .h(px(372.))
+            .flex_none()
+            .overflow_y_scroll()
+            .child(panel)
     }
 
     /// The notices and the respondents flagged.
@@ -837,6 +844,17 @@ impl SheetsView {
                             b.set_frozen(s, 1, 1)?;
                         }
                         survey::Role::Codebook => {
+                            let all = CellRange {
+                                top: 0,
+                                left: 0,
+                                bottom: last,
+                                right: cols.max(1) - 1,
+                            };
+                            b.set_range_style(
+                                s,
+                                all,
+                                StyleChange::VAlign(sheets_engine::VAlign::Top),
+                            )?;
                             for c in [1, 5, 8] {
                                 let range = CellRange {
                                     top: 0,

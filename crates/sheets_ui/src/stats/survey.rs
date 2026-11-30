@@ -433,6 +433,7 @@ fn out_sheet_json(
         })
         .collect();
     if s.role == survey::Role::Codebook {
+        formats.push(json!({"range": format!("A1:{}{}", col_name(cols - 1), s.rows.len().max(1)), "valign": "top"}));
         formats.push(json!({"range": "B:B", "wrap": true}));
         formats.push(json!({"range": "F:F", "wrap": true}));
     }

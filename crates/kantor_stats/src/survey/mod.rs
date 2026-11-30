@@ -604,32 +604,44 @@ fn checkbox_options(texts: &[String]) -> Option<Vec<String>> {
     (options.len() >= 2 && options.len() <= 25 && !long).then_some(options)
 }
 
+/// A checkbox answer's pieces: split at commas and semicolons, trimmed.
+fn pieces(text: &str) -> Vec<&str> {
+    text.split([',', ';'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Where `option`'s pieces run in `parts` (an option may hold a comma).
+fn find_run(parts: &[&str], option: &str) -> Option<usize> {
+    let o = pieces(option);
+    if o.is_empty() || o.len() > parts.len() {
+        return None;
+    }
+    (0..=parts.len() - o.len()).find(|&i| parts[i..i + o.len()] == o[..])
+}
+
 /// Whether `answer` (checkboxes joined with ", " or ";") includes `option`.
 pub fn chose(answer: &str, option: &str) -> bool {
-    let a = answer.trim();
-    if a == option {
-        return true;
-    }
-    [", ", ";", "; ", ","].iter().any(|sep| {
-        a.starts_with(&format!("{option}{sep}"))
-            || a.ends_with(&format!("{sep}{option}"))
-            || a.contains(&format!("{sep}{option}{sep}"))
-    })
+    answer.trim() == option.trim() || find_run(&pieces(answer), option).is_some()
 }
 
 /// What's left of a checkbox answer after its known options: an "Other"
 /// answer typed in.
 fn other_part(answer: &str, options: &[String]) -> String {
-    let mut rest = answer.trim().to_owned();
+    if options.iter().any(|o| answer.trim() == o.trim()) {
+        return String::new();
+    }
+    let mut parts = pieces(answer);
     // Longest first, so an option inside another isn't cut out of it.
     let mut opts: Vec<&String> = options.iter().collect();
-    opts.sort_by_key(|o| std::cmp::Reverse(o.len()));
+    opts.sort_by_key(|o| std::cmp::Reverse(pieces(o).len()));
     for o in opts {
-        if chose(&rest, o) {
-            rest = rest.replacen(o.as_str(), "", 1);
+        while let Some(i) = find_run(&parts, o) {
+            parts.drain(i..i + pieces(o).len());
         }
     }
-    rest.trim_matches([',', ';', ' ']).trim().to_owned()
+    parts.join(", ")
 }
 
 /// Category values in their natural order: by the first number in them
@@ -943,6 +955,10 @@ fn name_columns(plan: &mut Plan) {
     for col in &mut plan.columns {
         if col.name.is_empty() {
             col.name = names::slug(&col.question);
+            // Its 0/1 columns add `_1`, `_2`…: keep the prefix short.
+            if col.kind == Kind::MultiSelect {
+                col.name = col.name.split('_').take(2).collect::<Vec<_>>().join("_");
+            }
         }
     }
     unique_names(plan);
@@ -1835,7 +1851,7 @@ pub fn sheets(imp: &Imported) -> Vec<OutSheet> {
         name: lang.pick("Codebook", "Buku Kode").to_owned(),
         rows,
         header_rows,
-        widths: vec![12.0, 60.0, 11.0, 13.0, 24.0, 48.0, 9.0, 8.0, 40.0],
+        widths: vec![14.0, 46.0, 10.0, 13.0, 24.0, 58.0, 9.0, 8.0, 40.0],
     });
     // Checks.
     if !imp.flags.is_empty() {

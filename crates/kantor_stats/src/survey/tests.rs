@@ -247,6 +247,16 @@ fn checkbox_answers_and_categories() {
         other_part("Instagram, Lainnya: Line", &["Instagram".to_owned()]),
         "Lainnya: Line"
     );
+    let all: Vec<String> = ["Instagram", "TikTok", "Facebook", "WhatsApp", "X (Twitter)"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    assert_eq!(
+        other_part("Instagram, TikTok, Facebook, WhatsApp, X (Twitter)", &all),
+        ""
+    );
+    assert!(chose("Ya, sering, Tidak", "Ya, sering"));
+    assert!(!chose("Ya, sering, Tidak", "sering, Ya"));
     let mut v = vec![
         "> 25 tahun".to_owned(),
         "20 - 22 tahun".into(),
