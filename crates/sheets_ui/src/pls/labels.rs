@@ -317,6 +317,22 @@ pub fn diagram_labels(r: &Results, f: &Fmt) -> DiagramLabels {
         };
         out.outer.insert(o.indicator.clone(), (f.num(value), low));
     }
+    // Two-stage models: the dimensions' own indicators are measured in
+    // stage one.
+    if let Some(s1) = &r.stage1 {
+        for o in &s1.outer {
+            let dim = r
+                .higher_order
+                .iter()
+                .any(|h| h.dimensions.iter().any(|d| d.name == o.construct));
+            if !dim || out.outer.contains_key(&o.indicator) {
+                continue;
+            }
+            let low = o.loading.is_some_and(|l| l.abs() < 0.708);
+            out.outer
+                .insert(o.indicator.clone(), (f.num(o.loading), low));
+        }
+    }
     out
 }
 
