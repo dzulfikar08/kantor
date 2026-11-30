@@ -461,7 +461,7 @@ pub fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
                 .corner_radii(Corners::all(px(1.5))),
             );
         }
-        let labels_x = lane0 + px(LANE) * f.lanes.max(1) as f32 + px(6.);
+        let labels_x = lane0 + px(LANE) * f.lanes.max(1) as f32 + px(8.);
         let label_size = (f.layout.size * 0.78).round();
         for (i, y) in label_positions(&f.stripes, lh) {
             let s = &f.stripes[i];
@@ -520,7 +520,7 @@ pub fn stripe_at(
 ) -> Option<Id> {
     let (left, text_w) = columns(view_w, lanes);
     let lane0 = left + text_w + px(18.);
-    let labels_x = lane0 + px(LANE) * lanes.max(1) as f32 + px(6.);
+    let labels_x = lane0 + px(LANE) * lanes.max(1) as f32 + px(8.);
     if pt.x >= lane0 - px(3.) && pt.x < labels_x {
         let lane = ((pt.x - lane0 + px(3.)) / px(LANE)).floor().max(0.) as usize;
         return stripes

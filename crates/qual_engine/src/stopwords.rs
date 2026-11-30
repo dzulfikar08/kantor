@@ -176,6 +176,22 @@ const ID: &[&str] = &[
     "tdk",
     "krn",
     "sy",
+    "satu",
+    "dua",
+    "tiga",
+    "empat",
+    "lima",
+    "enam",
+    "tujuh",
+    "delapan",
+    "sembilan",
+    "sepuluh",
+    "kali",
+    "sering",
+    "agar",
+    "lebih",
+    "kurang",
+    "hari",
 ];
 
 /// Spoken fillers.

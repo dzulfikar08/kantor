@@ -151,7 +151,12 @@ impl Project {
     /// characters in one transcript. The diagonal is each code's number
     /// of segments. Codes' own segments only (not the codes under them).
     pub fn cooccurrence(&self, codes: Option<&[Id]>) -> Matrix {
-        let rows = rows(self, codes);
+        // Without a list: the codes that have segments of their own (themes
+        // that only group codes would be empty rows).
+        let mut rows = rows(self, codes);
+        if codes.is_none() {
+            rows.retain(|(c, _)| self.segments.iter().any(|s| s.code == *c));
+        }
         let ids: Vec<Id> = rows.iter().map(|r| r.0).collect();
         let index: HashMap<Id, usize> = ids.iter().enumerate().map(|(i, &c)| (c, i)).collect();
         let n = ids.len();

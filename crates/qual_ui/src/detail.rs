@@ -236,7 +236,16 @@ impl QualView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = window;
+        // A code chosen by a command that had no window (a new code from
+        // the picker): its fields now.
+        let case_view = self.tab == Tab::Cases && self.case.is_some();
+        if !case_view
+            && self.segment.is_none()
+            && let Some(code) = self.code
+            && self.name_field.as_ref().is_none_or(|f| f.target != code)
+        {
+            self.select_code_fields(window, cx);
+        }
         let t = tokens(cx);
         let body = if let Some(seg) = self.segment.and_then(|s| self.project.segment(s)).cloned() {
             self.render_segment_detail(seg.id, cx)

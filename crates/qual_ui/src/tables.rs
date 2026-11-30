@@ -550,6 +550,38 @@ impl QualView {
         } else {
             self.matrix_table(&m, true, cx)
         };
+        // The pairs that occur together most, as a list (the matrix is wide).
+        let t = tokens(cx);
+        let mut pairs: Vec<(usize, usize, usize)> = Vec::new();
+        for i in 0..m.rows.len() {
+            for j in i + 1..m.rows.len() {
+                if m.cells[i][j] > 0 {
+                    pairs.push((m.cells[i][j], i, j));
+                }
+            }
+        }
+        pairs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut top = h_flex().flex_wrap().gap(SPACE_3);
+        for &(n, i, j) in pairs.iter().take(12) {
+            let (a, b) = (self.color_of(m.row_ids[i]), self.color_of(m.row_ids[j]));
+            top = top.child(
+                h_flex()
+                    .gap(SPACE_3)
+                    .px(SPACE_4)
+                    .py(SPACE_2)
+                    .rounded(RADIUS_MD)
+                    .bg(t.surface)
+                    .border_1()
+                    .border_color(t.border)
+                    .text_size(FONT_SMALL)
+                    .child(div().size(px(8.)).rounded_full().bg(a))
+                    .child(m.rows[i].clone())
+                    .child(div().text_color(t.fg_dim).child("×"))
+                    .child(div().size(px(8.)).rounded_full().bg(b))
+                    .child(m.rows[j].clone())
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(n.to_string())),
+            );
+        }
         self.page(tr("Co-occurrence", "Ko-okurensi").to_owned(), cx)
             .child(self.note(
                 tr(
@@ -558,6 +590,7 @@ impl QualView {
                 ),
                 cx,
             ))
+            .when(!pairs.is_empty(), |d| d.child(top))
             .child(table)
             .into_any_element()
     }

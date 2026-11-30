@@ -166,6 +166,7 @@ pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
     if !p.cases.is_empty() {
         let mut header = vec![json!(pick(lang, "Participant", "Informan"))];
         header.extend(p.attributes.iter().map(|a| json!(a)));
+        header.push(json!(pick(lang, "Coded segments", "Segmen terkode")));
         let rows: Vec<Value> = p
             .cases
             .iter()
@@ -176,6 +177,12 @@ pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
                         .iter()
                         .map(|a| json!(c.attrs.get(a).cloned().unwrap_or_default())),
                 );
+                row.push(json!(
+                    p.segments
+                        .iter()
+                        .filter(|s| p.case_of(s) == Some(c.id))
+                        .count()
+                ));
                 Value::Array(row)
             })
             .collect();

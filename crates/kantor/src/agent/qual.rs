@@ -100,7 +100,7 @@ pub fn codebook_text(p: &Project) -> String {
         let Some(code) = p.code(c) else { continue };
         let n = p.code_counts(c);
         s.push_str(&format!(
-            "{}{}  [{} segments, {} cases]\n",
+            "{}{}  (segments: {}, cases: {})\n",
             "  ".repeat(depth),
             code.name,
             n.segments,

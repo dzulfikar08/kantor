@@ -113,7 +113,7 @@ impl QualView {
             active_code: self.code,
             font: window.text_style().font(),
             fg: t.paper_ink,
-            dim: t.fg_dim,
+            dim: t.paper_ink.opacity(0.4),
             selection_color: t.paper_selection,
             focus_color,
             rule: t.border,
@@ -305,6 +305,30 @@ impl QualView {
         }
     }
 
+    /// A dragged selection takes in the words its ends are in (a passage
+    /// is coded in whole words).
+    fn snap_selection(&mut self) {
+        let (Some(r), Some(src)) = (
+            self.selection.clone(),
+            self.source.and_then(|s| self.project.source(s)),
+        ) else {
+            return;
+        };
+        let a = word_at(&src.text, r.start);
+        let b = word_at(&src.text, r.end);
+        let start = if a.start < r.start && r.start < a.end {
+            a.start
+        } else {
+            r.start
+        };
+        let end = if b.start < r.end && r.end < b.end {
+            b.end
+        } else {
+            r.end
+        };
+        self.selection = Some(start..end);
+    }
+
     fn on_text_scroll(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let delta = ev.delta.pixel_delta(window.line_height());
         let h = self.viewport.get().size.height;
@@ -336,6 +360,7 @@ impl QualView {
                     (!src.turns.is_empty())
                         .then(|| tr("speakers as cases", "pembicara sebagai kasus").to_owned())
                 })
+                .filter(|c| qual_engine::model::fold(c) != qual_engine::model::fold(&src.name))
                 .unwrap_or_default();
             let n = self
                 .project
@@ -441,6 +466,9 @@ impl QualView {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                            if this.dragging {
+                                this.snap_selection();
+                            }
                             this.dragging = false;
                             cx.notify();
                         }),

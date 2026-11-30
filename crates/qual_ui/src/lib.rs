@@ -36,7 +36,19 @@ pub use picker::{PickMode, Picker};
 pub const KEY_CONTEXT: &str = "Qualitative";
 const PICKER_CONTEXT: &str = "QualPicker";
 
-actions!(qualitative, [PickerUp, PickerDown, PickerClose]);
+actions!(
+    qualitative,
+    [
+        PickerUp,
+        PickerDown,
+        PickerClose,
+        Undo,
+        Redo,
+        Copy,
+        Save,
+        SaveAs
+    ]
+);
 
 /// What the app does for this view: write reports and workbooks, read a
 /// questionnaire export (the `kantor` crate's builders and Sheets'
@@ -64,6 +76,24 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("down", PickerDown, Some("QualPicker > Input")),
         KeyBinding::new("escape", PickerClose, Some(PICKER_CONTEXT)),
     ]);
+    // Text fields keep their own undo and copy.
+    let plain = Some("Qualitative && !Input");
+    let mut keys = Vec::new();
+    keys.extend(kantor_ui::keys::primary_pair("ctrl-z", Undo, plain));
+    keys.extend(kantor_ui::keys::primary_pair("ctrl-shift-z", Redo, plain));
+    keys.extend(kantor_ui::keys::primary_pair("ctrl-y", Redo, plain));
+    keys.extend(kantor_ui::keys::primary_pair("ctrl-c", Copy, plain));
+    keys.extend(kantor_ui::keys::primary_pair(
+        "ctrl-s",
+        Save,
+        Some(KEY_CONTEXT),
+    ));
+    keys.extend(kantor_ui::keys::primary_pair(
+        "ctrl-shift-s",
+        SaveAs,
+        Some(KEY_CONTEXT),
+    ));
+    cx.bind_keys(keys);
 }
 
 /// The middle of the window.
