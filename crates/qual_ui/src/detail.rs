@@ -282,23 +282,30 @@ impl QualView {
         let ids = ids.unwrap_or_else(|| self.project.suggestions.iter().map(|g| g.id).collect());
         let n = ids.len();
         let done = self.edit(cx, |p| {
+            let mut segs = Vec::new();
             for id in &ids {
                 if accept {
-                    p.accept_suggestion(*id)?;
+                    segs.push(p.accept_suggestion(*id)?);
                 } else {
                     p.reject_suggestion(*id)?;
                 }
             }
-            Ok(())
+            Ok(segs)
         });
-        if done.is_some() {
-            self.status = if accept {
-                fill(tr("{} suggestions coded", "{} saran diberi kode"), &[&n])
-            } else {
-                fill(tr("{} suggestions rejected", "{} saran ditolak"), &[&n])
-            }
-            .into();
+        let Some(segs) = done else { return };
+        // The last segment coded is the one in focus.
+        if let Some(&seg) = segs.last() {
+            self.segment = Some(seg);
+            self.code = self.project.segment(seg).map(|s| s.code);
+            self.selection = None;
         }
+        self.status = match (accept, n) {
+            (true, 1) => tr("Suggestion coded", "Saran diberi kode").to_owned(),
+            (false, 1) => tr("Suggestion rejected", "Saran ditolak").to_owned(),
+            (true, _) => fill(tr("{} suggestions coded", "{} saran diberi kode"), &[&n]),
+            (false, _) => fill(tr("{} suggestions rejected", "{} saran ditolak"), &[&n]),
+        }
+        .into();
     }
 
     /// Code suggestions waiting for the user, at the panel's top.
@@ -373,6 +380,7 @@ impl QualView {
                                     .xsmall()
                                     .primary()
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
                                         this.decide_suggestions(Some(vec![id]), true, cx)
                                     })),
                             )
@@ -382,6 +390,7 @@ impl QualView {
                                     .xsmall()
                                     .ghost()
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
                                         this.decide_suggestions(Some(vec![id]), false, cx)
                                     })),
                             ),

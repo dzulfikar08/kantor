@@ -20,7 +20,7 @@ impl QualView {
     fn ensure_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Rc<Layout>> {
         let src = self.source?;
         let view = self.viewport.get();
-        let (_, text_w) = transcript::columns(view.size.width.max(px(700.)), self.lanes());
+        let (_, text_w) = transcript::columns(view.size.width.max(px(360.)), self.lanes());
         let size = px(14.);
         let fresh = self.layout.as_ref().is_some_and(|l| {
             l.source == src

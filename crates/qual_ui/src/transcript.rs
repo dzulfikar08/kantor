@@ -345,7 +345,7 @@ pub fn stripes(
     let mut segs: Vec<(Pixels, Pixels, Id, Id)> = p
         .segments
         .iter()
-        .filter(|s| s.source == layout.source && !hidden(s.code))
+        .filter(|s| s.source == layout.source && s.is_text() && !hidden(s.code))
         .map(|s| {
             let (a, b) = layout.y_span(s.range());
             (a, b, s.id, s.code)

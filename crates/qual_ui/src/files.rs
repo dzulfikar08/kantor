@@ -521,7 +521,8 @@ impl QualView {
                 src.name
             ),
             (_, Some(l)) => format!(
-                "Suggest codes for lines {l} of the transcript “{}” in {file} with the qual tool (read the transcript, use the existing codebook where it fits, then action suggest). Don’t code anything: I will accept or reject each suggestion.",
+                "Suggest codes for {} {l} of the transcript “{}” in {file} with the qual tool (read the transcript, use the existing codebook where it fits, then action suggest). Don’t code anything: I will accept or reject each suggestion.",
+                if l.contains('-') { "lines" } else { "line" },
                 src.name
             ),
             (_, None) => format!(

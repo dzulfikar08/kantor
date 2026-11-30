@@ -420,8 +420,14 @@ impl QualView {
     /// Show or hide one coder's coding.
     pub(crate) fn toggle_coder(&mut self, coder: Id, cx: &mut Context<Self>) {
         if self.filter.coders.is_empty() {
-            // From everyone's to this coder's only.
-            self.filter.coders = vec![coder];
+            // Everyone's shown: hide this coder's.
+            self.filter.coders = self
+                .project
+                .coders
+                .iter()
+                .map(|c| c.id)
+                .filter(|&c| c != coder)
+                .collect();
         } else if let Some(i) = self.filter.coders.iter().position(|&c| c == coder) {
             self.filter.coders.remove(i);
         } else {
@@ -520,6 +526,17 @@ impl QualView {
                 &[&self.project.sources.len()],
             );
         };
+        if self.showing_pages() {
+            return if src.sizes.len() > 1 {
+                format!(
+                    "{} · {}",
+                    src.name,
+                    fill(tr("Page {}", "Halaman {}"), &[&(self.page + 1)])
+                )
+            } else {
+                src.name.clone()
+            };
+        }
         let at = self
             .selection
             .as_ref()
@@ -807,6 +824,13 @@ impl QualView {
             self.page = 0;
             self.layout = None;
             self.scroll = px(0.);
+            if self
+                .segment
+                .and_then(|s| self.project.segment(s))
+                .is_some_and(|s| s.source != id)
+            {
+                self.segment = None;
+            }
         }
         self.tab = Tab::Transcript;
         cx.notify();

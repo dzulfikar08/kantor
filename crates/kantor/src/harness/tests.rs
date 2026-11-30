@@ -496,3 +496,52 @@ fn history_and_compare_read_the_history_inside_the_work_folder() {
         2
     );
 }
+
+#[std::prelude::v1::test]
+fn qual_reads_and_only_suggests() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = qual_engine::Project::new("Riset", "Rani");
+    p.add_source(
+        "Informan 1",
+        qual_engine::SourceKind::Text,
+        "Peneliti: Bagaimana?\nInforman 1: Sinyal sering putus di kos.".into(),
+    );
+    qual_engine::save(&p, &dir.path().join("Riset.kqual")).unwrap();
+    let before = std::fs::read(dir.path().join("Riset.kqual")).unwrap();
+    let mut t = tools(dir.path());
+    let c = Cancel::default();
+    let out: Value = serde_json::from_str(ok(&t.call(
+        "qual",
+        &json!({"project": "Riset.kqual", "action": "read", "transcript": "Informan 1"}),
+        &c,
+    )))
+    .unwrap();
+    assert_eq!(out["lines"][1][0], 2, "{out}");
+    let out: Value = serde_json::from_str(ok(&t.call(
+        "qual",
+        &json!({"project": "Riset.kqual", "action": "suggest", "suggestions": [
+            {"transcript": "Informan 1", "text": "Sinyal sering putus", "code": "Kendala jaringan", "reason": "x"},
+            {"transcript": "Informan 1", "text": "tidak ada", "code": "X"},
+        ]}),
+        &c,
+    )))
+    .unwrap();
+    assert_eq!(out["suggested"], 1, "{out}");
+    assert_eq!(out["errors"].as_array().unwrap().len(), 1);
+    // Beside the project, which stays as it was; coding isn't a tool action.
+    let file: Vec<Value> =
+        serde_json::from_slice(&std::fs::read(dir.path().join(QUAL_SUGGESTIONS)).unwrap()).unwrap();
+    assert_eq!(file.len(), 1);
+    assert_eq!(
+        std::fs::read(dir.path().join("Riset.kqual")).unwrap(),
+        before
+    );
+    assert!(
+        t.call(
+            "qual",
+            &json!({"project": "Riset.kqual", "action": "code", "transcript": "Informan 1", "text": "Sinyal", "code": "K"}),
+            &c
+        )
+        .error
+    );
+}

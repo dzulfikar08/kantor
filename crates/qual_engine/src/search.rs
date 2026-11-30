@@ -133,12 +133,13 @@ impl Project {
             .into_iter()
             .find(|l| l.start <= r.start && r.start <= l.end)
             .unwrap_or(0..text.len());
-        // Up to about 60 characters each side, within the line, at a word.
+        // Up to about 40 characters before and 60 after, within the line,
+        // at a word.
         let before = &text[line.start..r.start];
         let before: String = {
             let n = before.chars().count();
-            let cut: String = before.chars().skip(n.saturating_sub(60)).collect();
-            if n > 60 {
+            let cut: String = before.chars().skip(n.saturating_sub(40)).collect();
+            if n > 40 {
                 match cut.find(' ') {
                     Some(i) => format!("…{}", &cut[i + 1..]),
                     None => format!("…{cut}"),

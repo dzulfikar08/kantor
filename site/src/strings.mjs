@@ -264,7 +264,7 @@ export const en = {
     qual: [
       ["Code the transcripts", "Import interviews, FGDs (each speaker becomes a case) or the open answers of a questionnaire, select text and give it a code. Coloured stripes show what is coded where, and codes group into categories and themes."],
       ["The tables for chapter 4", "Every quote of a code with its informant and line, codes by participant, co-occurrence and word frequencies, and a thematic analysis report in Indonesian or English (.docx) with the quotes in place."],
-      ["Works with NVivo and ATLAS.ti", "Projects open in and come from NVivo, ATLAS.ti and MAXQDA as REFI-QDA (.qdpx) files. Merge a second coder's copy and compare the two with Cohen's kappa."],
+      ["Works with NVivo and ATLAS.ti", "Projects open in and come from NVivo, ATLAS.ti and MAXQDA as REFI-QDA (.qdpx) files. Merge a second coder's copy and compare the two with Cohen's kappa, Krippendorff's alpha and segment agreement."],
     ],
     defShot: "defense",
     defShotAlt: "Kantor Slides with a defense deck made from an English thesis, slide 10 of 15, Hypothesis Test Results: a table of H1 to H3 with path, coefficient, t-statistic, p-value and Supported, under the eyebrow Chapter 4 · Results and Discussion. The thumbnails show the research method, key results, a path coefficient chart and the discussion, and the speaker notes below hold the thesis's paragraph with the β, t and p values.",
@@ -642,7 +642,7 @@ export const id = {
     qual: [
       ["Beri kode transkrip", "Impor wawancara, FGD (setiap pembicara menjadi satu kasus), atau jawaban terbuka kuesioner, pilih teks lalu beri kode. Garis berwarna menunjukkan bagian mana diberi kode apa, dan kode dikelompokkan ke dalam kategori dan tema."],
       ["Tabel untuk Bab 4", "Semua kutipan sebuah kode beserta informan dan barisnya, matriks kode per informan, ko-okurensi, frekuensi kata, dan laporan analisis tematik dalam bahasa Indonesia atau Inggris (.docx) lengkap dengan kutipannya."],
-      ["Bisa bertukar dengan NVivo dan ATLAS.ti", "Proyek dapat dibuka di dan diambil dari NVivo, ATLAS.ti, dan MAXQDA sebagai berkas REFI-QDA (.qdpx). Gabungkan salinan pengode kedua dan bandingkan keduanya dengan kappa Cohen."],
+      ["Bisa bertukar dengan NVivo dan ATLAS.ti", "Proyek dapat dibuka di dan diambil dari NVivo, ATLAS.ti, dan MAXQDA sebagai berkas REFI-QDA (.qdpx). Gabungkan salinan pengode kedua dan bandingkan keduanya dengan kappa Cohen, alfa Krippendorff, dan kesepakatan segmen."],
     ],
     defShot: "defense-id",
     defShotAlt: "Kantor Slides dengan slide sidang yang dibuat dari skripsi, slide 10 dari 15, Hasil Uji Hipotesis: tabel H1 sampai H3 dengan jalur, koefisien, t-statistik, p-value, dan Diterima, di bawah label Bab IV · Hasil dan Pembahasan. Gambar mini menampilkan metode, hasil penelitian, grafik koefisien jalur, dan pembahasan, dan catatan pembicara di bawah berisi paragraf skripsi dengan nilai β, t, dan p.",
