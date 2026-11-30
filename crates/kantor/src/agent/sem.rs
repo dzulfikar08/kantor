@@ -106,7 +106,7 @@ impl Settings {
                 b.seed = s;
             }
             if let Some(a) = self.alpha {
-                if !(a > 0.0 && a < 1.0) {
+                if a <= 0.0 || a >= 1.0 || a.is_nan() {
                     bail!("alpha {a}: give a number between 0 and 1");
                 }
                 b.alpha = a;
