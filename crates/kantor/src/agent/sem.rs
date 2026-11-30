@@ -1,7 +1,7 @@
 //! CB-SEM (AMOS's job) on files: the data through the Sheets engine (as
 //! PLS-SEM), the model in the shared JSON (docs/pls-json.md), the estimate
 //! from `kantor_sem`, and what is made of it: a compact summary for the AI
-//! (`sem_run`), an APA-style report (.docx) and a results workbook
+//! (`pls_run` with `estimator: "cb_sem"`), an APA-style report (.docx) and a results workbook
 //! (.xlsx). Shared by `kantor sem`, the MCP tool and the Sheets tab.
 
 use std::path::Path;
@@ -198,7 +198,7 @@ fn kind_name(k: ParamKind) -> &'static str {
     }
 }
 
-/// The compact summary the AI reads (`sem_run`, `--json`), with
+/// The compact summary the AI reads (`pls_run` with `estimator: "cb_sem"`, `--json`), with
 /// rule-of-thumb flags.
 pub fn summary(r: &SemResults) -> Value {
     let mut flags: Vec<String> = Vec::new();
@@ -1316,7 +1316,19 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
     json!({"sheets": sheets, "active": w.pick("Estimates", "Estimasi")})
 }
 
-/// Run `sem_run`'s arguments: `{model, data, sheet, range, ...settings,
+/// Whether `pls_run`'s arguments ask for CB-SEM: `estimator: "cb_sem"`, or
+/// a model whose `estimator` is `cb_sem` (unless `estimator: "pls"`).
+pub fn wants_cb_sem(args: &Value, base: Option<&Path>) -> bool {
+    match args.get("estimator").and_then(Value::as_str) {
+        Some(e) => matches!(e, "cb_sem" | "cbsem" | "sem"),
+        None => args
+            .get("model")
+            .and_then(|m| model_from(m, base).ok())
+            .is_some_and(|m| m.estimator == kantor_sem::Estimator::CbSem),
+    }
+}
+
+/// Run `pls_run`'s arguments for CB-SEM: `{model, data, sheet, range, ...settings,
 /// report, workbook, results_json}`. Returns the summary.
 pub fn run_tool(args: &Value, base: Option<&Path>) -> Result<Value> {
     let data_path = resolve(super::req_str(args, "data")?, base)?;

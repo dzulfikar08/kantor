@@ -611,7 +611,8 @@ pub fn estimate_with(
     let residual_cov = table(ind, ind, |i, j| s[(i, j)] - sig[(i, j)]);
     let std_residuals = table(ind, ind, |i, j| {
         let r = s[(i, j)] - sig[(i, j)];
-        let v = (sig[(i, i)] * sig[(j, j)] + sig[(i, j)] * sig[(i, j)]) / ntot;
+        // The variance of an unbiased sample covariance under normality.
+        let v = (sig[(i, i)] * sig[(j, j)] + sig[(i, j)] * sig[(i, j)]) / (n as f64 - 1.0);
         if r.abs() < 1e-12 { 0.0 } else { r / v.sqrt() }
     });
 
