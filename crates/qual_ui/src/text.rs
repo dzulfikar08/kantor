@@ -477,6 +477,9 @@ impl QualView {
     }
 }
 
+/// Codes with their names.
+type Named = Vec<(Id, String)>;
+
 fn text_menu(
     mut menu: PopupMenu,
     view: &WeakEntity<QualView>,
@@ -484,7 +487,7 @@ fn text_menu(
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let Some(v) = view.upgrade() else { return menu };
-    let (has_sel, seg, recent, here): (bool, Option<Id>, Vec<(Id, String)>, Vec<(Id, String)>) = {
+    let (has_sel, seg, recent, here): (bool, Option<Id>, Named, Named) = {
         let q = v.read(cx);
         let recent = q
             .recent
