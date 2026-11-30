@@ -263,6 +263,7 @@ fn icon_for(entry: &Entry) -> IconName {
         Some(AppKind::Slides) => IconName::Presentation,
         Some(AppKind::Pdf) => IconName::BookOpen,
         Some(AppKind::Notes) => IconName::NotebookPen,
+        Some(AppKind::Qual) => IconName::Highlighter,
         None => IconName::File,
     }
 }

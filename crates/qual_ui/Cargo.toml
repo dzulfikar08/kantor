@@ -1,0 +1,20 @@
+[package]
+name = "qual_ui"
+description = "Kantor Qualitative: coding transcripts with stripes, the code tree, retrieval, matrices and exports (GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gpui-kit.workspace = true
+kantor_core.workspace = true
+# The questionnaire grid type the app's reader hands over (ADR 0013).
+kantor_stats.workspace = true
+kantor_ui.workspace = true
+qual_engine.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

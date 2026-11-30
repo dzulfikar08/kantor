@@ -54,6 +54,8 @@ pub enum App {
     Slides,
     Pdf,
     Notes,
+    /// A qualitative coding project (`.kqual`).
+    Qual,
 }
 
 impl App {
@@ -65,6 +67,7 @@ impl App {
             Self::Slides => "pptx",
             Self::Pdf => "pdf",
             Self::Notes => "md",
+            Self::Qual => "kqual",
         }
     }
 }

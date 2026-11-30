@@ -15,6 +15,7 @@ impl AppKind {
             Self::Slides => "pptx",
             Self::Pdf => "pdf",
             Self::Notes => "md",
+            Self::Qual => "kqual",
         }
     }
 }

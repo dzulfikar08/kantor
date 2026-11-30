@@ -475,6 +475,9 @@ impl Backend for AppClient {
         if tool == "stats_run" {
             return crate::agent::stats::run_tool(&args, None).map_err(|e| format!("{e:#}"));
         }
+        if tool == "qual_run" {
+            return crate::agent::qual::run_tool(&args).map_err(|e| format!("{e:#}"));
+        }
         if tool == "stats_import_survey" {
             return crate::agent::survey::run_tool(&args).map_err(|e| format!("{e:#}"));
         }

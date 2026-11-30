@@ -64,7 +64,7 @@ pub(super) const COMMANDS: &[Command] = &[
     },
     Command {
         title: tk("Open File…"),
-        detail: ".xlsx, .docx, .pptx, .pdf, .md, .csv, .ods, .odt, .odp, .xls, .ppt",
+        detail: ".xlsx, .docx, .pptx, .pdf, .md, .kqual, .csv, .ods, .odt, .odp, .xls, .ppt",
         keys: "Ctrl O",
         run: |ws, window, cx| ws.open_file(&OpenFile, window, cx),
     },
@@ -2641,6 +2641,96 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.new_note(&NewNote, window, cx),
     },
     Command {
+        title: tk("New Qualitative Project"),
+        detail: tk("Qualitative · code interviews, FGDs and open questionnaire answers"),
+        keys: "",
+        run: |ws, window, cx| ws.new_qual_project(&NewQualProject, window, cx),
+    },
+    Command {
+        title: tk("Import Transcripts…"),
+        detail: tk(
+            "Qualitative · .docx, .odt or .txt interviews into the project; the files stay as they are",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.import_files(false, w, cx)),
+    },
+    Command {
+        title: tk("Import FGD Transcripts…"),
+        detail: tk("Qualitative · each speaker label (Informan 2:) becomes a case"),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.import_files(true, w, cx)),
+    },
+    Command {
+        title: tk("Import Open Questionnaire Answers…"),
+        detail: tk(
+            "Qualitative · each open-ended question of a Google Forms export becomes a transcript, each respondent a case",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.import_survey(w, cx)),
+    },
+    Command {
+        title: tk("Code Selection…"),
+        detail: tk("Qualitative · apply a code to the selected text, or make a new one"),
+        keys: "C",
+        run: |ws, window, cx| {
+            ws.with_qual(window, cx, |v, w, cx| {
+                v.open_picker(qual_ui::PickMode::Apply, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Find Code…"),
+        detail: tk("Qualitative · go to a code and its segments"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_qual(window, cx, |v, w, cx| {
+                v.open_picker(qual_ui::PickMode::Find, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Export Thematic Report (Indonesian)…"),
+        detail: tk("Qualitative · themes, codes, descriptions and quotes for Chapter 4 as .docx"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_qual(window, cx, |v, w, cx| {
+                v.export_report(qual_engine::Lang::Id, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Export Thematic Report (English)…"),
+        detail: tk("Qualitative · the same report in English"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_qual(window, cx, |v, w, cx| {
+                v.export_report(qual_engine::Lang::En, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Export Codebook and Matrices…"),
+        detail: tk(
+            "Qualitative · codebook, code by participant, co-occurrence and segments as .xlsx",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.export_workbook(w, cx)),
+    },
+    Command {
+        title: tk("Export REFI-QDA Project…"),
+        detail: tk("Qualitative · .qdpx for NVivo, ATLAS.ti and MAXQDA"),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.export_qdpx(w, cx)),
+    },
+    Command {
+        title: tk("Merge a Coder’s Copy…"),
+        detail: tk(
+            "Qualitative · a colleague’s coding of the same transcripts, for agreement (Cohen’s kappa)",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.merge_copy(w, cx)),
+    },
+    Command {
         title: tk("Reading View"),
         detail: tk("Notes · the note formatted, not editable"),
         keys: "Ctrl E",
@@ -3762,7 +3852,7 @@ mod tests {
                 "Notes",
                 "Omarchy, Ghostty",
                 "SF Pro, Inter, …",
-                ".xlsx, .docx, .pptx, .pdf, .md, .csv, .ods, .odt, .odp, .xls, .ppt",
+                ".xlsx, .docx, .pptx, .pdf, .md, .kqual, .csv, .ods, .odt, .odp, .xls, .ppt",
             ];
             if !same.contains(&c.detail) {
                 assert!(indonesian(c.detail).is_some(), "detail {:?}", c.detail);

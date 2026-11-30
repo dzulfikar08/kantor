@@ -65,6 +65,7 @@ $(doc_type "Presentation" Editor org.openxmlformats.presentationml.presentation)
 $(doc_type "Presentation (import)" Viewer com.microsoft.powerpoint.ppt com.microsoft.powerpoint.pps com.microsoft.powerpoint.pot org.oasis-open.opendocument.presentation org.oasis-open.opendocument.presentation-template)
 $(doc_type "PDF document" Viewer com.adobe.pdf)
 $(doc_type "Markdown note" Editor net.daringfireball.markdown)
+$(doc_type "Qualitative coding project" Editor id.paparanai.kantor.qualitative org.qdasoftware.refi-qda.project)
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
@@ -81,6 +82,8 @@ $(imported org.oasis-open.opendocument.text-template "OpenDocument Text Template
 $(imported org.oasis-open.opendocument.presentation "OpenDocument Presentation" public.zip-archive application/vnd.oasis.opendocument.presentation odp)
 $(imported org.oasis-open.opendocument.presentation-template "OpenDocument Presentation Template" public.zip-archive application/vnd.oasis.opendocument.presentation-template otp)
 $(imported net.daringfireball.markdown "Markdown Document" public.plain-text text/markdown md markdown)
+$(imported id.paparanai.kantor.qualitative "Kantor Qualitative Project" public.json application/x-kantor-qual kqual)
+$(imported org.qdasoftware.refi-qda.project "REFI-QDA Project" public.zip-archive application/x-qdpx qdpx)
   </array>
 </dict>
 </plist>

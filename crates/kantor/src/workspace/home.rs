@@ -25,6 +25,7 @@ impl Workspace {
             AppKind::Slides => (t.slides, true),
             AppKind::Pdf => (t.danger, true),
             AppKind::Notes => (t.info, true),
+            AppKind::Qual => (t.warning, true),
         };
         let entity = cx.entity().downgrade();
         v_flex()
@@ -100,6 +101,12 @@ impl Workspace {
             cx,
         );
         let notes = self.render_card("home-notes", AppKind::Notes, i18n::t("Take .md notes"), cx);
+        let qual = self.render_card(
+            "home-qual",
+            AppKind::Qual,
+            i18n::tr("Code interviews and FGDs", "Kode wawancara dan FGD"),
+            cx,
+        );
         let hints: Vec<Div> = [
             ("Ctrl N", i18n::t("New spreadsheet")),
             ("Ctrl Shift N", i18n::t("New document")),
@@ -143,11 +150,14 @@ impl Workspace {
                 v_flex().gap(SPACE_4).child(create).child(
                     h_flex()
                         .gap(SPACE_6)
+                        .flex_wrap()
+                        .justify_center()
                         .child(docs)
                         .child(sheets)
                         .child(slides)
                         .child(pdf)
-                        .child(notes),
+                        .child(notes)
+                        .child(qual),
                 ),
             )
             .child(

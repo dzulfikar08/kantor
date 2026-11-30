@@ -256,6 +256,7 @@ mod tests {
         "slides_ui",
         "pdf_ui",
         "notes_ui",
+        "qual_ui",
     ];
 
     fn crates_dir() -> PathBuf {

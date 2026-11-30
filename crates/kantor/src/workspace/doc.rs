@@ -7,6 +7,7 @@ use docs_ui::DocsView;
 use gpui_kit::*;
 use notes_ui::NotesView;
 use pdf_ui::PdfView;
+use qual_ui::QualView;
 use sheets_ui::{Format, HAlign, SheetsView};
 use slides_ui::SlidesView;
 
@@ -49,6 +50,7 @@ pub(super) enum DocView {
     Slides(Entity<SlidesView>),
     Pdf(Entity<PdfView>),
     Notes(Entity<NotesView>),
+    Qual(Entity<QualView>),
 }
 
 /// Formatting commands both apps understand (palette entries).
@@ -86,6 +88,10 @@ macro_rules! both {
                 let $v = e.read($cx);
                 $body
             }
+            DocView::Qual(e) => {
+                let $v = e.read($cx);
+                $body
+            }
         }
     };
 }
@@ -113,6 +119,10 @@ macro_rules! both_mut {
                 let $w = $window;
                 $body
             }),
+            DocView::Qual(e) => e.update($cx, |$v, $c| {
+                let $w = $window;
+                $body
+            }),
         }
     };
 }
@@ -135,6 +145,7 @@ impl DocView {
                 Self::Pdf(cx.new(|cx| PdfView::new(Some(file), window, cx)))
             }
             AppKind::Notes => Self::Notes(cx.new(|cx| NotesView::new(file, window, cx))),
+            AppKind::Qual => Self::Qual(cx.new(|cx| QualView::new(file, window, cx))),
         })
     }
 
@@ -193,6 +204,12 @@ impl DocView {
                     cx.new(|cx| NotesView::new_recovered(bytes, original, name, window, cx)),
                 )
             }
+            RApp::Qual => {
+                let bytes = std::fs::read(&found.copy)?;
+                qual_engine::Project::from_json(&bytes)?;
+                let (original, name) = (doc.original.clone(), doc.name.clone());
+                Self::Qual(cx.new(|cx| QualView::new_recovered(bytes, original, name, window, cx)))
+            }
         })
     }
 
@@ -209,7 +226,7 @@ impl DocView {
             Self::Sheets(e) => e.read(cx).has_password(cx),
             Self::Docs(e) => e.read(cx).has_password(cx),
             Self::Slides(e) => e.read(cx).has_password(cx),
-            Self::Pdf(_) | Self::Notes(_) => false,
+            Self::Pdf(_) | Self::Notes(_) | Self::Qual(_) => false,
         }
     }
 
@@ -219,7 +236,7 @@ impl DocView {
             Self::Sheets(e) => e.read(cx).password(cx),
             Self::Docs(e) => e.read(cx).password(cx),
             Self::Slides(e) => e.read(cx).password(cx),
-            Self::Pdf(_) | Self::Notes(_) => None,
+            Self::Pdf(_) | Self::Notes(_) | Self::Qual(_) => None,
         }
     }
 
@@ -269,6 +286,14 @@ impl DocView {
                     unsupported: Vec::new(),
                 },
             )),
+            Self::Qual(e) => Some((
+                Snapshot::Bytes(Ok(e.read(cx).recovery_bytes(cx))),
+                SnapshotInfo {
+                    original: self.path(cx),
+                    source_format: None,
+                    unsupported: Vec::new(),
+                },
+            )),
             Self::Pdf(e) => {
                 let build = e.read(cx).recovery_snapshot(cx)?;
                 Some((
@@ -298,6 +323,7 @@ impl DocView {
             Self::Sheets(e) => e.update(cx, |v, cx| v.autosave(window, cx)),
             Self::Pdf(e) => e.update(cx, |v, cx| v.autosave(window, cx)),
             Self::Notes(e) => e.update(cx, |v, cx| v.autosave(window, cx)),
+            Self::Qual(e) => e.update(cx, |v, cx| v.autosave(window, cx)),
             _ => {
                 self.save(window, cx);
                 Task::ready(if self.is_dirty(cx) {
@@ -317,6 +343,7 @@ impl DocView {
             Self::Slides(e) => e.update(cx, |v, _| v.set_disk_guard(guard)),
             Self::Pdf(e) => e.update(cx, |v, _| v.set_disk_guard(guard)),
             Self::Notes(e) => e.update(cx, |v, _| v.set_disk_guard(guard)),
+            Self::Qual(e) => e.update(cx, |v, _| v.set_disk_guard(guard)),
         }
     }
 
@@ -327,6 +354,7 @@ impl DocView {
             Self::Slides(_) => AppKind::Slides,
             Self::Pdf(_) => AppKind::Pdf,
             Self::Notes(_) => AppKind::Notes,
+            Self::Qual(_) => AppKind::Qual,
         }
     }
 
@@ -337,6 +365,7 @@ impl DocView {
             Self::Slides(e) => e.clone().into(),
             Self::Pdf(e) => e.clone().into(),
             Self::Notes(e) => e.clone().into(),
+            Self::Qual(e) => e.clone().into(),
         }
     }
 
@@ -351,6 +380,7 @@ impl DocView {
             Self::Docs(e) => e.update(cx, |v, cx| v.set_untitled_name(name, cx)),
             Self::Slides(e) => e.update(cx, |v, cx| v.set_untitled_name(name, cx)),
             Self::Notes(e) => e.update(cx, |v, cx| v.set_untitled_name(name, cx)),
+            Self::Qual(e) => e.update(cx, |v, cx| v.set_untitled_name(name, cx)),
             Self::Pdf(_) => {}
         }
     }
@@ -411,6 +441,7 @@ impl DocView {
             Self::Slides(e) => e.read(cx).location(),
             Self::Pdf(e) => e.read(cx).location(),
             Self::Notes(e) => e.read(cx).location(),
+            Self::Qual(e) => e.read(cx).location(),
         }
     }
 
@@ -447,6 +478,7 @@ impl DocView {
             Self::Slides(e) => e.read(cx).editor_focus_handle(),
             Self::Pdf(e) => e.read(cx).editor_focus_handle(),
             Self::Notes(e) => e.read(cx).editor_focus_handle(),
+            Self::Qual(e) => e.read(cx).editor_focus_handle(),
         }
     }
 
@@ -528,7 +560,7 @@ impl DocView {
                 CommonFormat::Italic => v.wrap_doc("*", cx),
                 _ => {}
             }),
-            Self::Pdf(_) => {}
+            Self::Pdf(_) | Self::Qual(_) => {}
         }
     }
 }

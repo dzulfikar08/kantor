@@ -1,0 +1,31 @@
+[package]
+name = "qual_engine"
+description = "Kantor qualitative coding: projects of transcripts, codes, segments, memos, matrices and reports (no GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# Saving through a temporary file and a rename.
+kantor_core.workspace = true
+# Shared transcript text (cheap project snapshots for undo).
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+# Times segments and memos were made (already in the tree, clock as in docs_ui).
+chrono = { workspace = true, features = ["clock"] }
+# Transcript text from .docx, .doc, .rtf and .odt files.
+docs_engine.workspace = true
+# Open-text answers and respondents of a questionnaire export (ADR 0013).
+kantor_stats.workspace = true
+# REFI-QDA (.qdpx) projects: a zip of project.qde and the sources' text.
+zip.workspace = true
+roxmltree.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -558,8 +558,9 @@ mod tests {
         let e = def("table");
         assert!(!e.to_string().contains("$ref"));
         assert!(e["properties"]["rows"].is_object());
-        // The tool list stays small enough for an agent's context.
+        // The tool list stays small enough for an agent's context (85 KB
+        // since qualitative coding's `qual_run`).
         let all = serde_json::to_string(&crate::mcp::tools::list()).unwrap();
-        assert!(all.len() < 84_000, "{} bytes", all.len());
+        assert!(all.len() < 85_000, "{} bytes", all.len());
     }
 }

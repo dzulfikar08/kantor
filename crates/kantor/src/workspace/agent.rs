@@ -37,6 +37,7 @@ fn kind_name(kind: AppKind) -> &'static str {
         AppKind::Slides => "slides",
         AppKind::Pdf => "pdf",
         AppKind::Notes => "notes",
+        AppKind::Qual => "qual",
     }
 }
 
@@ -49,6 +50,7 @@ fn saves_as(kind: AppKind) -> &'static [&'static str] {
         // The viewer doesn't write PDFs.
         AppKind::Pdf => &[],
         AppKind::Notes => &["md", "markdown"],
+        AppKind::Qual => &["kqual"],
     }
 }
 
@@ -148,6 +150,7 @@ impl Workspace {
                             "selected_text": ed.selected_text(),
                         })
                     }
+                    DocView::Qual(e) => e.read(cx).agent_selection(),
                 })
             }
             t if t.starts_with("sheets_") => self.sheets_tool(t, args, window, cx),
@@ -419,6 +422,7 @@ impl Workspace {
                 bail!("saving PDFs isn't available to the assistant yet; use Save in Kantor")
             }
             DocView::Notes(e) => e.update(cx, |v, cx| v.agent_save(path.as_deref(), window, cx)),
+            DocView::Qual(e) => e.update(cx, |v, cx| v.agent_save(path.as_deref(), window, cx)),
         }?;
         if let Some(p) = view.path(cx) {
             Session::touch_recent(&mut self.recent, &p);
