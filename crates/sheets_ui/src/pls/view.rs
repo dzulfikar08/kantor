@@ -2270,6 +2270,11 @@ impl PlsView {
                 });
             }
         }
+        // CB-SEM: error circles, disturbances and two-headed arrows, under
+        // the boxes and ellipses.
+        if d.is_sem() {
+            self.sem_scene(&boxes, sem_shown.as_ref(), t_, &mut prims, &mut texts);
+        }
         for (c, list) in &boxes {
             for (k, (name, r)) in list.iter().enumerate() {
                 let selected = self.selection == Some(Hit::Indicator(name.clone()));
@@ -2321,10 +2326,6 @@ impl PlsView {
                     ));
                 }
             }
-        }
-        // CB-SEM: error circles, disturbances and two-headed arrows.
-        if d.is_sem() {
-            self.sem_scene(&boxes, sem_shown.as_ref(), t_, &mut prims, &mut texts);
         }
         // Higher-order constructs and their dimensions: dashed links.
         for (from, to) in d.dimension_links() {
@@ -4191,7 +4192,10 @@ impl PlsView {
                 continue;
             }
             shown += 1;
-            let label = sem_labels::parameter_label(r, m.kind, &m.from, &m.to);
+            let mut label = sem_labels::parameter_label(r, m.kind, &m.from, &m.to);
+            if m.kind == ParamKind::ErrorCovariance {
+                label = format!("{label}  ({} ↔ {})", m.from, m.to);
+            }
             let v = view.clone();
             let (kind, from, to) = (m.kind, m.from.clone(), m.to.clone());
             let what = if m.kind == ParamKind::Path {
@@ -4205,7 +4209,7 @@ impl PlsView {
                     .px(SPACE_2)
                     .child(
                         div()
-                            .w(px(170.))
+                            .w(px(260.))
                             .truncate()
                             .text_size(FONT_SMALL)
                             .child(label),
@@ -4265,7 +4269,18 @@ impl PlsView {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();
         let n = table.columns.len();
-        let width = |j: usize| if j == 0 { px(150.) } else { px(96.) };
+        // The label column fits its longest text (paths of indirect
+        // effects, CB-SEM parameters), within limits.
+        let first = table
+            .rows
+            .iter()
+            .filter_map(|r| r.first())
+            .map(|c| c.text.chars().count())
+            .chain(table.columns.first().map(|c| c.chars().count()))
+            .max()
+            .unwrap_or(0);
+        let first_w = (first as f32 * 7.2 + 24.0).clamp(150.0, 380.0);
+        let width = |j: usize| if j == 0 { px(first_w) } else { px(96.) };
         // Number columns are right-aligned, text columns left.
         let numeric: Vec<bool> = (0..n)
             .map(|j| {

@@ -427,7 +427,7 @@ fn validity(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     let v = &r.validity;
     let mut conv = ResultTable::new(
         t("Convergent validity"),
-        heads(&[t("Construct"), "CR", "AVE", "MSV", "MaxR(H)", t("Loadings < 0.50")]),
+        heads(&[t("Construct"), "CR", "AVE", "MSV", "MaxR(H)", "λ < 0.50"]),
     )
     .note(t("CR at least 0.70 and AVE at least 0.50 show convergent validity; MSV below AVE supports discriminant validity (Hair et al.)."));
     for c in &v.constructs {
