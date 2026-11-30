@@ -215,6 +215,7 @@ fn layout_round_trips_and_is_ignored() {
             .into_iter()
             .collect(),
         indicators: [("x1".to_owned(), [-150.0, 40.0])].into_iter().collect(),
+        cross_loadings: Vec::new(),
     });
     let text = serde_json::to_string(&m).unwrap();
     let back: Model = serde_json::from_str(&text).unwrap();

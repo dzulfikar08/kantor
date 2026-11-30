@@ -502,6 +502,7 @@ impl Diagram {
         if let Some(c) = self.construct_mut(construct) {
             c.indicators.retain(|i| i != indicator);
         }
+        self.forget_cross(construct, indicator);
         self.model
             .labels
             .remove(&format!("{construct} -> {indicator}"));
