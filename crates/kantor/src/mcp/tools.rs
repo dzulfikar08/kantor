@@ -795,7 +795,7 @@ const SPECS: &[Spec] = &[
                 "range": {"type": "string", "description": "e.g. A1:K300 (default: used area)."},
                 "check": {"type": "boolean"},
                 "algorithm": {"type": "string", "enum": ["pls", "plsc"]},
-                "estimator": {"type": "string", "enum": ["pls", "cb_sem"], "description": "cb_sem: covariance-based SEM as AMOS (ML; fit, MIs, normality; model `covariances` [[\"x7\", \"x8\"]]); also from the model's `estimator`"},
+                "estimator": {"type": "string", "enum": ["pls", "cb_sem"], "description": "cb_sem: covariance-based SEM as AMOS (ML; fit, MIs, normality; `covariances` [[\"x7\", \"x8\"]]); or the model's `estimator`"},
                 "likelihood": {"type": "string", "enum": ["wishart", "normal"]},
                 "robust": {"type": "boolean"},
                 "group": {"type": "string", "description": "cb_sem: invariance by this column"},
