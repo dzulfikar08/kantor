@@ -56,6 +56,10 @@ pub struct Project {
     pub segments: Vec<Segment>,
     #[serde(default)]
     pub memos: Vec<Memo>,
+    /// Codes suggested (by Paparan AI) and not yet accepted or rejected:
+    /// they code nothing until accepted ([`crate::suggest`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<crate::suggest::Suggestion>,
     #[serde(default)]
     pub next_id: Id,
 }
@@ -82,6 +86,11 @@ pub enum SourceKind {
     /// One open-ended question of a questionnaire export: a paragraph per
     /// respondent.
     Survey,
+    /// A PDF: its text (pages one after another, see [`Source::pages`]) is
+    /// coded as text, and areas of its pages as regions.
+    Pdf,
+    /// A picture (.png, .jpg): coded by regions only (no text).
+    Picture,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,6 +117,78 @@ pub struct Source {
     pub turns: Vec<Turn>,
     #[serde(default)]
     pub added: String,
+    /// Bold, italic, underlined and heading text of the source file
+    /// (shown, never coded: segments are ranges of the plain text).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Mark>,
+    /// A PDF's pages: where each page's text starts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<usize>,
+    /// A PDF's page sizes in points, or a picture's size in pixels (one
+    /// entry): what regions are fractions of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sizes: Vec<[f32; 2]>,
+}
+
+/// Formatting of a stretch of a source's text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mark {
+    pub start: usize,
+    pub end: usize,
+    #[serde(default, rename = "b", skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(default, rename = "i", skip_serializing_if = "is_false")]
+    pub italic: bool,
+    #[serde(default, rename = "u", skip_serializing_if = "is_false")]
+    pub underline: bool,
+    /// Heading level (1–6), 0 for body text.
+    #[serde(default, rename = "h", skip_serializing_if = "is_zero")]
+    pub heading: u8,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// An area of a PDF page or a picture, as fractions (0–1) of its width
+/// and height from the top left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Region {
+    /// The page (0-based; 0 for a picture).
+    #[serde(default)]
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Region {
+    /// Whether two regions of one page share area.
+    pub fn overlaps(&self, o: &Region) -> bool {
+        self.page == o.page
+            && self.x < o.x + o.w
+            && o.x < self.x + self.w
+            && self.y < o.y + o.h
+            && o.y < self.y + self.h
+    }
+
+    /// The region clamped to the page, its sides at least a little apart.
+    pub fn clamped(self) -> Region {
+        let x = self.x.clamp(0.0, 1.0);
+        let y = self.y.clamp(0.0, 1.0);
+        Region {
+            page: self.page,
+            x,
+            y,
+            w: self.w.clamp(0.0, 1.0 - x),
+            h: self.h.clamp(0.0, 1.0 - y),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,11 +230,20 @@ pub struct Segment {
     pub coder: Id,
     #[serde(default)]
     pub created: String,
+    /// A region of a PDF page or a picture (`start` = `end` = 0): coded
+    /// area instead of text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<Region>,
 }
 
 impl Segment {
     pub fn range(&self) -> Range<usize> {
         self.start..self.end
+    }
+
+    /// Coded text (not a region).
+    pub fn is_text(&self) -> bool {
+        self.region.is_none()
     }
 }
 
@@ -215,6 +305,25 @@ impl Source {
         } else {
             self.case
         }
+    }
+
+    /// The 1-based page of a PDF holding byte `at` (`None` for other
+    /// sources).
+    pub fn page_of(&self, at: usize) -> Option<usize> {
+        if self.pages.is_empty() {
+            return None;
+        }
+        Some(self.pages.partition_point(|&p| p <= at).max(1))
+    }
+
+    /// Whether the source has text to code (a picture has none).
+    pub fn has_text(&self) -> bool {
+        self.kind != SourceKind::Picture
+    }
+
+    /// Whether areas of it can be coded.
+    pub fn has_regions(&self) -> bool {
+        matches!(self.kind, SourceKind::Pdf | SourceKind::Picture)
     }
 
     /// The 1-based line (paragraph) holding byte `at`.
@@ -295,6 +404,7 @@ impl Project {
             codes: Vec::new(),
             segments: Vec::new(),
             memos: Vec::new(),
+            suggestions: Vec::new(),
             next_id: 1,
         };
         p.coder = p.add_coder(coder);
@@ -335,6 +445,7 @@ impl Project {
             .chain(self.codes.iter().map(|c| c.id))
             .chain(self.segments.iter().map(|s| s.id))
             .chain(self.memos.iter().map(|m| m.id))
+            .chain(self.suggestions.iter().map(|m| m.id))
             .max()
             .unwrap_or(0);
         self.next_id = self.next_id.max(max + 1);
@@ -377,14 +488,33 @@ impl Project {
             codes.contains(&s.code) && sources.get(&s.source).is_some_and(|&len| s.end <= len)
         });
         for s in &mut self.segments {
+            if let Some(r) = &mut s.region {
+                *r = r.clamped();
+                s.start = 0;
+                s.end = 0;
+                continue;
+            }
             if let Some(src) = self.sources.iter().find(|x| x.id == s.source) {
                 s.start = floor_boundary(&src.text, s.start);
                 s.end = ceil_boundary(&src.text, s.end);
             }
         }
-        self.segments.retain(|s| s.start < s.end);
+        self.segments
+            .retain(|s| s.start < s.end || s.region.is_some_and(|r| r.w > 0.0 && r.h > 0.0));
+        self.suggestions.retain(|g| {
+            sources
+                .get(&g.source)
+                .is_some_and(|&len| g.start < g.end && g.end <= len)
+        });
         for s in &mut self.sources {
             s.turns.sort_by_key(|t| t.start);
+            let len = s.text.len();
+            s.marks.retain(|m| m.start < m.end && m.end <= len);
+            for m in &mut s.marks {
+                m.start = floor_boundary(&s.text, m.start);
+                m.end = ceil_boundary(&s.text, m.end);
+            }
+            s.pages.retain(|&p| p <= len);
         }
     }
 
@@ -553,6 +683,7 @@ impl Project {
             .iter()
             .filter(|s| {
                 s.source == source
+                    && s.is_text()
                     && if r.is_empty() {
                         s.start <= r.start && r.start < s.end
                     } else {
@@ -617,6 +748,9 @@ impl Project {
             case: None,
             turns: Vec::new(),
             added: now(),
+            marks: Vec::new(),
+            pages: Vec::new(),
+            sizes: Vec::new(),
         });
         id
     }
@@ -666,6 +800,7 @@ impl Project {
             MemoTarget::Segment(s) => !gone.contains(&s),
             _ => true,
         });
+        self.suggestions.retain(|g| g.source != id);
         self.sources.retain(|s| s.id != id);
     }
 
@@ -1003,8 +1138,69 @@ impl Project {
             code,
             coder,
             created: now(),
+            region: None,
         });
         Ok(self.coalesce(source, code, coder, id))
+    }
+
+    /// Code an area of a PDF page or a picture with `code` as the current
+    /// coder. Returns the new segment.
+    pub fn apply_region(&mut self, source: Id, region: Region, code: Id) -> Result<Id> {
+        let coder = self.coder;
+        self.apply_region_as(source, region, code, coder)
+    }
+
+    pub fn apply_region_as(
+        &mut self,
+        source: Id,
+        region: Region,
+        code: Id,
+        coder: Id,
+    ) -> Result<Id> {
+        let Some(src) = self.source(source) else {
+            bail!("no transcript {source}");
+        };
+        if !src.has_regions() {
+            bail!("only areas of PDFs and pictures can be coded as regions");
+        }
+        let pages = src.sizes.len().max(1);
+        if region.page >= pages {
+            bail!("there is no page {} here", region.page + 1);
+        }
+        let region = region.clamped();
+        if region.w < 0.002 || region.h < 0.002 {
+            bail!("draw a larger area to code");
+        }
+        if self.code(code).is_none() {
+            bail!("no code {code}");
+        }
+        // The same area coded twice with one code by one coder is one.
+        if let Some(same) = self.segments.iter().find(|s| {
+            s.source == source
+                && s.code == code
+                && s.coder == coder
+                && s.region.is_some_and(|r| {
+                    r.page == region.page
+                        && (r.x - region.x).abs() < 1e-4
+                        && (r.y - region.y).abs() < 1e-4
+                        && (r.w - region.w).abs() < 1e-4
+                        && (r.h - region.h).abs() < 1e-4
+                })
+        }) {
+            return Ok(same.id);
+        }
+        let id = self.alloc();
+        self.segments.push(Segment {
+            id,
+            source,
+            start: 0,
+            end: 0,
+            code,
+            coder,
+            created: now(),
+            region: Some(region),
+        });
+        Ok(id)
     }
 
     /// Join overlapping or touching segments of one source, code and
@@ -1014,7 +1210,7 @@ impl Project {
         let mut idx: Vec<usize> = (0..self.segments.len())
             .filter(|&i| {
                 let s = &self.segments[i];
-                s.source == source && s.code == code && s.coder == coder
+                s.source == source && s.code == code && s.coder == coder && s.is_text()
             })
             .collect();
         idx.sort_by_key(|&i| (self.segments[i].start, self.segments[i].end));
@@ -1059,7 +1255,7 @@ impl Project {
         let keys: std::collections::BTreeSet<(Id, Id)> = self
             .segments
             .iter()
-            .filter(|s| s.code == code)
+            .filter(|s| s.code == code && s.is_text())
             .map(|s| (s.source, s.coder))
             .collect();
         for (source, coder) in keys {
@@ -1080,6 +1276,7 @@ impl Project {
         for s in &mut self.segments {
             if s.source != source
                 || s.code != code
+                || s.region.is_some()
                 || coder.is_some_and(|c| c != s.coder)
                 || s.end <= r.start
                 || r.end <= s.start
@@ -1146,6 +1343,9 @@ impl Project {
             .segment(id)
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("no segment {id}"))?;
+        if s.region.is_some() {
+            bail!("a region is resized by drawing it again");
+        }
         self.check_range(s.source, &r)?;
         if let Some(x) = self.segments.iter_mut().find(|x| x.id == id) {
             x.start = r.start;

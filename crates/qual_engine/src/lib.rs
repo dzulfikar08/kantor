@@ -11,29 +11,41 @@
 //! - [`import`]: transcripts from .docx/.odt/.rtf/.txt, FGD speakers as
 //!   cases, open-ended questionnaire answers.
 //! - [`query`]: retrieval and the tables.
-//! - [`agree`]: merging a second coder's copy, Cohen's kappa.
+//! - [`agree`]: merging a second coder's copy, Cohen's kappa,
+//!   Krippendorff's alpha, segment-level agreement.
+//! - [`filter`]: whose coding and which cases (attribute conditions)
+//!   the tables, retrieval and report count.
+//! - [`search`]: text search and coding every hit (auto-coding).
+//! - [`suggest`]: code suggestions (Paparan AI) waiting to be accepted.
+//! - [`time`]: timestamps of transcribed recordings.
 //! - [`qdpx`]: REFI-QDA (.qdpx) export and import.
 //! - [`report`]: build JSON for the report (.docx) and workbook (.xlsx).
 
 pub mod agree;
 pub mod anchor;
+pub mod filter;
 pub mod import;
 pub mod model;
 pub mod qdpx;
 pub mod query;
 pub mod report;
+pub mod search;
 pub mod stopwords;
+pub mod suggest;
+pub mod time;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 
+pub use filter::Filter;
 pub use model::{
-    Case, Changed, Code, Coder, Id, Memo, MemoTarget, PALETTE, Project, Segment, Source,
-    SourceKind, Turn,
+    Case, Changed, Code, Coder, Id, Mark, Memo, MemoTarget, PALETTE, Project, Region, Segment,
+    Source, SourceKind, Turn,
 };
 pub use query::{By, Matrix, Quote};
 pub use report::{Lang, ReportOptions};
+pub use search::Spread;
 
 /// The project file's extension.
 pub const EXTENSION: &str = "kqual";
@@ -46,7 +58,15 @@ pub fn load(path: &Path, coder: &str) -> Result<Project> {
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("qdpx") || e.eq_ignore_ascii_case("qde"));
     if is_qdpx {
-        return Ok(qdpx::import(&bytes, coder)?.0);
+        // PDFs and pictures in it go to a folder beside it.
+        let media = path.parent().map(|d| {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("project");
+            d.join(format!("{stem} sources"))
+        });
+        return Ok(qdpx::import_with_media(&bytes, coder, media.as_deref())?.0);
     }
     Project::from_json(&bytes).with_context(|| format!("Can't open {}", path.display()))
 }
@@ -108,16 +128,29 @@ impl Project {
             if !file.exists() {
                 continue;
             }
-            let Ok((text, _)) = import::read_text(&file) else {
+            if self
+                .source(id)
+                .is_some_and(|s| s.kind == SourceKind::Picture)
+            {
+                continue;
+            }
+            let Ok(read) = import::read_source(&file) else {
                 continue;
             };
             let same = self
                 .source(id)
-                .is_some_and(|s| s.fingerprint == model::fingerprint(&text));
+                .is_some_and(|s| s.fingerprint == model::fingerprint(&read.text));
             if same {
+                // Formatting read again (projects from before it was kept).
+                if let Some(s) = self.sources.iter_mut().find(|s| s.id == id)
+                    && s.marks.is_empty()
+                    && !read.marks.is_empty()
+                {
+                    s.marks = read.marks;
+                }
                 continue;
             }
-            if let Ok(r) = self.update_source_text(id, text) {
+            if let Ok(r) = self.update_source_read(id, read) {
                 out.push(Refreshed {
                     source: id,
                     name,

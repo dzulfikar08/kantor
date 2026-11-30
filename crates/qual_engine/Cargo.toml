@@ -19,12 +19,18 @@ chrono = { workspace = true, features = ["clock"] }
 docs_engine.workspace = true
 # Open-text answers and respondents of a questionnaire export (ADR 0013).
 kantor_stats.workspace = true
+# PDF sources: their text page by page and their page sizes.
+pdf_engine.workspace = true
+# Picture sources: their size in pixels.
+imagesize.workspace = true
 # REFI-QDA (.qdpx) projects: a zip of project.qde and the sources' text.
 zip.workspace = true
 roxmltree.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# Small PDFs for the PDF source tests.
+kantor_pdf.workspace = true
 serde_json.workspace = true
 
 [lints]

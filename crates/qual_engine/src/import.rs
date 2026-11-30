@@ -11,23 +11,50 @@ use anyhow::{Context as _, Result, bail};
 use kantor_stats::Cell;
 use kantor_stats::survey::{self, Kind, Lang};
 
-use crate::model::{Id, Project, SourceKind, Turn, fold, line_ranges};
+use crate::model::{Id, Mark, Project, SourceKind, Turn, fold, line_ranges};
 
 /// File extensions a transcript can have.
-pub const EXTENSIONS: &[&str] = &["docx", "doc", "rtf", "odt", "txt", "md"];
+pub const EXTENSIONS: &[&str] = &[
+    "docx", "doc", "rtf", "odt", "txt", "md", "pdf", "png", "jpg", "jpeg",
+];
+
+/// What reading a source file gives.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ReadSource {
+    pub text: String,
+    pub kind: Option<SourceKind>,
+    pub marks: Vec<Mark>,
+    /// A PDF's page starts in `text`.
+    pub pages: Vec<usize>,
+    /// A PDF's page sizes (points) or a picture's size (pixels).
+    pub sizes: Vec<[f32; 2]>,
+}
 
 /// The text of a transcript file and its kind.
 pub fn read_text(path: &Path) -> Result<(String, SourceKind)> {
-    let ext = path
-        .extension()
+    let r = read_source(path)?;
+    Ok((r.text, r.kind.unwrap_or(SourceKind::Text)))
+}
+
+fn ext_of(path: &Path) -> String {
+    path.extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
-        .to_ascii_lowercase();
+        .to_ascii_lowercase()
+}
+
+/// A source file's text, formatting, pages and size.
+pub fn read_source(path: &Path) -> Result<ReadSource> {
+    let ext = ext_of(path);
     match ext.as_str() {
         "txt" | "md" | "text" => {
             let bytes =
                 std::fs::read(path).with_context(|| format!("Can't read {}", path.display()))?;
-            Ok((normalise(&decode(&bytes)), SourceKind::Text))
+            Ok(ReadSource {
+                text: normalise(&decode(&bytes)),
+                kind: Some(SourceKind::Text),
+                ..ReadSource::default()
+            })
         }
         "docx" | "doc" | "rtf" | "odt" | "dotx" | "ott" | "fodt" => {
             let doc = docs_engine::Document::open(path)?;
@@ -36,13 +63,64 @@ pub fn read_text(path: &Path) -> Result<(String, SourceKind)> {
             } else {
                 SourceKind::Word
             };
-            Ok((text_of_document(&doc), kind))
+            let (text, marks) = styled_text_of_document(&doc);
+            Ok(ReadSource {
+                text,
+                kind: Some(kind),
+                marks,
+                ..ReadSource::default()
+            })
+        }
+        "pdf" => {
+            let bytes =
+                std::fs::read(path).with_context(|| format!("Can't read {}", path.display()))?;
+            read_pdf(bytes)
+        }
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" => {
+            let size = imagesize::size(path)
+                .with_context(|| format!("{} isn't a picture Kantor reads", path.display()))?;
+            Ok(ReadSource {
+                kind: Some(SourceKind::Picture),
+                sizes: vec![[size.width as f32, size.height as f32]],
+                ..ReadSource::default()
+            })
         }
         _ => bail!(
-            "{} isn't a transcript Kantor reads (.docx, .odt, .rtf, .txt)",
+            "{} isn't a transcript Kantor reads (.docx, .odt, .rtf, .txt, .pdf, .png, .jpg)",
             path.display()
         ),
     }
+}
+
+/// A PDF's text, page after page (a page's lines are lines; pages are
+/// joined by a line break), with each page's start and size.
+pub fn read_pdf(bytes: Vec<u8>) -> Result<ReadSource> {
+    let doc = pdf_engine::PdfDoc::open(std::sync::Arc::new(bytes), "").map_err(|e| match e {
+        pdf_engine::OpenError::Password { .. } => {
+            anyhow::anyhow!("this PDF is password-protected: save an unprotected copy first")
+        }
+        _ => anyhow::anyhow!("this PDF can't be read"),
+    })?;
+    let mut text = String::new();
+    let mut pages = Vec::new();
+    for i in 0..doc.page_count() {
+        if i > 0 {
+            text.push('\n');
+        }
+        pages.push(text.len());
+        let page = doc.text(i).text;
+        let lines: Vec<&str> = page.lines().map(str::trim_end).collect();
+        let body = normalise(&lines.join("\n"));
+        text.push_str(body.trim_start_matches('\n'));
+    }
+    let sizes = doc.page_sizes().into_iter().map(|(w, h)| [w, h]).collect();
+    Ok(ReadSource {
+        text,
+        kind: Some(SourceKind::Pdf),
+        pages,
+        sizes,
+        ..ReadSource::default()
+    })
 }
 
 /// Plain text from bytes: UTF-8 (a byte-order mark dropped), UTF-16 with
@@ -107,40 +185,167 @@ pub fn normalise(text: &str) -> String {
 /// what was said); line breaks inside a paragraph start a new line;
 /// pictures and page breaks are left out.
 pub fn text_of_document(doc: &docs_engine::Document) -> String {
-    let mut lines: Vec<String> = Vec::new();
+    styled_text_of_document(doc).0
+}
+
+/// Formatting bits of a character: bold, italic, underline; and its
+/// paragraph's heading level.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Look {
+    bits: u8,
+    heading: u8,
+}
+
+/// The heading level (1–6) of a paragraph style: Word's `Heading1` /
+/// "heading 1", OpenDocument's "Heading 1", Indonesian "Judul 1"; a
+/// "Title" is 1. Styles based on a heading are headings too.
+fn heading_level(styles: &docs_engine::style::StyleSheet, id: Option<&str>) -> u8 {
+    let mut at = id.map(str::to_owned);
+    for _ in 0..8 {
+        let Some(cur) = at else { return 0 };
+        for name in [cur.clone(), styles.display_name(&cur)] {
+            let n: String = name
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+                .to_lowercase();
+            if n == "title" || n == "judul" {
+                return 1;
+            }
+            for word in ["heading", "judul"] {
+                if let Some(rest) = n.strip_prefix(word)
+                    && let Ok(level) = rest.parse::<u8>()
+                    && (1..=9).contains(&level)
+                {
+                    return level.min(6);
+                }
+            }
+        }
+        at = styles.get(&cur).and_then(|s| s.based_on.clone());
+    }
+    0
+}
+
+/// [`text_of_document`] with the bold, italic, underlined and heading
+/// stretches of the text.
+pub fn styled_text_of_document(doc: &docs_engine::Document) -> (String, Vec<Mark>) {
+    type Line = Vec<(char, Look)>;
+    let styles = &doc.styles;
+    let mut lines: Vec<Line> = Vec::new();
     let mut last_row: Option<(u64, usize)> = None;
+    let trim = |v: &mut Line| {
+        while v.first().is_some_and(|c| c.0.is_whitespace()) {
+            v.remove(0);
+        }
+        while v.last().is_some_and(|c| c.0.is_whitespace()) {
+            v.pop();
+        }
+    };
     for p in doc.paragraphs() {
-        let text: String = p
-            .text
-            .chars()
-            .filter_map(|c| match c {
-                docs_engine::LINE_BREAK => Some('\n'),
+        let heading = heading_level(styles, p.props.style.as_deref());
+        // Each run's look over its bytes.
+        let mut looks: Vec<(usize, usize, u8)> = Vec::new();
+        let mut at = 0;
+        for run in &p.runs {
+            let r = styles.resolve_run(p, &run.props);
+            let bits = u8::from(r.bold) | (u8::from(r.italic) << 1) | (u8::from(r.underline) << 2);
+            looks.push((at, at + run.len, bits));
+            at += run.len;
+        }
+        let bits_at = |i: usize| -> u8 {
+            looks
+                .iter()
+                .find(|(a, b, _)| *a <= i && i < *b)
+                .map_or(0, |x| x.2)
+        };
+        let mut chars: Line = Vec::new();
+        for (i, c) in p.text.char_indices() {
+            let c = match c {
+                docs_engine::LINE_BREAK => '\n',
                 docs_engine::PAGE_BREAK
                 | docs_engine::COLUMN_BREAK
-                | docs_engine::object::OBJECT => None,
-                c if c.is_control() && c != '\t' && c != '\n' => None,
-                c => Some(c),
-            })
-            .collect();
+                | docs_engine::object::OBJECT => continue,
+                c if c.is_control() && c != '\t' && c != '\n' => continue,
+                c => c,
+            };
+            chars.push((
+                c,
+                Look {
+                    bits: bits_at(i),
+                    heading,
+                },
+            ));
+        }
         let row = p.cell.as_ref().map(|c| (cell_table_key(c), c.row as usize));
+        let flat = |mut v: Line| -> Line {
+            for x in &mut v {
+                if x.0 == '\n' {
+                    x.0 = ' ';
+                }
+            }
+            v
+        };
         match (row, last_row) {
             (Some(r), Some(l)) if r == l => {
                 if let Some(line) = lines.last_mut() {
-                    let text = text.trim();
-                    if !text.is_empty() {
+                    let mut cell = chars;
+                    trim(&mut cell);
+                    if !cell.is_empty() {
                         if !line.is_empty() {
-                            line.push('\t');
+                            line.push(('\t', Look::default()));
                         }
-                        line.push_str(&text.replace('\n', " "));
+                        line.extend(flat(cell));
                     }
                 }
             }
-            (Some(_), _) => lines.push(text.trim().replace('\n', " ")),
-            (None, _) => lines.push(text),
+            (Some(_), _) => {
+                let mut cell = chars;
+                trim(&mut cell);
+                lines.push(flat(cell));
+            }
+            (None, _) => lines.push(chars),
         }
         last_row = row;
     }
-    normalise(&lines.join("\n"))
+    // Joined, line ends normalised and the end trimmed as `normalise`.
+    let mut all: Line = Vec::new();
+    for (i, l) in lines.into_iter().enumerate() {
+        if i > 0 {
+            all.push(('\n', Look::default()));
+        }
+        all.extend(l.into_iter().filter(|x| x.0 != '\r'));
+    }
+    while all.last().is_some_and(|c| c.0.is_whitespace()) {
+        all.pop();
+    }
+    let mut text = String::with_capacity(all.len());
+    let mut marks: Vec<Mark> = Vec::new();
+    for (c, look) in all {
+        let start = text.len();
+        text.push(c);
+        if look == Look::default() || c == '\n' {
+            continue;
+        }
+        let mark = Mark {
+            start,
+            end: text.len(),
+            bold: look.bits & 1 != 0,
+            italic: look.bits & 2 != 0,
+            underline: look.bits & 4 != 0,
+            heading: look.heading,
+        };
+        match marks.last_mut() {
+            Some(m)
+                if m.end == start
+                    && (m.bold, m.italic, m.underline, m.heading)
+                        == (mark.bold, mark.italic, mark.underline, mark.heading) =>
+            {
+                m.end = mark.end;
+            }
+            _ => marks.push(mark),
+        }
+    }
+    (text, marks)
 }
 
 fn cell_table_key(c: &docs_engine::CellRef) -> u64 {
@@ -168,6 +373,18 @@ const INTERVIEWER: &[&str] = &[
 /// `[I3]`, or a table row's first cell (`Peneliti\t…`). Returns the
 /// label and where the speech starts.
 pub fn speaker_of(line: &str) -> Option<(&str, usize)> {
+    // A timestamp first (`[00:12:30] Informan 2: …`) isn't the label.
+    let skip = crate::time::stamps(line)
+        .first()
+        .filter(|s| s.start == 0)
+        .map_or(0, |s| {
+            s.end + (line[s.end..].len() - line[s.end..].trim_start_matches(' ').len())
+        });
+    let (label, at) = speaker_after(&line[skip..])?;
+    Some((label, skip + at))
+}
+
+fn speaker_after(line: &str) -> Option<(&str, usize)> {
     let head_end = line.find([':', '\t'])?;
     let head = line[..head_end].trim();
     let head = head
@@ -231,8 +448,15 @@ impl Project {
     /// label becomes a case (the interviewer's lines belong to none);
     /// otherwise the transcript is one case named after the file.
     pub fn import_file(&mut self, path: &Path, speakers_as_cases: bool) -> Result<Id> {
-        let (text, kind) = read_text(path)?;
-        if text.trim().is_empty() {
+        let read = read_source(path)?;
+        let kind = read.kind.unwrap_or(SourceKind::Text);
+        if kind != SourceKind::Picture && read.text.trim().is_empty() {
+            if kind == SourceKind::Pdf {
+                bail!(
+                    "{} has no text (a scanned PDF): import its pages as pictures, or run text recognition first",
+                    path.display()
+                );
+            }
             bail!("{} has no text", path.display());
         }
         let name = path
@@ -240,11 +464,14 @@ impl Project {
             .and_then(|s| s.to_str())
             .unwrap_or("Transcript")
             .to_owned();
-        let id = self.add_source(&name, kind, text);
+        let id = self.add_source(&name, kind, read.text);
         if let Some(s) = self.sources.iter_mut().find(|s| s.id == id) {
             s.path = Some(path.to_string_lossy().into_owned());
+            s.marks = read.marks;
+            s.pages = read.pages;
+            s.sizes = read.sizes;
         }
-        if speakers_as_cases {
+        if speakers_as_cases && kind != SourceKind::Picture {
             self.speakers_to_cases(id);
         } else {
             let case = self.case_named(&name);
@@ -409,6 +636,7 @@ mod tests {
         assert_eq!(speaker_of("Ibu Sari, guru: ya"), None);
         assert_eq!(speaker_of("[I3] Betul"), None);
         assert_eq!(speaker_of("I3: Betul").map(|x| x.0), Some("I3"));
+        assert_eq!(speaker_of("[00:01:20] I: Ya"), Some(("I", 14)));
     }
 
     #[test]

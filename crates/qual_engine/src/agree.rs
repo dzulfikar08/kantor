@@ -74,7 +74,15 @@ impl Project {
         // Sources: the same text is the same transcript.
         let mut sources: HashMap<Id, Id> = HashMap::new();
         for s in &other.sources {
-            if let Some(mine) = self.sources.iter().find(|x| x.text == s.text) {
+            // Pictures have no text: the same file name is the same picture.
+            let same = |x: &&crate::model::Source| {
+                if s.kind == crate::model::SourceKind::Picture {
+                    x.kind == s.kind && fold(&x.name) == fold(&s.name)
+                } else {
+                    x.kind != crate::model::SourceKind::Picture && x.text == s.text
+                }
+            };
+            if let Some(mine) = self.sources.iter().find(same) {
                 sources.insert(s.id, mine.id);
                 out.sources_matched += 1;
                 continue;
@@ -89,6 +97,9 @@ impl Project {
                 })
                 .collect();
             if let Some(x) = self.sources.iter_mut().find(|x| x.id == id) {
+                x.marks = s.marks.clone();
+                x.pages = s.pages.clone();
+                x.sizes = s.sizes.clone();
                 x.path = s.path.clone();
                 x.case = s.case.and_then(|c| cases.get(&c).copied());
                 x.turns = turns;
@@ -136,7 +147,11 @@ impl Project {
                 continue;
             };
             if let Some(same) = self.segments.iter().find(|x| {
-                x.source == src && x.code == code && x.coder == coder && x.range() == s.range()
+                x.source == src
+                    && x.code == code
+                    && x.coder == coder
+                    && x.range() == s.range()
+                    && x.region == s.region
             }) {
                 segs.insert(s.id, same.id);
                 continue;
@@ -150,6 +165,7 @@ impl Project {
                 code,
                 coder,
                 created: s.created.clone(),
+                region: s.region,
             });
             segs.insert(s.id, id);
             out.segments_added += 1;
@@ -198,6 +214,25 @@ pub struct Agreement {
     pub agreement: f64,
     /// Cohen's kappa; `None` when neither coded anything (no variance).
     pub kappa: Option<f64>,
+    /// Krippendorff's alpha (nominal, over the same characters); `None`
+    /// as kappa.
+    pub alpha: Option<f64>,
+    /// Segments of either coder (text and regions) and how many of them
+    /// the other coder coded alike: the same code over at least
+    /// [`SEGMENT_OVERLAP`] of the two segments' union.
+    pub segments: usize,
+    pub segments_agreed: usize,
+}
+
+/// How much two coders' segments must overlap (shared ÷ union) to agree
+/// at the segment level (MAXQDA's default).
+pub const SEGMENT_OVERLAP: f64 = 0.9;
+
+impl Agreement {
+    /// Share of segments the other coder coded alike (0–1).
+    pub fn segment_agreement(&self) -> Option<f64> {
+        (self.segments > 0).then(|| self.segments_agreed as f64 / self.segments as f64)
+    }
 }
 
 impl Agreement {
@@ -216,6 +251,18 @@ impl Agreement {
         } else {
             Some((po - pe) / (1.0 - pe))
         };
+        // Krippendorff's alpha for two coders, binary values, no missing
+        // data: the coincidence matrix has o11 = 2·both, o00 = 2·neither,
+        // o01 = o10 = disagreements; α = 1 − (n − 1)·o01 / (n0·n1).
+        let d = (self.first_only + self.second_only) as f64;
+        let n1 = 2.0 * self.both as f64 + d;
+        let n0 = 2.0 * self.neither as f64 + d;
+        let pairs = 2.0 * n;
+        self.alpha = if n0 * n1 == 0.0 {
+            (d == 0.0 && self.both > 0).then_some(1.0)
+        } else {
+            Some(1.0 - (pairs - 1.0) * d / (n0 * n1))
+        };
         self
     }
 
@@ -224,6 +271,8 @@ impl Agreement {
         self.first_only += o.first_only;
         self.second_only += o.second_only;
         self.neither += o.neither;
+        self.segments += o.segments;
+        self.segments_agreed += o.segments_agreed;
     }
 }
 
@@ -292,7 +341,8 @@ impl Project {
         used.dedup();
         let mut ranges: BTreeMap<(Id, Id, Id), Vec<Range<usize>>> = BTreeMap::new();
         for s in &self.segments {
-            if (s.coder == first || s.coder == second) && shared.contains(&s.source) {
+            if s.is_text() && (s.coder == first || s.coder == second) && shared.contains(&s.source)
+            {
                 ranges
                     .entry((s.code, s.source, s.coder))
                     .or_default()
@@ -329,11 +379,56 @@ impl Project {
                 ag.second_only += cb - both;
                 ag.neither += all - (ca + cb - both);
             }
+            let (n, agreed) = self.segment_units(code, first, second, &shared);
+            ag.segments = n;
+            ag.segments_agreed = agreed;
             total.add(&ag);
             out.push(ag.finish());
         }
         out.push(total.finish());
         out
+    }
+}
+
+impl Project {
+    /// Segment-level agreement on `code`: every segment of either coder in
+    /// the `shared` sources, and how many of them the other coder has a
+    /// segment of the same code over (text: shared characters ÷ union;
+    /// regions: shared area ÷ union) at least [`SEGMENT_OVERLAP`].
+    fn segment_units(&self, code: Id, first: Id, second: Id, shared: &[Id]) -> (usize, usize) {
+        let of = |coder: Id| -> Vec<&crate::model::Segment> {
+            self.segments
+                .iter()
+                .filter(|s| s.code == code && s.coder == coder && shared.contains(&s.source))
+                .collect()
+        };
+        let (a, b) = (of(first), of(second));
+        let alike = |x: &crate::model::Segment, y: &crate::model::Segment| -> bool {
+            if x.source != y.source {
+                return false;
+            }
+            match (x.region, y.region) {
+                (Some(r), Some(q)) => {
+                    if r.page != q.page {
+                        return false;
+                    }
+                    let w = (r.x + r.w).min(q.x + q.w) - r.x.max(q.x);
+                    let h = (r.y + r.h).min(q.y + q.h) - r.y.max(q.y);
+                    let inter = f64::from(w.max(0.0) * h.max(0.0));
+                    let union = f64::from(r.w * r.h + q.w * q.h) - inter;
+                    union > 0.0 && inter / union >= SEGMENT_OVERLAP
+                }
+                (None, None) => {
+                    let inter = x.end.min(y.end).saturating_sub(x.start.max(y.start));
+                    let union = x.end.max(y.end) - x.start.min(y.start);
+                    union > 0 && inter as f64 / union as f64 >= SEGMENT_OVERLAP
+                }
+                _ => false,
+            }
+        };
+        let agreed = a.iter().filter(|x| b.iter().any(|y| alike(x, y))).count()
+            + b.iter().filter(|y| a.iter().any(|x| alike(y, x))).count();
+        (a.len() + b.len(), agreed)
     }
 }
 
@@ -356,6 +451,33 @@ mod tests {
         // po = .85, pe = .3*.25 + .7*.75 = .6, kappa = .25/.4 = .625
         assert!((ag.agreement - 0.85).abs() < 1e-12);
         assert!((ag.kappa.unwrap() - 0.625).abs() < 1e-12);
+        // n = 200 values, 15 disagreements, n1 = 55, n0 = 145:
+        // alpha = 1 − 199·15 / (145·55).
+        assert!((ag.alpha.unwrap() - (1.0 - 199.0 * 15.0 / (145.0 * 55.0))).abs() < 1e-12);
+        // Perfect agreement.
+        let all = Agreement {
+            both: 5,
+            neither: 5,
+            ..Agreement::default()
+        }
+        .finish();
+        assert_eq!((all.kappa, all.alpha), (Some(1.0), Some(1.0)));
+    }
+
+    #[test]
+    fn krippendorff_alpha_matches_the_textbook_example() {
+        // Krippendorff (2011), "Computing Krippendorff's alpha-reliability",
+        // binary data, two observers, ten units: A = 0 1 0 0 0 0 0 0 1 0,
+        // B = 1 1 1 0 0 1 0 0 0 0, alpha = 0.095.
+        let ag = Agreement {
+            both: 1,
+            first_only: 1,
+            second_only: 3,
+            neither: 5,
+            ..Agreement::default()
+        }
+        .finish();
+        assert!((ag.alpha.unwrap() - 0.095).abs() < 0.001, "{:?}", ag.alpha);
     }
 
     #[test]
@@ -385,6 +507,8 @@ mod tests {
             ),
             (20, 10, 5, 65)
         );
+        // Segment level: 0..30 and 10..35 share 20 of 35 characters.
+        assert_eq!((ag[0].segments, ag[0].segments_agreed), (2, 0));
         // Merging again adds nothing.
         let again = mine.merge_from(&theirs, None).unwrap();
         assert_eq!(again.segments_added, 0);

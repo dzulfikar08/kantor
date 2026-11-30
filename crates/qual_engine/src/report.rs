@@ -18,6 +18,9 @@ pub struct ReportOptions {
     pub quotes: usize,
     /// Quotes longer than this many characters are cut with "…".
     pub max_quote: usize,
+    /// Whose coding and which cases the report covers (everything when
+    /// empty); said in the report's first paragraph.
+    pub filter: crate::filter::Filter,
 }
 
 impl Default for ReportOptions {
@@ -26,6 +29,7 @@ impl Default for ReportOptions {
             lang: Lang::Id,
             quotes: 3,
             max_quote: 600,
+            filter: crate::filter::Filter::default(),
         }
     }
 }
@@ -38,21 +42,55 @@ fn pick(lang: Lang, en: &'static str, id: &'static str) -> &'static str {
 /// (else the transcript) and where.
 pub fn citation(q: &Quote, lang: Lang) -> String {
     let who = q.case_name.clone().unwrap_or_else(|| q.source_name.clone());
-    let word = if q.line_end > q.line {
-        pick(lang, "lines", "baris")
+    // Where: a PDF's page, a picture (its name), else the lines; then the
+    // recording's time when the transcript has timestamps.
+    let place = if let Some(page) = q.page {
+        format!("{} {page}", pick(lang, "p.", "hlm."))
+    } else if q.region.is_some() {
+        String::new()
     } else {
-        pick(lang, "line", "baris")
+        let word = if q.line_end > q.line {
+            pick(lang, "lines", "baris")
+        } else {
+            pick(lang, "line", "baris")
+        };
+        let lines = if q.line_end > q.line {
+            format!("{}–{}", q.line, q.line_end)
+        } else {
+            q.line.to_string()
+        };
+        format!("{word} {lines}")
     };
-    let lines = if q.line_end > q.line {
-        format!("{}–{}", q.line, q.line_end)
-    } else {
-        q.line.to_string()
-    };
+    let mut parts = vec![who.clone()];
     // A transcript of its own that isn't named after the case: say which.
     if q.case_name.is_some() && !same_name(&q.source_name, &who) {
-        format!("({who}, {}, {word} {lines})", q.source_name)
-    } else {
-        format!("({who}, {word} {lines})")
+        parts.push(q.source_name.clone());
+    }
+    if !place.is_empty() {
+        parts.push(place);
+    }
+    if let Some(t) = q.time {
+        parts.push(crate::time::format(t));
+    }
+    format!("({})", parts.join(", "))
+}
+
+/// What a region quote shows in place of text.
+pub fn region_label(q: &Quote, lang: Lang) -> String {
+    match q.page {
+        Some(p) => format!(
+            "[{} {p}]",
+            pick(lang, "Coded area of page", "Area berkode pada halaman")
+        ),
+        None => format!(
+            "[{}: {}]",
+            pick(
+                lang,
+                "Coded area of the picture",
+                "Area berkode pada gambar"
+            ),
+            q.source_name
+        ),
     }
 }
 
@@ -133,8 +171,10 @@ fn matrix_rows(m: &Matrix) -> Vec<Value> {
 }
 
 /// The thematic analysis report (docs build JSON).
-pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
+pub fn report_doc(project: &Project, o: &ReportOptions) -> Value {
     let lang = o.lang;
+    let filtered = project.filtered(&o.filter);
+    let p = &filtered;
     let mut blocks: Vec<Value> = Vec::new();
     let tops = p.children(None);
     let codes = p.codes.len();
@@ -162,6 +202,18 @@ pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
             tops.len()
         ),
     }));
+    if !o.filter.is_empty() {
+        blocks.push(json!(match lang {
+            Lang::Id => format!(
+                "Hasil berikut hanya mencakup pengodean dengan filter: {}.",
+                o.filter.text(project)
+            ),
+            Lang::En => format!(
+                "The results below cover only the coding that passes the filter: {}.",
+                o.filter.text(project)
+            ),
+        }));
+    }
     // Informants.
     if !p.cases.is_empty() {
         let mut header = vec![json!(pick(lang, "Participant", "Informan"))];
@@ -275,6 +327,8 @@ pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
             push_quotes(p, c, o, &mut blocks);
         }
     }
+    // Intercoder agreement (two or more coders who coded).
+    agreement_blocks(p, lang, &mut blocks);
     // Code × participant matrix.
     let m = p.code_matrix(By::Case, None);
     if !m.rows.is_empty() && !m.cols.is_empty() && m.cols.len() <= 8 {
@@ -306,12 +360,100 @@ pub fn report_doc(p: &Project, o: &ReportOptions) -> Value {
 fn push_quotes(p: &Project, code: Id, o: &ReportOptions, blocks: &mut Vec<Value>) {
     let quotes = p.retrieve(code, false);
     for q in illustrative(&quotes, o.quotes) {
+        let text = if q.region.is_some() {
+            region_label(q, o.lang)
+        } else {
+            quoted(&q.text, o.max_quote)
+        };
         blocks.push(json!({
             "type": "quote",
-            "text": quoted(&q.text, o.max_quote),
+            "text": text,
             "source": citation(q, o.lang),
         }));
     }
+}
+
+/// The two coders who coded most (in coder order), when two did.
+pub fn coder_pair(p: &Project) -> Option<(Id, Id)> {
+    let mut coded: Vec<(Id, usize)> = p
+        .coders
+        .iter()
+        .map(|c| (c.id, p.segments.iter().filter(|s| s.coder == c.id).count()))
+        .filter(|x| x.1 > 0)
+        .collect();
+    if coded.len() < 2 {
+        return None;
+    }
+    coded.sort_by(|a, b| b.1.cmp(&a.1));
+    let (a, b) = (coded[0].0, coded[1].0);
+    let pos = |id: Id| p.coders.iter().position(|c| c.id == id);
+    Some(if pos(a) <= pos(b) { (a, b) } else { (b, a) })
+}
+
+fn num(v: Option<f64>, lang: Lang) -> String {
+    match v {
+        None => "–".to_owned(),
+        Some(x) => {
+            let s = format!("{x:.2}");
+            if lang == Lang::Id {
+                s.replace('.', ",")
+            } else {
+                s
+            }
+        }
+    }
+}
+
+fn agreement_blocks(p: &Project, lang: Lang, blocks: &mut Vec<Value>) {
+    let Some((a, b)) = coder_pair(p) else { return };
+    let rows = p.agreement(a, b);
+    if rows.len() < 2 {
+        return;
+    }
+    blocks.push(json!({"h2": pick(lang, "Intercoder agreement", "Kesepakatan antarpengode"), "numbered": false}));
+    blocks.push(json!(match lang {
+        Lang::Id => format!(
+            "Kesepakatan pengodean {} dan {} dihitung per karakter pada transkrip yang dikode keduanya (persentase kesepakatan, kappa Cohen, alfa Krippendorff) dan per segmen (segmen dianggap sepakat bila kode yang sama menutupi sedikitnya 90% gabungan kedua segmen).",
+            p.coder_name(a),
+            p.coder_name(b)
+        ),
+        Lang::En => format!(
+            "Agreement between {} and {} is counted over the characters of the transcripts both coded (percentage agreement, Cohen's kappa, Krippendorff's alpha) and per segment (a segment agrees when the other coder's segment of the same code covers at least 90% of their union).",
+            p.coder_name(a),
+            p.coder_name(b)
+        ),
+    }));
+    let table: Vec<Value> = rows
+        .iter()
+        .map(|ag| {
+            let name = if ag.code.is_none() {
+                pick(lang, "All codes", "Semua kode").to_owned()
+            } else {
+                ag.name.clone()
+            };
+            let pct = |v: f64| num(Some(v * 100.0), lang) + "%";
+            json!([
+                name,
+                pct(ag.agreement),
+                num(ag.kappa, lang),
+                num(ag.alpha, lang),
+                ag.segment_agreement().map_or("–".to_owned(), pct),
+            ])
+        })
+        .collect();
+    blocks.push(json!({
+        "type": "table",
+        "caption": pick(lang, "Intercoder agreement per code", "Kesepakatan antarpengode per kode"),
+        "columns": [4, 1.6, 1.3, 1.3, 1.6],
+        "header": [
+            pick(lang, "Code", "Kode"),
+            pick(lang, "Agreement", "Kesepakatan"),
+            "Kappa",
+            "Alpha",
+            pick(lang, "Segments", "Segmen"),
+        ],
+        "rows": table,
+    }));
 }
 
 fn sheet_name(s: &str, used: &mut Vec<String>) -> String {
@@ -388,6 +530,14 @@ fn matrix_sheet(name: String, corner: &str, m: &Matrix, totals: bool, lang: Lang
 /// The workbook: codebook, code × participant, code × transcript,
 /// co-occurrence, segments, participants (sheets build JSON).
 pub fn workbook(p: &Project, lang: Lang) -> Value {
+    workbook_where(p, lang, &crate::filter::Filter::default())
+}
+
+/// [`workbook`] of what `f` keeps (its sheets say so in cell A1's note
+/// row at the end of the codebook).
+pub fn workbook_where(project: &Project, lang: Lang, f: &crate::filter::Filter) -> Value {
+    let filtered = project.filtered(f);
+    let p = &filtered;
     let mut used = Vec::new();
     let mut sheets = Vec::new();
     // Codebook.
@@ -462,18 +612,28 @@ pub fn workbook(p: &Project, lang: Lang) -> Value {
     ])];
     for (c, _) in p.tree() {
         for q in p.retrieve(c, false) {
-            let lines = if q.line_end > q.line {
+            let mut lines = if let Some(page) = q.page {
+                format!("{} {page}", pick(lang, "p.", "hlm."))
+            } else if q.line_end > q.line {
                 format!("{}–{}", q.line, q.line_end)
             } else {
                 q.line.to_string()
+            };
+            if let Some(t) = q.time {
+                lines = format!("{lines} ({})", crate::time::format(t));
+            }
+            let text = if q.region.is_some() {
+                region_label(&q, lang)
+            } else {
+                q.text.clone()
             };
             rows.push(json!([
                 p.path(c).first().copied().unwrap_or(""),
                 p.path(c).join(" / "),
                 q.source_name,
-                q.case_name.unwrap_or_default(),
+                q.case_name.clone().unwrap_or_default(),
                 lines,
-                q.text,
+                text,
                 q.coder,
             ]));
         }
@@ -513,6 +673,52 @@ pub fn workbook(p: &Project, lang: Lang) -> Value {
         "widths": {format!("A:{}", col_letter(ncols.max(1) - 1)): 16},
         "freeze": "B2",
     }));
+    // Agreement.
+    if let Some((a, b)) = coder_pair(p) {
+        let mut rows = vec![json!([
+            pick(lang, "Code", "Kode"),
+            pick(lang, "Agreement %", "Kesepakatan %"),
+            "Kappa",
+            "Alpha",
+            pick(lang, "Segment agreement %", "Kesepakatan segmen %"),
+            pick(lang, "Both", "Keduanya"),
+            format!("{} {}", pick(lang, "Only", "Hanya"), p.coder_name(a)),
+            format!("{} {}", pick(lang, "Only", "Hanya"), p.coder_name(b)),
+        ])];
+        for ag in p.agreement(a, b) {
+            let r =
+                |v: Option<f64>| v.map_or(Value::Null, |x| json!((x * 10000.0).round() / 10000.0));
+            rows.push(json!([
+                if ag.code.is_none() {
+                    pick(lang, "All codes", "Semua kode").to_owned()
+                } else {
+                    ag.name.clone()
+                },
+                r(Some(ag.agreement * 100.0)),
+                r(ag.kappa),
+                r(ag.alpha),
+                r(ag.segment_agreement().map(|x| x * 100.0)),
+                ag.both,
+                ag.first_only,
+                ag.second_only,
+            ]));
+        }
+        sheets.push(json!({
+            "name": sheet_name(pick(lang, "Agreement", "Kesepakatan"), &mut used),
+            "rows": rows,
+            "formats": [header_format(8)],
+            "widths": {"A": 32, "B:H": 14},
+            "freeze": "B2",
+        }));
+    }
+    if !f.is_empty() {
+        sheets.push(json!({
+            "name": sheet_name(pick(lang, "Filter", "Filter"), &mut used),
+            "rows": [[pick(lang, "Filter", "Filter")], [f.text(project)]],
+            "formats": [header_format(1)],
+            "widths": {"A": 80},
+        }));
+    }
     json!({ "sheets": sheets })
 }
 
@@ -551,6 +757,9 @@ mod tests {
             line_end: 14,
             coder: "A".into(),
             text: "x".into(),
+            page: None,
+            region: None,
+            time: None,
         };
         assert_eq!(citation(&q, Lang::Id), "(Informan 2, baris 14)");
         let q2 = Quote {
@@ -562,6 +771,12 @@ mod tests {
             citation(&q2, Lang::En),
             "(Informan 2, Wawancara Guru, lines 14–16)"
         );
+        let q3 = Quote {
+            page: Some(3),
+            time: Some(750),
+            ..q.clone()
+        };
+        assert_eq!(citation(&q3, Lang::Id), "(Informan 2, hlm. 3, 00:12:30)");
         assert_eq!(quoted("  saya   capek ", 100), "“saya capek”");
         assert_eq!(quoted("satu dua tiga empat lima", 12), "“satu dua…”");
         assert_eq!(col_letter(0), "A");
@@ -613,6 +828,41 @@ mod tests {
                 "Segments",
                 "Participants"
             ]
+        );
+    }
+
+    #[test]
+    fn report_has_agreement_and_filter() {
+        let mut p = Project::new("Beban guru", "Ani");
+        let text = "Administrasi sekolah menyita hampir seluruh waktu saya setiap minggu.";
+        let s = p.add_source("Informan 1", SourceKind::Text, text.into());
+        let c = p.case_named("Informan 1");
+        p.set_attr(c, "Gender", "P").unwrap();
+        p.set_source_case(s, Some(c)).unwrap();
+        let k = p.add_code("Beban", None).unwrap();
+        p.apply_code(s, 0..30, k).unwrap();
+        let budi = p.add_coder("Budi");
+        p.apply_code_as(s, 0..28, k, budi).unwrap();
+        let f = crate::filter::Filter::parse(&p, "gender = P").unwrap();
+        let o = ReportOptions {
+            lang: Lang::En,
+            filter: f.clone(),
+            ..ReportOptions::default()
+        };
+        let doc = report_doc(&p, &o).to_string();
+        assert!(doc.contains("Intercoder agreement"), "{doc}");
+        assert!(doc.contains("Alpha"), "{doc}");
+        assert!(doc.contains("Gender = P"), "{doc}");
+        let book = workbook_where(&p, Lang::Id, &f);
+        let names: Vec<&str> = book["sheets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
+        assert!(
+            names.contains(&"Kesepakatan") && names.contains(&"Filter"),
+            "{names:?}"
         );
     }
 }
