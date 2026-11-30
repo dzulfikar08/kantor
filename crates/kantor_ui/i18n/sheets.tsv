@@ -1865,7 +1865,7 @@ Variable	Variabel
 Question	Pertanyaan
 {} options	{} opsi
 {} values	{} nilai
-{} · {} responses · {} questions · {} constructs	{} · {} respons · {} pertanyaan · {} konstruk
+{} · {} responses · {} questions · constructs: {}	{} · {} respons · {} pertanyaan · konstruk: {}
 Questions only	Hanya pertanyaan
 Click a row; Shift+click or Ctrl+click to select several.	Klik satu baris; Shift+klik atau Ctrl+klik untuk memilih beberapa.
 Import Questionnaire	Impor Kuesioner

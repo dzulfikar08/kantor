@@ -355,7 +355,7 @@ impl SheetsView {
             );
         }
         let summary = tf(
-            "{} · {} responses · {} questions · {} constructs",
+            "{} · {} responses · {} questions · constructs: {}",
             &[
                 &s.source.label(),
                 &plan.cases,
@@ -558,53 +558,6 @@ impl SheetsView {
             );
         }
         if !items.is_empty() {
-            // Scale.
-            let first = &s.plan.columns[items[0]];
-            if let Some(sc) = &first.scale {
-                let mut row = h_flex().gap(SPACE_1).flex_wrap().child(
-                    div()
-                        .pr(SPACE_2)
-                        .text_size(FONT_SMALL)
-                        .text_color(t_.fg_muted)
-                        .child(sc.family.label(lang)),
-                );
-                for (k, choice) in s.scale_choices().into_iter().enumerate() {
-                    let v = view.clone();
-                    let same = choice == *sc;
-                    let text = if choice.family == survey::Family::Numbers {
-                        format!("{}–{}", number_key(choice.min), number_key(choice.max))
-                    } else {
-                        tf("{} pts", &[&choice.points()])
-                    };
-                    row = row.child(
-                        Button::new(("survey-scale", k))
-                            .xsmall()
-                            .label(text)
-                            .when_else(same, |b| b.primary(), |b| b.outline())
-                            .on_click(move |_, w, cx| {
-                                let choice = choice.clone();
-                                let _ = v.update(cx, |this, cx| {
-                                    this.survey_edit(w, cx, |s| s.set_scale(choice));
-                                });
-                            }),
-                    );
-                }
-                panel = panel.child(label(t("Scale"))).child(row);
-                if items.len() == 1 {
-                    let labels: Vec<String> = first
-                        .info
-                        .value_labels
-                        .iter()
-                        .map(|l| format!("{} = {}", number_key(l.value), l.label))
-                        .collect();
-                    panel = panel.child(
-                        div()
-                            .text_size(FONT_CAPTION)
-                            .text_color(t_.fg_muted)
-                            .child(labels.join(" · ")),
-                    );
-                }
-            }
             // Reverse coding.
             let all = items.iter().all(|&i| s.plan.columns[i].reverse);
             let v = view.clone();
@@ -658,6 +611,53 @@ impl SheetsView {
                             .text_size(FONT_SMALL)
                             .text_color(t_.warning)
                             .child(tf("Not on the scale, left blank: {}", &[&list.join(", ")])),
+                    );
+                }
+            }
+            // Scale.
+            let first = &s.plan.columns[items[0]];
+            if let Some(sc) = &first.scale {
+                let mut row = h_flex().gap(SPACE_1).flex_wrap().child(
+                    div()
+                        .pr(SPACE_2)
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(sc.family.label(lang)),
+                );
+                for (k, choice) in s.scale_choices().into_iter().enumerate() {
+                    let v = view.clone();
+                    let same = choice == *sc;
+                    let text = if choice.family == survey::Family::Numbers {
+                        format!("{}–{}", number_key(choice.min), number_key(choice.max))
+                    } else {
+                        tf("{} pts", &[&choice.points()])
+                    };
+                    row = row.child(
+                        Button::new(("survey-scale", k))
+                            .xsmall()
+                            .label(text)
+                            .when_else(same, |b| b.primary(), |b| b.outline())
+                            .on_click(move |_, w, cx| {
+                                let choice = choice.clone();
+                                let _ = v.update(cx, |this, cx| {
+                                    this.survey_edit(w, cx, |s| s.set_scale(choice));
+                                });
+                            }),
+                    );
+                }
+                panel = panel.child(label(t("Scale"))).child(row);
+                if items.len() == 1 {
+                    let labels: Vec<String> = first
+                        .info
+                        .value_labels
+                        .iter()
+                        .map(|l| format!("{} = {}", number_key(l.value), l.label))
+                        .collect();
+                    panel = panel.child(
+                        div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(t_.fg_muted)
+                            .child(labels.join(" · ")),
                     );
                 }
             }
