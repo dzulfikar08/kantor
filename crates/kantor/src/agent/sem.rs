@@ -631,7 +631,7 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
         "type": "table", "id": "loadings",
         "caption": w.pick("Factor loadings, construct reliability and AVE", "Loading faktor, reliabilitas konstruk dan AVE"),
         "header": [w.pick("Construct", "Konstruk"), w.pick("Indicator", "Indikator"), w.pick("Estimate", "Estimasi"), "S.E.", "C.R.", "p", w.pick("Std. loading", "Loading std."), "CR", "AVE"],
-        "columns": [3, 2, 1, 1, 1, 1, 1, 1, 1],
+        "columns": [4, 3, 3, 2, 3, 3, 3, 2, 2],
         "rows": rows,
     }));
     blocks.push(json!(w.pick(
@@ -803,10 +803,15 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             header.push(json!(w.pick("β 95% CI (BC)", "IK 95% β (BC)")));
         }
         header.push(json!(w.pick("Hypothesis", "Hipotesis")));
+        let columns = if boot {
+            json!([5, 2, 2, 2, 2, 2, 4, 3])
+        } else {
+            json!([5, 2, 2, 2, 2, 2, 3])
+        };
         blocks.push(json!({
             "type": "table", "id": "paths",
             "caption": w.pick("Regression weights of the structural model", "Koefisien jalur model struktural (regression weights)"),
-            "header": header, "rows": rows,
+            "header": header, "rows": rows, "columns": columns,
         }));
         blocks.push(json!(w.pick(
             "*Note.* β = standardized regression weight. A hypothesis is supported when p < .05 (|C.R.| > 1.96).",
@@ -850,10 +855,15 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             header.push(json!(w.pick("β 95% CI (BC)", "IK 95% β (BC)")));
             header.push(json!("p (BC)"));
         }
+        let columns = if boot {
+            json!([6, 2, 2, 4, 2])
+        } else {
+            json!([6, 2, 2])
+        };
         blocks.push(json!({
             "type": "table", "id": "indirect",
             "caption": w.pick("Indirect effects", "Efek tidak langsung"),
-            "header": header, "rows": rows,
+            "header": header, "rows": rows, "columns": columns,
         }));
         if boot {
             let mut items = Vec::new();
