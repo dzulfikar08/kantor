@@ -1,0 +1,61 @@
+ID,Start time,Completion time,Email,Name,Last modified time,Gender,Which devices do you use?,How often do you study with the app?,How often do you do the exercises?,How often do you watch the video lessons?,How often do you take the quizzes?,How satisfied are you with the lessons?,How satisfied are you with the exercises?,How satisfied are you with the teachers?,How satisfied are you with the price?
+1,4/2/25 10:00:00,4/2/25 10:04:39,hadi.nugroho0@example.com,Hadi Nugroho,,Female,Phone;Desktop;,Rarely,Often,Often,Often,Satisfied,Satisfied,Very dissatisfied,Dissatisfied
+2,4/2/25 10:10:00,4/2/25 10:15:56,tono.hidayat1@example.com,Tono Hidayat,,Female,Desktop;,Rarely,Rarely,Sometimes,Rarely,Dissatisfied,Neutral,Satisfied,Neutral
+3,4/2/25 10:20:00,4/2/25 10:26:36,lestari.utami2@example.com,Lestari Utami,,Prefer not to say,Phone;Tablet;,Often,Rarely,Sometimes,Rarely,Neutral,Satisfied,Neutral,Satisfied
+4,4/2/25 10:30:00,4/2/25 10:35:33,lestari.nugroho3@example.com,Lestari Nugroho,,Female,Desktop;,Often,Often,Sometimes,Always,Satisfied,Neutral,Neutral,Neutral
+5,4/2/25 10:40:00,4/2/25 10:43:17,eka.pratama4@example.com,Eka Pratama,,Female,Phone;Laptop;Tablet;,Always,Always,Often,Always,Dissatisfied,Very dissatisfied,Dissatisfied,Very dissatisfied
+6,4/2/25 10:50:00,4/2/25 10:53:43,andi.siregar5@example.com,Andi Siregar,,Prefer not to say,Tablet;,Rarely,Often,Sometimes,Rarely,Dissatisfied,Neutral,Neutral,Dissatisfied
+7,4/2/25 11:00:00,4/2/25 11:06:15,eka.rahmawati6@example.com,Eka Rahmawati,,Male,Phone;Laptop;Tablet;Desktop;,Always,Sometimes,Always,Often,Dissatisfied,Neutral,Neutral,Neutral
+8,4/2/25 11:10:00,4/2/25 11:10:28,made.rahmawati7@example.com,Made Rahmawati,,Female,Phone;Tablet;,Always,Often,Often,Sometimes,Satisfied,Dissatisfied,Neutral,Dissatisfied
+9,4/2/25 11:20:00,4/2/25 11:25:25,made.wijaya8@example.com,Made Wijaya,,Female,Phone;Tablet;Desktop;,Always,Often,Sometimes,Always,Satisfied,Very satisfied,Neutral,Very satisfied
+10,4/2/25 11:30:00,4/2/25 11:34:21,gita.rahmawati9@example.com,Gita Rahmawati,,Male,Laptop;,Sometimes,Always,Sometimes,Sometimes,Very satisfied,Neutral,Satisfied,Very satisfied
+11,4/2/25 11:40:00,4/2/25 11:45:54,made.saputra10@example.com,Made Saputra,,Prefer not to say,Phone;Laptop;,Sometimes,Rarely,Sometimes,Never,Satisfied,Satisfied,Very satisfied,Satisfied
+12,4/2/25 11:50:00,4/2/25 11:53:40,fajar.siregar11@example.com,Fajar Siregar,,Male,Phone;Desktop;,Sometimes,Never,Never,Rarely,Neutral,Neutral,Very satisfied,Satisfied
+13,4/2/25 12:00:00,4/2/25 12:06:42,made.santoso12@example.com,Made Santoso,,Female,Tablet;,Rarely,Sometimes,Rarely,Rarely,Very satisfied,Very satisfied,Satisfied,Very satisfied
+14,4/2/25 12:10:00,4/2/25 12:15:34,budi.rahmawati13@example.com,Budi Rahmawati,,Male,Laptop;Tablet;Desktop;,Rarely,Often,Always,Sometimes,Satisfied,Satisfied,Satisfied,Satisfied
+15,4/2/25 12:20:00,4/2/25 12:25:12,hadi.santoso14@example.com,Hadi Santoso,,Prefer not to say,Laptop;Tablet;Desktop;,Always,Always,Always,Always,Satisfied,Dissatisfied,Neutral,Very satisfied
+16,4/2/25 12:30:00,4/2/25 12:34:24,citra.lestari15@example.com,Citra Lestari,,Female,Laptop;Desktop;,Sometimes,Rarely,Often,Often,Very satisfied,Very satisfied,Satisfied,Very satisfied
+17,4/2/25 12:40:00,4/2/25 12:43:42,joko.wijaya16@example.com,Joko Wijaya,,Male,Phone;,Rarely,Often,Sometimes,Sometimes,Very dissatisfied,Dissatisfied,Dissatisfied,Neutral
+18,4/2/25 12:50:00,4/2/25 12:56:42,oki.santoso17@example.com,Oki Santoso,,Prefer not to say,Phone;Laptop;,Sometimes,Rarely,Sometimes,Sometimes,Neutral,Neutral,Very satisfied,Satisfied
+19,4/2/25 13:00:00,4/2/25 13:04:13,putri.hidayat18@example.com,Putri Hidayat,,Prefer not to say,Phone;Desktop;,Sometimes,Sometimes,Sometimes,Sometimes,Dissatisfied,Neutral,Dissatisfied,Neutral
+20,4/2/25 13:10:00,4/2/25 13:16:20,putri.siregar19@example.com,Putri Siregar,,Male,Phone;Laptop;,Sometimes,Rarely,Often,Sometimes,Neutral,Neutral,Very satisfied,Satisfied
+21,4/2/25 13:20:00,4/2/25 13:24:32,made.rahmawati20@example.com,Made Rahmawati,,Male,Phone;Laptop;,Rarely,Sometimes,Rarely,Rarely,Neutral,Neutral,Neutral,Very dissatisfied
+22,4/2/25 13:30:00,4/2/25 13:33:10,andi.hidayat21@example.com,Andi Hidayat,,Female,Tablet;,Sometimes,Rarely,Often,Often,Very dissatisfied,Dissatisfied,Dissatisfied,Dissatisfied
+23,4/2/25 13:40:00,4/2/25 13:43:46,budi.lestari22@example.com,Budi Lestari,,Prefer not to say,Laptop;Tablet;Desktop;,Never,Rarely,Never,Rarely,Neutral,Very dissatisfied,Dissatisfied,Dissatisfied
+24,4/2/25 13:50:00,4/2/25 13:54:41,putri.hidayat23@example.com,Putri Hidayat,,Prefer not to say,Phone;Desktop;,Sometimes,Sometimes,Always,Sometimes,Dissatisfied,Dissatisfied,Very dissatisfied,Dissatisfied
+25,4/2/25 14:00:00,4/2/25 14:05:50,made.lestari24@example.com,Made Lestari,,Female,Phone;Laptop;,Rarely,Sometimes,Sometimes,Sometimes,Dissatisfied,Neutral,Neutral,Neutral
+26,4/2/25 14:10:00,4/2/25 14:13:12,made.siregar25@example.com,Made Siregar,,Prefer not to say,Phone;Laptop;Tablet;,Rarely,Never,Rarely,Rarely,Dissatisfied,Neutral,Dissatisfied,Dissatisfied
+27,4/2/25 14:20:00,4/2/25 14:25:20,citra.santoso26@example.com,Citra Santoso,,Male,Phone;Laptop;Tablet;Desktop;,Sometimes,Rarely,Rarely,Sometimes,Satisfied,Neutral,Dissatisfied,Neutral
+28,4/2/25 14:30:00,4/2/25 14:36:04,citra.santoso27@example.com,Citra Santoso,,Prefer not to say,Phone;Tablet;,Rarely,Never,Sometimes,Never,Dissatisfied,Very dissatisfied,Dissatisfied,Very dissatisfied
+29,4/2/25 14:40:00,4/2/25 14:44:48,rizki.siregar28@example.com,Rizki Siregar,,Female,Laptop;Desktop;,Rarely,Rarely,Rarely,Rarely,Neutral,Dissatisfied,Neutral,Neutral
+30,4/2/25 14:50:00,4/2/25 14:56:26,lestari.rahmawati29@example.com,Lestari Rahmawati,,Female,Desktop;,Sometimes,Sometimes,Sometimes,Often,Satisfied,Neutral,Dissatisfied,Dissatisfied
+31,4/2/25 15:00:00,4/2/25 15:04:19,budi.nugroho30@example.com,Budi Nugroho,,Prefer not to say,Laptop;Tablet;,Always,Often,Rarely,Always,Neutral,Dissatisfied,Dissatisfied,Dissatisfied
+32,4/2/25 15:10:00,4/2/25 15:15:01,indah.nugroho31@example.com,Indah Nugroho,,Male,Phone;Laptop;Tablet;,Often,Rarely,Sometimes,Often,Dissatisfied,Dissatisfied,Neutral,Dissatisfied
+33,4/2/25 15:20:00,4/2/25 15:26:39,eka.siregar32@example.com,Eka Siregar,,Male,Phone;,Never,Never,Never,Never,Very dissatisfied,Neutral,Neutral,Satisfied
+34,4/2/25 15:30:00,4/2/25 15:30:36,fajar.utami33@example.com,Fajar Utami,,Female,Phone;Laptop;Tablet;Desktop;,Often,Sometimes,Rarely,Rarely,Neutral,Neutral,Dissatisfied,Very dissatisfied
+35,4/2/25 15:40:00,4/2/25 15:46:21,lestari.santoso34@example.com,Lestari Santoso,,Prefer not to say,Tablet;,Always,Sometimes,Often,Always,Satisfied,Satisfied,Satisfied,Neutral
+36,4/2/25 15:50:00,4/2/25 15:53:07,rizki.pratama35@example.com,Rizki Pratama,,Male,Phone;Tablet;,Sometimes,Often,Sometimes,Sometimes,Very dissatisfied,Very dissatisfied,Dissatisfied,Dissatisfied
+37,4/2/25 16:00:00,4/2/25 16:04:41,wulan.utami36@example.com,Wulan Utami,,Male,Desktop;,Sometimes,Sometimes,Sometimes,Sometimes,Dissatisfied,Neutral,Neutral,Neutral
+38,4/2/25 16:10:00,4/2/25 16:14:08,made.lestari37@example.com,Made Lestari,,Male,Phone;Laptop;Desktop;,Sometimes,Sometimes,Sometimes,Often,Satisfied,Neutral,Dissatisfied,Neutral
+39,4/2/25 16:20:00,4/2/25 16:25:46,joko.lestari38@example.com,Joko Lestari,,Prefer not to say,Phone;Tablet;,Rarely,Never,Rarely,Often,Dissatisfied,Very dissatisfied,Very dissatisfied,Very dissatisfied
+40,4/2/25 16:30:00,4/2/25 16:33:12,budi.saputra39@example.com,Budi Saputra,,Male,Phone;Tablet;,Sometimes,Rarely,Often,Rarely,Dissatisfied,Satisfied,Dissatisfied,Dissatisfied
+41,4/2/25 16:40:00,4/2/25 16:43:21,budi.siregar40@example.com,Budi Siregar,,Male,Phone;Desktop;,Rarely,Rarely,Often,Rarely,Satisfied,Satisfied,Very satisfied,Very satisfied
+42,4/2/25 16:50:00,4/2/25 16:53:52,citra.rahmawati41@example.com,Citra Rahmawati,,Female,Phone;Tablet;Desktop;,Often,Always,Always,Always,Satisfied,Satisfied,Very satisfied,Satisfied
+43,4/2/25 17:00:00,4/2/25 17:06:51,hadi.santoso42@example.com,Hadi Santoso,,Male,Phone;Laptop;Desktop;,Sometimes,Sometimes,Sometimes,Sometimes,Neutral,Dissatisfied,Neutral,Dissatisfied
+44,4/2/25 17:10:00,4/2/25 17:14:01,joko.nugroho43@example.com,Joko Nugroho,,Female,Laptop;Tablet;Desktop;,Rarely,Often,Sometimes,Often,Very dissatisfied,Very dissatisfied,Very dissatisfied,Very dissatisfied
+45,4/2/25 17:20:00,4/2/25 17:23:03,indah.utami44@example.com,Indah Utami,,Female,Phone;Desktop;,Often,Often,Often,Sometimes,Neutral,Neutral,Neutral,Neutral
+46,4/2/25 17:30:00,4/2/25 17:35:23,oki.wijaya45@example.com,Oki Wijaya,,Female,Phone;Laptop;Tablet;,Rarely,Rarely,Rarely,Sometimes,Dissatisfied,Very dissatisfied,Dissatisfied,Very dissatisfied
+47,4/2/25 17:40:00,4/2/25 17:46:48,wulan.pratama46@example.com,Wulan Pratama,,Female,Tablet;Desktop;,Sometimes,Rarely,Sometimes,Sometimes,Dissatisfied,Dissatisfied,Dissatisfied,Neutral
+48,4/2/25 17:50:00,4/2/25 17:53:49,gita.pratama47@example.com,Gita Pratama,,Male,Laptop;,Often,Often,Often,Sometimes,Satisfied,Very satisfied,Satisfied,Very satisfied
+49,4/2/25 18:00:00,4/2/25 18:05:40,tono.santoso48@example.com,Tono Santoso,,Male,Desktop;,Sometimes,Sometimes,Sometimes,Often,Very satisfied,Very satisfied,Satisfied,Very satisfied
+50,4/2/25 18:10:00,4/2/25 18:13:57,andi.wijaya49@example.com,Andi Wijaya,,Male,Phone;Laptop;Tablet;Desktop;,Never,Never,Never,Never,Very dissatisfied,Very dissatisfied,Dissatisfied,Dissatisfied
+51,4/2/25 18:20:00,4/2/25 18:25:11,made.siregar50@example.com,Made Siregar,,Female,Phone;Laptop;,Always,Sometimes,Sometimes,Sometimes,Neutral,Satisfied,Dissatisfied,Neutral
+52,4/2/25 18:30:00,4/2/25 18:30:28,citra.hidayat51@example.com,Citra Hidayat,,Male,Laptop;Desktop;,Often,Sometimes,Always,Sometimes,Dissatisfied,Neutral,Dissatisfied,Very satisfied
+53,4/2/25 18:40:00,4/2/25 18:46:38,tono.santoso52@example.com,Tono Santoso,,Female,Phone;,Never,Never,Never,Never,Dissatisfied,Very dissatisfied,Dissatisfied,Very dissatisfied
+54,4/2/25 18:50:00,4/2/25 18:55:58,wulan.saputra53@example.com,Wulan Saputra,,Prefer not to say,Phone;Laptop;,Often,Always,Sometimes,Always,Neutral,Satisfied,Neutral,Neutral
+55,4/2/25 19:00:00,4/2/25 19:05:21,oki.lestari54@example.com,Oki Lestari,,Male,Phone;Desktop;,Often,Rarely,Sometimes,Often,Neutral,Satisfied,Neutral,Neutral
+56,4/2/25 19:10:00,4/2/25 19:13:10,nur.rahmawati55@example.com,Nur Rahmawati,,Female,Phone;Tablet;,Rarely,Never,Always,Rarely,Dissatisfied,Satisfied,Satisfied,Dissatisfied
+57,4/2/25 19:20:00,4/2/25 19:23:17,wulan.siregar56@example.com,Wulan Siregar,,Prefer not to say,Phone;Laptop;Tablet;,Often,Often,Often,Sometimes,Satisfied,Very satisfied,Very satisfied,Satisfied
+58,4/2/25 19:30:00,4/2/25 19:33:50,dewi.wijaya57@example.com,Dewi Wijaya,,Male,Phone;Laptop;,Sometimes,Always,Often,Always,Satisfied,Neutral,Very satisfied,Satisfied
+59,4/2/25 19:40:00,4/2/25 19:46:11,andi.utami58@example.com,Andi Utami,,Male,Phone;Tablet;,Rarely,Sometimes,Never,Rarely,Dissatisfied,Neutral,Dissatisfied,Dissatisfied
+60,4/2/25 19:50:00,4/2/25 19:53:32,joko.santoso59@example.com,Joko Santoso,,Female,Phone;Tablet;,Rarely,Often,Sometimes,Sometimes,Neutral,Neutral,Dissatisfied,Neutral

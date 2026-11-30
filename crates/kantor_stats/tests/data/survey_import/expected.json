@@ -1,0 +1,203 @@
+[
+ {
+  "file": "gforms_id.csv",
+  "cases": 120,
+  "constructs": {
+   "X1": [
+    "X1.1",
+    "X1.2",
+    "X1.3",
+    "X1.4",
+    "X1.5"
+   ],
+   "X2": [
+    "X2.1",
+    "X2.2",
+    "X2.3",
+    "X2.4"
+   ],
+   "Y": [
+    "Y.1",
+    "Y.2",
+    "Y.3",
+    "Y.4"
+   ]
+  },
+  "reverse": [
+   "X1.4"
+  ],
+  "alpha": {
+   "X1": {
+    "alpha": 0.8726799689271523,
+    "n": 119
+   },
+   "X2": {
+    "alpha": 0.8406933005531654,
+    "n": 120
+   },
+   "Y": {
+    "alpha": 0.8080619596159861,
+    "n": 120
+   }
+  },
+  "checks": {
+   "duplicate": [
+    120
+   ],
+   "same_respondent": [
+    121
+   ],
+   "straight_lining": [
+    32
+   ],
+   "incomplete": [
+    12
+   ]
+  }
+ },
+ {
+  "file": "gforms_en_grid.csv",
+  "cases": 80,
+  "constructs": {
+   "SQ": [
+    "SQ.1",
+    "SQ.2",
+    "SQ.3",
+    "SQ.4"
+   ],
+   "CS": [
+    "CS.1",
+    "CS.2",
+    "CS.3",
+    "CS.4"
+   ],
+   "L": [
+    "L.1",
+    "L.2",
+    "L.3"
+   ]
+  },
+  "reverse": [],
+  "alpha": {
+   "SQ": {
+    "alpha": 0.8868060592160047,
+    "n": 80
+   },
+   "CS": {
+    "alpha": 0.8889594445855558,
+    "n": 80
+   },
+   "L": {
+    "alpha": 0.9003813425524851,
+    "n": 80
+   }
+  },
+  "checks": {}
+ },
+ {
+  "file": "msforms_en.csv",
+  "cases": 60,
+  "group": {
+   "USE": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "SAT": [
+    12,
+    13,
+    14,
+    15
+   ]
+  },
+  "constructs": {
+   "USE": [
+    "USE.1",
+    "USE.2",
+    "USE.3",
+    "USE.4"
+   ],
+   "SAT": [
+    "SAT.1",
+    "SAT.2",
+    "SAT.3",
+    "SAT.4"
+   ]
+  },
+  "reverse": [],
+  "alpha": {
+   "USE": {
+    "alpha": 0.8108881732859935,
+    "n": 60
+   },
+   "SAT": {
+    "alpha": 0.8583212735166426,
+    "n": 60
+   }
+  },
+  "checks": {
+   "speeder": [
+    9,
+    35,
+    53
+   ]
+  }
+ },
+ {
+  "file": "messy_id.csv",
+  "cases": 51,
+  "constructs": {},
+  "group": {
+   "MB": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  "reverse": [],
+  "alpha": {
+   "MB": {
+    "alpha": 0.8605374823196605,
+    "n": 49
+   }
+  },
+  "checks": {
+   "duplicate": [
+    52
+   ]
+  }
+ },
+ {
+  "file": "paper_sections.csv",
+  "cases": 40,
+  "constructs": {
+   "MB": [
+    "MB.1",
+    "MB.2",
+    "MB.3",
+    "MB.4"
+   ],
+   "PB": [
+    "PB.1",
+    "PB.2",
+    "PB.3"
+   ]
+  },
+  "reverse": [],
+  "alpha": {
+   "MB": {
+    "alpha": 0.8131868131868132,
+    "n": 40
+   },
+   "PB": {
+    "alpha": 0.8464933494558646,
+    "n": 40
+   }
+  },
+  "checks": {}
+ }
+]

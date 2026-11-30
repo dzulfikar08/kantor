@@ -1953,3 +1953,37 @@ Two-stage (embedded)	Dua tahap (embedded)
 Two-stage (disjoint)	Dua tahap (disjoint)
 Dimensions (lower-order constructs)	Dimensi (konstruk orde rendah)
 Draw paths to and from the higher-order construct itself; in two-stage models its dimensions have no paths of their own.	Gambar jalur ke dan dari konstruk orde tinggi itu sendiri; pada model dua tahap, dimensinya tidak memiliki jalur sendiri.
+# Import Questionnaire
+Select one column to rename it	Pilih satu kolom untuk mengganti namanya
+A variable name has no spaces	Nama variabel tidak boleh berisi spasi
+Another column has that name	Kolom lain sudah memakai nama itu
+Import questionnaire answers (.csv, .xlsx)	Impor jawaban kuesioner (.csv, .xlsx)
+Can't read the answers: {}	Jawaban tidak dapat dibaca: {}
+Select the Likert items of the construct first	Pilih dulu item Likert konstruk tersebut
+Col	Kol
+Variable	Variabel
+Question	Pertanyaan
+{} options	{} opsi
+{} values	{} nilai
+{} · {} responses · {} questions · constructs: {}	{} · {} respons · {} pertanyaan · konstruk: {}
+Questions only	Hanya pertanyaan
+Click a row; Shift+click or Ctrl+click to select several.	Klik satu baris; Shift+klik atau Ctrl+klik untuk memilih beberapa.
+Import Questionnaire	Impor Kuesioner
+Use Another File…	Pakai File Lain…
+Column {} · {} answered, {} blank	Kolom {} · {} terisi, {} kosong
+e.g. {}	mis. {}
+{} columns selected	{} kolom dipilih
+Items are numbered in column order: X2.1, X2.2…	Item dinomori sesuai urutan kolom: X2.1, X2.2…
+Variable name	Nama variabel
+{} pts	{} poin
+Reverse-coded (5 becomes 1)	Dibalik (reverse), 5 menjadi 1
+worded negatively ("{}")	kalimatnya negatif ("{}")
+correlates negatively with the rest of its construct (r = {})	berkorelasi negatif dengan item lain di konstruknya (r = {})
+Reverse-coded: {}	Dibalik (reverse): {}
+Check: {}. Tick Reverse-coded if the item is negative.	Periksa: {}. Centang Dibalik bila item tersebut negatif.
+Not on the scale, left blank: {}	Di luar skala, dikosongkan: {}
+Options (one 0/1 column each)	Opsi (masing-masing satu kolom 0/1)
+No duplicates, straight-lining or blank items found.	Tidak ada duplikat, jawaban seragam, atau item kosong.
+Checks: {} respondents flagged. Nothing is deleted; the Checks sheet lists them.	Pemeriksaan: {} responden ditandai. Tidak ada yang dihapus; sheet Pemeriksaan mencantumkannya.
+Imported {} responses: coded data, codebook and checks added as new sheets	{} respons diimpor: data berkode, buku kode, dan pemeriksaan ditambahkan sebagai sheet baru
+Construct:	Konstruk:

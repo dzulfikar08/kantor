@@ -13,7 +13,18 @@ kantor stats run --spec spec.json --data survey.xlsx              # SPSS-style t
 kantor stats run --spec spec.json --data survey.xlsx --sheet Data --range A1:X251 --json
 kantor stats run --spec spec.json --out results.json --save-data prepared.csv
 kantor stats schema > stats-json.schema.json
+kantor stats import-survey answers.csv -o data.xlsx --lang id   # a Forms export to coded data
 ```
+
+`kantor stats import-survey` reads a Google Forms or Microsoft Forms export
+(.csv or .xlsx), prints what it found in each column (kind, variable name,
+construct, Likert scale), the reverse-coding hints and the respondents it
+flags, and with `-o` writes a workbook: the answers as they were, the coded
+data (`Data`), the codebook and the checks. `--plan-out plan.json` writes the
+plan to edit (each column's `kind`, `name`, `construct`, `reverse`, `scale`)
+and `--plan plan.json` imports with it. The MCP tool `stats_import_survey`
+does the same (`path`, `output`, `lang`, `plan`). See
+[decision 0013](decisions/0013-questionnaire-import.md).
 
 The MCP server (`kantor mcp`) offers `stats_run`: the spec's keys as
 arguments (`data`, an absolute path or inline data; `sheet`, `range`,

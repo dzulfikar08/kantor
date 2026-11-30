@@ -1173,6 +1173,22 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.pls_open_model_doc(w, cx)),
     },
     Command {
+        title: tk("Import Questionnaire…"),
+        detail: tk(
+            "Sheets · Google Forms or Microsoft Forms answers on this sheet to coded data with a codebook: constructs, Likert scales, reverse-coded items, duplicates",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.stats_survey_doc(w, cx)),
+    },
+    Command {
+        title: tk("Import Questionnaire from File…"),
+        detail: tk(
+            "Sheets · a Google Forms or Microsoft Forms export (.csv, .xlsx) into this workbook as coded data with a codebook",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.stats_survey_file_doc(w, cx)),
+    },
+    Command {
         title: tk("Recode Likert Answers…"),
         detail: tk(
             "Sheets · questionnaire answers as text (Sangat Setuju, SS … STS) to numbers, with reverse-coded items",

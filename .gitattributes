@@ -10,3 +10,5 @@ docs/slides-deck.schema.json text eol=lf
 docs/sheets-json.schema.json text eol=lf
 docs/docs-json.schema.json text eol=lf
 *.pem text eol=lf
+# Questionnaire exports: the byte order mark and CRLF line ends are part of the test.
+crates/kantor_stats/tests/data/survey_import/*.csv -text
