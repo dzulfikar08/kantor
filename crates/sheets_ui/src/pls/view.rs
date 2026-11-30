@@ -1426,27 +1426,22 @@ fn render_plot(plot: labels::Plot, cx: &App) -> Div {
                 .child(plot.title.clone()),
         )
         .child(
-            h_flex()
-                .gap(SPACE_2)
-                .child(
-                    div()
-                        .w(px(16.))
-                        .text_size(FONT_CAPTION)
-                        .text_color(t_.fg_muted)
-                        .child(plot.y_label.clone()),
-                )
-                .child(
-                    div()
-                        .relative()
-                        .w(px(W))
-                        .h(px(H))
-                        .bg(t_.surface)
-                        .border_1()
-                        .border_color(t_.border)
-                        .rounded(RADIUS_SM)
-                        .child(painter)
-                        .children(labels),
-                ),
+            div()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_muted)
+                .child(plot.y_label.clone()),
+        )
+        .child(
+            div()
+                .relative()
+                .w(px(W))
+                .h(px(H))
+                .bg(t_.surface)
+                .border_1()
+                .border_color(t_.border)
+                .rounded(RADIUS_SM)
+                .child(painter)
+                .children(labels),
         )
         .when(!plot.lines.is_empty(), |d| d.child(legend))
 }
@@ -3025,9 +3020,7 @@ impl PlsView {
             .p(SPACE_4)
             .gap(SPACE_6);
         if self.show_results && !stale {
-            for (k, table) in self.section_tables().into_iter().enumerate() {
-                body = body.child(self.render_table(k, table, cx));
-            }
+            // Charts first (a simple slope plot, the IPMA map), then the tables.
             if let Some(r) = self.fresh_results() {
                 let plots = labels::plots(r, self.section);
                 if !plots.is_empty() {
@@ -3037,6 +3030,9 @@ impl PlsView {
                     }
                     body = body.child(row);
                 }
+            }
+            for (k, table) in self.section_tables().into_iter().enumerate() {
+                body = body.child(self.render_table(k, table, cx));
             }
         }
         let open = self.show_results && !stale;
