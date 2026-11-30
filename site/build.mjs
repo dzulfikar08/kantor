@@ -119,7 +119,27 @@ function thesis(t) {
           <figcaption class="caption">${h.eqShotCaption}</figcaption>
         </figure>`
             : ""
-        }
+        }${[
+          [h.fmtShot, h.fmtShotAlt, h.fmtShotCaption, h.fmtH3, h.fmt, "app-docs"],
+          [h.defShot, h.defShotAlt, h.defShotCaption, h.defH3, h.def, "app-slides"],
+        ]
+          .filter(([shot]) => shot)
+          .map(
+            ([shot, alt, caption, h3, items, app]) => `
+        <figure class="pap-shot">
+          <div class="window">
+          ${picture(shot, alt, false)}
+          </div>
+          <figcaption class="caption">${caption}</figcaption>
+        </figure>
+        <div class="thesis-stats ${app}">
+          <h3>${h3}</h3>
+          <dl class="thesis-list thesis-list-wide">
+            ${items.map(([dt, dd]) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`).join("\n            ")}
+          </dl>
+        </div>`,
+          )
+          .join("")}
       </div>
     </section>`;
 }

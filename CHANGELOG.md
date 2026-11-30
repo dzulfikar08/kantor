@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-11-30
+
+### Added
+
+- **Docs:** Make Defense Slides turns a skripsi, tesis or thesis into a first draft of its defense deck, opened in Slides: cover, background, research questions, objectives, theory and hypotheses, method, results with the thesis's own tables, figures, charts and equations, conclusion and recommendations. Choose the language, the look and about how many slides; the thesis's paragraphs go to the speaker notes.
+
 ## [0.34.0] - 2026-11-29
 
 ### Added
@@ -2850,7 +2856,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dzulfikar08/kantor/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dzulfikar08/kantor/compare/v0.31.0...v0.32.0

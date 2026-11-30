@@ -90,6 +90,7 @@ export const en = {
     ["Equations in LaTeX", "Type <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code> in Docs or Slides and get a properly typeset equation, saved so Word and PowerPoint can still edit it. Equations that came with a file show and print the same way. <a href=\"#thesis\">More for your thesis</a>."],
     ["Citations with Zotero, instead of Mendeley", "Insert citations and a bibliography from your Zotero library in APA, IEEE, Harvard and about 85 other styles. A thesis written with Mendeley, Zotero, Word or EndNote keeps its citations, and your Word plug-in still works on the file. <a href=\"#thesis\">More for your thesis</a>."],
     ["Statistics like SPSS", "Validity and reliability, the classical assumption tests, regression, t-tests, ANOVA, chi-square and rank tests on your questionnaire data in Sheets, in tables that look like SPSS's, with what each result means written underneath. <a href=\"#thesis\">More for your thesis</a>."],
+    ["Thesis format and defense slides", "Start a skripsi or thesis from a template, apply your campus's format to a draft and check it against the guide, then make the defense deck from the finished thesis. <a href=\"#thesis\">More for your thesis</a>."],
     [
       "Your work is safe",
       'While a document has unsaved changes, Kantor keeps a copy of it on your computer. After a crash or a power cut it offers to restore your changes, and nothing is written over your file until you save. Autosave can be <a href="' + GH + '#your-work-is-safe">turned on</a> too.',
@@ -184,7 +185,7 @@ export const en = {
   thesis: {
     h2: "For your thesis: SPSS-style statistics and PLS-SEM in Sheets, citations and equations in Docs",
     lede:
-      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model, next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model, next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX, format the whole thesis to your campus's guide, and turn it into your defense slides. All of it is part of the free app and works offline on Windows, Mac and Linux.",
     statsShot: "stats",
     statsShotAlt: "Kantor Sheets on its Output tab. On the left, the output contents list five runs: validity, reliability, descriptives, classical assumption tests and linear regression. On the right, an SPSS-style Coefficients table for Y with B, Std. Error, Beta, t, Sig., Tolerance and VIF for the constant and predictors X1, X2 and X3, all significant with VIF near 1. Below it, an interpretation box gives the regression equation and, with green check marks, says the F and t tests are significant, R Square 0.465 means 46.5% of Y is explained, and there is no multicollinearity or autocorrelation.",
     statsShotCaption:
@@ -226,6 +227,26 @@ export const en = {
       "Kantor Docs with a thesis page, section 3.2 Research model. The Equation dialog is open with the LaTeX Q^2 = 1 - \\frac{\\sum_{D} \\mathrm{SSE}_D}{\\sum_{D} \\mathrm{SSO}_D} typed in and a typeset preview below it. Under the dialog the page shows three numbered equations: composite reliability (3.1), AVE (3.2) and the effect size f squared (3.3), with body text between them.",
     eqShotCaption:
       "Type LaTeX, see the equation as you type, and get numbered equations that Word can still edit.",
+    fmtShot: "thesisfmt",
+    fmtShotAlt: "Kantor Docs with an Indonesian skripsi page after Apply Thesis Format: BAB II TINJAUAN PUSTAKA centred in bold capitals, the 2.1 Landasan Teori subheading, double-spaced justified Times New Roman text with a first-line indent, and a bar chart with its caption Gambar 2.1 Kerangka Pemikiran below it. The Thesis Format Check panel on the right lists 8 findings grouped under Headings, Tables and figures, Contents and lists, Citations and Typing, such as a subheading numbered 1.4 that should be 1.3, a citation with no bibliography entry, and two spaces in a row with a Fix button. Apply Format, Format… and Check Again buttons sit at the top.",
+    fmtShotCaption:
+      "Check Thesis Format lists what's still off against the guide, grouped, with a fix where one is safe.",
+    fmtH3: "Your campus's thesis format, applied and checked",
+    fmt: [
+      ["Start from a template", "<strong>New Thesis</strong> makes a skripsi, tesis or English thesis with the title page, approval page, five chapters, contents, lists of tables and figures, and a bibliography, all with the right styles."],
+      ["Apply the format in one step", "<strong>Apply Thesis Format</strong> sets margins, Times New Roman 12, spacing, chapter headings on new pages and page numbers on a draft typed any old way, keeping your headers, footers and title page."],
+      ["Check before your supervisor does", "<strong>Check Thesis Format</strong> finds heading numbers out of order, captions on the wrong side, figures never mentioned, citations missing from the bibliography and double spaces. Edit the format to your faculty's guide and share it as a file."],
+    ],
+    defShot: "defense",
+    defShotAlt: "Kantor Slides with a defense deck made from an English thesis, slide 10 of 15, Hypothesis Test Results: a table of H1 to H3 with path, coefficient, t-statistic, p-value and Supported, under the eyebrow Chapter 4 · Results and Discussion. The thumbnails show the research method, key results, a path coefficient chart and the discussion, and the speaker notes below hold the thesis's paragraph with the β, t and p values.",
+    defShotCaption:
+      "A deck made from the thesis: its own results table on the slide, its own paragraph in the speaker notes.",
+    defH3: "Defense slides from the thesis",
+    def: [
+      ["A first draft in seconds", "<strong>Make Defense Slides</strong> reads the thesis and opens a deck in Slides: cover, background, research questions, objectives, theory and hypotheses, method, results, conclusion and recommendations."],
+      ["Your own tables, figures and equations", "Results slides carry the thesis's tables, charts and equations as they are; the paragraphs behind each slide go to the speaker notes, so you know what to say."],
+      ["About as long as your slot", "Pick the language, the look and roughly how many slides, about 15 for a 10 to 15 minute defense. The deck is a normal .pptx that opens in PowerPoint."],
+    ],
     eqH3: "Equations in LaTeX, saved for Word",
     eq: [
       "<strong>Insert Equation</strong> takes LaTeX such as <code>\\frac{a}{b}</code> or <code>\\sum_{i=1}^{n} x_i</code>, or just a/b, and saves it as a Word equation, so it stays editable when your supervisor opens the file in Word. Double-click an equation to change it.",
@@ -417,6 +438,7 @@ export const id = {
     ["Persamaan dengan LaTeX", "Ketik <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code> di Docs atau Slides dan dapatkan persamaan dengan tata letak matematika yang rapi, tersimpan sehingga tetap bisa diedit di Word dan PowerPoint. Persamaan bawaan berkas tampil dan tercetak dengan cara yang sama. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     ["Sitasi dengan Zotero, pengganti Mendeley", "Sisipkan sitasi dan daftar pustaka dari pustaka Zotero Anda dengan gaya APA, IEEE, Harvard, dan sekitar 85 gaya lain. Skripsi yang ditulis dengan Mendeley, Zotero, Word, atau EndNote tetap utuh sitasinya, dan plug-in Word Anda tetap jalan di berkas itu. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     ["Statistik seperti SPSS", "Uji validitas dan reliabilitas, uji asumsi klasik, regresi, uji t, ANOVA, chi-square, dan uji peringkat untuk data kuesioner Anda di Sheets, dengan tabel seperti SPSS dan arti setiap hasil tertulis di bawahnya. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
+    ["Format skripsi dan slide sidang", "Mulai skripsi dari templat, terapkan format kampus pada draf dan periksa sesuai pedoman, lalu buat slide sidang dari skripsi yang sudah jadi. <a href=\"#thesis\">Selengkapnya untuk skripsi</a>."],
     [
       "Pekerjaan Anda aman",
       'Selama dokumen punya perubahan yang belum disimpan, Kantor menyimpan salinannya di komputer Anda. Setelah aplikasi tertutup mendadak atau listrik padam, Kantor menawarkan untuk memulihkan perubahan Anda, dan file Anda tidak ditimpa sampai Anda menyimpannya. Simpan otomatis juga <a href="' + GH + '#your-work-is-safe">bisa dinyalakan</a> (bahasa Inggris).',
@@ -510,7 +532,7 @@ export const id = {
   thesis: {
     h2: "Untuk skripsi: statistik ala SPSS dan PLS-SEM di Sheets, sitasi dan persamaan di Docs",
     lede:
-      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural, langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, dan ketik persamaan dengan LaTeX. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural, langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, ketik persamaan dengan LaTeX, rapikan seluruh skripsi sesuai pedoman kampus, lalu jadikan slide sidang. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
     statsShot: "stats-id",
     statsShotAlt: "Kantor Sheets pada tab Output. Di kiri, daftar isi output berisi lima analisis: uji validitas, uji reliabilitas, deskriptif, uji asumsi klasik, dan regresi linear. Di kanan, tabel Coefficients seperti SPSS untuk Y dengan B, Std. Error, Beta, t, Sig., Tolerance, dan VIF untuk konstanta serta X1, X2, dan X3, semuanya signifikan dengan VIF mendekati 1. Di bawahnya, kotak interpretasi berisi persamaan regresi dan, dengan tanda centang hijau, menyatakan uji F dan uji t signifikan, R Square 0,465 berarti 46,5% variasi Y terjelaskan, serta tidak terjadi multikolinearitas maupun autokorelasi.",
     statsShotCaption:
@@ -552,6 +574,26 @@ export const id = {
       "Kantor Docs dengan halaman skripsi, subbab 3.2 Model penelitian. Kotak Persamaan terbuka dengan LaTeX Q^2 = 1 - \\frac{\\sum_{D} \\mathrm{SSE}_D}{\\sum_{D} \\mathrm{SSO}_D} dan pratinjau persamaannya di bawahnya. Di bawah kotak itu, halaman menampilkan tiga persamaan bernomor: reliabilitas komposit (3.1), AVE (3.2), dan effect size f kuadrat (3.3), dengan teks di antaranya.",
     eqShotCaption:
       "Ketik LaTeX, lihat persamaannya saat mengetik, dan dapatkan persamaan bernomor yang tetap bisa diedit di Word.",
+    fmtShot: "thesisfmt-id",
+    fmtShotAlt: "Kantor Docs dengan halaman skripsi setelah Terapkan Format Skripsi: BAB II TINJAUAN PUSTAKA rata tengah dengan huruf kapital tebal, subjudul 2.1 Landasan Teori, teks Times New Roman rata kanan-kiri berspasi ganda dengan inden baris pertama, dan grafik batang dengan keterangan Gambar 2.1 Kerangka Pemikiran di bawahnya. Panel Pemeriksaan Format Skripsi di kanan mendaftar 8 temuan yang dikelompokkan, seperti subjudul bernomor 1.4 yang seharusnya 1.3, sitasi tanpa entri di daftar pustaka, dan dua spasi berturut-turut dengan tombol perbaikan.",
+    fmtShotCaption:
+      "Periksa Format Skripsi mendaftar yang belum sesuai pedoman, dikelompokkan, dengan perbaikan bila aman.",
+    fmtH3: "Format skripsi kampus Anda, diterapkan dan diperiksa",
+    fmt: [
+      ["Mulai dari templat", "<strong>Skripsi Baru</strong> membuat skripsi, tesis, atau thesis berbahasa Inggris dengan halaman judul, halaman pengesahan, lima bab, daftar isi, daftar tabel dan gambar, serta daftar pustaka, semuanya dengan gaya yang tepat."],
+      ["Terapkan format sekali klik", "<strong>Terapkan Format Skripsi</strong> mengatur margin, Times New Roman 12, spasi, judul bab di halaman baru, dan nomor halaman pada draf yang diketik seadanya, tanpa mengubah header, footer, dan halaman judul Anda."],
+      ["Periksa sebelum dosen pembimbing", "<strong>Periksa Format Skripsi</strong> menemukan nomor subjudul yang tidak urut, keterangan di sisi yang salah, gambar yang tidak disebut, sitasi yang tidak ada di daftar pustaka, dan spasi ganda. Ubah format sesuai pedoman fakultas dan bagikan sebagai berkas."],
+    ],
+    defShot: "defense-id",
+    defShotAlt: "Kantor Slides dengan slide sidang yang dibuat dari skripsi, slide 10 dari 15, Hasil Uji Hipotesis: tabel H1 sampai H3 dengan jalur, koefisien, t-statistik, p-value, dan Diterima, di bawah label Bab IV · Hasil dan Pembahasan. Gambar mini menampilkan metode, hasil penelitian, grafik koefisien jalur, dan pembahasan, dan catatan pembicara di bawah berisi paragraf skripsi dengan nilai β, t, dan p.",
+    defShotCaption:
+      "Slide yang dibuat dari skripsi: tabel hasilnya sendiri di slide, paragrafnya sendiri di catatan pembicara.",
+    defH3: "Slide sidang dari skripsi",
+    def: [
+      ["Draf awal dalam hitungan detik", "<strong>Buat Slide Sidang</strong> membaca skripsi dan membuka slide di Slides: sampul, latar belakang, rumusan masalah, tujuan, kajian teori dan hipotesis, metode, hasil, kesimpulan, dan saran."],
+      ["Tabel, gambar, dan persamaan Anda sendiri", "Slide hasil memuat tabel, grafik, dan persamaan dari skripsi apa adanya; paragraf di balik setiap slide masuk ke catatan pembicara, jadi Anda tahu apa yang harus disampaikan."],
+      ["Sepanjang waktu sidang Anda", "Pilih bahasa, tampilan, dan kira-kira jumlah slide, sekitar 15 untuk sidang 10 sampai 15 menit. Hasilnya .pptx biasa yang terbuka di PowerPoint."],
+    ],
     eqH3: "Persamaan dengan LaTeX, tersimpan untuk Word",
     eq: [
       "<strong>Sisipkan Persamaan</strong> menerima LaTeX seperti <code>\\frac{a}{b}</code> atau <code>\\sum_{i=1}^{n} x_i</code>, atau cukup a/b, lalu menyimpannya sebagai persamaan Word, jadi tetap bisa diedit saat dosen pembimbing membuka berkasnya di Word. Klik ganda persamaan untuk mengubahnya.",
