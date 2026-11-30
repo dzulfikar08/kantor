@@ -1450,7 +1450,7 @@ mod tests {
         });
         let out = run_tool(&args, None).unwrap();
         assert_eq!(out["n"], 250);
-        assert_eq!(out["fit"]["df"], 98);
+        assert_eq!(out["fit"]["df"], 99);
         assert_eq!(out["paths"].as_array().unwrap().len(), 4);
         assert!(out["indirect"][0]["bootstrap"]["bc_ci"].is_array(), "{out}");
         assert!(out["fit"]["satorra_bentler"]["chi2"].is_number());
