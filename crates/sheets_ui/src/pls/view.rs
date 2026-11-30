@@ -29,7 +29,7 @@ use kantor_ui::i18n::{self, t, tf};
 use kantor_ui::{metrics::*, tokens};
 
 use kantor_pls::Estimator;
-use kantor_sem::{Identification, Likelihood, ParamKind, SemOptions, SemResults};
+use kantor_sem::{Identification, Likelihood, ParamKind, SemEstimator, SemOptions, SemResults};
 
 use super::diagram::{self, Diagram, ER, EditError, Hit, IND_H, IND_W, RX, RY, Side};
 use super::labels::{self, Fmt, ResultTable, Section};
@@ -184,6 +184,8 @@ pub struct PlsView {
     focus: FocusHandle,
     name_input: Entity<InputState>,
     rename_input: Entity<InputState>,
+    /// CB-SEM: the selected parameter's label.
+    label_input: Entity<InputState>,
     samples_input: Entity<InputState>,
     seed_input: Entity<InputState>,
     missing_input: Entity<InputState>,
@@ -232,6 +234,7 @@ impl PlsView {
         let boot = opts.bootstrap.clone().unwrap_or_default();
         let name_input = input(diagram.name().to_owned(), window, cx);
         let rename_input = input(String::new(), window, cx);
+        let label_input = input(String::new(), window, cx);
         let samples_input = input(boot.samples.to_string(), window, cx);
         let seed_input = input(boot.seed.to_string(), window, cx);
         let missing_input = input(
@@ -283,6 +286,7 @@ impl PlsView {
         };
         subs.push(cx.subscribe_in(&name_input, window, on_commit(Self::apply_name)));
         subs.push(cx.subscribe_in(&rename_input, window, on_commit(Self::apply_rename)));
+        subs.push(cx.subscribe_in(&label_input, window, on_commit(Self::apply_label)));
         for i in [
             &samples_input,
             &seed_input,
@@ -315,6 +319,7 @@ impl PlsView {
             focus: cx.focus_handle(),
             name_input,
             rename_input,
+            label_input,
             samples_input,
             seed_input,
             missing_input,
@@ -432,6 +437,12 @@ impl PlsView {
             self.rename_input
                 .update(cx, |i, cx| i.set_value(name, window, cx));
         }
+        let label = hit
+            .as_ref()
+            .map(|h| self.diagram.label(h))
+            .unwrap_or_default();
+        self.label_input
+            .update(cx, |i, cx| i.set_value(label, window, cx));
         self.selection = hit;
         cx.notify();
     }
@@ -494,6 +505,7 @@ impl PlsView {
             Some(Hit::Path(a, b)) => self.diagram.remove_path(&a, &b),
             Some(Hit::Indicator(i)) => self.diagram.remove_indicator(&i),
             Some(Hit::Covariance(a, b)) => self.diagram.remove_covariance(&a, &b),
+            Some(Hit::CrossLoading(c, i)) => self.diagram.remove_cross_loading(&c, &i),
             None => false,
         };
         if done {
@@ -521,6 +533,11 @@ impl PlsView {
             Some(Hit::Path(a, b)) => self.diagram.has_path(a, b),
             Some(Hit::Indicator(i)) => self.diagram.construct_of(i).is_some(),
             Some(Hit::Covariance(a, b)) => self.diagram.has_covariance(a, b),
+            Some(Hit::CrossLoading(c, i)) => self
+                .diagram
+                .cross_loadings()
+                .iter()
+                .any(|(x, y, _)| x == c && y == i),
             None => true,
         };
         if !keep {
@@ -627,6 +644,38 @@ impl PlsView {
                 self.changed(cx);
             }
             Err(e) => self.edit_error(e, cx),
+        }
+    }
+
+    /// CB-SEM: the typed label of the selected parameter.
+    fn apply_label(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(hit) = self.selection.clone() else {
+            return;
+        };
+        let label = self.label_input.read(cx).value().trim().to_owned();
+        if self.diagram.set_label(&hit, &label) {
+            self.changed(cx);
+        }
+    }
+
+    /// CB-SEM: let `construct` load on `indicator` too.
+    fn cross_load(
+        &mut self,
+        construct: &str,
+        indicator: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.diagram.add_cross_loading(construct, indicator) {
+            self.select(
+                Some(Hit::CrossLoading(
+                    construct.to_owned(),
+                    indicator.to_owned(),
+                )),
+                window,
+                cx,
+            );
+            self.changed(cx);
         }
     }
 
@@ -871,7 +920,7 @@ impl PlsView {
                     scroll: self.scroll,
                 });
             }
-            Some(Hit::Path(..) | Hit::Covariance(..)) => {}
+            Some(Hit::Path(..) | Hit::Covariance(..) | Hit::CrossLoading(..)) => {}
         }
         self.select(hit, window, cx);
     }
@@ -2215,9 +2264,11 @@ impl PlsView {
         let at = |p: (f64, f64)| ((p.0 * z + sx) as f32, (p.1 * z + sy) as f32);
         let fresh = self.fresh_results();
         let shown = fresh.map(|r| labels::diagram_labels(r, &self.fmt()));
+        // CB-SEM: the estimates, or before Calculate the model's labels.
         let sem_shown = self
             .fresh_sem()
-            .map(|r| sem_labels::diagram_labels(r, &self.fmt(), self.sem_std));
+            .map(|r| sem_labels::diagram_labels(r, &self.fmt(), self.sem_std))
+            .or_else(|| (d.is_sem() && !d.model.labels.is_empty()).then(|| d.label_chips()));
         let mut prims = Vec::new();
         let mut texts: Vec<AnyElement> = Vec::new();
         let caption = FONT_CAPTION * zf;
@@ -2270,6 +2321,35 @@ impl PlsView {
                 });
             }
         }
+        // CB-SEM cross-loadings: from a construct to another's indicator.
+        for (c, i, r) in d.cross_loadings() {
+            let (a, b) = d.cross_line(&c, &r);
+            let selected = self.selection == Some(Hit::CrossLoading(c.clone(), i.clone()));
+            let color = if selected { t_.accent } else { t_.fg_dim };
+            prims.push(Prim::Line {
+                a: at(a),
+                b: at(b),
+                width: if selected { 2.0 } else { 1.0 },
+                color,
+                dashed: false,
+            });
+            let [l, rr] = diagram::arrow_head(a, b, 7.0);
+            prims.push(Prim::Polygon {
+                points: vec![at(b), at(l), at(rr)],
+                fill: Some(color),
+                stroke: None,
+            });
+            if let Some((text, low)) = sem_shown.as_ref().and_then(|s| s.loadings.get(&(c, i))) {
+                let (x, y) = at(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
+                texts.push(chip(
+                    x,
+                    y,
+                    text.clone(),
+                    if *low { t_.danger } else { t_.fg_muted },
+                    t_.bg,
+                ));
+            }
+        }
         // CB-SEM: error circles, disturbances and two-headed arrows, under
         // the boxes and ellipses.
         if d.is_sem() {
@@ -2311,10 +2391,11 @@ impl PlsView {
                         .child(div().truncate().child(name.clone()))
                         .into_any_element(),
                 );
-                let label = shown
-                    .as_ref()
-                    .and_then(|s| s.outer.get(name))
-                    .or_else(|| sem_shown.as_ref().and_then(|s| s.loadings.get(name)));
+                let label = shown.as_ref().and_then(|s| s.outer.get(name)).or_else(|| {
+                    sem_shown
+                        .as_ref()
+                        .and_then(|s| s.loadings.get(&(c.name.clone(), name.clone())))
+                });
                 if let Some((text, low)) = label {
                     let (x, y) = at(d.loading_point(c, k, r));
                     texts.push(chip(
@@ -2357,10 +2438,11 @@ impl PlsView {
         for p in &d.model.paths {
             let (a, b) = d.path_line(&p.from, &p.to);
             let selected = self.selection == Some(Hit::Path(p.from.clone(), p.to.clone()));
-            let sem_label = sem_shown
-                .as_ref()
-                .and_then(|s| s.paths.get(&(p.from.clone(), p.to.clone())))
-                .map(|(text, sig)| (text.clone(), Some(*sig)));
+            let sem_label = sem_shown.as_ref().and_then(|s| {
+                s.paths
+                    .get(&(p.from.clone(), p.to.clone()))
+                    .map(|(text, sig)| (text.clone(), (!s.plain).then_some(*sig)))
+            });
             let label = shown
                 .as_ref()
                 .and_then(|s| s.paths.get(&(p.from.clone(), p.to.clone())))
@@ -2900,6 +2982,23 @@ impl PlsView {
             Some(Hit::Covariance(a, b)) => {
                 side = self.render_side_covariance(side, a, b, cx);
             }
+            Some(Hit::CrossLoading(c, i)) => {
+                let del = view.clone();
+                side = side
+                    .child(kantor_ui::components::section_label(t("Cross-loading"), cx))
+                    .child(div().text_size(FONT_BODY).child(format!("{c} → {i}")));
+                side = self.render_label_input(side, cx);
+                side = side.child(
+                    Button::new("sem-del-cross")
+                        .xsmall()
+                        .ghost()
+                        .icon(Lucide::Trash)
+                        .label(t("Delete the cross-loading"))
+                        .on_click(move |_, _, cx| {
+                            let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                        }),
+                );
+            }
             Some(Hit::Construct(name)) if sem => {
                 side = self.render_side_sem_construct(side, name, cx);
             }
@@ -2910,17 +3009,18 @@ impl PlsView {
                 let del = view.clone();
                 side = side
                     .child(kantor_ui::components::section_label(t("Path"), cx))
-                    .child(div().text_size(FONT_BODY).child(format!("{a} → {b}")))
-                    .child(
-                        Button::new("pls-del-path")
-                            .xsmall()
-                            .ghost()
-                            .icon(Lucide::Trash)
-                            .label(t("Delete path"))
-                            .on_click(move |_, _, cx| {
-                                let _ = del.update(cx, |this, cx| this.delete_selection(cx));
-                            }),
-                    );
+                    .child(div().text_size(FONT_BODY).child(format!("{a} → {b}")));
+                side = self.render_label_input(side, cx);
+                side = side.child(
+                    Button::new("pls-del-path")
+                        .xsmall()
+                        .ghost()
+                        .icon(Lucide::Trash)
+                        .label(t("Delete path"))
+                        .on_click(move |_, _, cx| {
+                            let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                        }),
+                );
             }
             None if sem => {
                 let tips = [
@@ -3396,6 +3496,21 @@ impl PlsView {
     }
 
     /// CB-SEM settings.
+    /// CB-SEM: the selected parameter's label.
+    fn render_label_input(&self, side: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        side.child(
+            div()
+                .text_size(FONT_SMALL)
+                .text_color(t_.fg_muted)
+                .child(t("Label")),
+        )
+        .child(Input::new(&self.label_input).small())
+        .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(t(
+            "Parameters with the same label are held equal (in every group); a number fixes it",
+        )))
+    }
+
     fn render_sem_settings(&self, side: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();
@@ -3419,6 +3534,8 @@ impl PlsView {
                 .text_color(t_.fg_dim)
                 .child(text.to_owned())
         };
+        let est = o.estimator;
+        let ml = matches!(est, SemEstimator::Ml | SemEstimator::Mlm) && o.ordinal.is_empty();
         side.child(kantor_ui::components::section_label(t("Settings"), cx))
             .child(row(t("Estimator")))
             .child(
@@ -3428,17 +3545,55 @@ impl PlsView {
                     .child(opt(
                         "sem-wishart",
                         t("ML (N − 1, as AMOS)"),
-                        o.likelihood == Likelihood::Wishart,
-                        |o| o.likelihood = Likelihood::Wishart,
+                        ml && o.likelihood == Likelihood::Wishart,
+                        |o| {
+                            o.estimator = SemEstimator::Ml;
+                            o.ordinal.clear();
+                            o.likelihood = Likelihood::Wishart;
+                        },
                     ))
                     .child(opt(
                         "sem-normal",
                         t("ML (N, as lavaan)"),
-                        o.likelihood == Likelihood::Normal,
-                        |o| o.likelihood = Likelihood::Normal,
+                        ml && o.likelihood == Likelihood::Normal,
+                        |o| {
+                            o.estimator = SemEstimator::Ml;
+                            o.ordinal.clear();
+                            o.likelihood = Likelihood::Normal;
+                        },
+                    ))
+                    .child(opt(
+                        "sem-mlr",
+                        t("MLR (robust)"),
+                        est == SemEstimator::Mlr,
+                        |o| {
+                            o.estimator = SemEstimator::Mlr;
+                            o.ordinal.clear();
+                            o.robust = false;
+                        },
+                    ))
+                    .child(opt(
+                        "sem-wlsmv",
+                        t("WLSMV (ordinal)"),
+                        est == SemEstimator::Wlsmv || !o.ordinal.is_empty(),
+                        |o| {
+                            o.estimator = SemEstimator::Wlsmv;
+                            o.robust = false;
+                            if o.missing == Missing::Fiml {
+                                o.missing = Missing::Listwise;
+                            }
+                        },
                     )),
             )
-            .child(row(t("Construct scale")))
+            .child(note(match o.effective_estimator() {
+                SemEstimator::Mlr => t(
+                    "Robust standard errors and the Yuan–Bentler scaled chi-square for non-normal data; works with FIML.",
+                ),
+                SemEstimator::Wlsmv => t(
+                    "Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS.",
+                ),
+                _ => t("Maximum likelihood, as AMOS."),
+            }))            .child(row(t("Construct scale")))
             .child(
                 h_flex()
                     .gap(SPACE_2)
@@ -3467,15 +3622,29 @@ impl PlsView {
                         o.exogenous_covariances = false;
                     })),
             )
-            .child(row(t("Robust statistics (Satorra–Bentler)")))
+            .when(ml, |d| {
+                d.child(row(t("Robust statistics (Satorra–Bentler)")))
+                    .child(
+                        h_flex()
+                            .gap(SPACE_2)
+                            .child(opt("sem-robust-off", t("Off"), !o.robust, |o| {
+                                o.robust = false;
+                            }))
+                            .child(opt("sem-robust-on", t("On"), o.robust, |o| o.robust = true)),
+                    )
+                    .child(note(t(
+                        "For non-normal data (see the Normality tab): scaled chi-square and robust standard errors.",
+                    )))
+            })
+            .child(row(t("Means and intercepts")))
             .child(
                 h_flex()
                     .gap(SPACE_2)
-                    .child(opt("sem-robust-off", t("Off"), !o.robust, |o| o.robust = false))
-                    .child(opt("sem-robust-on", t("On"), o.robust, |o| o.robust = true)),
+                    .child(opt("sem-means-off", t("Off"), !o.means, |o| o.means = false))
+                    .child(opt("sem-means-on", t("On"), o.means, |o| o.means = true)),
             )
             .child(note(t(
-                "For non-normal data (see the Normality tab): scaled chi-square and robust standard errors.",
+                "AMOS's Estimate means and intercepts; always on with FIML and across groups.",
             )))
             .child(row(t("Bootstrap samples")))
             .child(Input::new(&self.sem_samples_input).small())
@@ -3507,14 +3676,24 @@ impl PlsView {
                         t("Mean replacement"),
                         o.missing == Missing::Mean,
                         |o| o.missing = Missing::Mean,
-                    )),
+                    ))
+                    .child(opt("sem-m-fiml", t("FIML"), o.missing == Missing::Fiml, |o| {
+                        o.missing = Missing::Fiml;
+                        if o.estimator == SemEstimator::Wlsmv {
+                            o.estimator = SemEstimator::Ml;
+                            o.ordinal.clear();
+                        }
+                    })),
             )
+            .child(note(t(
+                "FIML uses every answer a respondent gave (full information maximum likelihood, as AMOS).",
+            )))
             .child(row(t("Missing value code (optional, e.g. -99)")))
             .child(Input::new(&self.missing_input).small())
             .child(row(t("Multigroup: group column (optional)")))
             .child(Input::new(&self.sem_group_input).small())
             .child(note(t(
-                "A column such as gender: configural, metric and structural invariance are compared.",
+                "A column such as gender: configural, metric, scalar, strict and structural invariance are compared.",
             )))
     }
 
@@ -3550,6 +3729,7 @@ impl PlsView {
                     .text_color(t_.fg_muted)
                     .child(tf("{} indicators", &[&c.indicators.len()])),
             );
+        side = self.render_label_input(side, cx);
         // Covariances it can have beyond the automatic ones.
         let auto = !endo && self.diagram.sem_options().exogenous_covariances;
         if !auto {
@@ -3649,6 +3829,32 @@ impl PlsView {
                         let _ = del.update(cx, |this, cx| this.delete_selection(cx));
                     }),
             );
+        side = self.render_label_input(side, cx);
+        // Cross-loadings: other constructs this indicator can load on.
+        let others = self.diagram.cross_candidates(indicator);
+        if !others.is_empty() {
+            side = side.child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(t("Also loads on (cross-loading)")),
+            );
+            let mut list = h_flex().gap(SPACE_1).flex_wrap();
+            for (k, o) in others.into_iter().enumerate() {
+                let v = view.clone();
+                let i = indicator.to_owned();
+                list = list.child(
+                    Button::new(("sem-cross", k))
+                        .xsmall()
+                        .ghost()
+                        .label(o.clone())
+                        .on_click(move |_, w, cx| {
+                            let _ = v.update(cx, |this, cx| this.cross_load(&o, &i, w, cx));
+                        }),
+                );
+            }
+            side = side.child(list);
+        }
         let partners: Vec<String> = self
             .diagram
             .construct(&owner)
@@ -3733,6 +3939,7 @@ impl PlsView {
                     )),
             );
         }
+        side = self.render_label_input(side, cx);
         if explicit {
             let del = view.clone();
             side = side.child(

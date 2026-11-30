@@ -121,6 +121,9 @@ pub enum Hit {
     /// A CB-SEM two-headed arrow between two constructs or two
     /// indicators' errors.
     Covariance(String, String),
+    /// A CB-SEM cross-loading: (construct, indicator) where the
+    /// indicator's box belongs to another construct.
+    CrossLoading(String, String),
 }
 
 /// A CB-SEM two-headed arrow as drawn.
@@ -417,6 +420,226 @@ impl Diagram {
     }
 
     /// Whether `c`'s indicators are laid out in two staggered columns.
+    /// A construct's own indicators: those whose box it draws (a
+    /// cross-loaded indicator's box is its first construct's).
+    pub fn own_indicators<'a>(&self, c: &'a Construct) -> Vec<&'a String> {
+        c.indicators
+            .iter()
+            .filter(|i| self.construct_of(i) == Some(c.name.as_str()))
+            .collect()
+    }
+
+    /// CB-SEM cross-loadings: (construct, indicator, the indicator's box).
+    pub fn cross_loadings(&self) -> Vec<(String, String, Rect)> {
+        let mut out = Vec::new();
+        for c in &self.model.constructs {
+            for i in &c.indicators {
+                let Some(owner) = self.construct_of(i).filter(|o| *o != c.name) else {
+                    continue;
+                };
+                let rect = self
+                    .construct(owner)
+                    .and_then(|oc| self.indicator_boxes(oc).into_iter().find(|(n, _)| n == i));
+                if let Some((_, r)) = rect {
+                    out.push((c.name.clone(), i.clone(), r));
+                }
+            }
+        }
+        out
+    }
+
+    /// A cross-loading's arrow: from the construct's ellipse to the box.
+    pub fn cross_line(&self, construct: &str, rect: &Rect) -> ((f64, f64), (f64, f64)) {
+        let center = self.position(construct);
+        let anchor = rect.edge_point(center);
+        (ellipse_point(center, anchor), anchor)
+    }
+
+    /// Let `construct` load on `indicator` too (an indicator of another
+    /// construct).
+    pub fn add_cross_loading(&mut self, construct: &str, indicator: &str) -> bool {
+        let owner = self.construct_of(indicator).map(str::to_owned);
+        match (owner, self.construct(construct)) {
+            (Some(o), Some(c))
+                if o != construct && !c.indicators.iter().any(|i| i == indicator) => {}
+            _ => return false,
+        }
+        self.checkpoint();
+        if let Some(c) = self.construct_mut(construct) {
+            c.indicators.push(indicator.to_owned());
+        }
+        true
+    }
+
+    pub fn remove_cross_loading(&mut self, construct: &str, indicator: &str) -> bool {
+        if self.construct_of(indicator) == Some(construct)
+            || !self
+                .construct(construct)
+                .is_some_and(|c| c.indicators.iter().any(|i| i == indicator))
+        {
+            return false;
+        }
+        self.checkpoint();
+        if let Some(c) = self.construct_mut(construct) {
+            c.indicators.retain(|i| i != indicator);
+        }
+        self.model
+            .labels
+            .remove(&format!("{construct} -> {indicator}"));
+        true
+    }
+
+    /// The constructs `indicator` could also load on.
+    pub fn cross_candidates(&self, indicator: &str) -> Vec<String> {
+        let owner = self.construct_of(indicator);
+        self.model
+            .constructs
+            .iter()
+            .filter(|c| {
+                Some(c.name.as_str()) != owner
+                    && c.interaction.is_none()
+                    && !c.is_higher_order()
+                    && !c.indicators.iter().any(|i| i == indicator)
+            })
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// The key of a selection's CB-SEM label (docs/pls-json.md `labels`):
+    /// `F -> x1` (a loading), `A -> B` (a path), `A <-> B` (a
+    /// covariance), `F` (a construct's variance or disturbance).
+    pub fn label_key(&self, hit: &Hit) -> Option<String> {
+        Some(match hit {
+            Hit::Construct(n) => n.clone(),
+            Hit::Indicator(i) => format!("{} -> {i}", self.construct_of(i)?),
+            Hit::Path(a, b) => format!("{a} -> {b}"),
+            Hit::Covariance(a, b) => format!("{a} <-> {b}"),
+            Hit::CrossLoading(c, i) => format!("{c} -> {i}"),
+        })
+    }
+
+    /// The label of a selection ("" when none).
+    pub fn label(&self, hit: &Hit) -> String {
+        let Some(key) = self.label_key(hit) else {
+            return String::new();
+        };
+        let mut found = self.model.labels.get(&key).cloned();
+        if found.is_none()
+            && let Hit::Covariance(a, b) = hit
+        {
+            found = self.model.labels.get(&format!("{b} <-> {a}")).cloned();
+        }
+        found.unwrap_or_default()
+    }
+
+    /// Set (or, empty, clear) a selection's label.
+    pub fn set_label(&mut self, hit: &Hit, label: &str) -> bool {
+        let Some(key) = self.label_key(hit) else {
+            return false;
+        };
+        let label = label.trim();
+        if self.label(hit) == label {
+            return false;
+        }
+        self.checkpoint();
+        if let Hit::Covariance(a, b) = hit {
+            self.model.labels.remove(&format!("{b} <-> {a}"));
+        }
+        if label.is_empty() {
+            self.model.labels.remove(&key);
+        } else {
+            self.model.labels.insert(key, label.to_owned());
+        }
+        true
+    }
+
+    /// The names a label key mentions.
+    fn label_names(key: &str) -> Vec<String> {
+        let mut k = key.to_owned();
+        for op in ["<->", "->", "=~", "~~", "~"] {
+            k = k.replace(op, "\u{1}");
+        }
+        k.split('\u{1}')
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty() && s != "1")
+            .collect()
+    }
+
+    /// Drop labels that name a construct or indicator no longer in the
+    /// model.
+    fn prune_labels(&mut self) {
+        let known = |n: &str| self.construct(n).is_some() || self.construct_of(n).is_some();
+        let gone: Vec<String> = self
+            .model
+            .labels
+            .keys()
+            .filter(|k| !Self::label_names(k).iter().all(|n| known(n)))
+            .cloned()
+            .collect();
+        for k in gone {
+            self.model.labels.remove(&k);
+        }
+    }
+
+    /// Labels follow a renamed construct.
+    fn rename_in_labels(&mut self, old: &str, new: &str) {
+        let keys: Vec<String> = self.model.labels.keys().cloned().collect();
+        for k in keys {
+            if !Self::label_names(&k).iter().any(|n| n == old) {
+                continue;
+            }
+            let mut out = String::new();
+            let mut rest = k.as_str();
+            // Replace whole names between the operators.
+            while !rest.is_empty() {
+                let next = ["<->", "->", "=~", "~~", "~"]
+                    .iter()
+                    .filter_map(|op| rest.find(op).map(|at| (at, *op)))
+                    .min_by_key(|(at, _)| *at);
+                let (part, op, tail) = match next {
+                    Some((at, op)) => (&rest[..at], op, &rest[at + op.len()..]),
+                    None => (rest, "", ""),
+                };
+                if part.trim() == old {
+                    out.push_str(&part.replace(part.trim(), new));
+                } else {
+                    out.push_str(part);
+                }
+                out.push_str(op);
+                rest = tail;
+            }
+            if let Some(v) = self.model.labels.remove(&k) {
+                self.model.labels.insert(out, v);
+            }
+        }
+    }
+
+    /// The model's labels as diagram chips (before Calculate).
+    pub fn label_chips(&self) -> super::sem_labels::SemDiagramLabels {
+        let mut out = super::sem_labels::SemDiagramLabels {
+            plain: true,
+            ..Default::default()
+        };
+        for (key, label) in &self.model.labels {
+            let split = |op: &str| {
+                key.split_once(op)
+                    .map(|(a, b)| (a.trim().to_owned(), b.trim().to_owned()))
+            };
+            if let Some((a, b)) = split("<->").or_else(|| split("~~")) {
+                out.covariances.push(((a, b), label.clone()));
+            } else if let Some((a, b)) = split("->").or_else(|| split("=~")) {
+                if self.construct(&b).is_some() {
+                    out.paths.insert((a, b), (label.clone(), false));
+                } else {
+                    out.loadings.insert((a, b), (label.clone(), false));
+                }
+            } else if !key.contains('~') {
+                out.variances.insert(key.trim().to_owned(), label.clone());
+            }
+        }
+        out
+    }
+
     fn staggered(&self, c: &Construct) -> bool {
         // CB-SEM draws an error circle beside each box: one column.
         !self.is_sem()
@@ -429,12 +652,12 @@ impl Diagram {
     /// indicators on; boxes the user moved where they were put.
     pub fn indicator_boxes(&self, c: &Construct) -> Vec<(String, Rect)> {
         let (cx, cy) = self.position(&c.name);
-        let n = c.indicators.len() as f64;
+        let own = self.own_indicators(c);
+        let n = own.len() as f64;
         let side = self.side(&c.name);
         let staggered = self.staggered(c);
         let moved = &self.layout().indicators;
-        c.indicators
-            .iter()
+        own.into_iter()
             .enumerate()
             .map(|(i, name)| {
                 if let Some(off) = moved.get(name) {
@@ -506,8 +729,8 @@ impl Diagram {
     pub fn loading_point(&self, c: &Construct, index: usize, rect: &Rect) -> (f64, f64) {
         let (a, b) = self.indicator_link(c, rect);
         let len = (b.0 - a.0).hypot(b.1 - a.1);
-        let moved = c
-            .indicators
+        let moved = self
+            .own_indicators(c)
             .get(index)
             .is_some_and(|n| self.indicator_moved(n));
         let t = if !self.staggered(c) || moved || len < 60.0 {
@@ -562,6 +785,12 @@ impl Diagram {
             }
             if let Some((_, cv)) = best {
                 return Some(Hit::Covariance(cv.a, cv.b));
+            }
+            for (c, i, rect) in self.cross_loadings() {
+                let (a, b) = self.cross_line(&c, &rect);
+                if segment_distance(p, a, b) <= 6.0 {
+                    return Some(Hit::CrossLoading(c, i));
+                }
             }
         }
         let mut best: Option<(f64, &Path)> = None;
@@ -781,6 +1010,7 @@ impl Diagram {
         self.model
             .covariances
             .retain(|c| c.a != indicator && c.b != indicator);
+        self.prune_labels();
         true
     }
 
@@ -838,6 +1068,7 @@ impl Diagram {
                 }
             }
         }
+        self.rename_in_labels(old, new);
         let l = self.layout_mut();
         if let Some(at) = l.positions.remove(old) {
             l.positions.insert(new.to_owned(), at);
@@ -906,6 +1137,7 @@ impl Diagram {
         for i in &indicators {
             l.indicators.remove(i);
         }
+        self.prune_labels();
         true
     }
 
@@ -1107,6 +1339,7 @@ impl Diagram {
         }
         self.checkpoint();
         self.model.paths.retain(|p| !(p.from == from && p.to == to));
+        self.model.labels.remove(&format!("{from} -> {to}"));
         true
     }
 
@@ -1356,6 +1589,8 @@ impl Diagram {
         }
         self.checkpoint();
         self.model.covariances.retain(|c| !c.joins(a, b));
+        self.model.labels.remove(&format!("{a} <-> {b}"));
+        self.model.labels.remove(&format!("{b} <-> {a}"));
         true
     }
 
@@ -1966,6 +2201,64 @@ mod tests {
         );
         assert!(d.toggle_dimension(&h, y));
         assert_eq!(d.construct(&h).unwrap().dimensions, vec![x.clone()]);
+    }
+
+    #[std::prelude::v1::test]
+    fn cross_loadings_and_labels() {
+        let mut d = three();
+        d.set_estimator(Estimator::CbSem);
+        let owner = d.construct_of("CUSA1").unwrap().to_owned();
+        let other = d
+            .model
+            .constructs
+            .iter()
+            .find(|c| c.name != owner)
+            .unwrap()
+            .name
+            .clone();
+        assert!(d.cross_candidates("CUSA1").contains(&other));
+        assert!(d.add_cross_loading(&other, "CUSA1"));
+        assert!(!d.add_cross_loading(&other, "CUSA1"), "only once");
+        // The box is drawn once, by its first construct.
+        let boxes: usize = d
+            .model
+            .constructs
+            .iter()
+            .map(|c| {
+                d.indicator_boxes(c)
+                    .iter()
+                    .filter(|(n, _)| n == "CUSA1")
+                    .count()
+            })
+            .sum();
+        assert_eq!(boxes, 1);
+        let cross = d.cross_loadings();
+        assert_eq!(cross.len(), 1);
+        let (a, b) = d.cross_line(&cross[0].0, &cross[0].2);
+        let mid = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        assert_eq!(
+            d.hit(mid),
+            Some(Hit::CrossLoading(other.clone(), "CUSA1".to_owned()))
+        );
+        // Labels: set, shown, follow a rename, go with the cross-loading.
+        let hit = Hit::CrossLoading(other.clone(), "CUSA1".to_owned());
+        assert!(d.set_label(&hit, "a"));
+        assert_eq!(d.label(&hit), "a");
+        assert_eq!(
+            d.label_chips()
+                .loadings
+                .get(&(other.clone(), "CUSA1".to_owned())),
+            Some(&("a".to_owned(), false))
+        );
+        d.rename(&other, "Renamed").unwrap();
+        assert_eq!(
+            d.model.labels.get("Renamed -> CUSA1").map(String::as_str),
+            Some("a")
+        );
+        assert!(d.remove_cross_loading("Renamed", "CUSA1"));
+        assert!(d.model.labels.is_empty());
+        assert!(d.undo());
+        assert_eq!(d.model.labels.len(), 1);
     }
 
     #[std::prelude::v1::test]

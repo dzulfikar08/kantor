@@ -16,9 +16,9 @@ use super::labels::{Cell, Fmt, ResultTable};
 pub struct SemDiagramLabels {
     /// (from, to) → the weight, and whether p < .05.
     pub paths: HashMap<(String, String), (String, bool)>,
-    /// Indicator → its loading, and whether it is flagged (standardized
-    /// below 0.5).
-    pub loadings: HashMap<String, (String, bool)>,
+    /// (construct, indicator) → its loading, and whether it is flagged
+    /// (standardized below 0.5).
+    pub loadings: HashMap<(String, String), (String, bool)>,
     /// Endogenous construct → "R² 0.52".
     pub r2: HashMap<String, String>,
     /// Indicator → its squared multiple correlation (standardized view).
@@ -28,6 +28,9 @@ pub struct SemDiagramLabels {
     /// Error or disturbance (indicator or construct) → its variance
     /// (unstandardized view).
     pub variances: HashMap<String, String>,
+    /// The texts are the model's labels (before Calculate), not
+    /// estimates: no significance colours.
+    pub plain: bool,
 }
 
 impl SemDiagramLabels {
@@ -51,8 +54,10 @@ pub fn diagram_labels(r: &SemResults, f: &Fmt, std: bool) -> SemDiagramLabels {
                     .insert((e.from.clone(), e.to.clone()), (v(e), sig));
             }
             ParamKind::Loading => {
-                out.loadings
-                    .insert(e.to.clone(), (v(e), e.std.abs() < rules::LOADING_MIN));
+                out.loadings.insert(
+                    (e.from.clone(), e.to.clone()),
+                    (v(e), e.std.abs() < rules::LOADING_MIN),
+                );
             }
             k if k.is_covariance() => {
                 out.covariances.push(((e.from.clone(), e.to.clone()), v(e)));
@@ -150,6 +155,7 @@ pub fn parameter_label(r: &SemResults, kind: ParamKind, from: &str, to: &str) ->
     };
     match kind {
         ParamKind::Loading | ParamKind::Path => format!("{to} <--- {from}"),
+        ParamKind::Threshold => format!("{from} | {to}"),
         k if k.is_covariance() => format!("{} <--> {}", name(from), name(to)),
         _ => name(from),
     }
@@ -186,8 +192,12 @@ fn estimates(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     let row = |e: &kantor_sem::Estimate, std_flag: bool| {
+        let mut name = parameter_label(r, e.kind, &e.from, &e.to);
+        if let Some(l) = &e.label {
+            name = format!("{name}  [{l}]");
+        }
         let mut row = vec![
-            Cell::text(parameter_label(r, e.kind, &e.from, &e.to)),
+            Cell::text(name),
             Cell::num(f, Some(e.estimate)),
             free_num(f, e.se, e.free),
             free_num(f, e.cr, e.free),
@@ -252,6 +262,33 @@ fn estimates(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         vars.rows.push(cells);
     }
     out.push(vars);
+    for (kind, title, note) in [
+        (ParamKind::Intercept, t("Intercepts"), ""),
+        (ParamKind::Mean, t("Means"), ""),
+        (
+            ParamKind::Threshold,
+            t("Thresholds"),
+            t(
+                "Where each ordinal indicator's latent response passes from one answer to the next (WLSMV).",
+            ),
+        ),
+    ] {
+        let list: Vec<&kantor_sem::Estimate> =
+            r.estimates.iter().filter(|e| e.kind == kind).collect();
+        if list.is_empty() {
+            continue;
+        }
+        let mut table = ResultTable::new(title, heads(&["", t("Estimate"), "S.E.", "C.R.", "P"]));
+        if !note.is_empty() {
+            table = table.note(note);
+        }
+        for e in list {
+            let mut cells = row(e, false);
+            cells.truncate(5);
+            table.rows.push(cells);
+        }
+        out.push(table);
+    }
     let mut smc = ResultTable::new(
         t("Squared multiple correlations"),
         heads(&["", t("Estimate")]),
@@ -275,23 +312,62 @@ fn verdict_cell(v: Option<Verdict>) -> Cell {
     }
 }
 
+/// The estimator and missing-data handling in words.
+pub fn method_words(r: &SemResults) -> String {
+    let est = match r.estimator.as_str() {
+        "MLR" => t("MLR: robust standard errors, Yuan–Bentler scaled chi-square").to_owned(),
+        "WLSMV" => t("WLSMV: ordinal answers, polychoric correlations").to_owned(),
+        "MLM" => t("ML with Satorra–Bentler robust statistics").to_owned(),
+        _ => match r.likelihood {
+            kantor_sem::Likelihood::Wishart => t("ML (N − 1, as AMOS)").to_owned(),
+            kantor_sem::Likelihood::Normal => t("ML (N, as lavaan)").to_owned(),
+        },
+    };
+    match r.missing {
+        kantor_sem::Missing::Fiml => format!(
+            "{est}; {}",
+            tf("FIML: {} cases had missing answers", &[&r.missing_cases])
+        ),
+        _ => est,
+    }
+}
+
 fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     let fit = &r.fit;
+    let lead = fit
+        .robust
+        .as_ref()
+        .filter(|rb| rb.method != "satorra_bentler");
+    let note = match lead {
+        Some(rb) => tf(
+            "{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
+            &[
+                &method_words(r),
+                &f.num(Some(rb.chi2)),
+                &fit.df,
+                &f.num(Some(fit.chi2)),
+                &fit.npar,
+                &r.n,
+            ],
+        ),
+        None => tf(
+            "{}. Chi-square {} with {} degrees of freedom; RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
+            &[
+                &method_words(r),
+                &f.num(Some(fit.chi2)),
+                &fit.df,
+                &f.num(Some(fit.rmsea_lo90)),
+                &f.num(Some(fit.rmsea_hi90)),
+                &fit.npar,
+                &r.n,
+            ],
+        ),
+    };
     let mut table = ResultTable::new(
         t("Goodness of fit"),
         heads(&[t("Index"), t("Value"), t("Criterion"), t("Result")]),
     )
-    .note(&tf(
-        "Chi-square {} with {} degrees of freedom; RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
-        &[
-            &f.num(Some(fit.chi2)),
-            &fit.df,
-            &f.num(Some(fit.rmsea_lo90)),
-            &f.num(Some(fit.rmsea_hi90)),
-            &fit.npar,
-            &r.n,
-        ],
-    ));
+    .note(&note);
     let crit = |c: &str| {
         if f.comma {
             c.replace('.', ",")
@@ -300,8 +376,12 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         }
     };
     table.rows.push(vec![
-        Cell::text("CMIN (χ²)"),
-        Cell::num(f, Some(fit.chi2)),
+        Cell::text(if lead.is_some() {
+            t("χ² (scaled)")
+        } else {
+            "CMIN (χ²)"
+        }),
+        Cell::num(f, Some(lead.map_or(fit.chi2, |rb| rb.chi2))),
         Cell::text(""),
         Cell::text(""),
     ]);
@@ -327,6 +407,9 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ("ECVI", fit.ecvi),
         ("HOELTER .05", fit.hoelter05),
     ] {
+        if !v.is_finite() {
+            continue;
+        }
         table.rows.push(vec![
             Cell::text(name),
             Cell::num(f, Some(v)),
@@ -335,14 +418,27 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     if let Some(rb) = &fit.robust {
+        let name = match rb.method.as_str() {
+            "yuan_bentler" => t("Yuan–Bentler χ² (MLR)"),
+            "scaled_shifted" => t("Scaled-shifted χ² (WLSMV)"),
+            _ => t("Satorra–Bentler χ²"),
+        };
         for (name, v) in [
-            (t("Satorra–Bentler χ²"), rb.chi2),
+            (name, rb.chi2),
             (t("Scaling factor"), rb.scaling),
+            (t("Shift"), rb.shift.unwrap_or(f64::NAN)),
             (t("Scaled p"), rb.p),
             (t("Robust CFI"), rb.cfi),
             (t("Robust TLI"), rb.tli),
             (t("Robust RMSEA"), rb.rmsea),
+            (
+                t("Uncorrected χ²"),
+                if lead.is_some() { fit.chi2 } else { f64::NAN },
+            ),
         ] {
+            if !v.is_finite() {
+                continue;
+            }
             table.rows.push(vec![
                 Cell::text(name),
                 Cell::num(f, Some(v)),
@@ -360,8 +456,9 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     let mut out = vec![table];
-    // Standardized residual covariances.
+    // Standardized residual covariances (not with WLSMV).
     let sr = &r.std_residuals;
+    let any = sr.values.iter().flatten().any(Option::is_some);
     let mut res = ResultTable::new(
         t("Standardized residual covariances"),
         std::iter::once(String::new())
@@ -382,7 +479,9 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         }
         res.rows.push(row);
     }
-    out.push(res);
+    if any {
+        out.push(res);
+    }
     if !r.warnings.is_empty() {
         let mut w = ResultTable::new(t("Warnings"), vec![String::new()]);
         for (k, text) in r.warnings.iter().enumerate() {
@@ -662,18 +761,33 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     };
     let mut table = ResultTable::new(
         &tf("Measurement invariance across {}", &[&mg.column]),
-        heads(&["Model", "χ²", "df", "CFI", "RMSEA", "Δχ²", "Δdf", "p", "ΔCFI"]),
+        heads(&[
+            "Model",
+            t("Against"),
+            "χ²",
+            "df",
+            "CFI",
+            "RMSEA",
+            "Δχ²",
+            "Δdf",
+            "p",
+            "ΔCFI",
+        ]),
     )
-    .note(t("Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002)."));
+    .note(t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002)."));
+    let step_name = |m: &str| match m {
+        "configural" => t("Configural"),
+        "metric" => t("Metric (equal loadings)"),
+        "scalar" => t("Scalar (and equal intercepts)"),
+        "strict" => t("Strict (and equal error variances)"),
+        "" => "",
+        _ => t("Structural (equal loadings and paths)"),
+    };
     for s in &mg.steps {
-        let name = match s.model.as_str() {
-            "configural" => t("Configural"),
-            "metric" => t("Metric (equal loadings)"),
-            _ => t("Structural (equal loadings and paths)"),
-        };
         let has = s.delta_df > 0;
         table.rows.push(vec![
-            Cell::text(name),
+            Cell::text(step_name(&s.model)),
+            Cell::text(step_name(&s.against)),
             Cell::num(f, Some(s.chi2)),
             Cell::text(s.df.to_string()),
             Cell::num(f, Some(s.cfi)),
@@ -701,6 +815,34 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     let mut out = vec![table];
+    let means: Vec<(&str, &kantor_sem::Estimate)> = mg
+        .groups
+        .iter()
+        .skip(1)
+        .flat_map(|g| g.latent_means.iter().map(move |e| (g.name.as_str(), e)))
+        .collect();
+    if !means.is_empty() {
+        let first = mg.groups.first().map_or("", |g| g.name.as_str());
+        let mut table = ResultTable::new(
+            t("Construct means (scalar model)"),
+            heads(&[t("Construct"), t("Group"), t("Mean"), "S.E.", "C.R.", "P"]),
+        )
+        .note(&tf(
+            "Differences from group {} (fixed at 0); meaningful when scalar invariance holds.",
+            &[&first],
+        ));
+        for (g, e) in means {
+            table.rows.push(vec![
+                Cell::text(e.from.clone()),
+                Cell::text(g.to_owned()),
+                Cell::num(f, Some(e.estimate)),
+                free_num(f, e.se, e.free),
+                free_num(f, e.cr, e.free),
+                p_cell(f, e.p, e.free),
+            ]);
+        }
+        out.push(table);
+    }
     for g in &mg.groups {
         let mut t_ = ResultTable::new(
             &tf("Group {} (N = {})", &[&g.name, &g.n]),
@@ -809,6 +951,33 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
             "The structural model has a feedback loop: check that it is identified",
         )
         .to_owned(),
+        ("mlr_too_large", 1) => tf(
+            "Robust (MLR) statistics are computed for up to 40 indicators; this model has {}",
+            &[&n(0)],
+        ),
+        ("fiml_no_mi", 0) => {
+            t("Modification indices aren't computed with FIML (as AMOS)").to_owned()
+        }
+        ("fiml_no_bootstrap", 0) => t(
+            "The bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors",
+        )
+        .to_owned(),
+        ("wlsmv_no_bootstrap", 0) => {
+            t("The bootstrap isn't run with WLSMV: its standard errors are already robust")
+                .to_owned()
+        }
+        ("wlsmv_small_sample", 1) => tf(
+            "{} cases: WLSMV needs about 200 or more for stable polychoric correlations",
+            &[&n(0)],
+        ),
+        ("sem_wlsmv_fiml", 0) => t(
+            "Ordinal indicators (WLSMV) use complete cases: choose Delete rows instead of FIML",
+        )
+        .to_owned(),
+        ("sem_fiml_cases", 2) => tf(
+            "FIML uses {} cases, {} of them with missing answers",
+            &[&n(0), &n(1)],
+        ),
         ("bootstrap_failed", 0) => {
             t("The bootstrap failed: the model could not be estimated in the resamples").to_owned()
         }

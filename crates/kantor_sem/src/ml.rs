@@ -2,8 +2,8 @@
 //! observed information and casewise scores, Fisher scoring with step
 //! halving, and starting values.
 //!
-//! Complete data: F = Σ_g w_g [ln|Σ_g| + tr(S_g Σ_g⁻¹) − ln|S_g| − p
-//! + (x̄_g − μ_g)ᵀ Σ_g⁻¹ (x̄_g − μ_g)], w_g = n_g / n, chi² = n F, the mean
+//! Complete data: F = Σ_g w_g [ln|Σ_g| + tr(S_g Σ_g⁻¹) − ln|S_g| − p +
+//! (x̄_g − μ_g)ᵀ Σ_g⁻¹ (x̄_g − μ_g)], w_g = n_g / n, chi² = n F, the mean
 //! term only with a mean structure. With the Wishart likelihood (AMOS,
 //! LISREL) S_g divides by N_g − 1 and n_g = N_g − 1; with the normal one
 //! by N_g and n_g = N_g.
@@ -50,11 +50,6 @@ pub struct Sample {
 }
 
 impl Sample {
-    pub fn new(s: Mat, n: f64, nobs: f64) -> Option<Sample> {
-        let p = s.rows;
-        Sample::with_mean(s, vec![0.0; p], n, nobs)
-    }
-
     pub fn with_mean(s: Mat, mean: Vec<f64>, n: f64, nobs: f64) -> Option<Sample> {
         let (_, s_logdet) = s.spd_inverse()?;
         let p = s.rows as f64;
@@ -66,10 +61,6 @@ impl Sample {
             nobs,
             blocks: Vec::new(),
         })
-    }
-
-    pub fn fiml(&self) -> bool {
-        !self.blocks.is_empty()
     }
 }
 
@@ -357,6 +348,9 @@ pub struct Case {
     pub x: Vec<f64>,
 }
 
+/// A cell's dΣ pieces, dμ and whether it moves Σ.
+type CellPieces = (Vec<f64>, Vec<f64>, Option<Vec<f64>>, bool);
+
 /// Casewise scores ∂ log L_i / ∂θ of the cases of group `g` (one group:
 /// robust statistics), n × q row-major. Without a mean structure the
 /// means are the sample's.
@@ -385,7 +379,7 @@ pub fn scores(
                 .collect()
         })
         .collect();
-    let full: Vec<(Vec<f64>, Vec<f64>, Option<Vec<f64>>, bool)> = slots
+    let full: Vec<CellPieces> = slots
         .iter()
         .flatten()
         .map(|&k| {

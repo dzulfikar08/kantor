@@ -9,7 +9,8 @@ use std::path::Path;
 use anyhow::{Context as _, Result, bail};
 use kantor_sem::rules::{self, Verdict};
 use kantor_sem::{
-    BootStat, Identification, Likelihood, Model, ParamKind, SemBootstrap, SemOptions, SemResults,
+    BootStat, Identification, Likelihood, Missing, Model, ParamKind, SemBootstrap, SemEstimator,
+    SemOptions, SemResults,
 };
 use serde_json::{Map, Value, json};
 
@@ -32,6 +33,14 @@ pub struct Settings {
     pub group: Option<String>,
     pub groups: Option<Vec<String>>,
     pub exogenous_covariances: Option<bool>,
+    /// `ml`, `mlm`, `mlr` or `wlsmv` (`robust: "mlr"` in tool arguments).
+    pub estimator: Option<SemEstimator>,
+    /// Estimate means and intercepts.
+    pub means: Option<bool>,
+    /// Ordinal indicators (WLSMV).
+    pub ordinal: Option<Vec<String>>,
+    /// Parameter labels added to the model's (`F -> x1` → `a`).
+    pub labels: Vec<(String, String)>,
 }
 
 impl Settings {
@@ -45,6 +54,19 @@ impl Settings {
                     .with_context(|| format!("`{key}`: {v} is not a valid value")),
             }
         }
+        // `robust`: true (Satorra–Bentler) or an estimator's name.
+        let (robust, estimator) = match args.get("robust") {
+            None | Some(Value::Null) => (None, None),
+            Some(Value::Bool(b)) => (Some(*b), None),
+            Some(Value::String(s)) => (
+                None,
+                Some(
+                    serde_json::from_value(json!(s.to_ascii_lowercase()))
+                        .with_context(|| format!("`robust`: {s} is not mlm, mlr or wlsmv"))?,
+                ),
+            ),
+            Some(v) => bail!("`robust`: {v} is not true, false, mlm, mlr or wlsmv"),
+        };
         Ok(Self {
             likelihood: de(args, "likelihood")?,
             identification: de(args, "identification")?,
@@ -52,7 +74,11 @@ impl Settings {
             seed: de(args, "seed")?,
             alpha: de(args, "alpha")?,
             bollen_stine: de(args, "bollen_stine")?,
-            robust: de(args, "robust")?,
+            robust,
+            estimator,
+            means: de(args, "means")?,
+            ordinal: de(args, "ordinal")?,
+            labels: Vec::new(),
             missing: de(args, "missing")?,
             missing_value: de(args, "missing_value")?,
             mi_threshold: de(args, "mi_threshold")?,
@@ -85,6 +111,15 @@ impl Settings {
         }
         if let Some(v) = self.exogenous_covariances {
             o.exogenous_covariances = v;
+        }
+        if let Some(v) = self.estimator {
+            o.estimator = v;
+        }
+        if let Some(v) = self.means {
+            o.means = v;
+        }
+        if let Some(v) = &self.ordinal {
+            o.ordinal = v.clone();
         }
         if let Some(g) = &self.group {
             o.group = (!g.trim().is_empty()).then(|| g.clone());
@@ -120,6 +155,111 @@ impl Settings {
         }
         Ok(o)
     }
+}
+
+impl Settings {
+    /// Add the labels given on the command line to `model`'s.
+    pub fn apply_labels(&self, model: &mut Model) {
+        for (k, v) in &self.labels {
+            model.labels.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+/// How the estimator is named in reports.
+fn estimator_words(r: &SemResults, w: &Words) -> String {
+    let lik = match r.likelihood {
+        Likelihood::Wishart => w.pick(
+            "the sample covariance matrix with N − 1, as AMOS",
+            "matriks kovarians sampel dengan N − 1, seperti AMOS",
+        ),
+        Likelihood::Normal => w.pick("normal likelihood, N", "likelihood normal, N"),
+    };
+    match r.estimator.as_str() {
+        "MLR" => w
+            .pick(
+                "maximum likelihood with robust (Huber–White) standard errors and the Yuan–Bentler scaled χ² (MLR)",
+                "maximum likelihood dengan standard error robust (Huber–White) dan χ² terskala Yuan–Bentler (MLR)",
+            )
+            .to_owned(),
+        "WLSMV" => w
+            .pick(
+                "diagonally weighted least squares on polychoric correlations with robust standard errors and the mean- and variance-adjusted χ² (WLSMV), the indicators treated as ordinal",
+                "diagonally weighted least squares pada korelasi polikorik dengan standard error robust dan χ² yang disesuaikan rerata dan variansnya (WLSMV), indikator diperlakukan sebagai ordinal",
+            )
+            .to_owned(),
+        "MLM" => format!(
+            "maximum likelihood ({lik}){}",
+            w.pick(
+                " with Satorra–Bentler robust statistics (MLM)",
+                " dengan statistik robust Satorra–Bentler (MLM)"
+            )
+        ),
+        _ => format!("maximum likelihood ({lik})"),
+    }
+}
+
+/// How missing answers were handled, as a sentence fragment.
+fn missing_words(r: &SemResults, w: &Words) -> String {
+    match r.missing {
+        Missing::Fiml if r.missing_cases > 0 => {
+            if w.id {
+                format!(
+                    "; jawaban yang hilang ditangani dengan full information maximum likelihood (FIML): {} responden memiliki jawaban yang hilang",
+                    r.missing_cases
+                )
+            } else {
+                format!(
+                    "; missing answers were handled by full information maximum likelihood (FIML): {} cases had missing answers",
+                    r.missing_cases
+                )
+            }
+        }
+        Missing::Fiml => w
+            .pick(
+                "; full information maximum likelihood (FIML), no answer was missing",
+                "; full information maximum likelihood (FIML), tidak ada jawaban yang hilang",
+            )
+            .to_owned(),
+        Missing::Mean if r.missing_cases > 0 => {
+            if w.id {
+                format!(
+                    "; jawaban yang hilang pada {} baris diganti dengan rerata",
+                    r.missing_cases
+                )
+            } else {
+                format!(
+                    "; missing answers in {} rows were replaced by the mean",
+                    r.missing_cases
+                )
+            }
+        }
+        _ if r.missing_cases > 0 => {
+            if w.id {
+                format!(
+                    " ({} baris dengan data hilang tidak diikutkan)",
+                    r.missing_cases
+                )
+            } else {
+                format!(" ({} rows with missing values left out)", r.missing_cases)
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// The parameters held equal by labels: `a (visual → x2, visual → x3)`.
+fn equal_groups(r: &SemResults) -> Vec<String> {
+    let mut by: std::collections::BTreeMap<&str, Vec<String>> = std::collections::BTreeMap::new();
+    for e in &r.estimates {
+        if let Some(l) = &e.label {
+            by.entry(l.as_str()).or_default().push(arrow(r, e));
+        }
+    }
+    by.into_iter()
+        .filter(|(_, v)| v.len() > 1)
+        .map(|(l, v)| format!("{l} ({})", v.join(", ")))
+        .collect()
 }
 
 /// Code a text group column as categories before checking or estimating.
@@ -289,10 +429,11 @@ pub fn summary(r: &SemResults) -> Value {
     fit.insert("ecvi".into(), r4(f.ecvi));
     fit.insert("hoelter_05".into(), r4(f.hoelter05));
     if let Some(rb) = &f.robust {
-        fit.insert(
-            "satorra_bentler".into(),
-            json!({"chi2": r4(rb.chi2), "scaling": r4(rb.scaling), "p": r4(rb.p), "cfi": r4(rb.cfi), "tli": r4(rb.tli), "rmsea": r4(rb.rmsea)}),
-        );
+        let mut v = json!({"chi2": r4(rb.chi2), "scaling": r4(rb.scaling), "p": r4(rb.p), "cfi": r4(rb.cfi), "tli": r4(rb.tli), "rmsea": r4(rb.rmsea)});
+        if let Some(sh) = rb.shift {
+            v["shift"] = r4(sh);
+        }
+        fit.insert(rb.method.clone(), v);
     }
     if let Some(p) = f.bollen_stine_p {
         fit.insert("bollen_stine_p".into(), r4(p));
@@ -389,10 +530,12 @@ pub fn summary(r: &SemResults) -> Value {
         ));
     }
     let mut out = json!({
-        "estimator": "ML",
+        "estimator": r.estimator,
         "likelihood": match r.likelihood { Likelihood::Wishart => "wishart (N - 1, as AMOS)", Likelihood::Normal => "normal (N)" },
         "n": r.n,
         "rows": r.rows,
+        "missing": r.missing,
+        "missing_cases": r.missing_cases,
         "converged": r.converged,
         "iterations": r.iterations,
         "fit": fit,
@@ -418,14 +561,30 @@ pub fn summary(r: &SemResults) -> Value {
         out["bootstrap"] =
             json!({"samples": b.samples, "failed": b.failed, "seed": b.seed, "alpha": b.alpha});
     }
+    let equal = equal_groups(r);
+    if !equal.is_empty() {
+        out["equal_parameters"] = json!(equal);
+    }
+    if r.means {
+        out["intercepts"] = json!(
+            r.estimates
+                .iter()
+                .filter(|e| e.kind == ParamKind::Intercept)
+                .map(|e| json!({"indicator": e.from, "estimate": r4(e.estimate), "se": r4(e.se)}))
+                .collect::<Vec<_>>()
+        );
+    }
     if let Some(mg) = &r.multigroup {
         out["multigroup"] = json!({
             "group": mg.column,
             "groups": mg.groups.iter().map(|g| json!({"group": g.name, "n": g.n})).collect::<Vec<_>>(),
             "invariance": mg.steps.iter().map(|s| json!({
-                "model": s.model, "chi2": r4(s.chi2), "df": s.df, "cfi": r4(s.cfi), "rmsea": r4(s.rmsea),
+                "model": s.model, "against": s.against, "chi2": r4(s.chi2), "df": s.df, "cfi": r4(s.cfi), "rmsea": r4(s.rmsea),
                 "delta_chi2": r4(s.delta_chi2), "delta_df": s.delta_df, "delta_p": r4(s.delta_p), "delta_cfi": r4(s.delta_cfi),
             })).collect::<Vec<_>>(),
+            "latent_means": mg.groups.iter().skip(1).flat_map(|g| g.latent_means.iter().map(|e| json!({
+                "group": g.name, "construct": e.from, "mean": r4(e.estimate), "se": r4(e.se), "p": r4(e.p),
+            }))).collect::<Vec<_>>(),
         });
     }
     out
@@ -466,6 +625,7 @@ fn label(r: &SemResults, name: &str, kind: ParamKind) -> String {
 fn arrow(r: &SemResults, e: &kantor_sem::Estimate) -> String {
     match e.kind {
         ParamKind::Loading | ParamKind::Path => format!("{} ← {}", e.to, e.from),
+        ParamKind::Threshold => format!("{} | {}", e.from, e.to),
         k if k.is_covariance() => format!("{} ↔ {}", label(r, &e.from, k), label(r, &e.to, k)),
         k => label(r, &e.from, k),
     }
@@ -477,30 +637,28 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
     let title = title
         .map(str::to_owned)
         .unwrap_or_else(|| w.pick("CB-SEM results", "Hasil analisis CB-SEM").to_owned());
-    let lik = match r.likelihood {
-        Likelihood::Wishart => w.pick(
-            "maximum likelihood (the sample covariance matrix with N − 1, as AMOS)",
-            "maximum likelihood (matriks kovarians sampel dengan N − 1, seperti AMOS)",
-        ),
-        Likelihood::Normal => w.pick(
-            "maximum likelihood (normal likelihood, N)",
-            "maximum likelihood (likelihood normal, N)",
-        ),
-    };
+    let lik = estimator_words(r, w);
     let mut setup = if w.id {
         format!("Model diestimasi dengan {lik} pada {} responden", r.n)
     } else {
         format!("The model was estimated by {lik} on {} cases", r.n)
     };
-    if r.rows > r.n {
-        let d = r.rows - r.n;
+    setup += &missing_words(r, w);
+    setup.push('.');
+    if r.means && r.missing != Missing::Fiml {
+        setup += w.pick(
+            " Means and intercepts were estimated.",
+            " Rerata dan intersep ikut diestimasi.",
+        );
+    }
+    let equal = equal_groups(r);
+    if !equal.is_empty() {
         setup += &if w.id {
-            format!(" ({d} baris dengan data hilang tidak diikutkan)")
+            format!(" Parameter yang dibuat sama (label): {}.", equal.join("; "))
         } else {
-            format!(" ({d} rows with missing values left out)")
+            format!(" Parameters held equal (labels): {}.", equal.join("; "))
         };
     }
-    setup.push('.');
     if let Some(b) = &r.bootstrap {
         setup += &if w.id {
             format!(
@@ -556,10 +714,26 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
         "header": [w.pick("Variable", "Variabel"), "Min", "Max", w.pick("Skew", "Skewness"), "c.r.", w.pick("Kurtosis", "Kurtosis"), "c.r."],
         "rows": rows,
     }));
-    blocks.push(json!(w.pick(
-        "*Note.* Critical ratios (c.r.) beyond ±2.58 indicate non-normality at the 1% level; the multivariate row is Mardia's coefficient of multivariate kurtosis.",
-        "*Catatan.* Critical ratio (c.r.) di luar ±2,58 menunjukkan data tidak normal pada taraf 1%; baris multivariat adalah koefisien kurtosis multivariat Mardia."
-    )));
+    let mut note = w
+        .pick(
+            "*Note.* Critical ratios (c.r.) beyond ±2.58 indicate non-normality at the 1% level; the multivariate row is Mardia's coefficient of multivariate kurtosis.",
+            "*Catatan.* Critical ratio (c.r.) di luar ±2,58 menunjukkan data tidak normal pada taraf 1%; baris multivariat adalah koefisien kurtosis multivariat Mardia.",
+        )
+        .to_owned();
+    if r.normality_n > 0 && r.normality_n < r.n {
+        note += &if w.id {
+            format!(
+                " Dihitung dari {} responden dengan jawaban lengkap.",
+                r.normality_n
+            )
+        } else {
+            format!(
+                " Computed on the {} cases with every answer.",
+                r.normality_n
+            )
+        };
+    }
+    blocks.push(json!(note));
     let far: Vec<Value> = r
         .outliers
         .iter()
@@ -689,11 +863,21 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
     // Fit.
     blocks.push(json!({"h1": w.pick("Goodness of fit", "Uji kesesuaian model (goodness of fit)")}));
     let f = &r.fit;
+    // MLR and WLSMV: the scaled χ² leads (lavaan's and Mplus' report).
+    let lead = f
+        .robust
+        .as_ref()
+        .filter(|rb| rb.method != "satorra_bentler");
+    let (chi, chi_p) = lead.map_or((f.chi2, f.p), |rb| (rb.chi2, rb.p));
     let mut rows = vec![json!([
-        "χ² (CMIN)",
-        w.num(Some(f.chi2)),
+        if lead.is_some() {
+            w.pick("χ² (scaled)", "χ² (terskala)")
+        } else {
+            "χ² (CMIN)"
+        },
+        w.num(Some(chi)),
         w.pick("small, p ≥ .05", "kecil, p ≥ 0,05"),
-        format!("df = {}, p = {}", f.df, w.p(Some(f.p)))
+        format!("df = {}, p = {}", f.df, w.p(Some(chi_p)))
     ])];
     for c in rules::fit_checks(f) {
         if c.index == "Chi-square p" {
@@ -717,7 +901,13 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
         "header": [w.pick("Index", "Indeks"), w.pick("Value", "Nilai"), w.pick("Criterion", "Kriteria"), w.pick("Result", "Keterangan")],
         "rows": rows,
     }));
-    let mut note = if w.id {
+    let mut note = if lead.is_some() {
+        w.pick(
+            "*Note.* Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
+            "*Catatan.* Kriteria menurut Hair dkk. (2019) dan Hu & Bentler (1999).",
+        )
+        .to_owned()
+    } else if w.id {
         format!(
             "*Catatan.* RMSEA 90% IK [{}; {}], PCLOSE = {}. Kriteria menurut Hair dkk. (2019) dan Hu & Bentler (1999).",
             w.num(Some(f.rmsea_lo90)),
@@ -732,7 +922,35 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             w.p(Some(f.pclose))
         )
     };
-    if let Some(rb) = &f.robust {
+    if r.fit.gfi.is_nan() && lead.is_none() {
+        note += w.pick(
+            " GFI and AGFI aren't reported with a mean structure or missing data (as AMOS).",
+            " GFI dan AGFI tidak dilaporkan bila ada struktur rerata atau data hilang (seperti AMOS).",
+        );
+    }
+    if let Some(rb) = lead {
+        let name = if rb.method == "yuan_bentler" {
+            "Yuan–Bentler"
+        } else {
+            w.pick(
+                "mean- and variance-adjusted",
+                "disesuaikan rerata dan varians",
+            )
+        };
+        note += &if w.id {
+            format!(
+                " χ², CFI, TLI dan RMSEA di atas versi terskala ({name}; faktor skala {}); χ² tanpa koreksi = {}.",
+                w.num(Some(rb.scaling)),
+                w.num(Some(f.chi2))
+            )
+        } else {
+            format!(
+                " χ², CFI, TLI and RMSEA above are the scaled ones ({name}; scaling factor {}); the uncorrected χ² = {}.",
+                w.num(Some(rb.scaling)),
+                w.num(Some(f.chi2))
+            )
+        };
+    } else if let Some(rb) = &f.robust {
         note += &if w.id {
             format!(
                 " χ² Satorra–Bentler = {} (faktor skala {}, p = {}), CFI robust = {}, RMSEA robust = {}.",
@@ -966,9 +1184,17 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
                 let name = match s.model.as_str() {
                     "configural" => w.pick("Configural", "Konfigural"),
                     "metric" => w.pick("Metric (equal loadings)", "Metrik (loading sama)"),
+                    "scalar" => w.pick(
+                        "Scalar (and equal intercepts)",
+                        "Skalar (dan intersep sama)",
+                    ),
+                    "strict" => w.pick(
+                        "Strict (and equal error variances)",
+                        "Ketat/strict (dan varians error sama)",
+                    ),
                     _ => w.pick(
-                        "Structural (equal loadings and paths)",
-                        "Struktural (loading dan jalur sama)",
+                        "Structural (equal loadings and paths; against metric)",
+                        "Struktural (loading dan jalur sama; dibandingkan dengan metrik)",
                     ),
                 };
                 json!([
@@ -1007,9 +1233,40 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             "rows": rows,
         }));
         blocks.push(json!(w.pick(
-            "*Note.* Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).",
-            "*Catatan.* Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002)."
+            "*Note.* Each model is compared with the one before it. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).",
+            "*Catatan.* Setiap model dibandingkan dengan model sebelumnya. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002)."
         )));
+        let rows: Vec<Value> = mg
+            .groups
+            .iter()
+            .skip(1)
+            .flat_map(|g| {
+                g.latent_means.iter().map(move |e| {
+                    json!([
+                        e.from,
+                        g.name,
+                        w.num(Some(e.estimate)),
+                        w.num(Some(e.se)),
+                        w.num(Some(e.cr)),
+                        w.p(Some(e.p))
+                    ])
+                })
+            })
+            .collect();
+        if !rows.is_empty() {
+            let first = mg.groups.first().map_or("", |g| g.name.as_str());
+            blocks.push(json!({
+                "type": "table", "id": "latent_means",
+                "caption": w.pick("Construct means (scalar model)", "Rerata konstruk (model skalar)"),
+                "header": [w.pick("Construct", "Konstruk"), w.pick("Group", "Kelompok"), w.pick("Mean", "Rerata"), "S.E.", "C.R.", "p"],
+                "rows": rows,
+            }));
+            blocks.push(json!(if w.id {
+                format!("*Catatan.* Rerata konstruk kelompok {first} ditetapkan 0 (acuan); rerata kelompok lain adalah selisih terhadapnya, dapat ditafsirkan bila invariansi skalar terpenuhi.")
+            } else {
+                format!("*Note.* The construct means of group {first} are fixed at 0 (the reference); the other groups' are differences from it, interpretable when scalar invariance holds.")
+            }));
+        }
     }
     if !r.warnings.is_empty() {
         blocks.push(json!({"h2": w.pick("Warnings", "Peringatan")}));
@@ -1063,6 +1320,10 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
     if boot {
         header.extend(["Boot S.E.", "BC lower", "BC upper", "BC p"]);
     }
+    let labelled = r.estimates.iter().any(|e| e.label.is_some());
+    if labelled {
+        header.push("Label");
+    }
     let rows: Vec<Vec<Value>> = r
         .estimates
         .iter()
@@ -1090,6 +1351,9 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
                     b.map_or(Value::Null, |b| n(b.bc_hi)),
                     b.map_or(Value::Null, |b| n(b.bc_p)),
                 ]);
+            }
+            if labelled {
+                row.push(json!(e.label.clone().unwrap_or_default()));
             }
             row
         })
@@ -1129,15 +1393,24 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
         rows.push(vec![json!(k), n(v), json!(""), json!("")]);
     }
     if let Some(rb) = &f.robust {
+        let name = match rb.method.as_str() {
+            "yuan_bentler" => "Yuan–Bentler χ² (MLR)",
+            "scaled_shifted" => "Scaled-shifted χ² (WLSMV)",
+            _ => "Satorra–Bentler χ²",
+        };
         for (k, v) in [
-            ("Satorra–Bentler χ²", rb.chi2),
+            (name, rb.chi2),
             ("Scaling factor", rb.scaling),
+            ("Shift", rb.shift.unwrap_or(f64::NAN)),
             ("Scaled p", rb.p),
             ("Robust CFI", rb.cfi),
             ("Robust TLI", rb.tli),
             ("Robust RMSEA", rb.rmsea),
+            ("Uncorrected χ²", f.chi2),
         ] {
-            rows.push(vec![json!(k), n(v), json!(""), json!("")]);
+            if v.is_finite() {
+                rows.push(vec![json!(k), n(v), json!(""), json!("")]);
+            }
         }
     }
     if let Some(p) = f.bollen_stine_p {
@@ -1307,6 +1580,7 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
             .map(|s| {
                 vec![
                     json!(s.model),
+                    json!(s.against),
                     n(s.chi2),
                     json!(s.df),
                     n(s.cfi),
@@ -1321,17 +1595,73 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
         sheets.push(sheet(
             w.pick("Invariance", "Invariansi"),
             vec![
-                "Model", "χ²", "df", "CFI", "RMSEA", "Δχ²", "Δdf", "p", "ΔCFI",
+                "Model", "Against", "χ²", "df", "CFI", "RMSEA", "Δχ²", "Δdf", "p", "ΔCFI",
             ],
             rows,
         ));
+        let mut rows: Vec<Vec<Value>> = Vec::new();
+        for g in &mg.groups {
+            for e in &g.estimates {
+                rows.push(vec![
+                    json!(g.name),
+                    json!(arrow(r, e)),
+                    json!(kind_name(e.kind)),
+                    n(e.estimate),
+                    if e.free { n(e.se) } else { Value::Null },
+                    if e.free { n(e.p) } else { Value::Null },
+                    n(e.std),
+                ]);
+            }
+        }
+        sheets.push(sheet(
+            w.pick("Groups", "Kelompok"),
+            vec![
+                "Group",
+                "Parameter",
+                "Kind",
+                "Estimate",
+                "S.E.",
+                "P",
+                "Standardized",
+            ],
+            rows,
+        ));
+        let rows: Vec<Vec<Value>> = mg
+            .groups
+            .iter()
+            .flat_map(|g| {
+                g.latent_means.iter().map(move |e| {
+                    vec![
+                        json!(g.name),
+                        json!(e.from),
+                        n(e.estimate),
+                        if e.free { n(e.se) } else { Value::Null },
+                        if e.free { n(e.p) } else { Value::Null },
+                    ]
+                })
+            })
+            .collect();
+        if !rows.is_empty() {
+            sheets.push(sheet(
+                w.pick("Construct Means", "Rerata Konstruk"),
+                vec!["Group", "Construct", "Mean", "S.E.", "P"],
+                rows,
+            ));
+        }
     }
     json!({"sheets": sheets, "active": w.pick("Estimates", "Estimasi")})
 }
 
-/// Whether `pls_run`'s arguments ask for CB-SEM: `estimator: "cb_sem"`, or
-/// a model whose `estimator` is `cb_sem` (unless `estimator: "pls"`).
+/// Whether `pls_run`'s arguments ask for CB-SEM: `estimator: "cb_sem"`,
+/// `robust: "mlr"` / `"wlsmv"`, `missing: "fiml"`, or a model whose
+/// `estimator` is `cb_sem` (unless `estimator: "pls"`).
 pub fn wants_cb_sem(args: &Value, base: Option<&Path>) -> bool {
+    // `robust: "mlr"` or `"wlsmv"`, or FIML: CB-SEM's.
+    if args.get("robust").is_some_and(Value::is_string)
+        || args.get("missing").and_then(Value::as_str) == Some("fiml")
+    {
+        return args.get("estimator").and_then(Value::as_str) != Some("pls");
+    }
     match args.get("estimator").and_then(Value::as_str) {
         Some(e) => matches!(e, "cb_sem" | "cbsem" | "sem"),
         None => args
@@ -1500,6 +1830,70 @@ mod tests {
         // check only.
         let checked = run_tool(&json!({"data": t.join("data/hs.csv"), "model": {"constructs": [{"name": "F", "indicators": ["x1", "nope"]}]}, "check": true}), None).unwrap();
         assert_eq!(checked["errors"], 1);
+    }
+
+    #[std::prelude::v1::test]
+    fn fiml_mlr_wlsmv_labels_and_invariance() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = fixture();
+        let hs = json!({"constructs": [
+            {"name": "visual", "indicators": ["x1", "x2", "x3"]},
+            {"name": "textual", "indicators": ["x4", "x5", "x6"]},
+            {"name": "speed", "indicators": ["x7", "x8", "x9"]}],
+            "labels": {"visual -> x2": "a", "visual -> x3": "a"}});
+        let out = run_tool(
+            &json!({
+                "data": t.join("data/hs_missing.csv"), "model": hs, "missing": "fiml",
+                "robust": "mlr", "group": "school", "lang": "id",
+                "report": dir.path().join("fiml.docx"), "workbook": dir.path().join("fiml.xlsx"),
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["estimator"], "MLR");
+        assert_eq!(out["n"], 300);
+        assert!(out["missing_cases"].as_u64().unwrap() > 0);
+        assert!(out["fit"]["yuan_bentler"]["chi2"].is_number(), "{out}");
+        assert!(
+            out["equal_parameters"][0]
+                .as_str()
+                .unwrap()
+                .starts_with("a (")
+        );
+        let steps: Vec<&str> = out["multigroup"]["invariance"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| s["model"].as_str())
+            .collect();
+        assert_eq!(steps, ["configural", "metric", "scalar", "strict"]);
+        assert_eq!(
+            out["multigroup"]["latent_means"].as_array().unwrap().len(),
+            3
+        );
+        let book = Workbook::open(dir.path().join("fiml.xlsx")).unwrap();
+        assert!(book.sheet_names().iter().any(|s| s == "Rerata Konstruk"));
+        // Ordinal answers.
+        let model = json!({
+            "constructs": [
+                {"name": "Quality", "indicators": ["QU1", "QU2", "QU3", "QU4"]},
+                {"name": "Trust", "indicators": ["TR1", "TR2", "TR3", "TR4"]},
+                {"name": "Satisfaction", "indicators": ["SA1", "SA2", "SA3", "SA4"]},
+                {"name": "Loyalty", "indicators": ["LO1", "LO2", "LO3", "LO4"]},
+            ],
+            "paths": [["Quality", "Satisfaction"], ["Trust", "Satisfaction"], ["Satisfaction", "Loyalty"]],
+        });
+        let out = run_tool(
+            &json!({
+                "data": t.join("data/likert.csv"), "model": model, "robust": "wlsmv",
+                "report": dir.path().join("wlsmv.docx"), "workbook": dir.path().join("wlsmv.xlsx"),
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["estimator"], "WLSMV");
+        assert!(out["fit"]["scaled_shifted"]["shift"].is_number(), "{out}");
+        assert!(Settings::from_args(&json!({"robust": "nope"})).is_err());
     }
 
     #[std::prelude::v1::test]

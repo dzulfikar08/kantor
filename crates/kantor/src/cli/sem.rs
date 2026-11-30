@@ -3,6 +3,8 @@
 //!
 //! ```text
 //! kantor sem run --model model.json --data survey.xlsx [--bootstrap 2000] [--out report.docx]
+//! kantor sem run --model model.json --data survey.xlsx --missing fiml --estimator mlr
+//! kantor sem run --model model.json --data likert.xlsx --estimator wlsmv
 //! kantor sem check --model model.json --data survey.xlsx [--json]
 //! kantor sem schema > pls-json.schema.json
 //! ```
@@ -55,10 +57,17 @@ pub const USAGE: &str = "usage: kantor sem run --model MODEL.json --data DATA [o
     \x20     --alpha A           significance level of the intervals (default 0.05)\n\
     \x20     --bollen-stine      Bollen-Stine bootstrap p of chi² (with --bootstrap)\n\
     \x20     --robust            Satorra-Bentler scaled chi² and robust S.E. (MLM)\n\
-    \x20     --group COLUMN      multigroup: configural, metric and structural invariance\n\
+    \x20     --estimator E       ml (default), mlm, mlr (Yuan-Bentler, also with FIML) or\n\
+    \x20                         wlsmv (ordinal answers: polychoric correlations)\n\
+    \x20     --ordinal A,B|all   indicators with ordinal answers (WLSMV)\n\
+    \x20     --means             estimate means and intercepts\n\
+    \x20     --label P=L         label parameter P (\"F -> x1\", \"A <-> B\", \"x1\");\n\
+    \x20                         one label = held equal, a number = fixed; repeatable\n\
+    \x20     --group COLUMN      multigroup: configural, metric, scalar, strict and\n\
+    \x20                         structural invariance\n\
     \x20     --groups A,B        the groups to compare (default all)\n\
     \x20     --mi-threshold M    list modification indices from M (default 4)\n\
-    \x20     --missing M         listwise (default) or mean (replacement)\n\
+    \x20     --missing M         listwise (default), mean (replacement) or fiml\n\
     \x20     --missing-value V   a number meaning missing, such as -99\n\
     \x20 -o, --out FILE          write results (.docx, .xlsx, .json); repeatable\n\
     \x20     --lang L            en (default) or id: the report's language\n\
@@ -110,8 +119,33 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
                 let v = value(&mut it, a)?;
                 o.settings.missing = Some(
                     serde_json::from_value(json!(v))
-                        .map_err(|_| format!("{a} {v}: listwise or mean"))?,
+                        .map_err(|_| format!("{a} {v}: listwise, mean or fiml"))?,
                 );
+            }
+            "--estimator" => {
+                let v = value(&mut it, a)?;
+                o.settings.estimator = Some(
+                    serde_json::from_value(json!(v.to_ascii_lowercase()))
+                        .map_err(|_| format!("{a} {v}: ml, mlm, mlr or wlsmv"))?,
+                );
+            }
+            "--ordinal" => {
+                let v = value(&mut it, a)?;
+                o.settings.ordinal = Some(if v.trim().eq_ignore_ascii_case("all") {
+                    vec!["*".to_owned()]
+                } else {
+                    v.split(',').map(|g| g.trim().to_owned()).collect()
+                });
+            }
+            "--means" => o.settings.means = Some(true),
+            "--label" => {
+                let v = value(&mut it, a)?;
+                let (k, l) = v
+                    .rsplit_once('=')
+                    .ok_or_else(|| format!("{a} {v}: write PARAMETER=LABEL"))?;
+                o.settings
+                    .labels
+                    .push((k.trim().to_owned(), l.trim().to_owned()));
             }
             "--unit-variance" => {
                 o.settings.identification = Some(kantor_sem::Identification::UnitVariance);
@@ -206,7 +240,8 @@ fn load(
     crate::agent::pls::Loaded,
 )> {
     let model_path = std::path::absolute(model).with_context(|| model.to_owned())?;
-    let model = crate::agent::pls::model_from(&json!(model_path), None)?;
+    let mut model = crate::agent::pls::model_from(&json!(model_path), None)?;
+    opts.settings.apply_labels(&mut model);
     let options = opts.settings.options(&model)?;
     let mut loaded = crate::agent::pls::read_data(
         Path::new(data),
@@ -310,9 +345,17 @@ fn f3(x: f64) -> String {
 /// AMOS-like text tables for the terminal.
 fn text_summary(r: &SemResults) -> String {
     let mut s = String::new();
-    let lik = match r.likelihood {
-        Likelihood::Wishart => "ML (Wishart, N - 1)",
-        Likelihood::Normal => "ML (normal, N)",
+    let lik = match (r.estimator.as_str(), r.likelihood) {
+        ("WLSMV", _) => "WLSMV (ordinal: polychoric correlations, DWLS)".to_owned(),
+        (e, Likelihood::Wishart) => format!("{e} (Wishart, N - 1)"),
+        (e, Likelihood::Normal) => format!("{e} (normal, N)"),
+    };
+    let lik = match r.missing {
+        kantor_sem::Missing::Fiml => format!(
+            "{lik}, FIML ({} cases with missing answers)",
+            r.missing_cases
+        ),
+        _ => lik,
     };
     s += &format!(
         "{lik}, N = {}, {} iterations{}\n\n",
@@ -348,11 +391,19 @@ fn text_summary(r: &SemResults) -> String {
         f3(f.ifi)
     );
     if let Some(rb) = &f.robust {
+        let name = match rb.method.as_str() {
+            "yuan_bentler" => "Yuan-Bentler",
+            "scaled_shifted" => "Scaled-shifted (WLSMV)",
+            _ => "Satorra-Bentler",
+        };
         s += &format!(
-            "Satorra-Bentler chi-square = {} (scaling {}, p = {})\n",
+            "{name} chi-square = {} (scaling {}, p = {}), CFI {}  TLI {}  RMSEA {}\n",
             f3(rb.chi2),
             f3(rb.scaling),
-            f3(rb.p)
+            f3(rb.p),
+            f3(rb.cfi),
+            f3(rb.tli),
+            f3(rb.rmsea)
         );
     }
     s += "\nRegression weights                    Estimate  S.E.    C.R.     P      Std.\n";
@@ -432,7 +483,7 @@ fn text_summary(r: &SemResults) -> String {
         s += &format!("\nInvariance across {}\n", mg.column);
         for st in &mg.steps {
             s += &format!(
-                "{:<11} chi² {} df {} CFI {} RMSEA {}  Δchi² {} Δdf {} p {}\n",
+                "{:<11} chi² {} df {} CFI {} RMSEA {}  Δchi² {} Δdf {} p {} (vs {})\n",
                 st.model,
                 f3(st.chi2),
                 st.df,
@@ -440,8 +491,25 @@ fn text_summary(r: &SemResults) -> String {
                 f3(st.rmsea),
                 f3(st.delta_chi2),
                 st.delta_df,
-                f3(st.delta_p)
+                f3(st.delta_p),
+                if st.against.is_empty() {
+                    "-"
+                } else {
+                    st.against.as_str()
+                }
             );
+        }
+        for g in mg.groups.iter().skip(1) {
+            for e in &g.latent_means {
+                s += &format!(
+                    "mean of {} in {}: {} (S.E. {}, p {})\n",
+                    e.from,
+                    g.name,
+                    f3(e.estimate),
+                    f3(e.se),
+                    f3(e.p)
+                );
+            }
         }
     }
     for w in &r.warnings {
@@ -472,6 +540,13 @@ mod tests {
             "G",
             "--out",
             "r.docx",
+            "--missing",
+            "fiml",
+            "--estimator",
+            "MLR",
+            "--means",
+            "--label",
+            "A -> a2=b",
         ]
         .iter()
         .map(OsString::from)
@@ -487,6 +562,10 @@ mod tests {
         assert_eq!(opts.bootstrap.unwrap().seed, 9);
         assert!(opts.robust);
         assert_eq!(opts.group.as_deref(), Some("G"));
+        assert_eq!(opts.missing, kantor_sem::Missing::Fiml);
+        assert_eq!(opts.estimator, kantor_sem::SemEstimator::Mlr);
+        assert!(opts.means);
+        assert_eq!(o.settings.labels, [("A -> a2".to_owned(), "b".to_owned())]);
         assert!(parse(&[OsString::from("--likelihood"), OsString::from("x")]).is_err());
     }
 }

@@ -117,8 +117,20 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
     found.unwrap_or_else(|| panic!("no estimate for {lhs} {op} {rhs}"))
 }
 
+/// lavaan lists the constructs' means, fixed at 0, with a mean
+/// structure; Kantor (as AMOS) reports only free ones.
+fn fixed_construct_mean(r: &SemResults, row: &Value) -> bool {
+    row["op"] == "~1"
+        && r.is_construct(row["lhs"].as_str().unwrap())
+        && !row["free"].as_bool().unwrap()
+        && row["est"].as_f64().unwrap() == 0.0
+}
+
 fn check_params(r: &SemResults, g: &Value, se: bool) {
     for row in g["params"].as_array().unwrap() {
+        if fixed_construct_mean(r, row) {
+            continue;
+        }
         let e = ours(r, row);
         let what = format!(
             "{} {} {}",
@@ -660,6 +672,9 @@ fn multigroup(name: &str) {
     };
     // The configural model's estimates per group.
     for row in g["steps"]["configural"]["params"].as_array().unwrap() {
+        if fixed_construct_mean(&r, row) {
+            continue;
+        }
         let gi = row["group"].as_u64().unwrap() as usize - 1;
         let what = format!("group {gi} {} {} {}", row["lhs"], row["op"], row["rhs"]);
         let e = find(&mg.groups[gi].estimates, row).unwrap_or_else(|| panic!("{what}"));

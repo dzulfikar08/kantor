@@ -1,6 +1,6 @@
-//! The model as LISREL matrices (all-y notation): indicators x = ν + Λ η
-//! + ε, constructs η = α + B η + ζ, so Σ = Λ (I − B)⁻¹ Ψ (I − B)⁻ᵀ Λᵀ + Θ
-//! and μ = ν + Λ (I − B)⁻¹ α. Which cells are free, which are fixed (a
+//! The model as LISREL matrices (all-y notation): indicators x = ν +
+//! Λ η + ε, constructs η = α + B η + ζ, so
+//! Σ = Λ (I − B)⁻¹ Ψ (I − B)⁻ᵀ Λᵀ + Θ and μ = ν + Λ (I − B)⁻¹ α. Which cells are free, which are fixed (a
 //! marker loading of 1, a unit variance, a single indicator's error
 //! variance of 0, a construct mean of 0), which are held equal (labels,
 //! invariance across groups), and the parameters' order.

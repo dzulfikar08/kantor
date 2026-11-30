@@ -22,8 +22,6 @@ pub struct Prepared {
     pub kept: Vec<usize>,
     /// Cases with at least one missing answer.
     pub with_missing: usize,
-    /// Rows without any answer, left out.
-    pub empty: usize,
 }
 
 /// The model's indicators `names` from `data`, rows with no answer left
@@ -41,7 +39,6 @@ pub fn prepare(data: &Data, names: &[String], opts: &SemOptions) -> Result<Prepa
     let mut cases = Vec::new();
     let mut kept = Vec::new();
     let mut with_missing = 0;
-    let mut empty = 0;
     for r in 0..data.rows() {
         let mut obs = Vec::new();
         let mut x = Vec::new();
@@ -53,7 +50,6 @@ pub fn prepare(data: &Data, names: &[String], opts: &SemOptions) -> Result<Prepa
             }
         }
         if obs.is_empty() {
-            empty += 1;
             continue;
         }
         if obs.len() < cols.len() {
@@ -82,7 +78,6 @@ pub fn prepare(data: &Data, names: &[String], opts: &SemOptions) -> Result<Prepa
         cases,
         kept,
         with_missing,
-        empty,
     })
 }
 

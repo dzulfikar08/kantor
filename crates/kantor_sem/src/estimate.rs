@@ -129,7 +129,7 @@ pub(crate) fn fit_model(
 pub(crate) fn reported_cells(spec: &Spec, group: usize) -> Vec<(Kind, bool)> {
     let mut cells: Vec<(Kind, bool)> = Vec::new();
     for p in &spec.params {
-        if let Some(s) = p.slots.iter().find(|s| s.group == group) {
+        for s in p.slots.iter().filter(|s| s.group == group) {
             cells.push((s.kind, true));
         }
     }
@@ -563,7 +563,7 @@ pub fn estimate_with(
         }
         SemEstimator::Mlr if p > 40 => {
             warn.add(
-                "robust_too_large",
+                "mlr_too_large",
                 &[&p.to_string()],
                 format!("robust (Yuan–Bentler) statistics are computed for up to 40 indicators; this model has {p}"),
             );
@@ -597,6 +597,16 @@ pub fn estimate_with(
         robust_fit.as_ref().map(|r| &r.2),
         0,
     );
+    if est_kind == SemEstimator::Mlr {
+        // MLR reports the robust standard errors (lavaan, Mplus).
+        for e in &mut estimates {
+            if let Some(rs) = e.robust_se {
+                e.se = rs;
+                e.cr = e.estimate / rs;
+                e.p = kantor_stats::dist::normal_two_tailed(e.cr);
+            }
+        }
+    }
     improper(&spec, &estimates, &d, &mut warn);
 
     let mut smc = smc_of(&spec, &d);

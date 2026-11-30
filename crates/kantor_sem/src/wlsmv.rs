@@ -106,17 +106,11 @@ fn derivs(freq: &[Vec<f64>], c: &Cells) -> (f64, f64) {
 
 /// The polychoric correlation of a table given the thresholds.
 fn polychoric(freq: &[Vec<f64>], ta: &[f64], tb: &[f64], start: f64) -> f64 {
-    let (lo_b, hi_b) = (-0.999, 0.999);
+    // Cells too unlikely to count are left out of the derivatives (as
+    // lavaan), so the bounds' derivatives say nothing: Newton from the
+    // start, bisection when a step leaves the bracket.
     let grad = |r: f64| derivs(freq, &cells(ta, tb, r));
-    let (glo, _) = grad(lo_b);
-    let (ghi, _) = grad(hi_b);
-    if glo <= 0.0 {
-        return lo_b;
-    }
-    if ghi >= 0.0 {
-        return hi_b;
-    }
-    let (mut lo, mut hi) = (lo_b, hi_b);
+    let (mut lo, mut hi) = (-0.999, 0.999);
     let mut r = if start.is_finite() {
         start.clamp(-0.99, 0.99)
     } else {
