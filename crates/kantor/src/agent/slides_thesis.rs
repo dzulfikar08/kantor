@@ -364,7 +364,7 @@ impl Maker<'_> {
         let mut eyebrow = if w.id {
             format!("Sidang {degree}")
         } else {
-            format!("{degree} defense")
+            format!("{degree} Defense")
         };
         if !tp.program.is_empty() {
             eyebrow.push_str(" · ");
