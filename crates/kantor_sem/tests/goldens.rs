@@ -217,6 +217,12 @@ fn check_r2(r: &SemResults, g: &Value) {
 
 fn check_mi(r: &SemResults, g: &Value) {
     let rows = g["mi"].as_array().unwrap();
+    // lavaan computes modification indices with N even for the Wishart
+    // likelihood; Kantor uses the chi²'s n = N − 1 as AMOS.
+    let scale = match r.likelihood {
+        kantor_sem::Likelihood::Wishart => (r.n as f64 - 1.0) / r.n as f64,
+        kantor_sem::Likelihood::Normal => 1.0,
+    };
     let mut matched = 0;
     for mi in &r.modification {
         let found = rows.iter().find(|row| {
@@ -238,7 +244,7 @@ fn check_mi(r: &SemResults, g: &Value) {
             close(
                 &format!("MI {} {}", mi.from, mi.to),
                 mi.mi,
-                row["mi"].as_f64().unwrap(),
+                scale * row["mi"].as_f64().unwrap(),
                 1e-5,
             );
             close(
@@ -254,7 +260,7 @@ fn check_mi(r: &SemResults, g: &Value) {
     // Every lavaan index of 4 or more on a covariance or loading is ours too.
     for row in rows {
         let op = row["op"].as_str().unwrap();
-        if row["mi"].as_f64().unwrap() >= 4.0 && op != "~" {
+        if scale * row["mi"].as_f64().unwrap() >= 4.0 + 1e-6 && op != "~" {
             let (lhs, rhs) = (row["lhs"].as_str().unwrap(), row["rhs"].as_str().unwrap());
             let both_constructs = r.is_construct(lhs) && r.is_construct(rhs);
             if both_constructs {
