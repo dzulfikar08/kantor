@@ -140,6 +140,8 @@ function thesis(t) {
         </figure>`
             : ""
         }${[
+          [h.cbShot, h.cbShotAlt, h.cbShotCaption, h.cbH3, h.cb, "app-sheets"],
+          [h.qualShot, h.qualShotAlt, h.qualShotCaption, h.qualH3, h.qual, "app-qual"],
           [h.fmtShot, h.fmtShotAlt, h.fmtShotCaption, h.fmtH3, h.fmt, "app-docs"],
           [h.defShot, h.defShotAlt, h.defShotCaption, h.defH3, h.def, "app-slides"],
         ]

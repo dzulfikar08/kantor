@@ -1,4 +1,0 @@
----
-app: kantor
-type: internal
----

@@ -357,6 +357,7 @@ h2 {
 .app-sheets { --app: var(--sheets); }
 .app-docs { --app: var(--docs); }
 .app-slides { --app: var(--slides); }
+.app-qual { --app: #c2621b; }
 .formats { margin: 0.6rem 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 /* Keycap chips, as Kantor shows "Ctrl K". */
 .kbd {

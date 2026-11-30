@@ -185,7 +185,7 @@ export const en = {
   thesis: {
     h2: "For your thesis: SPSS-style statistics and PLS-SEM in Sheets, citations and equations in Docs",
     lede:
-      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model, next to the survey data, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX, format the whole thesis to your campus's guide, and turn it into your defense slides. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model in PLS-SEM or AMOS-style CB-SEM, next to the survey data, code your interview transcripts, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX, format the whole thesis to your campus's guide, and turn it into your defense slides. All of it is part of the free app and works offline on Windows, Mac and Linux.",
     statsShot: "stats",
     statsShotAlt: "Kantor Sheets on its Output tab. On the left, the output contents list five runs: validity, reliability, descriptives, classical assumption tests and linear regression. On the right, an SPSS-style Coefficients table for Y with B, Std. Error, Beta, t, Sig., Tolerance and VIF for the constant and predictors X1, X2 and X3, all significant with VIF near 1. Below it, an interpretation box gives the regression equation and, with green check marks, says the F and t tests are significant, R Square 0.465 means 46.5% of Y is explained, and there is no multicollinearity or autocorrelation.",
     statsShotCaption:
@@ -245,6 +245,26 @@ export const en = {
       ["Start from a template", "<strong>New Thesis</strong> makes a skripsi, tesis or English thesis with the title page, approval page, five chapters, contents, lists of tables and figures, and a bibliography, all with the right styles."],
       ["Apply the format in one step", "<strong>Apply Thesis Format</strong> sets margins, Times New Roman 12, spacing, chapter headings on new pages and page numbers on a draft typed any old way, keeping your headers, footers and title page."],
       ["Check before your supervisor does", "<strong>Check Thesis Format</strong> finds heading numbers out of order, captions on the wrong side, figures never mentioned, citations missing from the bibliography and double spaces. Edit the format to your faculty's guide and share it as a file."],
+    ],
+    cbShot: "cbsem",
+    cbShotAlt: "Kantor Sheets CB-SEM model: an AMOS-style path diagram with constructs Quality and Trust predicting Satisfaction and Loyalty, error circles e1 to e16, disturbances d1 and d2, a curved two-headed arrow between the exogenous constructs and standardized estimates on every arrow; below, AMOS's Regression Weights table with Estimate, S.E., C.R., P (*** for p < .001) and Standardized.",
+    cbShotCaption:
+      "The same questionnaire as CB-SEM: error terms and two-headed arrows as AMOS draws them, and AMOS's Regression Weights table.",
+    cbH3: "CB-SEM, for supervisors who ask for AMOS",
+    cb: [
+      ["Switch the method", "On the PLS-SEM model tab, choose <strong>CB-SEM (AMOS)</strong>: each indicator gets its error circle, each endogenous construct its disturbance, and Shift+drag between two indicators correlates their errors. Maximum likelihood, as AMOS estimates it."],
+      ["AMOS's tables", "Regression weights with S.E., C.R. and P, standardized weights, squared multiple correlations, fit indices from chi-square and CMIN/DF to GFI, AGFI, CFI, TLI and RMSEA with their cut-offs, construct reliability, AVE, HTMT, normality and Mahalanobis outliers."],
+      ["When the fit is poor", "The <strong>Modification indices</strong> tab lists the biggest suggestions, and one click draws a correlated error and calculates again. A bootstrap gives bias-corrected intervals for indirect effects; Satorra-Bentler and multigroup invariance are there too. Checked against lavaan and AMOS's own printed example."],
+    ],
+    qualShot: "qualitative",
+    qualShotAlt: "Kantor Qualitative: an Indonesian interview transcript with coloured coding stripes and code names in the margin, the code tree of themes (barriers, emotional impact, social support, coping) on the left, and the selected segment with its citation (Informan 1, line 9) on the right.",
+    qualShotCaption:
+      "Interview transcripts coded in the Qualitative app: coding stripes in the margin, codes grouped into themes, each quote with its line number.",
+    qualH3: "Qualitative coding, as NVivo does it",
+    qual: [
+      ["Code the transcripts", "Import interviews, FGDs (each speaker becomes a case) or the open answers of a questionnaire, select text and give it a code. Coloured stripes show what is coded where, and codes group into categories and themes."],
+      ["The tables for chapter 4", "Every quote of a code with its informant and line, codes by participant, co-occurrence and word frequencies, and a thematic analysis report in Indonesian or English (.docx) with the quotes in place."],
+      ["Works with NVivo and ATLAS.ti", "Projects open in and come from NVivo, ATLAS.ti and MAXQDA as REFI-QDA (.qdpx) files. Merge a second coder's copy and compare the two with Cohen's kappa."],
     ],
     defShot: "defense",
     defShotAlt: "Kantor Slides with a defense deck made from an English thesis, slide 10 of 15, Hypothesis Test Results: a table of H1 to H3 with path, coefficient, t-statistic, p-value and Supported, under the eyebrow Chapter 4 · Results and Discussion. The thumbnails show the research method, key results, a path coefficient chart and the discussion, and the speaker notes below hold the thesis's paragraph with the β, t and p values.",
@@ -330,6 +350,8 @@ export const en = {
     "OpenDocument (.ods): charts are brought in as column, bar, line, area, pie, doughnut, scatter, radar, bubble and stock charts; freehand shapes, groups (with the charts inside them), hatched fills (as patterns) and form controls come in too (controls are drawn, not run).",
     "Excel: charts can be inserted (column, bar, line, pie, area, scatter) and changed in a Chart panel, including charts that came with the file (combo charts with a secondary axis, 3-D charts and the Office 2016 types too); chart sheets are shown, printed and edited (their chart in the Chart panel; Rename, Delete, Move or Copy, Tab Color, Hide and Unhide from the tab), and Move Chart puts a chart on its own chart sheet and back, keeping its data link and user shapes; shapes, text boxes and groups (with the charts inside them) are shown, printed and added (a text box and a few common shapes), and their text, fill (also a picture or a pattern), outline and shadow can be changed (Format Shape); 3-D effects are drawn approximately, and text with fields or equations is shown but not edited. Sparklines (line, column and win/loss) are shown and printed but can't be made or changed yet.",
     "PLS-SEM: moderated mediation, quadratic effects, CVPAT and FIMIX aren't there yet; PLSpredict and IPMA don't run on models with interaction terms or higher-order constructs, and multigroup analysis compares paths only.",
+    "CB-SEM: missing answers are dropped case by case (no FIML), means and intercepts aren't modelled, so scalar invariance isn't tested, ordinal (WLSMV) and robust MLR estimators aren't there, and parameters can't be constrained equal by hand.",
+    "Qualitative coding: transcripts are text (Word, OpenDocument, RTF, plain text or questionnaire answers) shown without their formatting; PDFs, pictures, audio and video can't be coded yet, there's no search that codes every hit, and the view and tables can't be filtered by coder or by case attributes yet.",
     "Statistics: logistic regression, factor analysis (KMO, Bartlett), repeated-measures and factorial ANOVA, and mediation or moderation (PROCESS) aren't there yet; Durbin-Watson is read with the 1.5 to 2.5 rule of thumb, and a copied table pastes into Word as plain text (use the .docx report instead).",
     "Citations: Word and EndNote citations are kept and listed but not restyled, footnote styles put the citation in the text, and punctuation can differ slightly from Zotero's own output, so Refresh Citations runs only when you ask.",
     "Equations: <code>\\newcommand</code>, colours and line breaks inside long inline equations aren't supported yet, and equations are always drawn in the STIX Two Math font.",
@@ -541,7 +563,7 @@ export const id = {
   thesis: {
     h2: "Untuk skripsi: statistik ala SPSS dan PLS-SEM di Sheets, sitasi dan persamaan di Docs",
     lede:
-      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural, langsung di samping data kuesioner, tetap pakai sitasi Zotero atau Mendeley selama menulis, ketik persamaan dengan LaTeX, rapikan seluruh skripsi sesuai pedoman kampus, lalu jadikan slide sidang. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural dengan PLS-SEM maupun CB-SEM ala AMOS, langsung di samping data kuesioner, beri kode transkrip wawancara, tetap pakai sitasi Zotero atau Mendeley selama menulis, ketik persamaan dengan LaTeX, rapikan seluruh skripsi sesuai pedoman kampus, lalu jadikan slide sidang. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
     statsShot: "stats-id",
     statsShotAlt: "Kantor Sheets pada tab Output. Di kiri, daftar isi output berisi lima analisis: uji validitas, uji reliabilitas, deskriptif, uji asumsi klasik, dan regresi linear. Di kanan, tabel Coefficients seperti SPSS untuk Y dengan B, Std. Error, Beta, t, Sig., Tolerance, dan VIF untuk konstanta serta X1, X2, dan X3, semuanya signifikan dengan VIF mendekati 1. Di bawahnya, kotak interpretasi berisi persamaan regresi dan, dengan tanda centang hijau, menyatakan uji F dan uji t signifikan, R Square 0,465 berarti 46,5% variasi Y terjelaskan, serta tidak terjadi multikolinearitas maupun autokorelasi.",
     statsShotCaption:
@@ -601,6 +623,26 @@ export const id = {
       ["Mulai dari templat", "<strong>Skripsi Baru</strong> membuat skripsi, tesis, atau thesis berbahasa Inggris dengan halaman judul, halaman pengesahan, lima bab, daftar isi, daftar tabel dan gambar, serta daftar pustaka, semuanya dengan gaya yang tepat."],
       ["Terapkan format sekali klik", "<strong>Terapkan Format Skripsi</strong> mengatur margin, Times New Roman 12, spasi, judul bab di halaman baru, dan nomor halaman pada draf yang diketik seadanya, tanpa mengubah header, footer, dan halaman judul Anda."],
       ["Periksa sebelum dosen pembimbing", "<strong>Periksa Format Skripsi</strong> menemukan nomor subjudul yang tidak urut, keterangan di sisi yang salah, gambar yang tidak disebut, sitasi yang tidak ada di daftar pustaka, dan spasi ganda. Ubah format sesuai pedoman fakultas dan bagikan sebagai berkas."],
+    ],
+    cbShot: "cbsem-id",
+    cbShotAlt: "Model CB-SEM di Kantor Sheets: diagram jalur gaya AMOS dengan konstruk Quality dan Trust yang memengaruhi Satisfaction dan Loyalty, lingkaran error e1 sampai e16, disturbance d1 dan d2, panah melengkung berkepala dua antarkonstruk eksogen dan estimasi terstandar di setiap panah; di bawahnya tabel Regression Weights seperti AMOS dengan Estimasi, S.E., C.R., P (*** untuk p < 0,001) dan Terstandar.",
+    cbShotCaption:
+      "Kuesioner yang sama sebagai CB-SEM: error dan panah berkepala dua seperti gambar AMOS, dan tabel Regression Weights seperti AMOS.",
+    cbH3: "CB-SEM, untuk pembimbing yang meminta AMOS",
+    cb: [
+      ["Ganti metodenya", "Di tab model PLS-SEM, pilih <strong>CB-SEM (AMOS)</strong>: setiap indikator mendapat lingkaran error, setiap konstruk endogen disturbance-nya, dan Shift+seret di antara dua indikator mengorelasikan error-nya. Estimasi maximum likelihood seperti AMOS."],
+      ["Tabel seperti AMOS", "Regression weights dengan S.E., C.R., dan P, bobot terstandar, squared multiple correlation, indeks kecocokan dari chi-square dan CMIN/DF sampai GFI, AGFI, CFI, TLI, dan RMSEA beserta batasnya, construct reliability, AVE, HTMT, normalitas, dan outlier Mahalanobis."],
+      ["Saat model belum fit", "Tab <strong>Modification indices</strong> mendaftar saran terbesar, dan satu klik menggambar korelasi error lalu menghitung ulang. Bootstrap memberi interval bias-corrected untuk efek tidak langsung; Satorra-Bentler dan invariansi multigrup juga ada. Dicocokkan dengan lavaan dan contoh cetak AMOS sendiri."],
+    ],
+    qualShot: "qualitative-id",
+    qualShotAlt: "Kualitatif di Kantor: transkrip wawancara dengan garis kode berwarna dan nama kode di margin, pohon kode berisi tema (hambatan, dampak emosional, dukungan sosial, strategi coping) di kiri, dan segmen terpilih beserta kutipannya (Informan 1, baris 9) di kanan.",
+    qualShotCaption:
+      "Transkrip wawancara yang diberi kode di aplikasi Kualitatif: garis kode di margin, kode dikelompokkan menjadi tema, setiap kutipan dengan nomor barisnya.",
+    qualH3: "Pengodean kualitatif, seperti NVivo",
+    qual: [
+      ["Beri kode transkrip", "Impor wawancara, FGD (setiap pembicara menjadi satu kasus), atau jawaban terbuka kuesioner, pilih teks lalu beri kode. Garis berwarna menunjukkan bagian mana diberi kode apa, dan kode dikelompokkan ke dalam kategori dan tema."],
+      ["Tabel untuk Bab 4", "Semua kutipan sebuah kode beserta informan dan barisnya, matriks kode per informan, ko-okurensi, frekuensi kata, dan laporan analisis tematik dalam bahasa Indonesia atau Inggris (.docx) lengkap dengan kutipannya."],
+      ["Bisa bertukar dengan NVivo dan ATLAS.ti", "Proyek dapat dibuka di dan diambil dari NVivo, ATLAS.ti, dan MAXQDA sebagai berkas REFI-QDA (.qdpx). Gabungkan salinan pengode kedua dan bandingkan keduanya dengan kappa Cohen."],
     ],
     defShot: "defense-id",
     defShotAlt: "Kantor Slides dengan slide sidang yang dibuat dari skripsi, slide 10 dari 15, Hasil Uji Hipotesis: tabel H1 sampai H3 dengan jalur, koefisien, t-statistik, p-value, dan Diterima, di bawah label Bab IV · Hasil dan Pembahasan. Gambar mini menampilkan metode, hasil penelitian, grafik koefisien jalur, dan pembahasan, dan catatan pembicara di bawah berisi paragraf skripsi dengan nilai β, t, dan p.",
@@ -686,6 +728,8 @@ export const id = {
     "OpenDocument (.ods): grafik ikut terbuka sebagai grafik kolom, batang, garis, area, pai, donat, sebar, radar, gelembung, dan saham; bentuk gambar tangan bebas, grup bentuk (beserta grafik di dalamnya), isian arsir (sebagai pola), dan kontrol formulir juga ikut terbuka (kontrol hanya digambar, tidak dijalankan).",
     "Excel: grafik bisa disisipkan (kolom, batang, garis, pai, area, sebar) dan diubah lewat panel Grafik, termasuk grafik bawaan file (juga grafik kombinasi dengan sumbu sekunder, grafik 3-D, dan jenis Office 2016); chart sheet sudah ditampilkan, dicetak, dan bisa diubah (grafiknya lewat panel Grafik; Ganti Nama, Hapus, Pindah atau Salin, Warna Tab, Sembunyikan, dan Tampilkan dari tabnya), dan Pindahkan Grafik memindahkan grafik ke chart sheet sendiri dan sebaliknya, dengan tautan data dan bentuk penggunanya; bentuk (shape), kotak teks, dan grup (beserta grafik di dalamnya) sudah ditampilkan, dicetak, dan bisa ditambahkan (kotak teks dan beberapa bentuk umum), dan teks, isian (juga gambar atau pola), garis tepi, serta bayangannya bisa diubah (Format Bentuk); efek 3-D digambar secara mendekati, dan teks dengan bidang atau persamaan ditampilkan tetapi tidak bisa diedit. Sparkline (garis, kolom, dan menang/kalah) ditampilkan dan dicetak, tetapi belum bisa dibuat atau diubah.",
     "PLS-SEM: mediasi termoderasi, efek kuadratik, CVPAT, dan FIMIX belum tersedia; PLSpredict dan IPMA tidak berjalan pada model dengan term interaksi atau konstruk orde tinggi, dan analisis multigrup hanya membandingkan jalur.",
+    "CB-SEM: jawaban kosong dibuang per responden (belum ada FIML), rata-rata dan intersep tidak dimodelkan sehingga invariansi skalar belum diuji, estimator ordinal (WLSMV) dan MLR belum ada, dan parameter belum bisa disamakan secara manual.",
+    "Pengodean kualitatif: transkrip berupa teks (Word, OpenDocument, RTF, teks biasa, atau jawaban kuesioner) yang tampil tanpa formatnya; PDF, gambar, audio, dan video belum bisa diberi kode, belum ada pencarian yang memberi kode pada semua hasil, dan tampilan serta tabel belum bisa disaring per pengode atau atribut kasus.",
     "Statistik: regresi logistik, analisis faktor (KMO, Bartlett), ANOVA pengukuran berulang dan faktorial, serta mediasi atau moderasi (PROCESS) belum ada; Durbin-Watson dibaca dengan patokan 1,5 sampai 2,5, dan tabel yang disalin masuk ke Word sebagai teks biasa (pakai laporan .docx).",
     "Sitasi: sitasi Word dan EndNote tetap tersimpan dan terdaftar tetapi gayanya tidak diubah, gaya catatan kaki menaruh sitasi di dalam teks, dan tanda bacanya bisa sedikit berbeda dari keluaran Zotero sendiri, jadi Perbarui Sitasi hanya berjalan saat Anda memintanya.",
     "Persamaan: <code>\\newcommand</code>, warna, dan pemenggalan baris di dalam persamaan sebaris yang panjang belum didukung, dan persamaan selalu digambar dengan fon STIX Two Math.",

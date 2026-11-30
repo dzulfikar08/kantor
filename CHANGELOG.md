@@ -14,6 +14,13 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-11-30
+
+### Added
+
+- **Kantor:** Qualitative coding for interview, FGD and open questionnaire answers: import transcripts, select text and apply codes with coloured coding stripes, group codes into categories and themes, write memos, and export the codebook, code by participant and co-occurrence matrices, and a thematic analysis report with quotes for Chapter 4. Projects exchange with NVivo, ATLAS.ti and MAXQDA as REFI-QDA files, and two coders' work can be merged and compared with Cohen's kappa.
+- **Sheets:** CB-SEM, the analysis AMOS and LISREL do, now runs in Sheets next to PLS-SEM: draw a confirmatory factor analysis or a structural model with error terms and two-headed arrows, estimate it by maximum likelihood and get AMOS's tables (estimates with C.R. and P, fit indices from chi-square to RMSEA and CFI, construct reliability, AVE, HTMT, normality, Mahalanobis outliers and modification indices). A modification index can be drawn as a correlated error with one click, a bootstrap tests indirect effects with bias-corrected intervals, and the results export as a report in English or Indonesian.
+
 ## [0.36.0] - 2026-11-30
 
 ### Added
@@ -2863,7 +2870,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/dzulfikar08/kantor/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dzulfikar08/kantor/compare/v0.33.0...v0.34.0
