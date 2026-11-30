@@ -759,23 +759,37 @@ impl Maker<'_> {
 
     /// The thesis's paragraphs that mention a visual ("Tabel 4.3 menunjukkan").
     fn mentions(&self, v: &Visual) -> Vec<String> {
-        if v.label.is_empty() {
-            return Vec::new();
-        }
         let label = v.label.to_lowercase();
+        let named: Vec<String> = if label.is_empty() {
+            Vec::new()
+        } else {
+            self.d
+                .chapters
+                .iter()
+                .flat_map(|c| {
+                    c.sections
+                        .iter()
+                        .flat_map(|s| &s.paragraphs)
+                        .chain(&c.intro)
+                })
+                .filter(|p| p.to_lowercase().contains(&label))
+                .take(3)
+                .cloned()
+                .collect()
+        };
+        if !named.is_empty() {
+            return named;
+        }
+        // No paragraph names it: the words of the section it sits in.
         self.d
             .chapters
             .iter()
-            .flat_map(|c| {
-                c.sections
-                    .iter()
-                    .flat_map(|s| &s.paragraphs)
-                    .chain(&c.intro)
-            })
-            .filter(|p| p.to_lowercase().contains(&label))
-            .take(3)
-            .cloned()
-            .collect()
+            .filter(|c| c.number == v.chapter)
+            .flat_map(|c| &c.sections)
+            .rev()
+            .find(|s| s.para < v.para)
+            .map(|s| s.paragraphs.iter().take(3).cloned().collect())
+            .unwrap_or_default()
     }
 
     /// A slide showing a table, picture, chart or equation.
