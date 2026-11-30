@@ -17,6 +17,7 @@ pub mod history;
 pub mod notes_convert;
 pub mod pls;
 pub mod qual;
+pub mod sem;
 pub mod sheets;
 pub mod sheets_author;
 pub mod sheets_chart;

@@ -70,7 +70,7 @@ pub fn sheet_arg(args: &Value) -> Option<String> {
 }
 
 /// A path argument: absolute (or `~/…`), or relative to `base` when given.
-fn resolve(p: &str, base: Option<&Path>) -> Result<std::path::PathBuf> {
+pub(crate) fn resolve(p: &str, base: Option<&Path>) -> Result<std::path::PathBuf> {
     match base {
         Some(b) if Path::new(p.trim()).is_relative() && !p.trim().starts_with("~/") => {
             Ok(b.join(p.trim()))
@@ -644,12 +644,12 @@ pub struct Words {
 }
 
 impl Words {
-    fn pick<'a>(&self, en: &'a str, id: &'a str) -> &'a str {
+    pub(crate) fn pick<'a>(&self, en: &'a str, id: &'a str) -> &'a str {
         if self.id { id } else { en }
     }
 
     /// A number to three decimals ("0.812" or "0,812").
-    fn num(&self, x: Option<f64>) -> String {
+    pub(crate) fn num(&self, x: Option<f64>) -> String {
         match x {
             Some(v) if v.is_finite() => {
                 let s = format!("{v:.3}");
@@ -661,7 +661,7 @@ impl Words {
     }
 
     /// A p value, APA style: ".012", "< .001" (Indonesian "0,012", "< 0,001").
-    fn p(&self, x: Option<f64>) -> String {
+    pub(crate) fn p(&self, x: Option<f64>) -> String {
         match x {
             Some(v) if v.is_finite() => {
                 if v < 0.001 {
@@ -679,7 +679,7 @@ impl Words {
         }
     }
 
-    fn ci(&self, ci: [Option<f64>; 2]) -> String {
+    pub(crate) fn ci(&self, ci: [Option<f64>; 2]) -> String {
         let sep = if self.id { "; " } else { ", " };
         format!("[{}{sep}{}]", self.num(ci[0]), self.num(ci[1]))
     }
@@ -2148,7 +2148,7 @@ pub fn summary_text(r: &Results) -> String {
 }
 
 /// `n` with a thousands separator (`5,000`, or `5.000` in Indonesian).
-fn thousands(n: usize, sep: char) -> String {
+pub(crate) fn thousands(n: usize, sep: char) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {

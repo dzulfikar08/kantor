@@ -28,9 +28,13 @@ use kantor_pls::{
 use kantor_ui::i18n::{self, t, tf};
 use kantor_ui::{metrics::*, tokens};
 
-use super::diagram::{self, Diagram, EditError, Hit, IND_H, IND_W, RX, RY, Side};
+use kantor_pls::Estimator;
+use kantor_sem::{Identification, Likelihood, ParamKind, SemOptions, SemResults};
+
+use super::diagram::{self, Diagram, ER, EditError, Hit, IND_H, IND_W, RX, RY, Side};
 use super::labels::{self, Fmt, ResultTable, Section};
-use super::{PlsHooks, data};
+use super::sem_labels::{self, SemSection};
+use super::{PlsHooks, SemHooks, data};
 use crate::SheetsView;
 
 /// What the model tab asks of the Sheets view.
@@ -42,6 +46,12 @@ pub enum PlsEvent {
     InsertTables(Vec<ResultTable>),
     /// Hand the results to Paparan AI's chat (prompt, files).
     Explain(String, Vec<PathBuf>),
+}
+
+/// What an estimation thread sends back.
+enum Outcome {
+    Pls(Box<Result<Results, kantor_pls::Error>>),
+    Sem(Box<Result<SemResults, kantor_sem::Error>>),
 }
 
 /// An estimation running on another thread.
@@ -69,6 +79,8 @@ enum CanvasDrag {
     },
     /// Drawing a path from `from` to the pointer.
     Connect { from: String, to: (f64, f64) },
+    /// CB-SEM: drawing a correlated error from indicator `from`.
+    Correlate { from: String, to: (f64, f64) },
     /// Scrolling the canvas.
     Pan {
         start: (f64, f64),
@@ -136,6 +148,13 @@ enum Prim {
         border: Hsla,
         width: f32,
     },
+    /// An open polyline (CB-SEM's curved two-headed arrows).
+    Polyline {
+        points: Vec<(f32, f32)>,
+        width: f32,
+        color: Hsla,
+        dashed: bool,
+    },
 }
 
 pub struct PlsView {
@@ -172,8 +191,16 @@ pub struct PlsView {
     group_input: Entity<InputState>,
     /// IPMA: the answer scale ("1-5"; empty: each indicator's range).
     scale_input: Entity<InputState>,
+    /// CB-SEM: bootstrap samples and the multigroup column.
+    sem_samples_input: Entity<InputState>,
+    sem_group_input: Entity<InputState>,
     running: Option<Running>,
     results: Option<Arc<Results>>,
+    /// CB-SEM results (the model's estimator decides which are shown).
+    sem_results: Option<Arc<SemResults>>,
+    sem_section: SemSection,
+    /// The diagram shows standardized CB-SEM estimates.
+    sem_std: bool,
     /// The constructs and paths the results are for.
     results_model: Option<Model>,
     /// The data the results were estimated on, as CSV (for Explain).
@@ -222,6 +249,17 @@ impl PlsView {
             window,
             cx,
         );
+        let sem = diagram.sem_options();
+        let sem_samples_input = input(
+            sem.bootstrap
+                .clone()
+                .unwrap_or_default()
+                .samples
+                .to_string(),
+            window,
+            cx,
+        );
+        let sem_group_input = input(sem.group.clone().unwrap_or_default(), window, cx);
         let scale_input = input(
             opts.ipma
                 .as_ref()
@@ -251,6 +289,8 @@ impl PlsView {
             &missing_input,
             &group_input,
             &scale_input,
+            &sem_samples_input,
+            &sem_group_input,
         ] {
             subs.push(cx.subscribe_in(i, window, on_commit(Self::apply_settings_inputs)));
         }
@@ -280,8 +320,13 @@ impl PlsView {
             missing_input,
             group_input,
             scale_input,
+            sem_samples_input,
+            sem_group_input,
             running: None,
             results: None,
+            sem_results: None,
+            sem_section: SemSection::Estimates,
+            sem_std: true,
             results_model: None,
             results_csv: None,
             section: Section::Measurement,
@@ -322,20 +367,52 @@ impl PlsView {
             EditError::Cycle => {
                 t("That path would close a loop: PLS-SEM models must be recursive").to_owned()
             }
+            EditError::BadCovariance => t(
+                "A two-headed arrow joins two indicators' errors, or two constructs that are both exogenous or both endogenous",
+            )
+            .to_owned(),
+            EditError::CovarianceExists => t("Those two already covary").to_owned(),
         };
         self.say(text, true, cx);
     }
 
-    /// The model's constructs and paths (not its layout or settings).
-    fn structure(m: &Model) -> (Vec<kantor_pls::Construct>, Vec<kantor_pls::Path>) {
-        (m.constructs.clone(), m.paths.clone())
+    /// The model's constructs, paths and covariances (not its layout or
+    /// settings).
+    fn structure(
+        m: &Model,
+    ) -> (
+        Vec<kantor_pls::Construct>,
+        Vec<kantor_pls::Path>,
+        Vec<kantor_pls::Covariance>,
+        Estimator,
+    ) {
+        (
+            m.constructs.clone(),
+            m.paths.clone(),
+            m.covariances.clone(),
+            m.estimator,
+        )
+    }
+
+    /// The CB-SEM results, when they are for the model as it is now.
+    fn fresh_sem(&self) -> Option<&Arc<SemResults>> {
+        let r = self.sem_results.as_ref()?;
+        let m = self.results_model.as_ref()?;
+        (self.diagram.is_sem() && Self::structure(m) == Self::structure(&self.diagram.model))
+            .then_some(r)
+    }
+
+    /// Either estimator's results are current.
+    fn has_fresh(&self) -> bool {
+        self.fresh_results().is_some() || self.fresh_sem().is_some()
     }
 
     /// The results, when they are for the model as it is now.
     fn fresh_results(&self) -> Option<&Arc<Results>> {
         let r = self.results.as_ref()?;
         let m = self.results_model.as_ref()?;
-        (Self::structure(m) == Self::structure(&self.diagram.model)).then_some(r)
+        (!self.diagram.is_sem() && Self::structure(m) == Self::structure(&self.diagram.model))
+            .then_some(r)
     }
 
     fn fmt(&self) -> Fmt {
@@ -416,6 +493,7 @@ impl PlsView {
             Some(Hit::Construct(n)) => self.diagram.delete_construct(&n),
             Some(Hit::Path(a, b)) => self.diagram.remove_path(&a, &b),
             Some(Hit::Indicator(i)) => self.diagram.remove_indicator(&i),
+            Some(Hit::Covariance(a, b)) => self.diagram.remove_covariance(&a, &b),
             None => false,
         };
         if done {
@@ -442,6 +520,7 @@ impl PlsView {
             Some(Hit::Construct(n)) => self.diagram.construct(n).is_some(),
             Some(Hit::Path(a, b)) => self.diagram.has_path(a, b),
             Some(Hit::Indicator(i)) => self.diagram.construct_of(i).is_some(),
+            Some(Hit::Covariance(a, b)) => self.diagram.has_covariance(a, b),
             None => true,
         };
         if !keep {
@@ -567,6 +646,9 @@ impl PlsView {
 
     /// Take the typed settings; false (and a message) when one is wrong.
     fn read_settings(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.diagram.is_sem() {
+            return self.read_sem_settings(cx);
+        }
         let samples = self
             .samples_input
             .read(cx)
@@ -643,6 +725,57 @@ impl PlsView {
         true
     }
 
+    /// The CB-SEM settings typed in.
+    fn read_sem_settings(&mut self, cx: &mut Context<Self>) -> bool {
+        let samples = self
+            .sem_samples_input
+            .read(cx)
+            .value()
+            .trim()
+            .replace(['.', ','], "");
+        let seed = self.seed_input.read(cx).value().trim().to_owned();
+        let missing = self.missing_input.read(cx).value().trim().replace(',', ".");
+        let samples = match samples.parse::<usize>() {
+            Ok(n) if (10..=100_000).contains(&n) => n,
+            _ => {
+                self.say(
+                    t("Bootstrap samples must be a whole number from 10 to 100000"),
+                    true,
+                    cx,
+                );
+                return false;
+            }
+        };
+        let Ok(seed) = seed.parse::<u64>() else {
+            self.say(t("The seed must be a whole number"), true, cx);
+            return false;
+        };
+        let missing = if missing.is_empty() {
+            None
+        } else {
+            match missing.parse::<f64>() {
+                Ok(v) => Some(v),
+                Err(_) => {
+                    self.say(
+                        t("The missing value code must be a number, such as -99"),
+                        true,
+                        cx,
+                    );
+                    return false;
+                }
+            }
+        };
+        let group = self.sem_group_input.read(cx).value().trim().to_owned();
+        self.update_sem(cx, |o| {
+            let b = o.bootstrap.get_or_insert_with(Default::default);
+            b.samples = samples;
+            b.seed = seed;
+            o.missing_value = missing;
+            o.group = (!group.is_empty()).then_some(group);
+        });
+        true
+    }
+
     /// The IPMA target (`None`: no IPMA).
     fn set_ipma(&mut self, target: Option<String>, cx: &mut Context<Self>) {
         let scale = self.diagram.options().ipma.and_then(|i| i.scale);
@@ -706,6 +839,12 @@ impl PlsView {
                     moved: false,
                 });
             }
+            Some(Hit::Indicator(name)) if ev.modifiers.shift && self.diagram.is_sem() => {
+                self.drag = Some(CanvasDrag::Correlate {
+                    from: name.clone(),
+                    to: p,
+                });
+            }
             Some(Hit::Indicator(name)) => {
                 let center = self.diagram.construct_of(name).and_then(|c| {
                     let c = self.diagram.construct(c)?;
@@ -732,7 +871,7 @@ impl PlsView {
                     scroll: self.scroll,
                 });
             }
-            Some(Hit::Path(..)) => {}
+            Some(Hit::Path(..) | Hit::Covariance(..)) => {}
         }
         self.select(hit, window, cx);
     }
@@ -763,7 +902,7 @@ impl PlsView {
                 self.diagram.move_indicator(&name, at);
                 cx.notify();
             }
-            Some(CanvasDrag::Connect { to, .. }) => {
+            Some(CanvasDrag::Connect { to, .. } | CanvasDrag::Correlate { to, .. }) => {
                 *to = p;
                 cx.notify();
             }
@@ -801,7 +940,72 @@ impl PlsView {
                 }
                 cx.notify();
             }
+            CanvasDrag::Correlate { from, .. } => {
+                let p = self.to_diagram(ev.position);
+                if let Some(Hit::Indicator(to)) = self.diagram.hit(p)
+                    && to != from
+                {
+                    self.correlate(&from, &to, window, cx);
+                }
+                cx.notify();
+            }
             _ => cx.notify(),
+        }
+    }
+
+    /// CB-SEM: a two-headed arrow between two indicators' errors or two
+    /// constructs.
+    fn correlate(&mut self, a: &str, b: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match self.diagram.add_covariance(a, b) {
+            Ok(()) => {
+                self.select(
+                    Some(Hit::Covariance(a.to_owned(), b.to_owned())),
+                    window,
+                    cx,
+                );
+                self.changed(cx);
+            }
+            Err(e) => self.edit_error(e, cx),
+        }
+    }
+
+    /// Draw what a modification index suggests and estimate again.
+    fn apply_modification(
+        &mut self,
+        kind: ParamKind,
+        from: &str,
+        to: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let done = match kind {
+            ParamKind::Path => self.diagram.add_path(from, to),
+            _ => self.diagram.add_covariance(from, to),
+        };
+        match done {
+            Ok(()) => {
+                self.changed(cx);
+                self.run(false, window, cx);
+            }
+            Err(e) => self.edit_error(e, cx),
+        }
+    }
+
+    fn set_estimator(&mut self, e: Estimator, cx: &mut Context<Self>) {
+        if self.diagram.set_estimator(e) {
+            self.selection = None;
+            self.changed(cx);
+            self.request_fit(cx);
+        }
+    }
+
+    fn update_sem(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut SemOptions)) {
+        let mut o = self.diagram.sem_options();
+        let before = o.clone();
+        f(&mut o);
+        if o != before {
+            self.diagram.set_sem_options(o);
+            self.changed(cx);
         }
     }
 
@@ -861,6 +1065,10 @@ impl PlsView {
             }
         };
         self.cases = Some(loaded.data.rows());
+        if self.diagram.is_sem() {
+            self.run_sem(loaded, bootstrap, window, cx);
+            return;
+        }
         let mut model = self.diagram.model.clone();
         model.layout = None;
         let mut opts = self.diagram.options();
@@ -898,55 +1106,23 @@ impl PlsView {
             .map(|(c, n)| format!("{c} ({n})"))
             .collect();
         let csv = data_csv(&loaded.data);
-        let progress = Arc::new(Progress::new());
-        let (tx, rx) = futures::channel::oneshot::channel();
-        let worker = {
-            let progress = progress.clone();
-            let data = loaded.data;
-            let model = model.clone();
-            let opts = opts.clone();
-            std::thread::Builder::new()
-                .name("kantor-pls".into())
-                .spawn(move || {
-                    let r = kantor_pls::estimate_with(&data, &model, &opts, Some(&progress));
-                    let _ = tx.send(r);
-                })
-        };
-        if let Err(e) = worker {
-            self.say(format!("{e}"), true, cx);
+        let data = loaded.data;
+        let started = self.spawn(
+            move |progress| {
+                Outcome::Pls(Box::new(kantor_pls::estimate_with(
+                    &data,
+                    &model,
+                    &opts,
+                    Some(progress),
+                )))
+            },
+            bootstrap,
+            window,
+            cx,
+        );
+        if !started {
             return;
         }
-        let mut rx = rx;
-        let task = cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                match rx.try_recv() {
-                    Ok(None) => {
-                        if this.update(cx, |_, cx| cx.notify()).is_err() {
-                            return;
-                        }
-                    }
-                    Ok(Some(r)) => {
-                        let _ = this.update(cx, |this, cx| this.finished(r, cx));
-                        return;
-                    }
-                    Err(_) => {
-                        let _ = this.update(cx, |this, cx| {
-                            this.running = None;
-                            cx.notify();
-                        });
-                        return;
-                    }
-                }
-            }
-        });
-        self.running = Some(Running {
-            progress,
-            bootstrap,
-            _task: task,
-        });
         self.results_model = Some(self.diagram.model.clone());
         self.results_csv = Some(csv);
         let note = if text_note.is_empty() {
@@ -969,6 +1145,178 @@ impl PlsView {
             false,
             cx,
         );
+    }
+
+    /// Run `work` on another thread, polling it every 100 ms for the
+    /// progress bar; false (and a message) when the thread can't start.
+    fn spawn(
+        &mut self,
+        work: impl FnOnce(&Progress) -> Outcome + Send + 'static,
+        bootstrap: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let progress = Arc::new(Progress::new());
+        let (tx, rx) = futures::channel::oneshot::channel();
+        let worker = {
+            let progress = progress.clone();
+            std::thread::Builder::new()
+                .name("kantor-model".into())
+                .spawn(move || {
+                    let _ = tx.send(work(&progress));
+                })
+        };
+        if let Err(e) = worker {
+            self.say(format!("{e}"), true, cx);
+            return false;
+        }
+        let mut rx = rx;
+        let task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                match rx.try_recv() {
+                    Ok(None) => {
+                        if this.update(cx, |_, cx| cx.notify()).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(Some(Outcome::Pls(r))) => {
+                        let _ = this.update(cx, |this, cx| this.finished(*r, cx));
+                        return;
+                    }
+                    Ok(Some(Outcome::Sem(r))) => {
+                        let _ = this.update(cx, |this, cx| this.finished_sem(*r, cx));
+                        return;
+                    }
+                    Err(_) => {
+                        let _ = this.update(cx, |this, cx| {
+                            this.running = None;
+                            cx.notify();
+                        });
+                        return;
+                    }
+                }
+            }
+        });
+        self.running = Some(Running {
+            progress,
+            bootstrap,
+            _task: task,
+        });
+        true
+    }
+
+    /// CB-SEM: check the model and estimate it on another thread.
+    fn run_sem(
+        &mut self,
+        mut loaded: data::Loaded,
+        bootstrap: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut model = self.diagram.model.clone();
+        model.layout = None;
+        model.options = None;
+        let mut opts = self.diagram.sem_options();
+        if !bootstrap {
+            opts.bootstrap = None;
+        } else {
+            opts.bootstrap.get_or_insert_with(Default::default);
+        }
+        if let Some(g) = &opts.group {
+            loaded.code_group_column(g);
+        }
+        let comma = self.fmt().comma;
+        let findings = kantor_sem::check(&loaded.data, &model, &opts);
+        let errors: Vec<String> = findings
+            .iter()
+            .filter(|f| f.level == kantor_pls::Level::Error)
+            .map(|f| sem_labels::sem_message(f.check, &f.args, &f.message, comma))
+            .collect();
+        if !errors.is_empty() {
+            self.say(
+                tf("The model can't be estimated: {}", &[&errors.join("; ")]),
+                true,
+                cx,
+            );
+            return;
+        }
+        let csv = data_csv(&loaded.data);
+        let data = loaded.data;
+        let started = self.spawn(
+            move |progress| {
+                Outcome::Sem(Box::new(kantor_sem::estimate_with(
+                    &data,
+                    &model,
+                    &opts,
+                    Some(progress),
+                )))
+            },
+            bootstrap,
+            window,
+            cx,
+        );
+        if !started {
+            return;
+        }
+        self.results_model = Some(self.diagram.model.clone());
+        self.results_csv = Some(csv);
+        self.say(
+            if bootstrap {
+                t("Bootstrapping…")
+            } else {
+                t("Calculating…")
+            },
+            false,
+            cx,
+        );
+    }
+
+    fn finished_sem(&mut self, r: Result<SemResults, kantor_sem::Error>, cx: &mut Context<Self>) {
+        let boot = self.running.as_ref().is_some_and(|r| r.bootstrap);
+        self.running = None;
+        match r {
+            Ok(r) => {
+                let f = self.fmt();
+                let mut msg = if boot {
+                    tf(
+                        "Bootstrap done: {} samples, {} cases",
+                        &[
+                            &f.count(r.bootstrap.as_ref().map_or(0, |b| b.samples)),
+                            &f.count(r.n),
+                        ],
+                    )
+                } else {
+                    tf(
+                        "Calculated on {} cases in {} iterations",
+                        &[&r.n, &r.iterations],
+                    )
+                };
+                msg = format!(
+                    "{msg} · χ² {} (df {}), CFI {}, RMSEA {}",
+                    f.num(Some(r.fit.chi2)),
+                    r.fit.df,
+                    f.num(Some(r.fit.cfi)),
+                    f.num(Some(r.fit.rmsea))
+                );
+                if !r.warnings.is_empty() {
+                    msg = format!("{msg} · {}", t("see the warnings under Model fit"));
+                }
+                if self.sem_results.is_none() {
+                    self.request_fit(cx);
+                }
+                if !SemSection::available(&r).contains(&self.sem_section) {
+                    self.sem_section = SemSection::Estimates;
+                }
+                self.sem_results = Some(Arc::new(r));
+                self.show_results = true;
+                self.say(msg, false, cx);
+            }
+            Err(kantor_sem::Error::Cancelled) => self.say(t("Stopped"), false, cx),
+            Err(e) => self.say(tf("The estimation failed: {}", &[&e]), true, cx),
+        }
     }
 
     fn finished(&mut self, r: Result<Results, kantor_pls::Error>, cx: &mut Context<Self>) {
@@ -1050,15 +1398,25 @@ impl PlsView {
     /// Export the results as a `.docx` report (English or Indonesian) or a
     /// `.xlsx` workbook, written on another thread.
     fn export(&mut self, ext: &str, indonesian: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(r) = self.fresh_results().cloned() else {
+        type Job = Box<dyn FnOnce(&std::path::Path) -> anyhow::Result<()> + Send>;
+        let job: Job = if let Some(r) = self.fresh_sem().cloned() {
+            let Some(hooks) = cx.try_global::<SemHooks>() else {
+                self.say(t("Reports can't be written here"), true, cx);
+                return;
+            };
+            let write = hooks.write;
+            Box::new(move |p| write(&r, p, indonesian))
+        } else if let Some(r) = self.fresh_results().cloned() {
+            let Some(hooks) = cx.try_global::<PlsHooks>() else {
+                self.say(t("Reports can't be written here"), true, cx);
+                return;
+            };
+            let write = hooks.write;
+            Box::new(move |p| write(&r, p, indonesian))
+        } else {
             self.say(t("Calculate the model first"), true, cx);
             return;
         };
-        let Some(hooks) = cx.try_global::<PlsHooks>() else {
-            self.say(t("Reports can't be written here"), true, cx);
-            return;
-        };
-        let write = hooks.write;
         let dir = kantor_core::dirs::user_home_dir().unwrap_or_else(|| PathBuf::from("."));
         let stem = self.diagram.name().to_owned();
         let name = match (ext, indonesian) {
@@ -1079,7 +1437,7 @@ impl PlsView {
             let target = path.clone();
             let done = cx
                 .background_executor()
-                .spawn(async move { write(&r, &target, indonesian) })
+                .spawn(async move { job(&target) })
                 .await;
             let _ = this.update(cx, |this, cx| match done {
                 Ok(()) => this.say(tf("Saved {}", &[&path.display()]), false, cx),
@@ -1090,6 +1448,9 @@ impl PlsView {
     }
 
     fn section_tables(&self) -> Vec<ResultTable> {
+        if let Some(r) = self.fresh_sem() {
+            return sem_labels::tables(r, self.sem_section, &self.fmt());
+        }
         match self.fresh_results() {
             Some(r) => labels::tables(r, self.section, &self.fmt()),
             None => Vec::new(),
@@ -1102,6 +1463,15 @@ impl PlsView {
     }
 
     fn insert_tables(&mut self, cx: &mut Context<Self>) {
+        if let Some(r) = self.fresh_sem() {
+            let f = self.fmt();
+            let tables: Vec<ResultTable> = SemSection::available(r)
+                .iter()
+                .flat_map(|s| sem_labels::tables(r, *s, &f))
+                .collect();
+            cx.emit(PlsEvent::InsertTables(tables));
+            return;
+        }
         let Some(r) = self.fresh_results() else {
             self.say(t("Calculate the model first"), true, cx);
             return;
@@ -1117,11 +1487,18 @@ impl PlsView {
     /// Write the model, the data and the results' summary to a folder and
     /// hand them to Paparan AI with a prompt asking for the interpretation.
     fn explain(&mut self, cx: &mut Context<Self>) {
-        let Some(r) = self.fresh_results().cloned() else {
+        let summary_text = if let Some(r) = self.fresh_sem().cloned() {
+            let Some(summary) = cx.try_global::<SemHooks>().map(|h| h.summary) else {
+                return;
+            };
+            summary(&r)
+        } else if let Some(r) = self.fresh_results().cloned() {
+            let Some(summary) = cx.try_global::<PlsHooks>().map(|h| h.summary) else {
+                return;
+            };
+            summary(&r)
+        } else {
             self.say(t("Calculate the model first"), true, cx);
-            return;
-        };
-        let Some(summary) = cx.try_global::<PlsHooks>().map(|h| h.summary) else {
             return;
         };
         let dir = std::env::temp_dir().join(format!(
@@ -1136,7 +1513,7 @@ impl PlsView {
             let model = dir.join("model.json");
             std::fs::write(&model, self.diagram.to_json())?;
             let results = dir.join("results.json");
-            std::fs::write(&results, summary(&r))?;
+            std::fs::write(&results, &summary_text)?;
             let mut files = vec![model, results];
             if let Some(csv) = &self.results_csv {
                 let data = dir.join("data.csv");
@@ -1147,7 +1524,11 @@ impl PlsView {
         };
         match write() {
             Ok(files) => {
-                let prompt = if self.diagram.one_tailed() {
+                let prompt = if self.diagram.is_sem() {
+                    t(
+                        "Write the interpretation of these CB-SEM (AMOS-style) results for the results chapter of a thesis: normality and outliers, the measurement model (standardized loadings, construct reliability, AVE, discriminant validity), goodness of fit with the usual cut-offs (and any modification made), the structural model (standardized paths with C.R. and p, R²) and indirect effects. model.json is the model, data.csv its data and results.json the results; the pls tool with estimator cb_sem can estimate it again.",
+                    )
+                } else if self.diagram.one_tailed() {
                     t(
                         "Write the interpretation of these PLS-SEM results for the results chapter of a thesis: the measurement model (reliability, convergent and discriminant validity), the structural model (path coefficients with one-tailed p values, R², f², indirect effects) and model fit, with the usual thresholds. model.json is the model, data.csv its data and results.json the results; the pls tool can estimate it again.",
                     )
@@ -1464,7 +1845,8 @@ impl PlsView {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();
         let running = self.running.is_some();
-        let has_results = self.fresh_results().is_some();
+        let has_results = self.has_fresh();
+        let sem = self.diagram.is_sem();
         let v = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let view = view.clone();
             move |_: &ClickEvent, w: &mut Window, cx: &mut App| {
@@ -1492,7 +1874,11 @@ impl PlsView {
                     .primary()
                     .icon(Lucide::Play)
                     .label(t("Calculate"))
-                    .tooltip(t("Estimate the model (PLS algorithm)"))
+                    .tooltip(if sem {
+                        t("Estimate the model by maximum likelihood (as AMOS)")
+                    } else {
+                        t("Estimate the model (PLS algorithm)")
+                    })
                     .disabled(running)
                     .on_click(v(|this, w, cx| this.run(false, w, cx))),
             )
@@ -1501,7 +1887,11 @@ impl PlsView {
                     .small()
                     .icon(Lucide::Sigma)
                     .label(t("Bootstrap"))
-                    .tooltip(t("Estimate with bootstrap standard errors, t and p values"))
+                    .tooltip(if sem {
+                        t("Estimate with an ML bootstrap: bias-corrected intervals of every estimate and indirect effect")
+                    } else {
+                        t("Estimate with bootstrap standard errors, t and p values")
+                    })
                     .disabled(running)
                     .on_click(v(|this, w, cx| this.run(true, w, cx))),
             );
@@ -1546,6 +1936,33 @@ impl PlsView {
                             let _ = stop.update(cx, |this, cx| this.stop(cx));
                         }),
                 );
+        }
+        if sem && self.fresh_sem().is_some() {
+            let (a, b) = (view.clone(), view.clone());
+            bar = bar
+                .child(div().w(px(1.)).h(CONTROL_MD).bg(t_.border))
+                .child(seg_button(
+                    "sem-std",
+                    t("Standardized"),
+                    self.sem_std,
+                    move |_, cx| {
+                        let _ = a.update(cx, |this, cx| {
+                            this.sem_std = true;
+                            cx.notify();
+                        });
+                    },
+                ))
+                .child(seg_button(
+                    "sem-unstd",
+                    t("Unstandardized"),
+                    !self.sem_std,
+                    move |_, cx| {
+                        let _ = b.update(cx, |this, cx| {
+                            this.sem_std = false;
+                            cx.notify();
+                        });
+                    },
+                ));
         }
         bar.child(div().w(px(1.)).h(CONTROL_MD).bg(t_.border))
             .child(
@@ -1798,6 +2215,9 @@ impl PlsView {
         let at = |p: (f64, f64)| ((p.0 * z + sx) as f32, (p.1 * z + sy) as f32);
         let fresh = self.fresh_results();
         let shown = fresh.map(|r| labels::diagram_labels(r, &self.fmt()));
+        let sem_shown = self
+            .fresh_sem()
+            .map(|r| sem_labels::diagram_labels(r, &self.fmt(), self.sem_std));
         let mut prims = Vec::new();
         let mut texts: Vec<AnyElement> = Vec::new();
         let caption = FONT_CAPTION * zf;
@@ -1850,6 +2270,11 @@ impl PlsView {
                 });
             }
         }
+        // CB-SEM: error circles, disturbances and two-headed arrows, under
+        // the boxes and ellipses.
+        if d.is_sem() {
+            self.sem_scene(&boxes, sem_shown.as_ref(), t_, &mut prims, &mut texts);
+        }
         for (c, list) in &boxes {
             for (k, (name, r)) in list.iter().enumerate() {
                 let selected = self.selection == Some(Hit::Indicator(name.clone()));
@@ -1886,7 +2311,11 @@ impl PlsView {
                         .child(div().truncate().child(name.clone()))
                         .into_any_element(),
                 );
-                if let Some((text, low)) = shown.as_ref().and_then(|s| s.outer.get(name)) {
+                let label = shown
+                    .as_ref()
+                    .and_then(|s| s.outer.get(name))
+                    .or_else(|| sem_shown.as_ref().and_then(|s| s.loadings.get(name)));
+                if let Some((text, low)) = label {
                     let (x, y) = at(d.loading_point(c, k, r));
                     texts.push(chip(
                         x,
@@ -1928,9 +2357,16 @@ impl PlsView {
         for p in &d.model.paths {
             let (a, b) = d.path_line(&p.from, &p.to);
             let selected = self.selection == Some(Hit::Path(p.from.clone(), p.to.clone()));
+            let sem_label = sem_shown
+                .as_ref()
+                .and_then(|s| s.paths.get(&(p.from.clone(), p.to.clone())))
+                .map(|(text, sig)| (text.clone(), Some(*sig)));
             let label = shown
                 .as_ref()
-                .and_then(|s| s.paths.get(&(p.from.clone(), p.to.clone())));
+                .and_then(|s| s.paths.get(&(p.from.clone(), p.to.clone())))
+                .cloned()
+                .or(sem_label);
+            let label = label.as_ref();
             let not_sig = label.is_some_and(|(_, s)| *s == Some(false));
             let color = if selected {
                 t_.accent
@@ -1984,7 +2420,11 @@ impl PlsView {
                 )),
             });
             let (x, y) = at((center.0 - RX, center.1 - RY));
-            let r2 = shown.as_ref().and_then(|s| s.r2.get(&c.name)).cloned();
+            let r2 = shown
+                .as_ref()
+                .and_then(|s| s.r2.get(&c.name))
+                .or_else(|| sem_shown.as_ref().and_then(|s| s.r2.get(&c.name)))
+                .cloned();
             texts.push(
                 v_flex()
                     .absolute()
@@ -2023,6 +2463,21 @@ impl PlsView {
                 });
             }
         }
+        if let Some(CanvasDrag::Correlate { from, to }) = &self.drag
+            && let Some(start) = boxes.iter().find_map(|(c, list)| {
+                list.iter()
+                    .find(|(n, _)| n == from)
+                    .map(|(n, r)| d.error_circle(c, n, r))
+            })
+        {
+            prims.push(Prim::Line {
+                a: at(start),
+                b: at(*to),
+                width: 1.5,
+                color: t_.accent,
+                dashed: true,
+            });
+        }
         if let Some(CanvasDrag::Connect { from, to }) = &self.drag {
             let a = diagram::ellipse_point(d.position(from), *to);
             prims.push(Prim::Line {
@@ -2034,6 +2489,143 @@ impl PlsView {
             });
         }
         (prims, texts)
+    }
+
+    /// CB-SEM's extra shapes: each indicator's error circle (e1…) with its
+    /// arrow, the endogenous constructs' disturbances (d1…) and the
+    /// two-headed arrows with their covariances or correlations.
+    fn sem_scene(
+        &self,
+        boxes: &[(&kantor_pls::Construct, Vec<(String, diagram::Rect)>)],
+        shown: Option<&sem_labels::SemDiagramLabels>,
+        t_: &kantor_ui::Tokens,
+        prims: &mut Vec<Prim>,
+        texts: &mut Vec<AnyElement>,
+    ) {
+        let d = &self.diagram;
+        let (sx, sy) = self.scroll;
+        let z = self.zoom;
+        let zf = z as f32;
+        let at = |p: (f64, f64)| ((p.0 * z + sx) as f32, (p.1 * z + sy) as f32);
+        let ring = |c: (f64, f64)| -> Vec<(f32, f32)> {
+            (0..32)
+                .map(|i| {
+                    let a = f64::from(i) / 32.0 * std::f64::consts::TAU;
+                    at((c.0 + ER * a.cos(), c.1 + ER * a.sin()))
+                })
+                .collect()
+        };
+        let toward = |from: (f64, f64), to: (f64, f64), r: f64| {
+            let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+            let l = dx.hypot(dy).max(1e-9);
+            (from.0 + dx / l * r, from.1 + dy / l * r)
+        };
+        let arrow = |prims: &mut Vec<Prim>, a: (f64, f64), b: (f64, f64), color: Hsla| {
+            prims.push(Prim::Line {
+                a: at(a),
+                b: at(b),
+                width: 1.0,
+                color,
+                dashed: false,
+            });
+            let [l, r] = diagram::arrow_head(a, b, 6.0);
+            prims.push(Prim::Polygon {
+                points: vec![at(b), at(l), at(r)],
+                fill: Some(color),
+                stroke: None,
+            });
+        };
+        let mut circles: Vec<((f64, f64), String)> = Vec::new();
+        let errors = d.error_labels();
+        for (c, list) in boxes {
+            for (name, r) in list {
+                let e = d.error_circle(c, name, r);
+                arrow(prims, toward(e, r.center(), ER), r.edge_point(e), t_.fg_dim);
+                circles.push((e, errors.get(name).cloned().unwrap_or_default()));
+            }
+        }
+        let disturbances = d.disturbance_labels();
+        for c in &d.model.constructs {
+            if let Some(dc) = d.disturbance_circle(&c.name) {
+                let center = d.position(&c.name);
+                arrow(
+                    prims,
+                    toward(dc, center, ER),
+                    diagram::ellipse_point(center, dc),
+                    t_.fg_dim,
+                );
+                circles.push((dc, disturbances.get(&c.name).cloned().unwrap_or_default()));
+            }
+        }
+        // Two-headed arrows.
+        for cv in d.covariance_curves() {
+            let selected = matches!(&self.selection, Some(Hit::Covariance(a, b)) if cv.joins(a, b));
+            let color = if selected { t_.accent } else { t_.fg_muted };
+            prims.push(Prim::Polyline {
+                points: cv.points.iter().map(|p| at(*p)).collect(),
+                width: if selected { 2.0 } else { 1.2 },
+                color,
+                dashed: false,
+            });
+            let n = cv.points.len();
+            for (tip, from) in [
+                (cv.points[0], cv.points[1]),
+                (cv.points[n - 1], cv.points[n - 2]),
+            ] {
+                let [l, r] = diagram::arrow_head(from, tip, 7.0);
+                prims.push(Prim::Polygon {
+                    points: vec![at(tip), at(l), at(r)],
+                    fill: Some(color),
+                    stroke: None,
+                });
+            }
+            if let Some(text) = shown.and_then(|s| s.covariance(&cv.a, &cv.b)) {
+                let (x, y) = at(cv.middle());
+                texts.push(
+                    div()
+                        .absolute()
+                        .left(px(x - 50. * zf))
+                        .top(px(y - 9. * zf))
+                        .w(px(100. * zf))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .px(SPACE_2 * zf)
+                                .rounded(RADIUS_SM)
+                                .bg(t_.bg)
+                                .text_size(FONT_CAPTION * zf)
+                                .text_color(t_.fg)
+                                .child(text.to_owned()),
+                        )
+                        .into_any_element(),
+                );
+            }
+        }
+        for (center, label) in circles {
+            prims.push(Prim::Polygon {
+                points: ring(center),
+                fill: Some(t_.surface),
+                stroke: Some((t_.fg_dim, 1.0)),
+            });
+            let (x, y) = at(center);
+            let r = ER as f32 * zf;
+            texts.push(
+                div()
+                    .absolute()
+                    .left(px(x - r))
+                    .top(px(y - r))
+                    .w(px(2.0 * r))
+                    .h(px(2.0 * r))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(FONT_CAPTION * zf * 0.9)
+                    .text_color(t_.fg_muted)
+                    .child(label)
+                    .into_any_element(),
+            );
+        }
     }
 
     fn render_canvas(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2115,6 +2707,27 @@ impl PlsView {
                                     if let Ok(path) = p.build() {
                                         window.paint_path(path, *c);
                                     }
+                                }
+                            }
+                            Prim::Polyline {
+                                points,
+                                width,
+                                color,
+                                dashed,
+                            } => {
+                                let mut p = PathBuilder::stroke(px(*width));
+                                if *dashed {
+                                    p = p.dash_array(&[px(5.), px(4.)]);
+                                }
+                                for (k, q) in points.iter().enumerate() {
+                                    if k == 0 {
+                                        p.move_to(pt(*q));
+                                    } else {
+                                        p.line_to(pt(*q));
+                                    }
+                                }
+                                if let Ok(path) = p.build() {
+                                    window.paint_path(path, *color);
                                 }
                             }
                             Prim::Rect {
@@ -2282,7 +2895,55 @@ impl PlsView {
             .border_color(t_.border)
             .overflow_y_scroll();
         // The selection.
+        let sem = self.diagram.is_sem();
         match &self.selection {
+            Some(Hit::Covariance(a, b)) => {
+                side = self.render_side_covariance(side, a, b, cx);
+            }
+            Some(Hit::Construct(name)) if sem => {
+                side = self.render_side_sem_construct(side, name, cx);
+            }
+            Some(Hit::Indicator(i)) if sem => {
+                side = self.render_side_sem_indicator(side, i, cx);
+            }
+            Some(Hit::Path(a, b)) if sem => {
+                let del = view.clone();
+                side = side
+                    .child(kantor_ui::components::section_label(t("Path"), cx))
+                    .child(div().text_size(FONT_BODY).child(format!("{a} → {b}")))
+                    .child(
+                        Button::new("pls-del-path")
+                            .xsmall()
+                            .ghost()
+                            .icon(Lucide::Trash)
+                            .label(t("Delete path"))
+                            .on_click(move |_, _, cx| {
+                                let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                            }),
+                    );
+            }
+            None if sem => {
+                let tips = [
+                    t("Shift+drag from one construct to another to draw a path"),
+                    t("Shift+drag from one indicator to another to correlate their errors"),
+                    t(
+                        "Exogenous constructs covary (the curved two-headed arrows); turn that off under Settings to draw only the ones you want",
+                    ),
+                    t(
+                        "After Calculate, the Modification indices tab can draw a correlated error with one click",
+                    ),
+                    t("Ctrl+wheel or pinch zooms; drag the background to pan"),
+                ];
+                side = side.child(kantor_ui::components::section_label(t("Diagram"), cx));
+                for tip in tips {
+                    side = side.child(
+                        div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(t_.fg_dim)
+                            .child(tip),
+                    );
+                }
+            }
             Some(Hit::Construct(name))
                 if self
                     .diagram
@@ -2542,6 +3203,35 @@ impl PlsView {
                     );
             }
         }
+        // The method: PLS-SEM or CB-SEM.
+        let (to_pls, to_sem) = (view.clone(), view.clone());
+        side = side
+            .child(kantor_ui::components::section_label(t("Method"), cx))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(seg_button(
+                        "pls-method-pls",
+                        t("PLS-SEM"),
+                        !sem,
+                        move |_, cx| {
+                            let _ = to_pls
+                                .update(cx, |this, cx| this.set_estimator(Estimator::Pls, cx));
+                        },
+                    ))
+                    .child(seg_button(
+                        "pls-method-sem",
+                        t("CB-SEM (AMOS)"),
+                        sem,
+                        move |_, cx| {
+                            let _ = to_sem
+                                .update(cx, |this, cx| this.set_estimator(Estimator::CbSem, cx));
+                        },
+                    )),
+            );
+        if sem {
+            return self.render_sem_settings(side, cx);
+        }
         // The settings.
         let o = self.diagram.options();
         let boot = o.bootstrap.clone().unwrap_or_default();
@@ -2703,6 +3393,369 @@ impl PlsView {
                         "A column of the data such as gender: numbers or text. Runs MICOM, the permutation test and PLS-MGA (1,000 each).",
                     )),
             )
+    }
+
+    /// CB-SEM settings.
+    fn render_sem_settings(&self, side: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let o = self.diagram.sem_options();
+        let boot = o.bootstrap.clone().unwrap_or_default();
+        let opt = |id: &'static str, label: &str, on: bool, f: fn(&mut SemOptions)| -> Button {
+            let v = view.clone();
+            seg_button(id, label, on, move |_, cx| {
+                let _ = v.update(cx, |this, cx| this.update_sem(cx, f));
+            })
+        };
+        let row = |label: &str| {
+            div()
+                .text_size(FONT_SMALL)
+                .text_color(t_.fg_muted)
+                .child(label.to_owned())
+        };
+        let note = |text: &str| {
+            div()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_dim)
+                .child(text.to_owned())
+        };
+        side.child(kantor_ui::components::section_label(t("Settings"), cx))
+            .child(row(t("Estimator")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .flex_wrap()
+                    .child(opt(
+                        "sem-wishart",
+                        t("ML (N − 1, as AMOS)"),
+                        o.likelihood == Likelihood::Wishart,
+                        |o| o.likelihood = Likelihood::Wishart,
+                    ))
+                    .child(opt(
+                        "sem-normal",
+                        t("ML (N, as lavaan)"),
+                        o.likelihood == Likelihood::Normal,
+                        |o| o.likelihood = Likelihood::Normal,
+                    )),
+            )
+            .child(row(t("Construct scale")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .flex_wrap()
+                    .child(opt(
+                        "sem-marker",
+                        t("First loading = 1"),
+                        o.identification == Identification::Marker,
+                        |o| o.identification = Identification::Marker,
+                    ))
+                    .child(opt(
+                        "sem-unitvar",
+                        t("Variance = 1"),
+                        o.identification == Identification::UnitVariance,
+                        |o| o.identification = Identification::UnitVariance,
+                    )),
+            )
+            .child(row(t("Exogenous constructs covary")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(opt("sem-exo-on", t("Yes"), o.exogenous_covariances, |o| {
+                        o.exogenous_covariances = true;
+                    }))
+                    .child(opt("sem-exo-off", t("No"), !o.exogenous_covariances, |o| {
+                        o.exogenous_covariances = false;
+                    })),
+            )
+            .child(row(t("Robust statistics (Satorra–Bentler)")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(opt("sem-robust-off", t("Off"), !o.robust, |o| o.robust = false))
+                    .child(opt("sem-robust-on", t("On"), o.robust, |o| o.robust = true)),
+            )
+            .child(note(t(
+                "For non-normal data (see the Normality tab): scaled chi-square and robust standard errors.",
+            )))
+            .child(row(t("Bootstrap samples")))
+            .child(Input::new(&self.sem_samples_input).small())
+            .child(row(t("Seed")))
+            .child(Input::new(&self.seed_input).small())
+            .child(row(t("Bollen–Stine bootstrap p")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(opt("sem-bs-off", t("Off"), !boot.bollen_stine, |o| {
+                        o.bootstrap.get_or_insert_with(Default::default).bollen_stine = false;
+                    }))
+                    .child(opt("sem-bs-on", t("On"), boot.bollen_stine, |o| {
+                        o.bootstrap.get_or_insert_with(Default::default).bollen_stine = true;
+                    })),
+            )
+            .child(row(t("Missing values")))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(opt(
+                        "sem-m-list",
+                        t("Delete rows"),
+                        o.missing == Missing::Listwise,
+                        |o| o.missing = Missing::Listwise,
+                    ))
+                    .child(opt(
+                        "sem-m-mean",
+                        t("Mean replacement"),
+                        o.missing == Missing::Mean,
+                        |o| o.missing = Missing::Mean,
+                    )),
+            )
+            .child(row(t("Missing value code (optional, e.g. -99)")))
+            .child(Input::new(&self.missing_input).small())
+            .child(row(t("Multigroup: group column (optional)")))
+            .child(Input::new(&self.sem_group_input).small())
+            .child(note(t(
+                "A column such as gender: configural, metric and structural invariance are compared.",
+            )))
+    }
+
+    /// CB-SEM: the selected construct.
+    fn render_side_sem_construct(
+        &self,
+        side: Stateful<Div>,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let Some(c) = self.diagram.construct(name) else {
+            return side;
+        };
+        let endo = self.diagram.is_endogenous(name);
+        let mut side = side
+            .child(kantor_ui::components::section_label(t("Construct"), cx))
+            .child(Input::new(&self.rename_input).small())
+            .child(
+                div()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t_.fg_dim)
+                    .child(if endo {
+                        t("Endogenous: its disturbance is the circle beside it")
+                    } else {
+                        t("Exogenous: its variance is estimated")
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(tf("{} indicators", &[&c.indicators.len()])),
+            );
+        // Covariances it can have beyond the automatic ones.
+        let auto = !endo && self.diagram.sem_options().exogenous_covariances;
+        if !auto {
+            let partners: Vec<String> = self
+                .diagram
+                .model
+                .constructs
+                .iter()
+                .filter(|o| {
+                    o.name != name
+                        && self.diagram.is_endogenous(&o.name) == endo
+                        && !self.diagram.has_covariance(name, &o.name)
+                })
+                .map(|o| o.name.clone())
+                .collect();
+            if !partners.is_empty() {
+                side = side.child(div().text_size(FONT_SMALL).text_color(t_.fg_muted).child(
+                    if endo {
+                        t("Correlate its disturbance with")
+                    } else {
+                        t("Covariance with")
+                    },
+                ));
+                let mut list = h_flex().gap(SPACE_1).flex_wrap();
+                for (k, o) in partners.into_iter().enumerate() {
+                    let v = view.clone();
+                    let (a, b) = (name.to_owned(), o.clone());
+                    list = list.child(
+                        Button::new(("sem-cov-construct", k))
+                            .xsmall()
+                            .ghost()
+                            .label(o)
+                            .on_click(move |_, w, cx| {
+                                let _ = v.update(cx, |this, cx| this.correlate(&a, &b, w, cx));
+                            }),
+                    );
+                }
+                side = side.child(list);
+            }
+        }
+        let (add, del) = (view.clone(), view.clone());
+        let n = name.to_owned();
+        side.child(
+            Button::new("pls-add-checked")
+                .xsmall()
+                .ghost()
+                .icon(Lucide::Plus)
+                .label(t("Add the checked indicators"))
+                .disabled(self.checked.is_empty())
+                .on_click(move |_, _, cx| {
+                    let _ = add.update(cx, |this, cx| this.add_checked_to(&n, cx));
+                }),
+        )
+        .child(
+            Button::new("pls-del-construct")
+                .xsmall()
+                .ghost()
+                .icon(Lucide::Trash)
+                .label(t("Delete construct"))
+                .on_click(move |_, _, cx| {
+                    let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                }),
+        )
+    }
+
+    /// CB-SEM: the selected indicator and the errors it can correlate with.
+    fn render_side_sem_indicator(
+        &self,
+        side: Stateful<Div>,
+        indicator: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let owner = self
+            .diagram
+            .construct_of(indicator)
+            .unwrap_or_default()
+            .to_owned();
+        let errors = self.diagram.error_labels();
+        let label = |i: &str| errors.get(i).cloned().unwrap_or_default();
+        let del = view.clone();
+        let mut side = side
+            .child(kantor_ui::components::section_label(t("Indicator"), cx))
+            .child(
+                div()
+                    .text_size(FONT_BODY)
+                    .child(format!("{indicator} · {owner} · {}", label(indicator))),
+            )
+            .child(
+                Button::new("pls-del-ind")
+                    .xsmall()
+                    .ghost()
+                    .icon(Lucide::X)
+                    .label(t("Remove from the construct"))
+                    .on_click(move |_, _, cx| {
+                        let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                    }),
+            );
+        let partners: Vec<String> = self
+            .diagram
+            .construct(&owner)
+            .map(|c| {
+                c.indicators
+                    .iter()
+                    .filter(|i| *i != indicator && !self.diagram.has_covariance(indicator, i))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !partners.is_empty() {
+            side = side.child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(tf("Correlate the error {} with", &[&label(indicator)])),
+            );
+            let mut list = h_flex().gap(SPACE_1).flex_wrap();
+            for (k, o) in partners.into_iter().enumerate() {
+                let v = view.clone();
+                let (a, b) = (indicator.to_owned(), o.clone());
+                list = list.child(
+                    Button::new(("sem-cov-ind", k))
+                        .xsmall()
+                        .ghost()
+                        .label(format!("{} ({o})", label(&o)))
+                        .on_click(move |_, w, cx| {
+                            let _ = v.update(cx, |this, cx| this.correlate(&a, &b, w, cx));
+                        }),
+                );
+            }
+            side =
+                side.child(list)
+                    .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(
+                    t("Shift+drag to another construct's indicator to correlate across constructs"),
+                ));
+        }
+        side
+    }
+
+    /// CB-SEM: a selected two-headed arrow.
+    fn render_side_covariance(
+        &self,
+        side: Stateful<Div>,
+        a: &str,
+        b: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let errors = self.diagram.error_labels();
+        let name = |n: &str| match errors.get(n) {
+            Some(e) => format!("{e} ({n})"),
+            None => n.to_owned(),
+        };
+        let explicit = self.diagram.has_covariance(a, b);
+        let mut side = side
+            .child(kantor_ui::components::section_label(t("Covariance"), cx))
+            .child(
+                div()
+                    .text_size(FONT_BODY)
+                    .child(format!("{} ↔ {}", name(a), name(b))),
+            );
+        if let Some(r) = self.fresh_sem()
+            && let Some(e) = r.estimates.iter().find(|e| {
+                e.kind.is_covariance() && ((e.from == a && e.to == b) || (e.from == b && e.to == a))
+            })
+        {
+            let f = self.fmt();
+            side = side.child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(tf(
+                        "Covariance {}, correlation {}, p {}",
+                        &[
+                            &f.num(Some(e.estimate)),
+                            &f.num(Some(e.std)),
+                            &f.num(Some(e.p)),
+                        ],
+                    )),
+            );
+        }
+        if explicit {
+            let del = view.clone();
+            side = side.child(
+                Button::new("sem-del-cov")
+                    .xsmall()
+                    .ghost()
+                    .icon(Lucide::Trash)
+                    .label(t("Delete the two-headed arrow"))
+                    .on_click(move |_, _, cx| {
+                        let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+                    }),
+            );
+        } else {
+            side = side.child(
+                div()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t_.fg_dim)
+                    .child(t(
+                        "Exogenous constructs covary automatically; turn that off under Settings to choose them one by one",
+                    )),
+            );
+        }
+        side
     }
 
     /// The IPMA target buttons: off, or one of the endogenous constructs.
@@ -2934,14 +3987,54 @@ impl PlsView {
     fn render_results(&self, cx: &mut Context<Self>) -> Option<Div> {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();
-        let stale = self.results.is_some() && self.fresh_results().is_none();
-        self.results.as_ref()?;
+        let sem = self.diagram.is_sem();
+        let any = if sem {
+            self.sem_results.is_some()
+        } else {
+            self.results.is_some()
+        };
+        if !any {
+            return None;
+        }
+        let stale = !self.has_fresh();
         let hide = view.clone();
         let insert = view.clone();
-        let mut tabs = h_flex().gap(SPACE_2);
-        let sections = self
-            .fresh_results()
-            .map_or_else(|| Section::ALL.to_vec(), |r| Section::available(r.as_ref()));
+        let mut tabs = h_flex().gap(SPACE_2).flex_wrap();
+        let sections = if sem {
+            Vec::new()
+        } else {
+            self.fresh_results()
+                .map_or_else(|| Section::ALL.to_vec(), |r| Section::available(r.as_ref()))
+        };
+        if sem {
+            let sem_sections = self.fresh_sem().map_or_else(
+                || {
+                    vec![
+                        SemSection::Estimates,
+                        SemSection::Fit,
+                        SemSection::Validity,
+                        SemSection::Normality,
+                        SemSection::Modification,
+                    ]
+                },
+                |r| SemSection::available(r.as_ref()),
+            );
+            for (i, s) in sem_sections.into_iter().enumerate() {
+                let v = view.clone();
+                tabs = tabs.child(seg_button(
+                    ("sem-sec", i),
+                    s.label(),
+                    s == self.sem_section && self.show_results,
+                    move |_, cx| {
+                        let _ = v.update(cx, |this, cx| {
+                            this.sem_section = s;
+                            this.show_results = true;
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+        }
         for (i, s) in sections.into_iter().enumerate() {
             let v = view.clone();
             tabs = tabs.child(seg_button(
@@ -3031,6 +4124,12 @@ impl PlsView {
                     body = body.child(row);
                 }
             }
+            if let Some(r) = self
+                .fresh_sem()
+                .filter(|_| self.sem_section == SemSection::Modification)
+            {
+                body = body.child(self.render_modification(r, cx));
+            }
             for (k, table) in self.section_tables().into_iter().enumerate() {
                 body = body.child(self.render_table(k, table, cx));
             }
@@ -3066,11 +4165,122 @@ impl PlsView {
         )
     }
 
+    /// The modification indices worth acting on, each with a button that
+    /// draws it (a correlated error, a covariance or a path) and
+    /// estimates again; the full tables follow.
+    fn render_modification(&self, r: &Arc<SemResults>, cx: &mut Context<Self>) -> Div {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let f = self.fmt();
+        let mut list = v_flex()
+            .gap(SPACE_1)
+            .border_1()
+            .border_color(t_.border)
+            .rounded(RADIUS_SM)
+            .bg(t_.surface)
+            .p(SPACE_2);
+        let mut shown = 0usize;
+        for m in &r.modification {
+            let drawable = matches!(
+                m.kind,
+                ParamKind::ErrorCovariance
+                    | ParamKind::Covariance
+                    | ParamKind::DisturbanceCovariance
+                    | ParamKind::Path
+            );
+            if !drawable || shown >= 12 {
+                continue;
+            }
+            shown += 1;
+            let mut label = sem_labels::parameter_label(r, m.kind, &m.from, &m.to);
+            if m.kind == ParamKind::ErrorCovariance {
+                label = format!("{label}  ({} ↔ {})", m.from, m.to);
+            }
+            let v = view.clone();
+            let (kind, from, to) = (m.kind, m.from.clone(), m.to.clone());
+            let what = if m.kind == ParamKind::Path {
+                t("Draw the path")
+            } else {
+                t("Correlate")
+            };
+            list = list.child(
+                h_flex()
+                    .gap(SPACE_3)
+                    .px(SPACE_2)
+                    .child(
+                        div()
+                            .w(px(260.))
+                            .truncate()
+                            .text_size(FONT_SMALL)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .w(px(110.))
+                            .text_size(FONT_SMALL)
+                            .text_color(t_.fg_muted)
+                            .child(tf("M.I. {}", &[&f.num(Some(m.mi))])),
+                    )
+                    .child(
+                        div()
+                            .w(px(130.))
+                            .text_size(FONT_SMALL)
+                            .text_color(t_.fg_muted)
+                            .child(tf("Par Change {}", &[&f.num(Some(m.epc))])),
+                    )
+                    .child(
+                        Button::new(("sem-mi-apply", shown))
+                            .xsmall()
+                            .ghost()
+                            .icon(Lucide::Plus)
+                            .label(what)
+                            .tooltip(t("Add it to the diagram and calculate again"))
+                            .on_click(move |_, w, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    this.apply_modification(kind, &from, &to, w, cx)
+                                });
+                            }),
+                    ),
+            );
+        }
+        if shown == 0 {
+            list = list.child(
+                div()
+                    .px(SPACE_2)
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(t(
+                        "No modification index reaches the threshold: nothing to add",
+                    )),
+            );
+        }
+        v_flex()
+            .gap(SPACE_2)
+            .child(
+                div()
+                    .text_size(FONT_BODY)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t("Suggested changes")),
+            )
+            .child(list)
+    }
+
     fn render_table(&self, k: usize, table: ResultTable, cx: &mut Context<Self>) -> Div {
         let t_ = tokens(cx);
         let view = cx.entity().downgrade();
         let n = table.columns.len();
-        let width = |j: usize| if j == 0 { px(150.) } else { px(96.) };
+        // The label column fits its longest text (paths of indirect
+        // effects, CB-SEM parameters), within limits.
+        let first = table
+            .rows
+            .iter()
+            .filter_map(|r| r.first())
+            .map(|c| c.text.chars().count())
+            .chain(table.columns.first().map(|c| c.chars().count()))
+            .max()
+            .unwrap_or(0);
+        let first_w = (first as f32 * 7.2 + 24.0).clamp(150.0, 380.0);
+        let width = |j: usize| if j == 0 { px(first_w) } else { px(96.) };
         // Number columns are right-aligned, text columns left.
         let numeric: Vec<bool> = (0..n)
             .map(|j| {

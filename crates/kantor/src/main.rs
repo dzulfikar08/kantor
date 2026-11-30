@@ -183,6 +183,11 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         std::process::exit(cli::pls::main(&args));
     }
+    if raw.first().map(String::as_str) == Some("sem") {
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        std::process::exit(cli::sem::main(&args));
+    }
     if raw.first().map(String::as_str) == Some("history") {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
         let args: Vec<_> = std::env::args_os().skip(2).collect();
@@ -241,6 +246,10 @@ fn main() {
         cx.set_global(sheets_ui::pls::PlsHooks {
             write: agent::pls::write_for_ui,
             summary: agent::pls::summary_text,
+        });
+        cx.set_global(sheets_ui::pls::SemHooks {
+            write: agent::sem::write_for_ui,
+            summary: agent::sem::summary_text,
         });
         cx.set_global(sheets_ui::stats::StatsHooks {
             write_docx: agent::stats::write_docx_for_ui,

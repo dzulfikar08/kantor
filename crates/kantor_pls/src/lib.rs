@@ -51,8 +51,9 @@ pub use mga::{
     GroupPath, GroupR2, MgaComparison, MgaGroup, MgaPath, MgaResults, Micom, MicomConstruct,
 };
 pub use model::{
-    Algorithm, Bootstrap, Construct, HigherOrder, IndicatorSide, Interaction, InteractionMethod,
-    Ipma, Layout, Measurement, Mga, Model, Options, Path, Predict, PredictApproach, SignChanges,
+    Algorithm, Bootstrap, Construct, Covariance, Estimator, HigherOrder, Identification,
+    IndicatorSide, Interaction, InteractionMethod, Ipma, Layout, Likelihood, Measurement, Mga,
+    Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemOptions, SignChanges,
     WeightMode, Weighting,
 };
 pub use predict::{PredictConstruct, PredictIndicator, PredictResults};

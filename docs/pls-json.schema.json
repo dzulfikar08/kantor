@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kantor.paparanai.id/schema/pls-model.json",
   "title": "Kantor PLS-SEM model",
-  "description": "A PLS-SEM path model for `kantor pls` and the MCP tool `pls_run` (docs/pls-json.md).",
+  "description": "A PLS-SEM or CB-SEM path model for `kantor pls`, `kantor sem` and the MCP tool `pls_run` (docs/pls-json.md).",
   "type": "object",
   "required": ["constructs", "paths"],
   "additionalProperties": false,
   "properties": {
     "constructs": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "items": {"$ref": "#/$defs/construct"}
     },
     "paths": {
@@ -31,6 +31,21 @@
       }
     },
     "options": {"$ref": "#/$defs/options"},
+    "estimator": {
+      "description": "Which estimator the model is drawn for in Kantor's editor: pls (default) or cb_sem (covariance-based SEM as AMOS, `kantor sem`). Each engine estimates any model it is given.",
+      "enum": ["pls", "cb_sem"]
+    },
+    "covariances": {
+      "description": "CB-SEM two-headed arrows: [a, b] pairs of two indicators (correlated errors) or two constructs (exogenous with exogenous when sem.exogenous_covariances is false, endogenous with endogenous: their disturbances). PLS ignores them.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2},
+          {"type": "object", "required": ["between"], "additionalProperties": false, "properties": {"between": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}}
+        ]
+      }
+    },
+    "sem": {"$ref": "#/$defs/sem"},
     "layout": {"$ref": "#/$defs/layout"}
   },
   "$defs": {
@@ -105,6 +120,33 @@
             "method": {"enum": ["two_stage", "product_indicator"], "default": "two_stage"}
           }
         }
+      }
+    },
+    "sem": {
+      "description": "CB-SEM settings (kantor_sem, docs/pls-json.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "likelihood": {"description": "wishart (default: S with N - 1, chi2 = (N - 1) F, as AMOS and LISREL) or normal (N, as lavaan and Mplus).", "enum": ["wishart", "normal"]},
+        "identification": {"description": "marker (default: each construct's first loading is 1) or unit_variance (exogenous constructs' variances are 1).", "enum": ["marker", "unit_variance"]},
+        "exogenous_covariances": {"description": "Exogenous constructs covary freely (default true).", "type": "boolean"},
+        "max_iterations": {"type": "integer", "minimum": 1},
+        "missing": {"enum": ["listwise", "mean"]},
+        "missing_value": {"type": "number"},
+        "mi_threshold": {"description": "List modification indices from this value (default 4, as AMOS).", "type": "number"},
+        "robust": {"description": "Satorra-Bentler scaled chi2 and robust standard errors.", "type": "boolean"},
+        "bootstrap": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "samples": {"type": "integer", "minimum": 0},
+            "seed": {"type": "integer", "minimum": 0},
+            "alpha": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "bollen_stine": {"type": "boolean"}
+          }
+        },
+        "group": {"description": "Multigroup: the grouping column (configural, metric and structural invariance).", "type": "string"},
+        "groups": {"type": "array", "items": {"type": "string"}}
       }
     },
     "options": {

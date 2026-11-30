@@ -9,7 +9,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use kantor_pls::{
-    Bootstrap, Construct, HigherOrder, InteractionMethod, Layout, Measurement, Model, Options, Path,
+    Bootstrap, Construct, Covariance, Estimator, HigherOrder, InteractionMethod, Layout,
+    Measurement, Model, Options, Path, SemOptions,
 };
 
 /// Where a construct's indicators are drawn (saved in the model's
@@ -46,6 +47,10 @@ pub const STAGGER_FROM: usize = 8;
 const STAGGER_STEP: f64 = 18.0;
 const STAGGER_OUT: f64 = IND_W + 56.0;
 const STAGGER_ROOM: f64 = 30.0;
+/// CB-SEM: the radius of an error (e1…) or disturbance (d1…) circle, and
+/// the gap between an error circle and its indicator's box.
+pub const ER: f64 = 11.0;
+const E_GAP: f64 = 16.0;
 
 /// A rectangle (top-left corner, size).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,6 +118,32 @@ pub enum Hit {
     Construct(String),
     Indicator(String),
     Path(String, String),
+    /// A CB-SEM two-headed arrow between two constructs or two
+    /// indicators' errors.
+    Covariance(String, String),
+}
+
+/// A CB-SEM two-headed arrow as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CovCurve {
+    pub a: String,
+    pub b: String,
+    /// In the model's `covariances` (else implied: exogenous constructs
+    /// covary).
+    pub explicit: bool,
+    /// The curve as a polyline, from `a`'s edge to `b`'s.
+    pub points: Vec<(f64, f64)>,
+}
+
+impl CovCurve {
+    pub fn joins(&self, x: &str, y: &str) -> bool {
+        (self.a == x && self.b == y) || (self.a == y && self.b == x)
+    }
+
+    /// The middle of the curve (for its label).
+    pub fn middle(&self) -> (f64, f64) {
+        self.points[self.points.len() / 2]
+    }
 }
 
 /// Why an edit was refused (the UI words them).
@@ -126,6 +157,10 @@ pub enum EditError {
     PathExists,
     /// The path would close a cycle (PLS models are recursive).
     Cycle,
+    /// A covariance needs two indicators or two constructs (exogenous
+    /// with exogenous, endogenous with endogenous).
+    BadCovariance,
+    CovarianceExists,
 }
 
 /// The model being edited, with its undo history.
@@ -383,7 +418,10 @@ impl Diagram {
 
     /// Whether `c`'s indicators are laid out in two staggered columns.
     fn staggered(&self, c: &Construct) -> bool {
-        c.indicators.len() >= STAGGER_FROM && matches!(self.side(&c.name), Side::Left | Side::Right)
+        // CB-SEM draws an error circle beside each box: one column.
+        !self.is_sem()
+            && c.indicators.len() >= STAGGER_FROM
+            && matches!(self.side(&c.name), Side::Left | Side::Right)
     }
 
     /// A construct's indicators and their boxes, in order: on its side, in
@@ -498,11 +536,32 @@ impl Diagram {
                 return Some(Hit::Construct(c.name.clone()));
             }
         }
+        let sem = self.is_sem();
         for c in &self.model.constructs {
             for (name, rect) in self.indicator_boxes(c) {
-                if rect.contains(p) {
+                let on_circle = sem && {
+                    let e = self.error_circle(c, &name, &rect);
+                    (p.0 - e.0).hypot(p.1 - e.1) <= ER + 2.0
+                };
+                if rect.contains(p) || on_circle {
                     return Some(Hit::Indicator(name));
                 }
+            }
+        }
+        if sem {
+            let mut best: Option<(f64, CovCurve)> = None;
+            for cv in self.covariance_curves() {
+                let d = cv
+                    .points
+                    .windows(2)
+                    .map(|w| segment_distance(p, w[0], w[1]))
+                    .fold(f64::INFINITY, f64::min);
+                if d <= 6.0 && best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+                    best = Some((d, cv));
+                }
+            }
+            if let Some((_, cv)) = best {
+                return Some(Hit::Covariance(cv.a, cv.b));
             }
         }
         let mut best: Option<(f64, &Path)> = None;
@@ -550,8 +609,39 @@ impl Diagram {
                 w: 2.0 * RX,
                 h: 2.0 * RY,
             });
-            for (_, r) in self.indicator_boxes(c) {
+            for (name, r) in self.indicator_boxes(c) {
+                if self.is_sem() {
+                    let e = self.error_circle(c, &name, &r);
+                    add(Rect {
+                        x: e.0 - ER,
+                        y: e.1 - ER,
+                        w: 2.0 * ER,
+                        h: 2.0 * ER,
+                    });
+                }
                 add(r);
+            }
+        }
+        if self.is_sem() {
+            for c in &self.model.constructs {
+                if let Some(d) = self.disturbance_circle(&c.name) {
+                    add(Rect {
+                        x: d.0 - ER,
+                        y: d.1 - ER,
+                        w: 2.0 * ER,
+                        h: 2.0 * ER,
+                    });
+                }
+            }
+            for cv in self.covariance_curves() {
+                for &(x, y) in &cv.points {
+                    add(Rect {
+                        x,
+                        y,
+                        w: 0.0,
+                        h: 0.0,
+                    });
+                }
             }
         }
         out
@@ -688,6 +778,9 @@ impl Diagram {
         }
         self.checkpoint();
         self.take_indicators(&[indicator.to_owned()]);
+        self.model
+            .covariances
+            .retain(|c| c.a != indicator && c.b != indicator);
         true
     }
 
@@ -735,6 +828,13 @@ impl Diagram {
             for d in &mut c.dimensions {
                 if d == old {
                     *d = new.to_owned();
+                }
+            }
+        }
+        for cov in &mut self.model.covariances {
+            for end in [&mut cov.a, &mut cov.b] {
+                if end == old {
+                    *end = new.to_owned();
                 }
             }
         }
@@ -793,6 +893,11 @@ impl Diagram {
         for c in &mut self.model.constructs {
             c.dimensions.retain(|d| d != name);
         }
+        self.model.covariances.retain(|cov| {
+            ![&cov.a, &cov.b]
+                .iter()
+                .any(|e| gone.contains(e) || indicators.contains(e))
+        });
         let l = self.layout_mut();
         for g in &gone {
             l.positions.remove(g);
@@ -1177,6 +1282,294 @@ impl Diagram {
     }
 }
 
+/// CB-SEM (docs/decisions/0015-cb-sem.md): the estimator, its settings,
+/// the two-headed arrows and the error and disturbance circles AMOS
+/// draws.
+impl Diagram {
+    pub fn estimator(&self) -> Estimator {
+        self.model.estimator
+    }
+
+    pub fn is_sem(&self) -> bool {
+        self.model.estimator == Estimator::CbSem
+    }
+
+    /// Switch between PLS-SEM and CB-SEM (an undo step).
+    pub fn set_estimator(&mut self, e: Estimator) -> bool {
+        if self.model.estimator == e {
+            return false;
+        }
+        self.checkpoint();
+        self.model.estimator = e;
+        if e == Estimator::CbSem && self.model.sem.is_none() {
+            self.model.sem = Some(SemOptions {
+                bootstrap: Some(Default::default()),
+                ..Default::default()
+            });
+        }
+        true
+    }
+
+    pub fn sem_options(&self) -> SemOptions {
+        self.model.sem.clone().unwrap_or_default()
+    }
+
+    /// Change the CB-SEM settings (not an undo step).
+    pub fn set_sem_options(&mut self, o: SemOptions) {
+        self.model.sem = Some(o);
+    }
+
+    /// Whether a construct has a path pointing at it.
+    pub fn is_endogenous(&self, name: &str) -> bool {
+        self.model.paths.iter().any(|p| p.to == name)
+    }
+
+    pub fn has_covariance(&self, a: &str, b: &str) -> bool {
+        self.model.covariances.iter().any(|c| c.joins(a, b))
+    }
+
+    /// A two-headed arrow between two indicators (a correlated error) or
+    /// two constructs (exogenous with exogenous, endogenous with
+    /// endogenous: their disturbances).
+    pub fn add_covariance(&mut self, a: &str, b: &str) -> Result<(), EditError> {
+        if a == b {
+            return Err(EditError::BadCovariance);
+        }
+        let constructs = self.construct(a).is_some() && self.construct(b).is_some();
+        let indicators = self.construct_of(a).is_some() && self.construct_of(b).is_some();
+        if !(indicators || (constructs && self.is_endogenous(a) == self.is_endogenous(b))) {
+            return Err(EditError::BadCovariance);
+        }
+        let implied =
+            constructs && !self.is_endogenous(a) && self.sem_options().exogenous_covariances;
+        if self.has_covariance(a, b) || implied {
+            return Err(EditError::CovarianceExists);
+        }
+        self.checkpoint();
+        self.model.covariances.push(Covariance::new(a, b));
+        Ok(())
+    }
+
+    pub fn remove_covariance(&mut self, a: &str, b: &str) -> bool {
+        if !self.has_covariance(a, b) {
+            return false;
+        }
+        self.checkpoint();
+        self.model.covariances.retain(|c| !c.joins(a, b));
+        true
+    }
+
+    /// e1, e2, … for the indicators in the model's order (as the
+    /// estimate names them).
+    pub fn error_labels(&self) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for c in &self.model.constructs {
+            for i in &c.indicators {
+                let n = out.len() + 1;
+                out.entry(i.clone()).or_insert_with(|| format!("e{n}"));
+            }
+        }
+        out
+    }
+
+    /// d1, d2, … for the endogenous constructs' disturbances.
+    pub fn disturbance_labels(&self) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for c in &self.model.constructs {
+            if self.is_endogenous(&c.name) {
+                let n = out.len() + 1;
+                out.insert(c.name.clone(), format!("d{n}"));
+            }
+        }
+        out
+    }
+
+    /// The side of its construct an indicator's box is on.
+    fn box_side(&self, c: &Construct, name: &str, rect: &Rect) -> Side {
+        if !self.indicator_moved(name) {
+            return self.side(&c.name);
+        }
+        let (cx, cy) = self.position(&c.name);
+        let (bx, by) = rect.center();
+        let (dx, dy) = (bx - cx, (by - cy) * RX / RY);
+        if dx.abs() >= dy.abs() {
+            if dx < 0.0 { Side::Left } else { Side::Right }
+        } else if dy < 0.0 {
+            Side::Top
+        } else {
+            Side::Bottom
+        }
+    }
+
+    /// The centre of an indicator's error circle: beyond its box, away
+    /// from the construct.
+    pub fn error_circle(&self, c: &Construct, name: &str, rect: &Rect) -> (f64, f64) {
+        let (cx, cy) = rect.center();
+        match self.box_side(c, name, rect) {
+            Side::Left => (rect.x - E_GAP - ER, cy),
+            Side::Right => (rect.x + rect.w + E_GAP + ER, cy),
+            Side::Top => (cx, rect.y - E_GAP - ER),
+            Side::Bottom => (cx, rect.y + rect.h + E_GAP + ER),
+        }
+    }
+
+    /// The centre of an endogenous construct's disturbance circle (above
+    /// it, or below when its indicators are above).
+    pub fn disturbance_circle(&self, name: &str) -> Option<(f64, f64)> {
+        let c = self.construct(name)?;
+        if !self.is_endogenous(name) || c.interaction.is_some() || c.is_higher_order() {
+            return None;
+        }
+        let (x, y) = self.position(name);
+        let dy = RY + 2.0 * ER + 6.0;
+        Some(if self.side(name) == Side::Top {
+            (x + RX * 0.55, y + dy)
+        } else {
+            (x + RX * 0.55, y - dy)
+        })
+    }
+
+    /// Where a covariance's end sits: `(centre, ellipse)`; a construct's
+    /// ellipse (exogenous) or disturbance circle (endogenous), or an
+    /// indicator's error circle.
+    fn cov_end(&self, name: &str) -> Option<((f64, f64), bool)> {
+        if self.construct(name).is_some() {
+            return Some(match self.disturbance_circle(name) {
+                Some(d) => (d, false),
+                None => (self.position(name), true),
+            });
+        }
+        let owner = self.construct_of(name)?;
+        let c = self.construct(owner)?;
+        let rect = self
+            .indicator_boxes(c)
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, r)| r)?;
+        Some((self.error_circle(c, name, &rect), false))
+    }
+
+    /// The direction a covariance between `a` and `b` should bulge
+    /// toward: away from their indicators (constructs) or from their
+    /// construct (errors of one construct); `None`: away from the
+    /// diagram's middle.
+    fn bulge_toward(&self, a: &str, b: &str) -> Option<(f64, f64)> {
+        let dir = |s: Side| match s {
+            Side::Left => (-1.0, 0.0),
+            Side::Right => (1.0, 0.0),
+            Side::Top => (0.0, -1.0),
+            Side::Bottom => (0.0, 1.0),
+        };
+        match (self.construct(a), self.construct(b)) {
+            (Some(_), Some(_)) => {
+                if self.is_endogenous(a) {
+                    return Some((0.0, -1.0));
+                }
+                let (sa, sb) = (self.side(a), self.side(b));
+                (sa == sb).then(|| {
+                    let d = dir(sa);
+                    (-d.0, -d.1)
+                })
+            }
+            _ => {
+                let (oa, ob) = (self.construct_of(a)?, self.construct_of(b)?);
+                if oa != ob {
+                    return None;
+                }
+                let c = self.construct(oa)?;
+                let rect = self
+                    .indicator_boxes(c)
+                    .into_iter()
+                    .find(|(n, _)| n == a)
+                    .map(|(_, r)| r)?;
+                Some(dir(self.box_side(c, a, &rect)))
+            }
+        }
+    }
+
+    /// The two-headed arrows: exogenous constructs' (when they covary
+    /// freely) and the model's `covariances`.
+    pub fn covariance_curves(&self) -> Vec<CovCurve> {
+        if !self.is_sem() {
+            return Vec::new();
+        }
+        let mut pairs: Vec<(String, String, bool)> = Vec::new();
+        if self.sem_options().exogenous_covariances {
+            let exo: Vec<&str> = self
+                .model
+                .constructs
+                .iter()
+                .filter(|c| {
+                    !self.is_endogenous(&c.name) && c.interaction.is_none() && !c.is_higher_order()
+                })
+                .map(|c| c.name.as_str())
+                .collect();
+            for (i, a) in exo.iter().enumerate() {
+                for b in &exo[i + 1..] {
+                    pairs.push(((*a).to_owned(), (*b).to_owned(), false));
+                }
+            }
+        }
+        for c in &self.model.covariances {
+            if !pairs.iter().any(|(a, b, _)| c.joins(a, b)) {
+                pairs.push((c.a.clone(), c.b.clone(), true));
+            }
+        }
+        let n = self.model.constructs.len().max(1) as f64;
+        let middle = self.model.constructs.iter().fold((0.0, 0.0), |m, c| {
+            let p = self.position(&c.name);
+            (m.0 + p.0 / n, m.1 + p.1 / n)
+        });
+        let mut out = Vec::new();
+        for (a, b, explicit) in pairs {
+            let (Some((pa, ea)), Some((pb, eb))) = (self.cov_end(&a), self.cov_end(&b)) else {
+                continue;
+            };
+            let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+            let len = dx.hypot(dy).max(1.0);
+            let normal = (-dy / len, dx / len);
+            let mid = ((pa.0 + pb.0) / 2.0, (pa.1 + pb.1) / 2.0);
+            let want = self
+                .bulge_toward(&a, &b)
+                .unwrap_or((mid.0 - middle.0, mid.1 - middle.1));
+            let sign = if normal.0 * want.0 + normal.1 * want.1 >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            };
+            let bulge = (0.22 * len).clamp(24.0, 140.0) * sign;
+            let ctrl = (mid.0 + normal.0 * bulge, mid.1 + normal.1 * bulge);
+            let edge = |center: (f64, f64), ellipse: bool| {
+                if ellipse {
+                    ellipse_point(center, ctrl)
+                } else {
+                    let (ux, uy) = (ctrl.0 - center.0, ctrl.1 - center.1);
+                    let l = ux.hypot(uy).max(1e-9);
+                    (center.0 + ux / l * ER, center.1 + uy / l * ER)
+                }
+            };
+            let (s, e) = (edge(pa, ea), edge(pb, eb));
+            let points = (0..=24)
+                .map(|k| {
+                    let t = f64::from(k) / 24.0;
+                    let u = 1.0 - t;
+                    (
+                        u * u * s.0 + 2.0 * u * t * ctrl.0 + t * t * e.0,
+                        u * u * s.1 + 2.0 * u * t * ctrl.1 + t * t * e.1,
+                    )
+                })
+                .collect();
+            out.push(CovCurve {
+                a,
+                b,
+                explicit,
+                points,
+            });
+        }
+        out
+    }
+}
+
 /// The point where the line from `center` toward `toward` leaves the
 /// ellipse (radii [`RX`], [`RY`]).
 pub fn ellipse_point(center: (f64, f64), toward: (f64, f64)) -> (f64, f64) {
@@ -1218,6 +1611,60 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| (*x).to_owned()).collect()
+    }
+
+    #[std::prelude::v1::test]
+    fn cb_sem_covariances_and_circles() {
+        let mut d = Diagram::new("Model 1", "Data", "A1:H101");
+        d.create_construct(&s(&["A1", "A2", "A3"]), None).unwrap();
+        d.create_construct(&s(&["B1", "B2", "B3"]), None).unwrap();
+        d.create_construct(&s(&["C1", "C2", "C3"]), None).unwrap();
+        d.add_path("A", "C").unwrap();
+        d.add_path("B", "C").unwrap();
+        assert!(d.covariance_curves().is_empty(), "PLS draws none");
+        assert!(d.set_estimator(Estimator::CbSem));
+        assert!(d.is_sem());
+        // Exogenous A and B covary on their own.
+        let curves = d.covariance_curves();
+        assert_eq!(curves.len(), 1);
+        assert!(curves[0].joins("B", "A") && !curves[0].explicit);
+        assert_eq!(d.add_covariance("A", "B"), Err(EditError::CovarianceExists));
+        assert_eq!(d.add_covariance("A", "C"), Err(EditError::BadCovariance));
+        d.add_covariance("A1", "A2").unwrap();
+        assert_eq!(d.covariance_curves().len(), 2);
+        assert_eq!(d.error_labels()["A2"], "e2");
+        assert_eq!(d.error_labels()["C1"], "e7");
+        assert_eq!(d.disturbance_labels()["C"], "d1");
+        assert!(d.disturbance_circle("C").is_some());
+        assert!(d.disturbance_circle("A").is_none());
+        // The curve can be hit, and an error circle selects its indicator.
+        let cv = d
+            .covariance_curves()
+            .into_iter()
+            .find(|c| c.explicit)
+            .unwrap();
+        assert_eq!(
+            d.hit(cv.middle()),
+            Some(Hit::Covariance("A1".into(), "A2".into()))
+        );
+        let a = d.construct("A").unwrap().clone();
+        let (name, rect) = d.indicator_boxes(&a).remove(0);
+        assert_eq!(
+            d.hit(d.error_circle(&a, &name, &rect)),
+            Some(Hit::Indicator(name))
+        );
+        // Renames and deletions carry the covariances along.
+        d.rename("A", "Alpha").unwrap();
+        assert!(d.covariance_curves().iter().any(|c| c.joins("Alpha", "B")));
+        assert!(d.remove_indicator("A1"));
+        assert!(!d.has_covariance("A1", "A2"));
+        d.add_covariance("B1", "B2").unwrap();
+        assert!(d.delete_construct("B"));
+        assert!(d.model.covariances.is_empty());
+        // The JSON round-trips with the CB-SEM fields.
+        let back = Diagram::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.model.estimator, Estimator::CbSem);
+        assert!(d.bounds().is_some());
     }
 
     fn three() -> Diagram {

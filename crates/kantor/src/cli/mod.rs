@@ -11,6 +11,7 @@ pub mod merge;
 pub mod pdf;
 pub mod pls;
 pub mod qual;
+pub mod sem;
 pub mod render_png;
 pub mod sheets;
 pub mod slides;

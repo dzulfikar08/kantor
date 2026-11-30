@@ -984,6 +984,10 @@ impl DocTools {
             }
         }
         a["overwrite"] = json!(true);
+        if crate::agent::sem::wants_cb_sem(&a, Some(&self.root)) {
+            let out = crate::agent::sem::run_tool(&a, Some(&self.root))?;
+            return Ok(ToolOutput::ok(serde_json::to_string(&out)?));
+        }
         if args.get("check").and_then(Value::as_bool) == Some(true) {
             let model = crate::agent::pls::model_from(&a["model"], Some(&self.root))?;
             let opts = crate::agent::pls::Settings::from_args(&a)?.options(&model)?;
@@ -1239,6 +1243,8 @@ impl Tools for DocTools {
                         "sheet": s("The data's sheet (default: the first)"),
                         "range": s("Cells to read, e.g. A1:K300 (default: the used area)"),
                         "algorithm": json!({"type": "string", "enum": ["pls", "plsc"]}),
+                        "estimator": json!({"type": "string", "enum": ["pls", "cb_sem"], "description": "cb_sem: covariance-based SEM as AMOS/LISREL (maximum likelihood; chi², GFI, RMSEA, CFI…, modification indices, normality); correlated errors in the model's `covariances` [[\"x7\", \"x8\"]]. Default: the model's `estimator`"}),
+                        "robust": b("cb_sem: Satorra-Bentler robust statistics"),
                         "bootstrap": i("Bootstrap subsamples: 5000 for final results, 0 for none"),
                         "seed": i("Bootstrap seed (default 1)"),
                         "missing": json!({"type": "string", "enum": ["listwise", "mean"]}),

@@ -46,6 +46,7 @@ kantor_sandbox.workspace = true
 kantor_pdf.workspace = true
 # `kantor pls` and the MCP tool `pls_run`: PLS-SEM.
 kantor_pls.workspace = true
+kantor_sem.workspace = true
 # `kantor stats` and the MCP tool `stats_run`: SPSS-style statistics.
 kantor_stats.workspace = true
 kantor_theme.workspace = true

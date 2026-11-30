@@ -45,8 +45,7 @@ fn mediation() -> Model {
             PathSpec::new("M", "Y"),
             PathSpec::new("X", "Y"),
         ],
-        options: None,
-        layout: None,
+        ..Default::default()
     }
 }
 

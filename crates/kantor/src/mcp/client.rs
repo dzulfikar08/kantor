@@ -467,6 +467,9 @@ impl Backend for AppClient {
             return crate::agent::history::mcp_tool(tool, &args);
         }
         if tool == "pls_run" {
+            if crate::agent::sem::wants_cb_sem(&args, None) {
+                return crate::agent::sem::run_tool(&args, None).map_err(|e| format!("{e:#}"));
+            }
             if args.get("check").and_then(Value::as_bool) == Some(true) {
                 return pls_check(&args);
             }

@@ -1,0 +1,30 @@
+[package]
+name = "kantor_sem"
+description = "Covariance-based structural equation modeling (CB-SEM, what AMOS and LISREL do): maximum likelihood CFA and structural models with fit indices, modification indices, validity, normality checks and bootstrap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["parallel"]
+# Bootstrap resamples on every core (rayon); without it they run one after
+# another with the same results (one random stream per resample).
+parallel = ["dep:rayon"]
+
+[dependencies]
+# The model JSON (shared with PLS-SEM), the data table and the progress
+# counter.
+kantor_pls.workspace = true
+# Chi-square, normal and incomplete gamma functions.
+kantor_stats.workspace = true
+rand_chacha = "0.9"
+rayon = { version = "1.12", optional = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json.workspace = true

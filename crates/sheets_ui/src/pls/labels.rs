@@ -355,7 +355,7 @@ impl Cell {
         }
     }
 
-    fn num(f: &Fmt, x: Option<f64>) -> Self {
+    pub(crate) fn num(f: &Fmt, x: Option<f64>) -> Self {
         Self {
             text: f.num(x),
             value: x.filter(|v| v.is_finite()),
@@ -363,13 +363,13 @@ impl Cell {
         }
     }
 
-    fn flagged(mut self, flag: bool) -> Self {
+    pub(crate) fn flagged(mut self, flag: bool) -> Self {
         self.flag = flag && self.value.is_some();
         self
     }
 
     /// Flag a text cell (a "No").
-    fn flagged_text(mut self, flag: bool) -> Self {
+    pub(crate) fn flagged_text(mut self, flag: bool) -> Self {
         self.flag = flag;
         self
     }
@@ -385,7 +385,7 @@ pub struct ResultTable {
 }
 
 impl ResultTable {
-    fn new(title: &str, columns: Vec<String>) -> Self {
+    pub(crate) fn new(title: &str, columns: Vec<String>) -> Self {
         Self {
             title: title.to_owned(),
             columns,
@@ -394,7 +394,7 @@ impl ResultTable {
         }
     }
 
-    fn note(mut self, note: &str) -> Self {
+    pub(crate) fn note(mut self, note: &str) -> Self {
         self.note = Some(note.to_owned());
         self
     }
