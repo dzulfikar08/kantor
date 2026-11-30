@@ -14,6 +14,7 @@ open questionnaire transcripts (docs/decisions/0016-qualitative-coding.md).
 
 usage: kantor qual new PROJECT.kqual [--name NAME] [--coder NAME]
        kantor qual import PROJECT.kqual FILE... [--speakers] [--survey] [--lang id|en]
+       kantor qual read PROJECT.kqual --transcript NAME [--lines 10-40] [--json]
        kantor qual code PROJECT.kqual --transcript NAME --text \"QUOTE\" --code CODE [--parent THEME]
        kantor qual code PROJECT.kqual --transcript NAME --region PAGE,X,Y,W,H --code CODE
        kantor qual search PROJECT.kqual --text \"WORDS\" [--whole-word] [--transcript NAME]
@@ -79,7 +80,7 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
             }
             "--name" | "--coder" | "--transcript" | "--text" | "--code" | "--parent" | "--by"
             | "--lang" | "--coders" | "--as" | "--description" | "--filter" | "--spread"
-            | "--region" | "--ids" | "--reason" => {
+            | "--region" | "--ids" | "--reason" | "--lines" => {
                 let s = value(&mut it, a)?;
                 v[&a[2..]] = json!(s);
             }
@@ -126,6 +127,7 @@ pub fn main(args: &[OsString]) -> i32 {
     let known = [
         "new",
         "import",
+        "read",
         "code",
         "search",
         "describe",
@@ -186,6 +188,14 @@ fn render(verb: &str, out: &Value, json_out: bool) -> String {
                             q["cite"].as_str().unwrap_or("")
                         )
                     })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "read" => out["lines"]
+            .as_array()
+            .map(|v| {
+                v.iter()
+                    .map(|l| format!("{:>5}  {}\n", l[0], l[1].as_str().unwrap_or("")))
                     .collect()
             })
             .unwrap_or_default(),

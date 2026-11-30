@@ -841,10 +841,10 @@ const SPECS: &[Spec] = &[
     (
         "qual_run",
         "Qualitative coding project",
-        "Qualitative coding of a .kqual `project`. action: new; import `files` (transcripts, .pdf, .png/.jpg; `speakers`: FGD; `survey`: open answers); code an exact `text` (or `region` [page,x,y,w,h]) of a `transcript` as `code` (`parent`); search `text` (`whole_word`; with `code`: code all hits, `spread` hit|sentence|paragraph); describe; list; segments; matrix `by`; words; merge `other`; agreement; suggest `suggestions` [{transcript,text,code,reason}] (user accepts in app); suggestions; accept/reject `ids`; export `output` .docx/.xlsx/.qdpx. `filter`: \"coder = A|B; gender = P; semester >= 8\".",
+        "Qualitative coding of a .kqual `project`. action: new; import `files` (transcripts, .pdf, .png/.jpg; `speakers`: FGD; `survey`: open answers); read a `transcript` (`lines` 10-40); code an exact `text` (or `region` [page,x,y,w,h]) of a `transcript` as `code` (`parent`); search `text` (`whole_word`; with `code`: code all hits, `spread` hit|sentence|paragraph); describe; list; segments; matrix `by`; words; merge `other`; agreement; suggest `suggestions` [{transcript,text,code,reason}] (user accepts in app); suggestions; accept/reject `ids`; export `output` .docx/.xlsx/.qdpx. `filter`: \"coder = A|B; gender = P; semester >= 8\".",
         || {
             json!({
-                "action": {"type": "string", "enum": ["new", "import", "code", "search", "describe", "list", "segments", "matrix", "words", "merge", "agreement", "suggest", "suggestions", "accept", "reject", "export"]},
+                "action": {"type": "string", "enum": ["new", "import", "read", "code", "search", "describe", "list", "segments", "matrix", "words", "merge", "agreement", "suggest", "suggestions", "accept", "reject", "export"]},
                 "project": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}},
                 "speakers": {"type": "boolean"},
@@ -852,6 +852,7 @@ const SPECS: &[Spec] = &[
                 "transcript": {"type": "string"},
                 "text": {"type": "string"},
                 "region": {"type": "array"},
+                "lines": {"type": "string"},
                 "code": {"type": "string"},
                 "parent": {"type": "string"},
                 "whole_word": {"type": "boolean"},

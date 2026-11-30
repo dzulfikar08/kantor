@@ -40,6 +40,7 @@ impl Workspace {
                 ChatEvent::OpenSettings => {
                     ws.open_ai_settings(&kantor_ui::ai::OpenAiSettings, window, cx)
                 }
+                ChatEvent::QualSuggestions(list) => ws.qual_suggestions(list, window, cx),
             },
         );
         self.chat = Some(ChatDock {
@@ -47,6 +48,24 @@ impl Workspace {
             _events: events,
         });
         panel
+    }
+
+    /// Hand a job's code suggestions to the qualitative project they are
+    /// for (the focused one, else the first open).
+    fn qual_suggestions(
+        &mut self,
+        list: &[serde_json::Value],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut given = false;
+        self.with_qual(window, cx, |v, _, cx| {
+            v.take_suggestions(list, cx);
+            given = true;
+        });
+        if !given && let Some(view) = self.first_qual() {
+            view.update(cx, |v, cx| v.take_suggestions(list, cx));
+        }
     }
 
     /// Show the panel at start when it was open last time.

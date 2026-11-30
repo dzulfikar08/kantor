@@ -296,6 +296,31 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             let q = p.quote(p.segment(seg).context("segment")?);
             Ok(json!({"segment": seg, "line": q.line, "page": q.page, "case": q.case_name}))
         }
+        "read" => {
+            let p = load(&project, args)?;
+            let src = transcript(&p, args)?;
+            let s = p.source(src).context("transcript")?;
+            let all = s.lines();
+            let (from, to) = match opt_str(args, "lines")? {
+                Some(r) => {
+                    let (a, b) = r.split_once(['-', '–']).unwrap_or((r, r));
+                    let n = |x: &str| x.trim().parse::<usize>().ok();
+                    (n(a).unwrap_or(1).max(1), n(b).unwrap_or(all.len()))
+                }
+                None => (1, all.len()),
+            };
+            let lines: Vec<Value> = all
+                .iter()
+                .enumerate()
+                .skip(from - 1)
+                .take(to.saturating_sub(from - 1).min(400))
+                .filter(|(_, r)| !s.text[(*r).clone()].trim().is_empty())
+                .map(|(i, r)| json!([i + 1, &s.text[r.clone()]]))
+                .collect();
+            Ok(
+                json!({"transcript": s.name, "kind": s.kind, "line_count": all.len(), "lines": lines}),
+            )
+        }
         "search" => {
             let mut p = load(&project, args)?;
             let query = req_str(args, "text")?;
@@ -326,7 +351,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
         "suggest" => {
             let mut p = load(&project, args)?;
             let Some(Value::Array(list)) = args.get("suggestions") else {
-                bail!("`suggestions`: [{transcript, text, code, reason}]");
+                bail!("`suggestions`: [{{transcript, text, code, reason}}]");
             };
             let mut made = Vec::new();
             let mut errors = Vec::new();
@@ -533,7 +558,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             Ok(json!({"path": out.display().to_string()}))
         }
         other => bail!(
-            "action {other}: give new, import, code, search, describe, list, segments, matrix, words, merge, agreement, suggest, suggestions, accept, reject or export"
+            "action {other}: give new, import, read, code, search, describe, list, segments, matrix, words, merge, agreement, suggest, suggestions, accept, reject or export"
         ),
     }
 }

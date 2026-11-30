@@ -6614,9 +6614,11 @@ version = "0.37.0"
 dependencies = [
  "anyhow",
  "gpui-kit",
+ "image",
  "kantor_core",
  "kantor_stats",
  "kantor_ui",
+ "pdf_engine",
  "qual_engine",
  "serde_json",
 ]

@@ -34,9 +34,12 @@ impl QualView {
         if !fresh {
             let t = tokens(cx);
             let font = window.text_style().font();
+            let ink = transcript::Ink {
+                text: t.paper_ink,
+                stamp: t.accent,
+            };
             self.layout =
-                Layout::build(&self.project, src, text_w, size, font, t.paper_ink, window)
-                    .map(Rc::new);
+                Layout::build(&self.project, src, text_w, size, font, ink, window).map(Rc::new);
         }
         if let (Some(at), Some(l)) = (self.pending_reveal.take(), &self.layout) {
             let y = l.y_of(at);
@@ -50,7 +53,12 @@ impl QualView {
     pub(crate) fn lanes(&self) -> usize {
         let Some(src) = self.source else { return 1 };
         let mut v: Vec<(usize, i32)> = Vec::new();
-        for s in self.project.segments.iter().filter(|s| s.source == src) {
+        let shown = self.shown();
+        for s in shown
+            .segments
+            .iter()
+            .filter(|s| s.source == src && s.is_text())
+        {
             v.push((s.start, 1));
             v.push((s.end, -1));
         }
@@ -65,12 +73,22 @@ impl QualView {
 
     fn frame(&self, layout: Rc<Layout>, window: &Window, cx: &App) -> Frame {
         let t = tokens(cx);
-        let p = &self.project;
+        let shown = self.shown();
+        let p: &qual_engine::Project = &shown;
         let stripes = transcript::stripes(p, &layout, &|c| self.color_of(c), &|_| false);
+        let suggestions = p
+            .suggestions
+            .iter()
+            .filter(|g| g.source == layout.source)
+            .map(|g| {
+                let color = p.find_code(&g.code).map_or(t.accent, |c| self.color_of(c));
+                (g.range(), color)
+            })
+            .collect();
         let tints = if self.highlight {
             p.segments
                 .iter()
-                .filter(|s| s.source == layout.source)
+                .filter(|s| s.source == layout.source && s.is_text())
                 .map(|s| {
                     (
                         s.range(),
@@ -119,6 +137,8 @@ impl QualView {
             rule: t.border,
             paper: t.paper,
             lanes: self.lanes(),
+            suggestions,
+            page_word: tr("p.", "hlm."),
         }
     }
 
@@ -145,7 +165,7 @@ impl QualView {
             ev.position.y - b.origin.y + self.scroll,
         );
         let stripes =
-            transcript::stripes(&self.project, &layout, &|c| self.color_of(c), &|_| false);
+            transcript::stripes(&self.shown(), &layout, &|c| self.color_of(c), &|_| false);
         if let Some(seg) = transcript::stripe_at(
             &stripes,
             b.size.width,
@@ -187,12 +207,31 @@ impl QualView {
                     let a = if at < sel.start { sel.end } else { sel.start };
                     self.selection = Some(a.min(at)..a.max(at));
                     self.anchor = Some(a);
+                } else if let Some(st) = self
+                    .project
+                    .stamps(src.id)
+                    .into_iter()
+                    .find(|st| st.start <= at && at < st.end)
+                {
+                    // A timestamp: its passage, up to the next one.
+                    self.selection = self.project.stamp_passage(src.id, &st);
+                    self.anchor = None;
+                    self.segment = None;
+                    self.status = fill(
+                        tr("Passage from {}", "Bagian sejak {}"),
+                        &[&qual_engine::time::format(st.seconds)],
+                    )
+                    .into();
                 } else {
                     self.selection = None;
                     self.anchor = Some(at);
                     // A click on coded text selects its (innermost) segment.
-                    let here = self.project.segments_in(src.id, at..at);
-                    let seg = here.iter().min_by_key(|s| s.end - s.start).map(|s| s.id);
+                    let source_id = src.id;
+                    let seg = {
+                        let shown = self.shown();
+                        let here = shown.segments_in(source_id, at..at);
+                        here.iter().min_by_key(|s| s.end - s.start).map(|s| s.id)
+                    };
                     if seg != self.segment {
                         self.segment = seg;
                         if let Some(s) = seg.and_then(|s| self.project.segment(s)) {
@@ -249,7 +288,7 @@ impl QualView {
         let key = ev.keystroke.key.as_str();
         match key {
             "c" | "enter" => {
-                if self.selection.is_some() {
+                if self.has_selection() {
                     self.open_picker(PickMode::Apply, window, cx);
                     cx.stop_propagation();
                 }
@@ -272,8 +311,12 @@ impl QualView {
             }
             "escape" => {
                 self.selection = None;
+                self.region_sel = None;
                 self.segment = None;
                 cx.notify();
+            }
+            "pagedown" | "pageup" if self.showing_pages() => {
+                self.turn_page(if key == "pagedown" { 1 } else { -1 }, cx);
             }
             "pagedown" | "pageup" | "down" | "up" | "home" | "end" => {
                 let h = self.viewport.get().size.height;
@@ -295,7 +338,7 @@ impl QualView {
             k if k.len() == 1 && ('1'..='9').contains(&k.chars().next().unwrap_or('0')) => {
                 let n = k.parse::<usize>().unwrap_or(1) - 1;
                 if let Some(&code) = self.recent.get(n)
-                    && self.selection.is_some()
+                    && self.has_selection()
                 {
                     self.apply_to_selection(code, cx);
                     cx.stop_propagation();
@@ -350,6 +393,9 @@ impl QualView {
         let Some(src) = self.source.and_then(|s| self.project.source(s)).cloned() else {
             return self.render_empty(window, cx);
         };
+        if self.showing_pages() {
+            return self.render_pages(window, cx);
+        }
         let layout = self.ensure_layout(window, cx);
         let header = {
             let case = src
@@ -394,6 +440,9 @@ impl QualView {
                             &[&n, &cov],
                         )),
                 )
+                .when(src.kind == qual_engine::SourceKind::Pdf, |d| {
+                    d.child(self.pages_toggle(cx))
+                })
         };
         let frame = layout.map(|l| self.frame(l, window, cx));
         let viewport = self.viewport.clone();

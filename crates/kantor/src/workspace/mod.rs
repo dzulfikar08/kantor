@@ -419,6 +419,12 @@ impl Workspace {
                     qual_ui::QualEvent::Open(path) => {
                         ws.open_paths(None, vec![path.clone()], window, cx)
                     }
+                    // Paparan AI suggests codes: the request typed in the
+                    // chat panel with the project attached, for the user
+                    // to send.
+                    qual_ui::QualEvent::Suggest { prompt, files } => {
+                        ws.chat_prefill(prompt, files, window, cx)
+                    }
                 }),
             ],
         };
@@ -655,6 +661,14 @@ impl Workspace {
     fn not_yet(&mut self, app: AppKind, cx: &mut Context<Self>) {
         self.message = tf("{} is not built yet — it's on the roadmap.", &[&app.name()]).into();
         cx.notify();
+    }
+
+    /// The first open qualitative project.
+    pub(super) fn first_qual(&self) -> Option<Entity<qual_ui::QualView>> {
+        self.docs.values().find_map(|d| match &d.view {
+            DocView::Qual(v) => Some(v.clone()),
+            _ => None,
+        })
     }
 
     fn focused_view(&self) -> Option<DocView> {

@@ -285,7 +285,7 @@ impl Project {
         };
         let len = src.text.len();
         if f.conditions.is_empty() {
-            return vec![0..len];
+            return std::iter::once(0..len).collect();
         }
         // Turns: a case per stretch; else the source's case.
         let mut spans: Vec<(usize, Option<Id>)> = Vec::new();

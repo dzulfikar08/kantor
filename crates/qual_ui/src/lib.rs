@@ -13,22 +13,25 @@
 
 mod detail;
 mod files;
+mod pages;
 mod picker;
+mod search;
 mod tables;
 mod text;
 pub mod transcript;
 mod view;
 
+use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::*;
 use kantor_ui::i18n::{fill, tr};
-use qual_engine::{By, Id, MemoTarget, Project};
+use qual_engine::{By, Filter, Id, MemoTarget, Project, Region, Spread};
 
 pub use picker::{PickMode, Picker};
 
@@ -66,6 +69,9 @@ impl Global for QualHooks {}
 pub enum QualEvent {
     /// Open a transcript's original file (in Docs).
     Open(PathBuf),
+    /// Ask Paparan AI for code suggestions: the request and the project
+    /// file, typed into the chat panel for the user to send.
+    Suggest { prompt: String, files: Vec<PathBuf> },
 }
 
 impl EventEmitter<QualEvent> for QualView {}
@@ -100,6 +106,7 @@ pub fn init(cx: &mut App) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Transcript,
+    Search,
     Segments,
     Cases,
     Matrix,
@@ -112,6 +119,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Transcript => tr("Transcript", "Transkrip"),
+            Tab::Search => tr("Search", "Cari"),
             Tab::Segments => tr("Segments", "Segmen"),
             Tab::Cases => tr("Cases", "Kasus"),
             Tab::Matrix => tr("Matrix", "Matriks"),
@@ -180,6 +188,28 @@ pub struct QualView {
     pub(crate) new_attr: Option<Entity<InputState>>,
     /// The code (or source) being renamed in the left panel.
     pub(crate) renaming: Option<Field<InputState>>,
+
+    /// Whose coding and which cases the transcript and tables show.
+    pub(crate) filter: Filter,
+    pub(crate) filter_open: bool,
+    pub(crate) filter_input: Entity<InputState>,
+    /// Text search: the words, whole words only, what coding all hits
+    /// takes in, and the hits of the last search.
+    pub(crate) search_input: Entity<InputState>,
+    pub(crate) whole_word: bool,
+    pub(crate) spread: Spread,
+    pub(crate) hits: Vec<qual_engine::search::Hit>,
+    pub(crate) searched: String,
+    /// PDFs: show pages (to code areas) instead of the text.
+    pub(crate) pages_mode: bool,
+    pub(crate) page: usize,
+    /// The area drawn on a page or picture (to code), and the drag's start.
+    pub(crate) region_sel: Option<Region>,
+    pub(crate) region_drag: Option<(f32, f32)>,
+    pub(crate) page_viewport: Rc<Cell<Bounds<Pixels>>>,
+    /// Rendered PDF pages and pictures: (source, page, width) → image.
+    pub(crate) page_images: HashMap<(Id, usize, u32), Option<std::sync::Arc<RenderImage>>>,
+    _subs: Vec<Subscription>,
 }
 
 impl QualView {
@@ -226,7 +256,40 @@ impl QualView {
             },
         };
         let focus = cx.focus_handle();
-        let _ = window;
+        let filter_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr(
+                "Cases: gender = P; semester >= 8",
+                "Kasus: gender = P; semester >= 8",
+            ))
+        });
+        let search_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr(
+                "Words or a phrase in every transcript",
+                "Kata atau frasa di semua transkrip",
+            ))
+        });
+        let subs = vec![
+            cx.subscribe_in(
+                &filter_input,
+                window,
+                |this, input, ev: &InputEvent, _, cx| {
+                    if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        let text = input.read(cx).value().to_string();
+                        this.set_filter_text(&text, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &search_input,
+                window,
+                |this, input, ev: &InputEvent, _, cx| {
+                    if matches!(ev, InputEvent::PressEnter { .. }) {
+                        let text = input.read(cx).value().to_string();
+                        this.run_search(&text, cx);
+                    }
+                },
+            ),
+        ];
         let mut this = Self {
             source: project.sources.first().map(|s| s.id),
             project,
@@ -271,6 +334,21 @@ impl QualView {
             attr_fields: Vec::new(),
             new_attr: None,
             renaming: None,
+            filter: Filter::default(),
+            filter_open: false,
+            filter_input,
+            search_input,
+            whole_word: false,
+            spread: Spread::Hit,
+            hits: Vec::new(),
+            searched: String::new(),
+            pages_mode: false,
+            page: 0,
+            region_sel: None,
+            region_drag: None,
+            page_viewport: Rc::new(Cell::new(Bounds::default())),
+            page_images: HashMap::new(),
+            _subs: subs,
         };
         // A REFI-QDA import is unsaved work.
         if this.path.is_none() && !this.project.sources.is_empty() {
@@ -305,6 +383,74 @@ impl QualView {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// The project as the filter shows it (only the chosen coders' segments
+    /// of the cases meeting its conditions).
+    pub(crate) fn shown(&self) -> Cow<'_, Project> {
+        if self.filter.is_empty() {
+            Cow::Borrowed(&self.project)
+        } else {
+            Cow::Owned(self.project.filtered(&self.filter))
+        }
+    }
+
+    /// Take the case conditions typed in the filter bar (coders stay).
+    pub(crate) fn set_filter_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        match Filter::parse(&self.project, text) {
+            Ok(f) => {
+                let mut coders = self.filter.coders.clone();
+                for c in f.coders {
+                    if !coders.contains(&c) {
+                        coders.push(c);
+                    }
+                }
+                self.filter = Filter {
+                    coders,
+                    conditions: f.conditions,
+                };
+                self.status = self.filter_status().into();
+            }
+            Err(e) => self.status = format!("{e:#}").into(),
+        }
+        self.layout = None;
+        cx.notify();
+    }
+
+    /// Show or hide one coder's coding.
+    pub(crate) fn toggle_coder(&mut self, coder: Id, cx: &mut Context<Self>) {
+        if self.filter.coders.is_empty() {
+            // From everyone's to this coder's only.
+            self.filter.coders = vec![coder];
+        } else if let Some(i) = self.filter.coders.iter().position(|&c| c == coder) {
+            self.filter.coders.remove(i);
+        } else {
+            self.filter.coders.push(coder);
+        }
+        if self.filter.coders.len() == self.project.coders.len() {
+            self.filter.coders.clear();
+        }
+        self.status = self.filter_status().into();
+        cx.notify();
+    }
+
+    pub(crate) fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter = Filter::default();
+        self.filter_input
+            .update(cx, |s, cx| s.set_value("", window, cx));
+        self.status = tr("Showing everyone’s coding", "Menampilkan semua pengodean").into();
+        cx.notify();
+    }
+
+    pub(crate) fn filter_status(&self) -> String {
+        if self.filter.is_empty() {
+            tr("Showing everyone’s coding", "Menampilkan semua pengodean").to_owned()
+        } else {
+            fill(
+                tr("Filter: {}", "Filter: {}"),
+                &[&self.filter.text(&self.project)],
+            )
+        }
     }
 
     // ── the document interface ────────────────────────────────────────────
@@ -451,6 +597,20 @@ impl QualView {
 
     pub fn paste_doc(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
+    /// The Search tab with its field focused.
+    pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = Tab::Search;
+        self.search_input.update(cx, |s, cx| s.focus(window, cx));
+        cx.notify();
+    }
+
+    /// The filter bar with its field focused.
+    pub fn open_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter_open = true;
+        self.filter_input.update(cx, |s, cx| s.focus(window, cx));
+        cx.notify();
+    }
+
     pub fn open_find(&mut self, _: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_picker(PickMode::Find, window, cx);
     }
@@ -513,6 +673,26 @@ impl QualView {
     /// Apply `code` to the selection (a code applied moves to the front of
     /// the quick keys).
     pub(crate) fn apply_to_selection(&mut self, code: Id, cx: &mut Context<Self>) {
+        if let (Some(src), Some(region)) = (
+            self.source,
+            self.region_sel.filter(|_| self.showing_pages()),
+        ) {
+            if let Some(seg) = self.edit(cx, |p| p.apply_region(src, region, code)) {
+                self.recent.retain(|c| *c != code);
+                self.recent.insert(0, code);
+                self.recent.truncate(9);
+                self.segment = Some(seg);
+                self.code = Some(code);
+                self.region_sel = None;
+                let name = self
+                    .project
+                    .code(code)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default();
+                self.status = fill(tr("Coded with {}", "Diberi kode {}"), &[&name]).into();
+            }
+            return;
+        }
         let (Some(src), Some(r)) = (self.source, self.selection.clone()) else {
             self.status = tr(
                 "Select some text in the transcript first",
@@ -542,6 +722,12 @@ impl QualView {
     /// Make a code named `name` at the top level and apply it to the
     /// selection (one undo step).
     pub(crate) fn create_and_apply(&mut self, name: &str, cx: &mut Context<Self>) {
+        if self.region_sel.is_some() && self.showing_pages() {
+            if let Some(code) = self.edit(cx, |p| p.add_code(name, None)) {
+                self.apply_to_selection(code, cx);
+            }
+            return;
+        }
         let sel = self
             .source
             .zip(self.selection.clone())
@@ -563,6 +749,27 @@ impl QualView {
             self.recent.truncate(9);
             self.selection = None;
             self.status = fill(tr("Coded with {}", "Diberi kode {}"), &[&name]).into();
+        }
+    }
+
+    /// Whether the middle shows pages or a picture (areas are coded).
+    pub(crate) fn showing_pages(&self) -> bool {
+        self.tab == Tab::Transcript
+            && self
+                .source
+                .and_then(|s| self.project.source(s))
+                .is_some_and(|s| {
+                    s.kind == qual_engine::SourceKind::Picture
+                        || (s.kind == qual_engine::SourceKind::Pdf && self.pages_mode)
+                })
+    }
+
+    /// Something to code is selected: text, or an area of a page.
+    pub(crate) fn has_selection(&self) -> bool {
+        if self.showing_pages() {
+            self.region_sel.is_some()
+        } else {
+            self.selection.is_some()
         }
     }
 
@@ -596,6 +803,8 @@ impl QualView {
         if self.source != Some(id) {
             self.source = Some(id);
             self.selection = None;
+            self.region_sel = None;
+            self.page = 0;
             self.layout = None;
             self.scroll = px(0.);
         }
@@ -611,7 +820,13 @@ impl QualView {
         self.select_source(s.source, cx);
         self.segment = Some(seg);
         self.code = Some(s.code);
-        self.pending_reveal = Some(s.start);
+        if let Some(r) = s.region {
+            self.pages_mode = true;
+            self.page = r.page;
+        } else {
+            self.pages_mode = false;
+            self.pending_reveal = Some(s.start);
+        }
         self.select_code_fields(window, cx);
         cx.notify();
     }

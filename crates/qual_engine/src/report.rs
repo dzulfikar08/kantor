@@ -384,7 +384,7 @@ pub fn coder_pair(p: &Project) -> Option<(Id, Id)> {
     if coded.len() < 2 {
         return None;
     }
-    coded.sort_by(|a, b| b.1.cmp(&a.1));
+    coded.sort_by_key(|a| std::cmp::Reverse(a.1));
     let (a, b) = (coded[0].0, coded[1].0);
     let pos = |id: Id| p.coders.iter().position(|c| c.id == id);
     Some(if pos(a) <= pos(b) { (a, b) } else { (b, a) })
