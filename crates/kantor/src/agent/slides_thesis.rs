@@ -1482,12 +1482,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let doc = skripsi(dir.path());
         let profile = profile_of(&doc);
+        // Seven slides: cover, thanks, conclusions, background, research
+        // questions, method, the hypothesis-test table. Objectives and
+        // suggestions don't get slides of their own, so they share.
         let opts = Options {
-            slides: 8,
+            slides: 7,
             ..Options::default()
         };
         let (p, _) = build(&doc, &profile, &opts).unwrap();
-        assert_eq!(p.len(), 8);
+        assert_eq!(p.len(), 7);
         let t = titles(&p);
         assert!(t.iter().any(|x| x == "Rumusan Masalah dan Tujuan"), "{t:?}");
         assert!(t.iter().any(|x| x == "Kesimpulan dan Saran"), "{t:?}");
