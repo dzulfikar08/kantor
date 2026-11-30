@@ -15,6 +15,7 @@ open questionnaire transcripts (docs/decisions/0016-qualitative-coding.md).
 usage: kantor qual new PROJECT.kqual [--name NAME] [--coder NAME]
        kantor qual import PROJECT.kqual FILE... [--speakers] [--survey] [--lang id|en]
        kantor qual code PROJECT.kqual --transcript NAME --text \"QUOTE\" --code CODE [--parent THEME]
+       kantor qual describe PROJECT.kqual --code CODE --description TEXT
        kantor qual list PROJECT.kqual [--json]
        kantor qual segments PROJECT.kqual --code CODE [--no-sub] [--lang id|en] [--json]
        kantor qual matrix PROJECT.kqual [--by case|transcript|cooccurrence] [--json]
@@ -61,7 +62,7 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
                 v[&a[2..]] = json!(n);
             }
             "--name" | "--coder" | "--transcript" | "--text" | "--code" | "--parent" | "--by"
-            | "--lang" | "--coders" | "--as" => {
+            | "--lang" | "--coders" | "--as" | "--description" => {
                 let s = value(&mut it, a)?;
                 v[&a[2..]] = json!(s);
             }
@@ -100,6 +101,7 @@ pub fn main(args: &[OsString]) -> i32 {
         "new",
         "import",
         "code",
+        "describe",
         "list",
         "segments",
         "matrix",

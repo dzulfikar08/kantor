@@ -209,6 +209,13 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             let q = p.quote(p.segment(seg).context("segment")?);
             Ok(json!({"segment": seg, "line": q.line, "case": q.case_name}))
         }
+        "describe" => {
+            let mut p = load(&project, args)?;
+            let code = code_id(&p, req_str(args, "code")?)?;
+            p.set_code_description(code, req_str(args, "description")?)?;
+            save(&p, &project)?;
+            Ok(json!({"code": p.path(code).join(" / ")}))
+        }
         "list" => {
             let p = load(&project, args)?;
             let codes: Vec<Value> = p
@@ -349,7 +356,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             Ok(json!({"path": out.display().to_string()}))
         }
         other => bail!(
-            "action {other}: give new, import, code, list, segments, matrix, words, merge, agreement or export"
+            "action {other}: give new, import, code, describe, list, segments, matrix, words, merge, agreement or export"
         ),
     }
 }

@@ -837,10 +837,10 @@ const SPECS: &[Spec] = &[
     (
         "qual_run",
         "Qualitative coding project",
-        "Interview/FGD transcript coding in a .kqual `project`. action: new; import `files` (.docx/.odt/.txt; `speakers` FGD labels as cases; `survey` open answers of a .xlsx/.csv); code `text` (exact quote) in `transcript` with `code` (under `parent`); list (codebook); segments of `code`; matrix `by` case|transcript|cooccurrence; words (`code`, `top`); merge `other` copy (`as` coder); agreement (`coders`: kappa); export `output` .docx report, .xlsx tables, .qdpx REFI-QDA.",
+        "Qualitative coding of transcripts in a .kqual `project`. action: new; import `files` (`speakers`: FGD; `survey`: open answers); code an exact `text` of a `transcript` as `code` (`parent`); describe; list; segments; matrix `by`; words; merge `other`; agreement; export `output` .docx/.xlsx/.qdpx.",
         || {
             json!({
-                "action": {"type": "string", "enum": ["new", "import", "code", "list", "segments", "matrix", "words", "merge", "agreement", "export"]},
+                "action": {"type": "string", "enum": ["new", "import", "code", "describe", "list", "segments", "matrix", "words", "merge", "agreement", "export"]},
                 "project": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}},
                 "speakers": {"type": "boolean"},
@@ -849,13 +849,14 @@ const SPECS: &[Spec] = &[
                 "text": {"type": "string"},
                 "code": {"type": "string"},
                 "parent": {"type": "string"},
+                "description": {"type": "string"},
                 "by": {"type": "string"},
                 "top": {"type": "integer"},
                 "other": {"type": "string"},
                 "as": {"type": "string"},
-                "coders": {"type": "array", "items": {"type": "string"}},
+                "coders": {"type": "string"},
                 "output": {"type": "string"},
-                "lang": {"type": "string", "enum": ["id", "en"]},
+                "lang": {"type": "string"},
                 "overwrite": {"type": "boolean"},
             })
         },
