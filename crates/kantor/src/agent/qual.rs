@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use qual_engine::{By, Lang, Matrix, Project, ReportOptions};
+use qual_engine::{By, Filter, Lang, Matrix, Project, Region, ReportOptions, Spread};
 use serde_json::{Value, json};
 
 use super::{opt_bool, opt_str, path_arg, req_str};
@@ -130,6 +130,104 @@ fn save(p: &Project, path: &Path) -> Result<()> {
     qual_engine::save(p, path)
 }
 
+/// The `filter` argument (`coder = Ani; gender = P; semester >= 8`).
+fn filter(p: &Project, args: &Value) -> Result<Filter> {
+    match opt_str(args, "filter")? {
+        Some(f) if !f.trim().is_empty() => Filter::parse(p, f),
+        _ => Ok(Filter::default()),
+    }
+}
+
+fn transcript(p: &Project, args: &Value) -> Result<u32> {
+    let name = req_str(args, "transcript")?;
+    p.find_source(name).with_context(|| {
+        format!(
+            "no transcript \"{name}\" (transcripts: {})",
+            p.sources
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
+/// A code by name or path, made (under `parent`) when there is none.
+fn code_or_new(p: &mut Project, name: &str, args: &Value) -> Result<u32> {
+    if let Some(c) = p.find_code(name) {
+        return Ok(c);
+    }
+    let parent = match opt_str(args, "parent")? {
+        Some(par) => Some(match p.find_code(par) {
+            Some(c) => c,
+            None => p.add_code(par, None)?,
+        }),
+        None => None,
+    };
+    p.add_code(name, parent)
+}
+
+/// `region`: `[page, x, y, w, h]`, fractions of the page (or picture)
+/// from its top left, page from 1.
+fn region(args: &Value) -> Result<Option<Region>> {
+    let Some(v) = args.get("region").filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let n: Vec<f64> = match v {
+        Value::Array(a) => a.iter().filter_map(Value::as_f64).collect(),
+        Value::String(s) => s
+            .split([',', ' '])
+            .filter(|x| !x.is_empty())
+            .map(|x| x.trim().parse::<f64>())
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|_| anyhow::anyhow!("region: give page, x, y, w, h"))?,
+        _ => bail!("region: give [page, x, y, w, h]"),
+    };
+    let [page, x, y, w, h] = n[..] else {
+        bail!("region: give [page, x, y, w, h] (fractions of the page, page from 1)");
+    };
+    Ok(Some(Region {
+        page: (page.max(1.0) as usize) - 1,
+        x: x as f32,
+        y: y as f32,
+        w: w as f32,
+        h: h as f32,
+    }))
+}
+
+fn quote_json(q: &qual_engine::Quote, l: Lang) -> Value {
+    let mut v = json!({
+        "code": q.code_name, "transcript": q.source_name, "case": q.case_name,
+        "line": q.line, "text": q.text, "coder": q.coder,
+        "cite": qual_engine::report::citation(q, l),
+    });
+    if let Some(page) = q.page {
+        v["page"] = json!(page);
+    }
+    if let Some(r) = q.region {
+        v["region"] = json!([r.page + 1, r.x, r.y, r.w, r.h]);
+    }
+    if let Some(t) = q.time {
+        v["time"] = json!(qual_engine::time::format(t));
+    }
+    v
+}
+
+fn ids(args: &Value) -> Result<Vec<u32>> {
+    match args.get("ids") {
+        Some(Value::Array(v)) => v
+            .iter()
+            .map(|x| x.as_u64().map(|n| n as u32).context("`ids` are numbers"))
+            .collect(),
+        Some(Value::String(s)) if s.trim() == "all" => Ok(Vec::new()),
+        Some(Value::String(s)) => s
+            .split(',')
+            .map(|x| x.trim().parse::<u32>().context("`ids` are numbers"))
+            .collect(),
+        _ => Ok(Vec::new()),
+    }
+}
+
 /// The MCP tool `qual_run` (and the CLI's verbs).
 pub fn run_tool(args: &Value) -> Result<Value> {
     let action = req_str(args, "action")?;
@@ -181,33 +279,125 @@ pub fn run_tool(args: &Value) -> Result<Value> {
         }
         "code" => {
             let mut p = load(&project, args)?;
-            let source = req_str(args, "transcript")?;
-            let src = p
-                .find_source(source)
-                .with_context(|| format!("no transcript \"{source}\""))?;
-            let text = req_str(args, "text")?;
+            let src = transcript(&p, args)?;
             let name = req_str(args, "code")?;
-            let code = match p.find_code(name) {
-                Some(c) => c,
-                None => {
-                    let parent = match opt_str(args, "parent")? {
-                        Some(par) => Some(match p.find_code(par) {
-                            Some(c) => c,
-                            None => p.add_code(par, None)?,
-                        }),
-                        None => None,
-                    };
-                    p.add_code(name, parent)?
-                }
+            let code = code_or_new(&mut p, name, args)?;
+            let seg = if let Some(r) = region(args)? {
+                p.apply_region(src, r, code)?
+            } else {
+                let text = req_str(args, "text")?;
+                let body = p.source(src).map(|s| s.text.clone()).unwrap_or_default();
+                let at = body.find(text).with_context(|| {
+                    format!("\"{text}\" isn't in the transcript (quote it exactly)")
+                })?;
+                p.apply_code(src, at..at + text.len(), code)?
             };
-            let body = p.source(src).map(|s| s.text.clone()).unwrap_or_default();
-            let at = body
-                .find(text)
-                .with_context(|| format!("\"{text}\" isn't in {source} (quote it exactly)"))?;
-            let seg = p.apply_code(src, at..at + text.len(), code)?;
             save(&p, &project)?;
             let q = p.quote(p.segment(seg).context("segment")?);
-            Ok(json!({"segment": seg, "line": q.line, "case": q.case_name}))
+            Ok(json!({"segment": seg, "line": q.line, "page": q.page, "case": q.case_name}))
+        }
+        "read" => {
+            let p = load(&project, args)?;
+            let src = transcript(&p, args)?;
+            let s = p.source(src).context("transcript")?;
+            let all = s.lines();
+            let (from, to) = match opt_str(args, "lines")? {
+                Some(r) => {
+                    let (a, b) = r.split_once(['-', '–']).unwrap_or((r, r));
+                    let n = |x: &str| x.trim().parse::<usize>().ok();
+                    (n(a).unwrap_or(1).max(1), n(b).unwrap_or(all.len()))
+                }
+                None => (1, all.len()),
+            };
+            let lines: Vec<Value> = all
+                .iter()
+                .enumerate()
+                .skip(from - 1)
+                .take(to.saturating_sub(from - 1).min(400))
+                .filter(|(_, r)| !s.text[(*r).clone()].trim().is_empty())
+                .map(|(i, r)| json!([i + 1, &s.text[r.clone()]]))
+                .collect();
+            Ok(
+                json!({"transcript": s.name, "kind": s.kind, "line_count": all.len(), "lines": lines}),
+            )
+        }
+        "search" => {
+            let mut p = load(&project, args)?;
+            let query = req_str(args, "text")?;
+            let whole = opt_bool(args, "whole_word")? == Some(true);
+            let only = match opt_str(args, "transcript")? {
+                Some(_) => Some(vec![transcript(&p, args)?]),
+                None => None,
+            };
+            let hits = p.search(query, whole, only.as_deref());
+            let list: Vec<Value> = hits
+                .iter()
+                .take(500)
+                .map(|h| {
+                    json!({"transcript": h.source_name, "case": h.case_name, "line": h.line,
+                        "before": h.before, "found": h.found, "after": h.after})
+                })
+                .collect();
+            let mut out = json!({"hits": hits.len(), "list": list});
+            if let Some(name) = opt_str(args, "code")? {
+                let spread = Spread::parse(opt_str(args, "spread")?.unwrap_or("hit"))?;
+                let code = code_or_new(&mut p, name, args)?;
+                let n = p.code_hits(&hits, spread, code)?;
+                save(&p, &project)?;
+                out["coded"] = json!(n);
+            }
+            Ok(out)
+        }
+        "suggest" => {
+            let mut p = load(&project, args)?;
+            let Some(Value::Array(list)) = args.get("suggestions") else {
+                bail!("`suggestions`: [{{transcript, text, code, reason}}]");
+            };
+            let mut made = Vec::new();
+            let mut errors = Vec::new();
+            for g in list {
+                let get = |k: &str| g.get(k).and_then(Value::as_str).unwrap_or("");
+                let r = p
+                    .find_source(get("transcript"))
+                    .with_context(|| format!("no transcript \"{}\"", get("transcript")))
+                    .and_then(|src| {
+                        p.suggest(src, get("text"), get("code"), get("reason"), "Paparan AI")
+                    });
+                match r {
+                    Ok(id) => made.push(id),
+                    Err(e) => errors.push(format!("{e:#}")),
+                }
+            }
+            save(&p, &project)?;
+            Ok(json!({"suggested": made, "errors": errors,
+                "note": "Not coded yet: the user accepts or rejects each in Kantor."}))
+        }
+        "suggestions" | "accept" | "reject" => {
+            let mut p = load(&project, args)?;
+            if action != "suggestions" {
+                let mut chosen = ids(args)?;
+                if chosen.is_empty() {
+                    chosen = p.suggestions.iter().map(|g| g.id).collect();
+                }
+                for id in &chosen {
+                    if action == "accept" {
+                        p.accept_suggestion(*id)?;
+                    } else {
+                        p.reject_suggestion(*id)?;
+                    }
+                }
+                save(&p, &project)?;
+            }
+            let list: Vec<Value> = p
+                .suggestions
+                .iter()
+                .map(|g| {
+                    json!({"id": g.id, "transcript": p.source(g.source).map(|s| s.name.clone()),
+                        "text": p.source(g.source).map(|s| s.slice(g.range()).to_owned()),
+                        "code": g.code, "reason": g.reason})
+                })
+                .collect();
+            Ok(json!({"suggestions": list}))
         }
         "describe" => {
             let mut p = load(&project, args)?;
@@ -217,7 +407,8 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             Ok(json!({"code": p.path(code).join(" / ")}))
         }
         "list" => {
-            let p = load(&project, args)?;
+            let all = load(&project, args)?;
+            let p = all.filtered(&filter(&all, args)?);
             let codes: Vec<Value> = p
                 .tree()
                 .into_iter()
@@ -236,7 +427,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                 .iter()
                 .map(|s| {
                     json!({
-                        "name": s.name, "lines": s.text.lines().count(),
+                        "name": s.name, "kind": s.kind, "lines": s.text.lines().count(),
                         "segments": p.segments.iter().filter(|x| x.source == s.id).count(),
                         "coverage": (p.coverage(s.id) * 1000.0).round() / 10.0,
                     })
@@ -250,25 +441,21 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             }))
         }
         "segments" => {
-            let p = load(&project, args)?;
+            let all = load(&project, args)?;
+            let p = all.filtered(&filter(&all, args)?);
             let code = code_id(&p, req_str(args, "code")?)?;
             let sub = opt_bool(args, "sub_codes")? != Some(false);
             let l = lang(args)?;
             let quotes: Vec<Value> = p
                 .retrieve(code, sub)
                 .iter()
-                .map(|q| {
-                    json!({
-                        "code": q.code_name, "transcript": q.source_name, "case": q.case_name,
-                        "line": q.line, "text": q.text, "coder": q.coder,
-                        "cite": qual_engine::report::citation(q, l),
-                    })
-                })
+                .map(|q| quote_json(q, l))
                 .collect();
             Ok(json!({"segments": quotes}))
         }
         "matrix" => {
-            let p = load(&project, args)?;
+            let all = load(&project, args)?;
+            let p = all.filtered(&filter(&all, args)?);
             let m = match opt_str(args, "by")?.unwrap_or("case") {
                 "case" | "cases" => p.code_matrix(By::Case, None),
                 "transcript" | "source" | "transcripts" => p.code_matrix(By::Source, None),
@@ -281,13 +468,14 @@ pub fn run_tool(args: &Value) -> Result<Value> {
         }
         "words" => {
             let p = load(&project, args)?;
+            let f = filter(&p, args)?;
             let code = match opt_str(args, "code")? {
                 Some(c) => Some(code_id(&p, c)?),
                 None => None,
             };
             let top = super::opt_count(args, "top", 1)?.unwrap_or(30) as usize;
             let words: Vec<Value> = p
-                .word_frequencies(code, top)
+                .word_frequencies_where(code, top, &f)
                 .into_iter()
                 .map(|(w, n)| json!([w, n]))
                 .collect();
@@ -322,7 +510,16 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                 bail!("give two coders");
             }
             let (a, b) = (id(&names[0])?, id(&names[1])?);
-            Ok(json!({"coders": names, "codes": p.agreement(a, b)}))
+            let codes: Vec<Value> = p
+                .agreement(a, b)
+                .into_iter()
+                .map(|ag| {
+                    let mut v = serde_json::to_value(&ag).unwrap_or_default();
+                    v["segment_agreement"] = json!(ag.segment_agreement());
+                    v
+                })
+                .collect();
+            Ok(json!({"coders": names, "codes": codes}))
         }
         "export" => {
             let p = load(&project, args)?;
@@ -334,6 +531,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                 .unwrap_or("")
                 .to_ascii_lowercase();
             let l = lang(args)?;
+            let f = filter(&p, args)?;
             match ext.as_str() {
                 "docx" => {
                     let quotes = super::opt_count(args, "quotes", 1)?.unwrap_or(3) as usize;
@@ -342,13 +540,17 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                         &ReportOptions {
                             lang: l,
                             quotes,
+                            filter: f,
                             ..ReportOptions::default()
                         },
                     );
                     write_docx_for_ui(&doc, &out)?;
                 }
-                "xlsx" => write_xlsx_for_ui(&qual_engine::report::workbook(&p, l), &out)?,
-                "qdpx" => crate::cli::slides::write_file(&out, &qual_engine::qdpx::export(&p)?)?,
+                "xlsx" => write_xlsx_for_ui(&qual_engine::report::workbook_where(&p, l, &f), &out)?,
+                "qdpx" => crate::cli::slides::write_file(
+                    &out,
+                    &qual_engine::qdpx::export_from(&p, Some(&project))?,
+                )?,
                 _ => bail!(
                     "export to .docx (report), .xlsx (codebook and matrices) or .qdpx (REFI-QDA)"
                 ),
@@ -356,7 +558,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             Ok(json!({"path": out.display().to_string()}))
         }
         other => bail!(
-            "action {other}: give new, import, code, describe, list, segments, matrix, words, merge, agreement or export"
+            "action {other}: give new, import, read, code, search, describe, list, segments, matrix, words, merge, agreement, suggest, suggestions, accept, reject or export"
         ),
     }
 }
@@ -426,5 +628,138 @@ mod tests {
         // Exports don't overwrite.
         let o = dir.path().join("r.docx").display().to_string();
         assert!(run_tool(&json!({"action": "export", "project": p, "output": o})).is_err());
+    }
+
+    #[std::prelude::v1::test]
+    fn search_filters_regions_suggestions_and_formatting() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("Riset.kqual");
+        let p = project.display().to_string();
+        // A Word transcript with a heading and bold speaker labels.
+        let docx = dir.path().join("Rara.docx");
+        write_docx_for_ui(
+            &json!({"blocks": [
+                {"h1": "Wawancara Rara"},
+                "**Peneliti:** Bagaimana kuliah daring?",
+                "**Rara:** Sinyal sering putus. Tugas menumpuk setiap minggu.",
+            ]}),
+            &docx,
+        )
+        .unwrap();
+        let txt = dir.path().join("Bimo.txt");
+        std::fs::write(
+            &txt,
+            "[00:01:05] P: Bagaimana?\n[00:01:20] I: Sinyal sering putus juga.",
+        )
+        .unwrap();
+        let pdf = dir.path().join("Notulen.pdf");
+        std::fs::write(&pdf, kantor_pdf::testing::sample_pdf(2)).unwrap();
+        run_tool(&json!({"action": "new", "project": p, "coder": "Ani"})).unwrap();
+        let files: Vec<String> = [&docx, &txt, &pdf]
+            .iter()
+            .map(|f| f.display().to_string())
+            .collect();
+        run_tool(&json!({"action": "import", "project": p, "files": files})).unwrap();
+        let q = qual_engine::load(&project, "Ani").unwrap();
+        let rara = &q.sources[0];
+        assert!(rara.text.starts_with("Wawancara Rara\n"), "{:?}", rara.text);
+        assert!(
+            rara.marks.iter().any(|m| m.heading == 1),
+            "{:?}",
+            rara.marks
+        );
+        assert!(
+            rara.marks
+                .iter()
+                .any(|m| m.bold && &rara.text[m.start..m.end] == "Rara:"),
+            "{:?}",
+            rara.marks
+        );
+        // Gender for the filter.
+        let mut q = q;
+        let (r, b) = (q.find_case("Rara").unwrap(), q.find_case("Bimo").unwrap());
+        q.set_attr(r, "Gender", "P").unwrap();
+        q.set_attr(b, "Gender", "L").unwrap();
+        qual_engine::save(&q, &project).unwrap();
+        // Search and code every hit's sentence.
+        let s = run_tool(
+            &json!({"action": "search", "project": p, "text": "sinyal sering putus",
+            "code": "Jaringan", "spread": "sentence"}),
+        )
+        .unwrap();
+        assert_eq!(s["hits"], 2);
+        assert_eq!(s["coded"], 2);
+        let seg =
+            run_tool(&json!({"action": "segments", "project": p, "code": "Jaringan"})).unwrap();
+        assert_eq!(seg["segments"][1]["time"], "00:01:20");
+        assert_eq!(seg["segments"][1]["text"], "Sinyal sering putus juga.");
+        let only = run_tool(
+            &json!({"action": "segments", "project": p, "code": "Jaringan",
+            "filter": "gender = P"}),
+        )
+        .unwrap();
+        assert_eq!(only["segments"].as_array().unwrap().len(), 1);
+        let m =
+            run_tool(&json!({"action": "matrix", "project": p, "filter": "gender = L"})).unwrap();
+        assert_eq!(m["columns"], json!(["Bimo"]));
+        // A PDF region and a PDF quote cited by page.
+        run_tool(
+            &json!({"action": "code", "project": p, "transcript": "Notulen",
+            "region": [2, 0.1, 0.1, 0.5, 0.3], "code": "Bukti"}),
+        )
+        .unwrap();
+        run_tool(
+            &json!({"action": "code", "project": p, "transcript": "Notulen",
+            "text": "Page 2", "code": "Bukti"}),
+        )
+        .unwrap();
+        let seg = run_tool(&json!({"action": "segments", "project": p, "code": "Bukti"})).unwrap();
+        let cites: Vec<&str> = seg["segments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["cite"].as_str().unwrap())
+            .collect();
+        assert!(cites.iter().all(|c| c.contains("hlm. 2")), "{cites:?}");
+        // Suggestions code nothing until accepted.
+        let g = run_tool(&json!({"action": "suggest", "project": p, "suggestions": [
+            {"transcript": "Rara", "text": "Tugas menumpuk", "code": "Beban/Tugas", "reason": "beban akademik"},
+            {"transcript": "Rara", "text": "tidak ada", "code": "X"},
+        ]}))
+        .unwrap();
+        assert_eq!(g["suggested"].as_array().unwrap().len(), 1);
+        assert_eq!(g["errors"].as_array().unwrap().len(), 1);
+        let list = run_tool(&json!({"action": "list", "project": p})).unwrap();
+        assert!(
+            list["codes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c["code"] != "Tugas")
+        );
+        run_tool(&json!({"action": "accept", "project": p})).unwrap();
+        let list = run_tool(&json!({"action": "list", "project": p})).unwrap();
+        assert!(
+            list["codes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["code"] == "Tugas")
+        );
+        // The report and workbook with a filter, and the .qdpx with the PDF.
+        for out in ["r.docx", "t.xlsx", "x.qdpx"] {
+            let o = dir.path().join(out).display().to_string();
+            run_tool(&json!({"action": "export", "project": p, "output": o, "filter": "gender = P", "lang": "en"}))
+                .unwrap();
+        }
+        let doc = docs_engine::Document::open(&dir.path().join("r.docx")).unwrap();
+        let text: Vec<&str> = doc.paragraphs().iter().map(|p| p.text.as_str()).collect();
+        assert!(text.iter().any(|t| t.contains("Gender = P")), "{text:?}");
+        let (back, skipped) =
+            qual_engine::qdpx::import(&std::fs::read(dir.path().join("x.qdpx")).unwrap(), "Ani")
+                .unwrap();
+        assert_eq!(skipped.skipped_sources, 0);
+        assert_eq!(back.sources[2].kind, qual_engine::SourceKind::Pdf);
+        assert!(back.segments.iter().any(|s| s.region.is_some()));
     }
 }

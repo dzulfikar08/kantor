@@ -6596,8 +6596,11 @@ dependencies = [
  "anyhow",
  "chrono",
  "docs_engine",
+ "imagesize 0.14.0",
  "kantor_core",
+ "kantor_pdf",
  "kantor_stats",
+ "pdf_engine",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
@@ -6611,9 +6614,11 @@ version = "0.37.0"
 dependencies = [
  "anyhow",
  "gpui-kit",
+ "image",
  "kantor_core",
  "kantor_stats",
  "kantor_ui",
+ "pdf_engine",
  "qual_engine",
  "serde_json",
 ]

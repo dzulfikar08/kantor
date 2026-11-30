@@ -281,7 +281,7 @@ impl Project {
         let map = OffsetMap::new(&old, &new);
         let mut out = Reanchored::default();
         for s in &mut self.segments {
-            if s.source != source {
+            if s.source != source || s.region.is_some() {
                 continue;
             }
             let (a, b) = (map.map(s.start, Bias::Start), map.map(s.end, Bias::End));
@@ -297,6 +297,14 @@ impl Project {
             s.start = a;
             s.end = b;
         }
+        for g in &mut self.suggestions {
+            if g.source == source {
+                g.start = map.map(g.start, Bias::Start);
+                g.end = map.map(g.end, Bias::End);
+            }
+        }
+        self.suggestions
+            .retain(|g| g.source != source || g.start < g.end);
         let lost = out.lost.clone();
         self.segments.retain(|s| !lost.contains(&s.id));
         self.memos.retain(|m| match m.target {
@@ -309,7 +317,30 @@ impl Project {
         }
         src.turns.dedup_by_key(|t| t.start);
         src.fingerprint = fingerprint(&new);
+        // Formatting and pages belong to the old text until read again.
+        src.marks.clear();
+        src.pages = src.pages.iter().map(|&p| map.map(p, Bias::Start)).collect();
         src.text = new.into();
+        Ok(out)
+    }
+
+    /// [`Self::update_source_text`] with the file's formatting, pages and
+    /// sizes as read again.
+    pub fn update_source_read(
+        &mut self,
+        source: Id,
+        read: crate::import::ReadSource,
+    ) -> anyhow::Result<Reanchored> {
+        let out = self.update_source_text(source, read.text)?;
+        if let Some(s) = self.sources.iter_mut().find(|s| s.id == source) {
+            s.marks = read.marks;
+            if !read.pages.is_empty() {
+                s.pages = read.pages;
+            }
+            if !read.sizes.is_empty() {
+                s.sizes = read.sizes;
+            }
+        }
         Ok(out)
     }
 }

@@ -41,6 +41,9 @@ pub enum ChatEvent {
     Close,
     /// Open AI Settings (AI is off, or Paparan's sign-in ended).
     OpenSettings,
+    /// Code suggestions a job made for a qualitative project (the
+    /// suggestions file's entries), for the open project to show.
+    QualSuggestions(Vec<serde_json::Value>),
 }
 
 /// The widest a picture shows in the list: one alone, or several in a row.
@@ -346,6 +349,19 @@ impl ChatPanel {
                     }
                     self.chat.ended();
                     paparan::after_call(done.error.as_ref(), cx);
+                    // Code suggestions for the open qualitative project:
+                    // handed over once (the file is emptied).
+                    if let Some(dir) = &self.job_dir {
+                        let file = dir.join(crate::harness::QUAL_SUGGESTIONS);
+                        let list: Vec<serde_json::Value> = std::fs::read(&file)
+                            .ok()
+                            .and_then(|b| serde_json::from_slice(&b).ok())
+                            .unwrap_or_default();
+                        if !list.is_empty() {
+                            let _ = std::fs::write(&file, b"[]");
+                            cx.emit(ChatEvent::QualSuggestions(list));
+                        }
+                    }
                 }
             }
         }

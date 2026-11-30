@@ -2687,6 +2687,30 @@ pub(super) const COMMANDS: &[Command] = &[
         },
     },
     Command {
+        title: tk("Search Transcripts…"),
+        detail: tk(
+            "Qualitative · find words in every transcript and code all hits, their sentences or paragraphs",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.open_search(w, cx)),
+    },
+    Command {
+        title: tk("Filter Coding…"),
+        detail: tk(
+            "Qualitative · show some coders’ coding or cases with some attributes (gender = P; semester >= 8)",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.open_filter(w, cx)),
+    },
+    Command {
+        title: tk("Suggest Codes with Paparan AI…"),
+        detail: tk(
+            "Qualitative · Paparan AI suggests codes for the transcript or the selection; you accept or reject each",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_qual(window, cx, |v, w, cx| v.suggest_codes(w, cx)),
+    },
+    Command {
         title: tk("Find Code…"),
         detail: tk("Qualitative · go to a code and its segments"),
         keys: "",

@@ -26,6 +26,8 @@ pub enum PickMode {
     MoveUnder(Id),
     /// Select the chosen code.
     Find,
+    /// Code every hit of the text search.
+    CodeHits,
 }
 
 pub struct Picker {
@@ -45,7 +47,7 @@ enum Row {
 
 impl QualView {
     pub fn open_picker(&mut self, mode: PickMode, window: &mut Window, cx: &mut Context<Self>) {
-        if mode == PickMode::Apply && self.selection.is_none() {
+        if mode == PickMode::Apply && !self.has_selection() {
             self.status = tr(
                 "Select some text in the transcript first",
                 "Pilih teks di transkrip lebih dulu",
@@ -63,6 +65,10 @@ impl QualView {
             PickMode::MergeInto(_) => tr("Merge into…", "Gabungkan ke…"),
             PickMode::MoveUnder(_) => tr("Move under…", "Pindahkan ke bawah…"),
             PickMode::Find => tr("Find a code", "Cari kode"),
+            PickMode::CodeHits => tr(
+                "Code every hit with…, or a new code’s name",
+                "Beri kode semua hasil dengan…, atau nama kode baru",
+            ),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let sub = cx.subscribe_in(
@@ -114,7 +120,7 @@ impl QualView {
         let mut rows: Vec<Row> = Vec::new();
         if query.is_empty() {
             // Recent codes first, then the tree.
-            if p.mode == PickMode::Apply {
+            if matches!(p.mode, PickMode::Apply | PickMode::CodeHits) {
                 rows.extend(self.recent.iter().map(|&c| Row::Code(c)));
             }
             if matches!(p.mode, PickMode::MoveUnder(_)) {
@@ -138,7 +144,12 @@ impl QualView {
             .codes
             .iter()
             .any(|c| qual_engine::model::fold(&c.name) == qual_engine::model::fold(&query));
-        if !exact && matches!(p.mode, PickMode::Apply | PickMode::Recode(_)) {
+        if !exact
+            && matches!(
+                p.mode,
+                PickMode::Apply | PickMode::Recode(_) | PickMode::CodeHits
+            )
+        {
             rows.push(Row::Create(query));
         }
         rows
@@ -214,6 +225,12 @@ impl QualView {
             }
             (PickMode::MoveUnder(code), Row::TopLevel) => {
                 self.edit(cx, |p| p.move_code(code, None, None));
+            }
+            (PickMode::CodeHits, Row::Code(c)) => self.code_all_hits(c, cx),
+            (PickMode::CodeHits, Row::Create(name)) => {
+                if let Some(c) = self.edit(cx, |p| p.add_code(&name, None)) {
+                    self.code_all_hits(c, cx);
+                }
             }
             (PickMode::Find, Row::Code(c)) => {
                 self.code = Some(c);

@@ -203,7 +203,10 @@ impl QualView {
 
     pub fn import_files(&mut self, speakers: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.pick_files(
-            tr("Import transcripts", "Impor transkrip"),
+            tr(
+                "Import transcripts, PDFs and pictures",
+                "Impor transkrip, PDF, dan gambar",
+            ),
             true,
             window,
             cx,
@@ -343,7 +346,7 @@ impl QualView {
 
     /// Read a transcript's file again (it was edited).
     pub(crate) fn reread_source(&mut self, id: Id, file: &Path, cx: &mut Context<Self>) {
-        let (text, _) = match qual_engine::import::read_text(file) {
+        let read = match qual_engine::import::read_source(file) {
             Ok(x) => x,
             Err(e) => {
                 self.status = format!("{e:#}").into();
@@ -351,7 +354,8 @@ impl QualView {
                 return;
             }
         };
-        if let Some(r) = self.edit(cx, |p| p.update_source_text(id, text)) {
+        self.page_images.clear();
+        if let Some(r) = self.edit(cx, |p| p.update_source_read(id, read)) {
             self.layout = None;
             self.status = fill(
                 tr(
@@ -398,6 +402,7 @@ impl QualView {
                 &this.project,
                 &qual_engine::ReportOptions {
                     lang,
+                    filter: this.filter.clone(),
                     ..qual_engine::ReportOptions::default()
                 },
             );
@@ -430,7 +435,7 @@ impl QualView {
             tr("codebook and matrices", "buku kode dan matriks")
         );
         self.pick_target(name, window, cx, move |this, path, _, cx| {
-            let book = qual_engine::report::workbook(&this.project, lang);
+            let book = qual_engine::report::workbook_where(&this.project, lang, &this.filter);
             this.status = match write(&book, &path) {
                 Ok(()) => fill(
                     tr("Workbook written to {}", "Buku kerja ditulis ke {}"),
@@ -446,9 +451,11 @@ impl QualView {
     pub fn export_qdpx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = format!("{}.qdpx", self.base_name(cx));
         self.pick_target(name, window, cx, move |this, path, _, cx| {
-            let result = qual_engine::qdpx::export(&this.project).and_then(|b| {
-                kantor_core::fsx::write_atomic(&path, &b).map_err(anyhow::Error::from)
-            });
+            let project = this.path.clone();
+            let result = qual_engine::qdpx::export_from(&this.project, project.as_deref())
+                .and_then(|b| {
+                    kantor_core::fsx::write_atomic(&path, &b).map_err(anyhow::Error::from)
+                });
             this.status = match result {
                 Ok(()) => fill(
                     tr(
@@ -466,6 +473,107 @@ impl QualView {
 }
 
 impl QualView {
+    /// Ask Paparan AI to suggest codes for the selection, else the shown
+    /// transcript: the project is saved, then the request goes to the chat
+    /// panel with it attached (sent by the user).
+    pub fn suggest_codes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.path.clone() else {
+            self.status = tr(
+                "Save the project first: Paparan AI works on its file",
+                "Simpan proyek lebih dulu: Paparan AI bekerja pada berkasnya",
+            )
+            .into();
+            cx.notify();
+            return;
+        };
+        if self.is_dirty(cx) {
+            self.save_doc(window, cx);
+        }
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let src = self.source.and_then(|s| self.project.source(s));
+        let Some(src) = src.filter(|s| s.has_text()) else {
+            self.status = tr(
+                "Choose a transcript with text first",
+                "Pilih transkrip yang berisi teks lebih dulu",
+            )
+            .into();
+            cx.notify();
+            return;
+        };
+        let lines = self.selection.as_ref().map(|r| {
+            let (a, b) = (src.line_of(r.start), src.line_of(r.end));
+            if a == b {
+                a.to_string()
+            } else {
+                format!("{a}-{b}")
+            }
+        });
+        let prompt = match (crate::report_lang(), lines) {
+            (qual_engine::Lang::Id, Some(l)) => format!(
+                "Sarankan kode untuk baris {l} transkrip “{}” di {file} dengan alat qual (baca transkripnya, gunakan buku kode yang ada bila cocok, lalu action suggest). Jangan beri kode langsung: saya akan menerima atau menolak tiap saran.",
+                src.name
+            ),
+            (qual_engine::Lang::Id, None) => format!(
+                "Sarankan kode untuk transkrip “{}” di {file} dengan alat qual (baca transkripnya, gunakan buku kode yang ada bila cocok, lalu action suggest). Jangan beri kode langsung: saya akan menerima atau menolak tiap saran.",
+                src.name
+            ),
+            (_, Some(l)) => format!(
+                "Suggest codes for {} {l} of the transcript “{}” in {file} with the qual tool (read the transcript, use the existing codebook where it fits, then action suggest). Don’t code anything: I will accept or reject each suggestion.",
+                if l.contains('-') { "lines" } else { "line" },
+                src.name
+            ),
+            (_, None) => format!(
+                "Suggest codes for the transcript “{}” in {file} with the qual tool (read the transcript, use the existing codebook where it fits, then action suggest). Don’t code anything: I will accept or reject each suggestion.",
+                src.name
+            ),
+        };
+        cx.emit(crate::QualEvent::Suggest {
+            prompt,
+            files: vec![path],
+        });
+    }
+
+    /// Code suggestions from a Paparan AI job (`[{transcript, text, code,
+    /// reason}]`), kept to be accepted or rejected (one undo step).
+    pub fn take_suggestions(&mut self, list: &[serde_json::Value], cx: &mut Context<Self>) {
+        let mut n = 0;
+        self.edit(cx, |p| {
+            for g in list {
+                let get = |k: &str| g.get(k).and_then(|v| v.as_str()).unwrap_or("");
+                if let Some(src) = p.find_source(get("transcript"))
+                    && p.suggest(src, get("text"), get("code"), get("reason"), "Paparan AI")
+                        .is_ok()
+                {
+                    n += 1;
+                }
+            }
+            if n == 0 {
+                anyhow::bail!(
+                    "{}",
+                    tr(
+                        "Paparan AI’s suggestions don’t match this project’s transcripts",
+                        "Saran Paparan AI tidak cocok dengan transkrip proyek ini",
+                    )
+                );
+            }
+            Ok(())
+        });
+        if n > 0 {
+            self.status = fill(
+                tr(
+                    "{} code suggestions from Paparan AI: accept or reject them on the right",
+                    "{} saran kode dari Paparan AI: terima atau tolak di panel kanan",
+                ),
+                &[&n],
+            )
+            .into();
+        }
+        cx.notify();
+    }
+
     /// Save for the assistant: to the project's own file, or to `path`.
     pub fn agent_save(
         &mut self,

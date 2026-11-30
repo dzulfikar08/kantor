@@ -24,6 +24,16 @@ pub struct Quote {
     pub line_end: usize,
     pub coder: String,
     pub text: String,
+    /// The 1-based PDF page the segment starts on (or its region is on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<usize>,
+    /// A coded area of a PDF page or a picture (`text` is empty).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<crate::model::Region>,
+    /// Seconds into the recording (the transcript's last timestamp
+    /// before the segment).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time: Option<u32>,
 }
 
 impl Project {
@@ -47,6 +57,16 @@ impl Project {
             text: src
                 .map(|x| x.slice(s.range()).trim().to_owned())
                 .unwrap_or_default(),
+            page: match (s.region, src) {
+                (Some(r), Some(x)) if x.kind == crate::model::SourceKind::Pdf => Some(r.page + 1),
+                (Some(_), _) => None,
+                (None, x) => x.and_then(|x| x.page_of(s.start)),
+            },
+            region: s.region,
+            time: match (s.region, src) {
+                (None, Some(x)) => x.time_at(s.start),
+                _ => None,
+            },
         }
     }
 
@@ -162,9 +182,33 @@ impl Project {
         let n = ids.len();
         let mut cells = vec![vec![0usize; n]; n];
         let mut by_source: BTreeMap<Id, Vec<&Segment>> = BTreeMap::new();
+        let mut regions: BTreeMap<Id, Vec<&Segment>> = BTreeMap::new();
         for s in &self.segments {
             if index.contains_key(&s.code) {
-                by_source.entry(s.source).or_default().push(s);
+                if s.is_text() {
+                    by_source.entry(s.source).or_default().push(s);
+                } else {
+                    regions.entry(s.source).or_default().push(s);
+                }
+            }
+        }
+        // Regions: two codes on areas of one page that overlap.
+        for segs in regions.values() {
+            for (i, a) in segs.iter().enumerate() {
+                let ia = index[&a.code];
+                cells[ia][ia] += 1;
+                for b in &segs[i + 1..] {
+                    if b.code == a.code {
+                        continue;
+                    }
+                    if let (Some(ra), Some(rb)) = (a.region, b.region)
+                        && ra.overlaps(&rb)
+                    {
+                        let ib = index[&b.code];
+                        cells[ia][ib] += 1;
+                        cells[ib][ia] += 1;
+                    }
+                }
             }
         }
         for segs in by_source.values_mut() {
@@ -203,6 +247,25 @@ impl Project {
     /// under it), or of every transcript with `code` `None`; Indonesian
     /// and English stop words and interview fillers left out.
     pub fn word_frequencies(&self, code: Option<Id>, limit: usize) -> Vec<(String, usize)> {
+        self.word_frequencies_where(code, limit, &crate::filter::Filter::default())
+    }
+
+    /// [`Self::word_frequencies`] of what `f` keeps: the chosen coders'
+    /// segments of the cases meeting its conditions, or (without a code)
+    /// the text those cases said.
+    pub fn word_frequencies_where(
+        &self,
+        code: Option<Id>,
+        limit: usize,
+        f: &crate::filter::Filter,
+    ) -> Vec<(String, usize)> {
+        let filtered;
+        let this = if f.is_empty() {
+            self
+        } else {
+            filtered = self.filtered(f);
+            &filtered
+        };
         let mut counts: HashMap<String, usize> = HashMap::new();
         let mut add = |text: &str| {
             for w in words(text) {
@@ -215,11 +278,11 @@ impl Project {
             Some(c) => {
                 // Overlapping segments of one subtree count their words once.
                 let mut spans: BTreeMap<Id, Vec<(usize, usize)>> = BTreeMap::new();
-                for s in self.subtree_segments(c) {
+                for s in this.subtree_segments(c) {
                     spans.entry(s.source).or_default().push((s.start, s.end));
                 }
                 for (src, mut v) in spans {
-                    let Some(source) = self.source(src) else {
+                    let Some(source) = this.source(src) else {
                         continue;
                     };
                     v.sort_unstable();
@@ -237,7 +300,9 @@ impl Project {
             }
             None => {
                 for s in &self.sources {
-                    add(&s.text);
+                    for r in self.passing_text(s.id, f) {
+                        add(&s.text[r]);
+                    }
                 }
             }
         }

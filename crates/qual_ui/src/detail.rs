@@ -256,6 +256,7 @@ impl QualView {
         } else {
             self.render_project_detail(cx)
         };
+        let suggestions = self.render_suggestions(cx);
         div()
             .id("qual-detail")
             .w(px(300.))
@@ -266,8 +267,184 @@ impl QualView {
             .bg(t.surface)
             .overflow_y_scroll()
             .track_scroll(&self.right_scroll)
+            .children(suggestions)
             .child(body)
             .into_any_element()
+    }
+
+    /// Accept (code) or reject suggestions; `None`: all of them.
+    pub(crate) fn decide_suggestions(
+        &mut self,
+        ids: Option<Vec<Id>>,
+        accept: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let ids = ids.unwrap_or_else(|| self.project.suggestions.iter().map(|g| g.id).collect());
+        let n = ids.len();
+        let done = self.edit(cx, |p| {
+            let mut segs = Vec::new();
+            for id in &ids {
+                if accept {
+                    segs.push(p.accept_suggestion(*id)?);
+                } else {
+                    p.reject_suggestion(*id)?;
+                }
+            }
+            Ok(segs)
+        });
+        let Some(segs) = done else { return };
+        // The last segment coded is the one in focus.
+        if let Some(&seg) = segs.last() {
+            self.segment = Some(seg);
+            self.code = self.project.segment(seg).map(|s| s.code);
+            self.selection = None;
+        }
+        self.status = match (accept, n) {
+            (true, 1) => tr("Suggestion coded", "Saran diberi kode").to_owned(),
+            (false, 1) => tr("Suggestion rejected", "Saran ditolak").to_owned(),
+            (true, _) => fill(tr("{} suggestions coded", "{} saran diberi kode"), &[&n]),
+            (false, _) => fill(tr("{} suggestions rejected", "{} saran ditolak"), &[&n]),
+        }
+        .into();
+    }
+
+    /// Code suggestions waiting for the user, at the panel's top.
+    fn render_suggestions(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.project.suggestions.is_empty() {
+            return None;
+        }
+        let t = tokens(cx);
+        let mut list: Vec<&qual_engine::suggest::Suggestion> =
+            self.project.suggestions.iter().collect();
+        // This transcript's first.
+        list.sort_by_key(|g| (Some(g.source) != self.source, g.source, g.start));
+        let mut col = v_flex().gap(SPACE_3);
+        for (i, g) in list.iter().enumerate().take(30) {
+            let id = g.id;
+            let (src, range) = (g.source, g.range());
+            let text: String = self
+                .project
+                .source(g.source)
+                .map(|s| s.slice(g.range()).chars().take(140).collect())
+                .unwrap_or_default();
+            let color = self
+                .project
+                .find_code(&g.code)
+                .map_or(t.accent, |c| self.color_of(c));
+            let new_code = self.project.find_code(&g.code).is_none();
+            col = col.child(
+                v_flex()
+                    .id(("qual-sugg", i))
+                    .gap(SPACE_2)
+                    .p(SPACE_4)
+                    .rounded(RADIUS_MD)
+                    .bg(t.elevated)
+                    .border_1()
+                    .border_color(t.border)
+                    .cursor_pointer()
+                    .child(
+                        h_flex()
+                            .gap(SPACE_3)
+                            .text_size(FONT_SMALL)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(color))
+                            .child(div().flex_1().min_w_0().truncate().child(g.code.clone()))
+                            .when(new_code, |d| {
+                                d.child(
+                                    div()
+                                        .text_size(FONT_CAPTION)
+                                        .text_color(t.fg_dim)
+                                        .child(tr("new code", "kode baru")),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(FONT_SMALL)
+                            .child(qual_engine::report::quoted(&text, 140)),
+                    )
+                    .when(!g.reason.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(FONT_CAPTION)
+                                .text_color(t.fg_muted)
+                                .child(g.reason.clone()),
+                        )
+                    })
+                    .child(
+                        h_flex()
+                            .gap(SPACE_2)
+                            .child(
+                                Button::new(("qual-sugg-ok", i))
+                                    .label(tr("Accept", "Terima"))
+                                    .xsmall()
+                                    .primary()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.decide_suggestions(Some(vec![id]), true, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new(("qual-sugg-no", i))
+                                    .label(tr("Reject", "Tolak"))
+                                    .xsmall()
+                                    .ghost()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.decide_suggestions(Some(vec![id]), false, cx)
+                                    })),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.select_source(src, cx);
+                        this.pages_mode = false;
+                        this.segment = None;
+                        this.selection = Some(range.clone());
+                        this.pending_reveal = Some(range.start);
+                        cx.notify();
+                    })),
+            );
+        }
+        let n = self.project.suggestions.len();
+        Some(
+            v_flex()
+                .p(SPACE_6)
+                .gap(SPACE_4)
+                .border_b_1()
+                .border_color(t.border)
+                .child(section_label(
+                    fill(tr("Suggested codes ({})", "Saran kode ({})"), &[&n]),
+                    cx,
+                ))
+                .child(div().text_size(FONT_CAPTION).text_color(t.fg_dim).child(tr(
+                    "From Paparan AI. Nothing is coded until you accept it.",
+                    "Dari Paparan AI. Tidak ada yang diberi kode sebelum Anda menerimanya.",
+                )))
+                .child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(
+                            Button::new("qual-sugg-all")
+                                .label(tr("Accept All", "Terima Semua"))
+                                .xsmall()
+                                .ghost()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.decide_suggestions(None, true, cx)
+                                })),
+                        )
+                        .child(
+                            Button::new("qual-sugg-none")
+                                .label(tr("Reject All", "Tolak Semua"))
+                                .xsmall()
+                                .ghost()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.decide_suggestions(None, false, cx)
+                                })),
+                        ),
+                )
+                .child(col)
+                .into_any_element(),
+        )
     }
 
     fn memo_list(&self, target: MemoTarget, cx: &mut Context<Self>) -> Div {
@@ -392,7 +569,11 @@ impl QualView {
                     .border_l_2()
                     .border_color(color)
                     .text_size(FONT_BODY)
-                    .child(qual_engine::report::quoted(&q.text, 1200)),
+                    .child(if q.region.is_some() {
+                        qual_engine::report::region_label(&q, lang)
+                    } else {
+                        qual_engine::report::quoted(&q.text, 1200)
+                    }),
             )
             .child(
                 div()

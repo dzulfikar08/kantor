@@ -12,10 +12,11 @@
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read as _, Write as _};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 
-use crate::model::{Id, MemoTarget, Project, SourceKind, fingerprint};
+use crate::model::{Id, MemoTarget, Project, Region, Segment, Source, SourceKind, fingerprint};
 
 const NS: &str = "urn:QDA-XML:project:1.0";
 
@@ -78,9 +79,17 @@ const K_SOURCE: u8 = 5;
 const K_SEL: u8 = 6;
 const K_CODING: u8 = 7;
 const K_NOTE: u8 = 8;
+const K_REPR: u8 = 9;
 
-/// The project as a `.qdpx` file.
+/// The project as a `.qdpx` file (PDFs and pictures read from their
+/// paths as they are; see [`export_from`]).
 pub fn export(p: &Project) -> Result<Vec<u8>> {
+    export_from(p, None)
+}
+
+/// The project as a `.qdpx` file; PDFs and pictures are read from their
+/// paths resolved against `project` (the `.kqual` file) and put in it.
+pub fn export_from(p: &Project, project: Option<&Path>) -> Result<Vec<u8>> {
     let salt = u64::from_str_radix(&fingerprint(&format!("{}\u{1}{}", p.name, p.created)), 16)
         .unwrap_or(0);
     let g = |k: u8, id: Id| guid(salt, k, id);
@@ -96,13 +105,6 @@ pub fn export(p: &Project) -> Result<Vec<u8>> {
             format!(" creationDateTime=\"{}\"", esc(&p.created))
         }
     ));
-    let when = |s: &str| {
-        if s.is_empty() {
-            String::new()
-        } else {
-            format!(" creationDateTime=\"{}\"", esc(s))
-        }
-    };
     // Users.
     x.push_str("  <Users>\n");
     for c in &p.coders {
@@ -188,50 +190,66 @@ pub fn export(p: &Project) -> Result<Vec<u8>> {
         x.push_str("  </Cases>\n");
     }
     // Sources with their coded selections.
-    let mut files: Vec<(String, String)> = Vec::new();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     x.push_str("  <Sources>\n");
     for s in &p.sources {
         let sg = g(K_SOURCE, s.id);
-        x.push_str(&format!(
-            "    <TextSource guid=\"{sg}\" name=\"{}\" plainTextPath=\"internal://{sg}.txt\"{}>\n",
-            esc(&s.name),
-            when(&s.added)
-        ));
-        let mut segs: Vec<_> = p.segments.iter().filter(|x| x.source == s.id).collect();
-        segs.sort_by_key(|x| (x.start, x.end, x.id));
-        for seg in segs {
-            let name: String = s.slice(seg.range()).chars().take(60).collect();
-            x.push_str(&format!(
-                "      <PlainTextSelection guid=\"{}\" name=\"{}\" startPosition=\"{}\" endPosition=\"{}\" creatingUser=\"{}\"{}>\n",
-                g(K_SEL, seg.id),
-                esc(name.trim()),
-                char_pos(&s.text, seg.start),
-                char_pos(&s.text, seg.end),
-                g(K_USER, seg.coder),
-                when(&seg.created)
-            ));
-            x.push_str(&format!(
-                "        <Coding guid=\"{}\" creatingUser=\"{}\">\n          <CodeRef targetGUID=\"{}\"/>\n        </Coding>\n",
-                g(K_CODING, seg.id),
-                g(K_USER, seg.coder),
-                g(K_CODE, seg.code)
-            ));
-            for m in p.memos_on(MemoTarget::Segment(seg.id)) {
+        let notes = |x: &mut String, pad: &str| {
+            for m in p.memos_on(MemoTarget::Source(s.id)) {
                 x.push_str(&format!(
-                    "        <NoteRef targetGUID=\"{}\"/>\n",
+                    "{pad}<NoteRef targetGUID=\"{}\"/>\n",
                     g(K_NOTE, m.id)
                 ));
             }
-            x.push_str("      </PlainTextSelection>\n");
+        };
+        let media = media_of(s, project).filter(|_| s.has_regions());
+        match s.kind {
+            SourceKind::Pdf | SourceKind::Picture => {
+                let tag = if s.kind == SourceKind::Pdf {
+                    "PDFSource"
+                } else {
+                    "PictureSource"
+                };
+                let path = match &media {
+                    Some((ext, bytes)) => {
+                        let name = format!("{sg}.{ext}");
+                        files.push((format!("sources/{name}"), bytes.clone()));
+                        format!("internal://{name}")
+                    }
+                    None => s.path.clone().unwrap_or_default(),
+                };
+                x.push_str(&format!(
+                    "    <{tag} guid=\"{sg}\" name=\"{}\" path=\"{}\"{}>\n",
+                    esc(&s.name),
+                    esc(&path),
+                    when(&s.added)
+                ));
+                region_selections(p, s, &g, &mut x);
+                if s.kind == SourceKind::Pdf {
+                    let rg = g(K_REPR, s.id);
+                    x.push_str(&format!(
+                        "      <Representation guid=\"{rg}\" name=\"{}\" plainTextPath=\"internal://{rg}.txt\">\n",
+                        esc(&s.name)
+                    ));
+                    text_selections(p, s, &g, &mut x, "        ");
+                    x.push_str("      </Representation>\n");
+                    files.push((format!("sources/{rg}.txt"), s.text.as_bytes().to_vec()));
+                }
+                notes(&mut x, "      ");
+                x.push_str(&format!("    </{tag}>\n"));
+            }
+            _ => {
+                x.push_str(&format!(
+                    "    <TextSource guid=\"{sg}\" name=\"{}\" plainTextPath=\"internal://{sg}.txt\"{}>\n",
+                    esc(&s.name),
+                    when(&s.added)
+                ));
+                text_selections(p, s, &g, &mut x, "      ");
+                notes(&mut x, "      ");
+                x.push_str("    </TextSource>\n");
+                files.push((format!("sources/{sg}.txt"), s.text.as_bytes().to_vec()));
+            }
         }
-        for m in p.memos_on(MemoTarget::Source(s.id)) {
-            x.push_str(&format!(
-                "      <NoteRef targetGUID=\"{}\"/>\n",
-                g(K_NOTE, m.id)
-            ));
-        }
-        x.push_str("    </TextSource>\n");
-        files.push((format!("sources/{sg}.txt"), s.text.to_string()));
     }
     x.push_str("  </Sources>\n");
     // Notes (memos).
@@ -273,11 +291,137 @@ pub fn export(p: &Project) -> Result<Vec<u8>> {
         .last_modified_time(zip::DateTime::default());
     zip.start_file("project.qde", opts)?;
     zip.write_all(x.as_bytes())?;
-    for (name, text) in files {
+    for (name, bytes) in files {
         zip.start_file(name, opts)?;
-        zip.write_all(text.as_bytes())?;
+        zip.write_all(&bytes)?;
     }
     Ok(zip.finish()?.into_inner())
+}
+
+fn when(s: &str) -> String {
+    if s.is_empty() {
+        String::new()
+    } else {
+        format!(" creationDateTime=\"{}\"", esc(s))
+    }
+}
+
+/// A PDF's or picture's file (its extension and bytes), when it can be
+/// read: its path resolved against the project's file.
+fn media_of(s: &Source, project: Option<&Path>) -> Option<(String, Vec<u8>)> {
+    let file = match project {
+        Some(p) => crate::source_file(p, s)?,
+        None => PathBuf::from(s.path.as_deref()?),
+    };
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or(if s.kind == SourceKind::Pdf {
+            "pdf"
+        } else {
+            "png"
+        })
+        .to_ascii_lowercase();
+    Some((ext, std::fs::read(&file).ok()?))
+}
+
+/// The `PlainTextSelection`s of a source's text segments.
+fn text_selections(
+    p: &Project,
+    s: &Source,
+    g: &dyn Fn(u8, Id) -> String,
+    x: &mut String,
+    pad: &str,
+) {
+    let mut segs: Vec<_> = p
+        .segments
+        .iter()
+        .filter(|x| x.source == s.id && x.is_text())
+        .collect();
+    segs.sort_by_key(|x| (x.start, x.end, x.id));
+    for seg in segs {
+        let name: String = s.slice(seg.range()).chars().take(60).collect();
+        x.push_str(&format!(
+            "{pad}<PlainTextSelection guid=\"{}\" name=\"{}\" startPosition=\"{}\" endPosition=\"{}\" creatingUser=\"{}\"{}>\n",
+            g(K_SEL, seg.id),
+            esc(name.trim()),
+            char_pos(&s.text, seg.start),
+            char_pos(&s.text, seg.end),
+            g(K_USER, seg.coder),
+            when(&seg.created)
+        ));
+        coding_xml(p, seg, g, x, pad);
+        x.push_str(&format!("{pad}</PlainTextSelection>\n"));
+    }
+}
+
+fn coding_xml(p: &Project, seg: &Segment, g: &dyn Fn(u8, Id) -> String, x: &mut String, pad: &str) {
+    x.push_str(&format!(
+        "{pad}  <Coding guid=\"{}\" creatingUser=\"{}\">\n{pad}    <CodeRef targetGUID=\"{}\"/>\n{pad}  </Coding>\n",
+        g(K_CODING, seg.id),
+        g(K_USER, seg.coder),
+        g(K_CODE, seg.code)
+    ));
+    for m in p.memos_on(MemoTarget::Segment(seg.id)) {
+        x.push_str(&format!(
+            "{pad}  <NoteRef targetGUID=\"{}\"/>\n",
+            g(K_NOTE, m.id)
+        ));
+    }
+}
+
+/// The size regions are fractions of: a PDF page's (points) or the
+/// picture's (pixels).
+fn size_of(s: &Source, page: usize) -> [f32; 2] {
+    s.sizes
+        .get(page)
+        .copied()
+        .filter(|v| v[0] > 0.0 && v[1] > 0.0)
+        .unwrap_or(if s.kind == SourceKind::Pdf {
+            [612.0, 792.0]
+        } else {
+            [1000.0, 1000.0]
+        })
+}
+
+/// `PDFSelection`s (points from the page's bottom left, as REFI-QDA
+/// says; pages from 0) or `PictureSelection`s (pixels from the top left)
+/// of a source's regions.
+fn region_selections(p: &Project, s: &Source, g: &dyn Fn(u8, Id) -> String, x: &mut String) {
+    let mut segs: Vec<_> = p
+        .segments
+        .iter()
+        .filter(|x| x.source == s.id && x.region.is_some())
+        .collect();
+    segs.sort_by_key(|x| x.id);
+    for seg in segs {
+        let Some(r) = seg.region else { continue };
+        let [w, h] = size_of(s, r.page);
+        let (x0, x1) = ((r.x * w).round(), ((r.x + r.w) * w).round());
+        let (tag, page, y0, y1) = if s.kind == SourceKind::Pdf {
+            (
+                "PDFSelection",
+                format!(" page=\"{}\"", r.page),
+                ((1.0 - r.y - r.h) * h).round(),
+                ((1.0 - r.y) * h).round(),
+            )
+        } else {
+            (
+                "PictureSelection",
+                String::new(),
+                (r.y * h).round(),
+                ((r.y + r.h) * h).round(),
+            )
+        };
+        x.push_str(&format!(
+            "      <{tag} guid=\"{}\"{page} firstX=\"{x0}\" firstY=\"{y0}\" secondX=\"{x1}\" secondY=\"{y1}\" creatingUser=\"{}\"{}>\n",
+            g(K_SEL, seg.id),
+            g(K_USER, seg.coder),
+            when(&seg.created)
+        ));
+        coding_xml(p, seg, g, x, "      ");
+        x.push_str(&format!("      </{tag}>\n"));
+    }
 }
 
 /// What an import skipped.
@@ -312,8 +456,116 @@ fn text_of(n: Option<roxmltree::Node>) -> String {
     .unwrap_or_default()
 }
 
-/// Read a `.qdpx` (or a bare `project.qde`) into a new project.
+fn user(p: &Project, users: &HashMap<String, Id>, n: roxmltree::Node) -> Id {
+    n.attribute("creatingUser")
+        .and_then(|g| users.get(g).copied())
+        .unwrap_or(p.coder)
+}
+
+/// Where a selection is.
+enum Place {
+    Text(std::ops::Range<usize>),
+    Region(Region),
+}
+
+/// Code a selection's place with each of its codings; its notes go on
+/// the first segment.
+#[allow(clippy::too_many_arguments)]
+fn apply_codings(
+    p: &mut Project,
+    sel: roxmltree::Node,
+    source: Id,
+    place: Place,
+    codes: &HashMap<String, Id>,
+    users: &HashMap<String, Id>,
+    note_targets: &mut HashMap<String, MemoTarget>,
+    out: &mut Imported,
+) -> Result<()> {
+    let mut first_seg = None;
+    for coding in children(sel, "Coding") {
+        let Some(code) = child(coding, "CodeRef")
+            .and_then(|r| r.attribute("targetGUID"))
+            .and_then(|g| codes.get(g).copied())
+        else {
+            continue;
+        };
+        let coder = user(p, users, coding);
+        let seg = match &place {
+            Place::Text(r) => p.apply_code_as(source, r.clone(), code, coder)?,
+            Place::Region(r) => match p.apply_region_as(source, *r, code, coder) {
+                Ok(s) => s,
+                Err(_) => continue,
+            },
+        };
+        if let Some(t) = sel.attribute("creationDateTime")
+            && let Some(x) = p.segments.iter_mut().find(|x| x.id == seg)
+        {
+            x.created = t.to_owned();
+        }
+        if first_seg.is_none() {
+            first_seg = Some(seg);
+        }
+    }
+    if let Some(seg) = first_seg {
+        for r in children(sel, "NoteRef") {
+            if let Some(t) = r.attribute("targetGUID") {
+                note_targets.insert(t.to_owned(), MemoTarget::Segment(seg));
+            }
+        }
+    } else {
+        out.skipped_selections += 1;
+    }
+    Ok(())
+}
+
+/// Write a PDF or picture from a `.qdpx` into `dir` (named after its
+/// source; an existing different file gets a number).
+fn save_media(dir: &Path, name: &str, ext: &str, bytes: &[u8]) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if "/\\:*?\"<>|".contains(c) || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_matches('.');
+    let base = if clean.is_empty() { "source" } else { clean };
+    for n in 1.. {
+        let file = if n == 1 {
+            dir.join(format!("{base}.{ext}"))
+        } else {
+            dir.join(format!("{base} ({n}).{ext}"))
+        };
+        match std::fs::read(&file) {
+            Ok(old) if old == bytes => return Ok(file),
+            Ok(_) => continue,
+            Err(_) => {
+                kantor_core::fsx::write_atomic(&file, bytes)?;
+                return Ok(file);
+            }
+        }
+    }
+    unreachable!()
+}
+
+/// Read a `.qdpx` (or a bare `project.qde`) into a new project; its PDFs
+/// and pictures are skipped (counted).
 pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
+    import_with_media(bytes, coder, None)
+}
+
+/// [`import`], writing the `.qdpx`'s PDFs and pictures into `media_dir`
+/// (their sources point there). Without a folder they still come in
+/// (coding, text) but have no file to show.
+pub fn import_with_media(
+    bytes: &[u8],
+    coder: &str,
+    media_dir: Option<&Path>,
+) -> Result<(Project, Imported)> {
     let mut files: HashMap<String, Vec<u8>> = HashMap::new();
     let qde: String = if bytes.starts_with(b"PK") {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).context("not a .qdpx file")?;
@@ -361,11 +613,6 @@ pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
         }
     }
     p.coder = p.add_coder(coder);
-    let user = |p: &Project, n: roxmltree::Node| -> Id {
-        n.attribute("creatingUser")
-            .and_then(|g| users.get(g).copied())
-            .unwrap_or(p.coder)
-    };
     // Codes.
     let mut codes: HashMap<String, Id> = HashMap::new();
     let mut note_targets: HashMap<String, MemoTarget> = HashMap::new();
@@ -427,7 +674,72 @@ pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
     let mut sources: HashMap<String, Id> = HashMap::new();
     if let Some(ss) = child(root, "Sources") {
         for s in ss.children().filter(|c| c.is_element()) {
-            if s.tag_name().name() != "TextSource" {
+            let kind = match s.tag_name().name() {
+                "TextSource" => SourceKind::Text,
+                "PDFSource" => SourceKind::Pdf,
+                "PictureSource" => SourceKind::Picture,
+                _ => {
+                    out.skipped_sources += 1;
+                    out.skipped_selections += s
+                        .descendants()
+                        .filter(|d| d.is_element() && d.tag_name().name().ends_with("Selection"))
+                        .count();
+                    continue;
+                }
+            };
+            let sg = s.attribute("guid").unwrap_or("").to_owned();
+            let name = s.attribute("name").unwrap_or("Transcript");
+            // The PDF or picture inside the .qdpx.
+            let media: Option<(String, &Vec<u8>)> = (kind != SourceKind::Text)
+                .then(|| s.attribute("path").unwrap_or(""))
+                .and_then(|path| {
+                    let file = path.rsplit('/').next().unwrap_or(path);
+                    let ext = file.rsplit_once('.').map(|x| x.1.to_ascii_lowercase())?;
+                    files.get(file).map(|b| (ext, b))
+                });
+            let text_node = match kind {
+                SourceKind::Pdf => child(s, "Representation"),
+                SourceKind::Picture => None,
+                _ => Some(s),
+            };
+            let mut text = match text_node {
+                Some(n) => match child(n, "PlainTextContent") {
+                    Some(c) => Some(text_of(Some(c))),
+                    None => {
+                        let path = n.attribute("plainTextPath").unwrap_or("");
+                        let file = path.rsplit('/').next().unwrap_or(path);
+                        files.get(file).map(|b| crate::import::decode(b))
+                    }
+                },
+                None => None,
+            };
+            let (mut pages, mut sizes) = (Vec::new(), Vec::new());
+            match (kind, &media) {
+                (SourceKind::Pdf, Some((_, bytes))) => {
+                    if let Ok(r) = crate::import::read_pdf((*bytes).clone()) {
+                        if text
+                            .as_ref()
+                            .is_none_or(|t| t.trim().is_empty() || *t == r.text)
+                        {
+                            text = Some(r.text);
+                            pages = r.pages;
+                        }
+                        sizes = r.sizes;
+                    }
+                }
+                (SourceKind::Picture, Some((_, bytes))) => {
+                    if let Ok(sz) = imagesize::blob_size(bytes) {
+                        sizes.push([sz.width as f32, sz.height as f32]);
+                    }
+                }
+                _ => {}
+            }
+            let usable = match kind {
+                SourceKind::Picture => !sizes.is_empty(),
+                SourceKind::Pdf => text.is_some() || !sizes.is_empty(),
+                _ => text.is_some(),
+            };
+            if !usable {
                 out.skipped_sources += 1;
                 out.skipped_selections += s
                     .descendants()
@@ -435,35 +747,32 @@ pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
                     .count();
                 continue;
             }
-            let sg = s.attribute("guid").unwrap_or("").to_owned();
-            let text = if let Some(c) = child(s, "PlainTextContent") {
-                text_of(Some(c))
-            } else {
-                let path = s.attribute("plainTextPath").unwrap_or("");
-                let file = path.rsplit('/').next().unwrap_or(path);
-                match files.get(file) {
-                    Some(b) => crate::import::decode(b),
-                    None => {
-                        out.skipped_sources += 1;
-                        continue;
-                    }
-                }
-            };
             // Keep the text as exchanged (positions count its characters),
             // only line ends made `\n`.
-            let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            let id = p.add_source(
-                s.attribute("name").unwrap_or("Transcript"),
-                SourceKind::Text,
-                text.clone(),
-            );
+            let text = text
+                .unwrap_or_default()
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
+            let id = p.add_source(name, kind, text.clone());
+            let path = match (media_dir, &media) {
+                (Some(dir), Some((ext, bytes))) => save_media(dir, name, ext, bytes).ok(),
+                _ => None,
+            };
+            if let Some(x) = p.sources.iter_mut().find(|x| x.id == id) {
+                x.pages = pages;
+                x.sizes = sizes.clone();
+                x.path = path.map(|f| f.to_string_lossy().into_owned());
+            }
             sources.insert(sg, id);
             for r in children(s, "NoteRef") {
                 if let Some(t) = r.attribute("targetGUID") {
                     note_targets.insert(t.to_owned(), MemoTarget::Source(id));
                 }
             }
-            for sel in children(s, "PlainTextSelection") {
+            for sel in text_node
+                .into_iter()
+                .flat_map(|n| children(n, "PlainTextSelection"))
+            {
                 let (Some(a), Some(b)) = (
                     sel.attribute("startPosition")
                         .and_then(|v| v.parse::<usize>().ok()),
@@ -478,34 +787,57 @@ pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
                     out.skipped_selections += 1;
                     continue;
                 }
-                let mut first_seg = None;
-                for coding in children(sel, "Coding") {
-                    let Some(code) = child(coding, "CodeRef")
-                        .and_then(|r| r.attribute("targetGUID"))
-                        .and_then(|g| codes.get(g).copied())
-                    else {
-                        continue;
-                    };
-                    let coder = user(&p, coding);
-                    let seg = p.apply_code_as(id, a..b, code, coder)?;
-                    if let Some(t) = sel.attribute("creationDateTime")
-                        && let Some(x) = p.segments.iter_mut().find(|x| x.id == seg)
-                    {
-                        x.created = t.to_owned();
-                    }
-                    if first_seg.is_none() {
-                        first_seg = Some(seg);
-                    }
-                }
-                if let Some(seg) = first_seg {
-                    for r in children(sel, "NoteRef") {
-                        if let Some(t) = r.attribute("targetGUID") {
-                            note_targets.insert(t.to_owned(), MemoTarget::Segment(seg));
-                        }
-                    }
-                } else {
+                apply_codings(
+                    &mut p,
+                    sel,
+                    id,
+                    Place::Text(a..b),
+                    &codes,
+                    &users,
+                    &mut note_targets,
+                    &mut out,
+                )?;
+            }
+            for sel in s.children().filter(|c| {
+                c.is_element() && matches!(c.tag_name().name(), "PDFSelection" | "PictureSelection")
+            }) {
+                let num = |k: &str| sel.attribute(k).and_then(|v| v.trim().parse::<f64>().ok());
+                let (Some(x0), Some(y0), Some(x1), Some(y1)) =
+                    (num("firstX"), num("firstY"), num("secondX"), num("secondY"))
+                else {
                     out.skipped_selections += 1;
-                }
+                    continue;
+                };
+                let page = num("page").map_or(0, |v| v.max(0.0) as usize);
+                let Some(&[w, h]) = sizes.get(page) else {
+                    out.skipped_selections += 1;
+                    continue;
+                };
+                let (w, h) = (f64::from(w), f64::from(h));
+                let (xa, xb) = (x0.min(x1) / w, x0.max(x1) / w);
+                let (ya, yb) = if kind == SourceKind::Pdf {
+                    // Points from the bottom left.
+                    (1.0 - y0.max(y1) / h, 1.0 - y0.min(y1) / h)
+                } else {
+                    (y0.min(y1) / h, y0.max(y1) / h)
+                };
+                let r = Region {
+                    page,
+                    x: xa as f32,
+                    y: ya as f32,
+                    w: (xb - xa) as f32,
+                    h: (yb - ya) as f32,
+                };
+                apply_codings(
+                    &mut p,
+                    sel,
+                    id,
+                    Place::Region(r),
+                    &codes,
+                    &users,
+                    &mut note_targets,
+                    &mut out,
+                )?;
             }
         }
     }
@@ -545,7 +877,7 @@ pub fn import(bytes: &[u8], coder: &str) -> Result<(Project, Imported)> {
             let target = note_targets.get(g).copied().unwrap_or(MemoTarget::Project);
             let text = text_of(child(n, "PlainTextContent"));
             let id = p.add_memo(target, n.attribute("name").unwrap_or(""), &text);
-            let coder = user(&p, n);
+            let coder = user(&p, &users, n);
             if let Some(m) = p.memos.iter_mut().find(|m| m.id == id) {
                 m.coder = coder;
                 if let Some(t) = n.attribute("creationDateTime") {
@@ -607,5 +939,93 @@ mod tests {
         );
         // Exporting again gives the same file.
         assert_eq!(export(&p).unwrap(), bytes);
+    }
+
+    /// A PNG header of `w` × `h` pixels (enough for its size to be read).
+    pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+        v.extend(13u32.to_be_bytes());
+        v.extend(b"IHDR");
+        v.extend(w.to_be_bytes());
+        v.extend(h.to_be_bytes());
+        v.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        v
+    }
+
+    #[test]
+    fn pdfs_and_pictures_round_trip_with_regions() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("Notulen.pdf");
+        std::fs::write(&pdf, kantor_pdf::testing::sample_pdf(2)).unwrap();
+        let pic = dir.path().join("Foto kelas.png");
+        std::fs::write(&pic, png(40, 20)).unwrap();
+        let mut p = Project::new("P", "Ani");
+        let a = p.import_file(&pdf, false).unwrap();
+        let b = p.import_file(&pic, false).unwrap();
+        let src = p.source(a).unwrap().clone();
+        assert_eq!(src.kind, SourceKind::Pdf);
+        assert_eq!(src.text.as_ref(), "Page 1\nPage 2");
+        assert_eq!(src.pages, [0, 7]);
+        assert_eq!(src.sizes.len(), 2);
+        assert_eq!(p.source(b).unwrap().sizes, [[40.0, 20.0]]);
+        let k = p.add_code("Bukti", None).unwrap();
+        let seg = p.apply_code(a, 7..13, k).unwrap();
+        assert_eq!(p.quote(p.segment(seg).unwrap()).page, Some(2));
+        let r1 = Region {
+            page: 1,
+            x: 0.1,
+            y: 0.2,
+            w: 0.5,
+            h: 0.25,
+        };
+        let ra = p.apply_region(a, r1, k).unwrap();
+        assert_eq!(p.quote(p.segment(ra).unwrap()).page, Some(2));
+        p.apply_region(
+            b,
+            Region {
+                page: 0,
+                x: 0.25,
+                y: 0.5,
+                w: 0.5,
+                h: 0.5,
+            },
+            k,
+        )
+        .unwrap();
+        assert!(p.apply_region(a, Region { page: 5, ..r1 }, k).is_err());
+        let bytes = export_from(&p, Some(&dir.path().join("p.kqual"))).unwrap();
+        let media = dir.path().join("media");
+        let (q, skipped) = import_with_media(&bytes, "Ani", Some(&media)).unwrap();
+        assert_eq!(skipped, Imported::default());
+        assert_eq!(q.sources[0].kind, SourceKind::Pdf);
+        assert_eq!(q.sources[0].text.as_ref(), "Page 1\nPage 2");
+        assert_eq!(q.sources[0].pages, [0, 7]);
+        assert_eq!(q.sources[1].kind, SourceKind::Picture);
+        assert!(std::path::Path::new(q.sources[1].path.as_deref().unwrap()).exists());
+        let text_seg = q.segments.iter().find(|s| s.is_text()).unwrap();
+        assert_eq!(&q.sources[0].text[text_seg.range()], "Page 2");
+        let pdf_region = q
+            .segments
+            .iter()
+            .find(|s| s.source == q.sources[0].id && s.region.is_some())
+            .unwrap()
+            .region
+            .unwrap();
+        assert_eq!(pdf_region.page, 1);
+        assert!((pdf_region.x - 0.1).abs() < 0.005, "{pdf_region:?}");
+        assert!((pdf_region.y - 0.2).abs() < 0.005, "{pdf_region:?}");
+        assert!((pdf_region.h - 0.25).abs() < 0.005, "{pdf_region:?}");
+        let pic_region = q
+            .segments
+            .iter()
+            .find(|s| s.source == q.sources[1].id)
+            .unwrap()
+            .region
+            .unwrap();
+        assert_eq!((pic_region.x, pic_region.y, pic_region.w), (0.25, 0.5, 0.5));
+        // Without a folder the picture still comes in, without a file.
+        let (r, _) = import(&bytes, "Ani").unwrap();
+        assert_eq!(r.segments.len(), 3);
+        assert!(r.sources[1].path.is_none());
     }
 }

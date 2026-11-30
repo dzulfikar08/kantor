@@ -14,23 +14,39 @@ open questionnaire transcripts (docs/decisions/0016-qualitative-coding.md).
 
 usage: kantor qual new PROJECT.kqual [--name NAME] [--coder NAME]
        kantor qual import PROJECT.kqual FILE... [--speakers] [--survey] [--lang id|en]
+       kantor qual read PROJECT.kqual --transcript NAME [--lines 10-40] [--json]
        kantor qual code PROJECT.kqual --transcript NAME --text \"QUOTE\" --code CODE [--parent THEME]
+       kantor qual code PROJECT.kqual --transcript NAME --region PAGE,X,Y,W,H --code CODE
+       kantor qual search PROJECT.kqual --text \"WORDS\" [--whole-word] [--transcript NAME]
+                         [--code CODE [--spread hit|sentence|paragraph]] [--json]
        kantor qual describe PROJECT.kqual --code CODE --description TEXT
-       kantor qual list PROJECT.kqual [--json]
-       kantor qual segments PROJECT.kqual --code CODE [--no-sub] [--lang id|en] [--json]
-       kantor qual matrix PROJECT.kqual [--by case|transcript|cooccurrence] [--json]
-       kantor qual words PROJECT.kqual [--code CODE] [--top N] [--json]
+       kantor qual list PROJECT.kqual [--filter F] [--json]
+       kantor qual segments PROJECT.kqual --code CODE [--no-sub] [--filter F] [--lang id|en] [--json]
+       kantor qual matrix PROJECT.kqual [--by case|transcript|cooccurrence] [--filter F] [--json]
+       kantor qual words PROJECT.kqual [--code CODE] [--top N] [--filter F] [--json]
        kantor qual merge PROJECT.kqual OTHER.kqual|OTHER.qdpx [--as NAME]
        kantor qual agreement PROJECT.kqual [--coders A,B] [--json]
-       kantor qual export PROJECT.kqual -o OUT.docx|OUT.xlsx|OUT.qdpx [--lang id|en] [--quotes N] [-f]
+       kantor qual suggest PROJECT.kqual --transcript NAME --text \"QUOTE\" --code CODE [--reason TEXT]
+       kantor qual suggestions|accept|reject PROJECT.kqual [--ids 3,5]
+       kantor qual export PROJECT.kqual -o OUT.docx|OUT.xlsx|OUT.qdpx [--filter F] [--lang id|en]
+                         [--quotes N] [-f]
 
-import: transcripts (.docx, .odt, .rtf, .txt) are read, never written; --speakers
+import: transcripts (.docx, .odt, .rtf, .txt, .pdf) and pictures (.png, .jpg) are read,
+never written; a PDF's text is coded as text (cited by page), areas of its pages and of
+pictures as regions (--region: page from 1, then x, y, width, height as fractions of the
+page from its top left); --speakers
 makes each speaker label (\"Informan 2:\") of an FGD a case; --survey reads the open-ended
 answers of a Google Forms / Microsoft Forms export (.xlsx, .csv) as one transcript per
 question and one case per respondent.
 export: .docx is the thematic analysis report for Chapter 4 (themes, codes, descriptions,
 quotes with participant and line), .xlsx the codebook, matrices and segments, .qdpx a
 REFI-QDA project for NVivo, ATLAS.ti and MAXQDA. --lang defaults to id.
+--filter: whose coding and which cases count, conditions separated by \";\":
+\"coder = Ani|Budi; gender = P; semester >= 8\" (=, !=, <, <=, >, >=, ~ contains).
+search: every place the words are (any case, a phrase across line breaks); with --code
+each hit is coded (--spread: the hit, its sentence or its paragraph).
+suggest: a code suggestion the user accepts or rejects in Kantor (accept/reject without
+--ids: all).
 Exit status: 0 ok, 1 failure, 2 usage error.";
 
 fn abs(s: &str) -> String {
@@ -52,6 +68,7 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
         match a {
             "--json" => json_out = true,
             "--speakers" => v["speakers"] = json!(true),
+            "--whole-word" => v["whole_word"] = json!(true),
             "--survey" => v["survey"] = json!(true),
             "--no-sub" => v["sub_codes"] = json!(false),
             "-f" | "--force" => v["overwrite"] = json!(true),
@@ -62,7 +79,8 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
                 v[&a[2..]] = json!(n);
             }
             "--name" | "--coder" | "--transcript" | "--text" | "--code" | "--parent" | "--by"
-            | "--lang" | "--coders" | "--as" | "--description" => {
+            | "--lang" | "--coders" | "--as" | "--description" | "--filter" | "--spread"
+            | "--region" | "--ids" | "--reason" | "--lines" => {
                 let s = value(&mut it, a)?;
                 v[&a[2..]] = json!(s);
             }
@@ -74,6 +92,15 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
     let project = files.next().ok_or("give the project file (.kqual)")?;
     v["project"] = json!(abs(&project));
     let rest: Vec<String> = files.map(|f| abs(&f)).collect();
+    if verb == "suggest" {
+        let mut one = json!({});
+        for k in ["transcript", "text", "code", "reason"] {
+            if let Some(x) = v.get(k).cloned() {
+                one[k] = x;
+            }
+        }
+        v["suggestions"] = json!([one]);
+    }
     match verb {
         "import" if rest.is_empty() => return Err("give the transcripts to import".into()),
         "import" => v["files"] = json!(rest),
@@ -100,7 +127,9 @@ pub fn main(args: &[OsString]) -> i32 {
     let known = [
         "new",
         "import",
+        "read",
         "code",
+        "search",
         "describe",
         "list",
         "segments",
@@ -108,6 +137,10 @@ pub fn main(args: &[OsString]) -> i32 {
         "words",
         "merge",
         "agreement",
+        "suggest",
+        "suggestions",
+        "accept",
+        "reject",
         "export",
     ];
     if !known.contains(&verb) {
@@ -158,6 +191,39 @@ fn render(verb: &str, out: &Value, json_out: bool) -> String {
                     .collect()
             })
             .unwrap_or_default(),
+        "read" => out["lines"]
+            .as_array()
+            .map(|v| {
+                v.iter()
+                    .map(|l| format!("{:>5}  {}\n", l[0], l[1].as_str().unwrap_or("")))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "search" => {
+            let mut s: String = out["list"]
+                .as_array()
+                .map(|v| {
+                    v.iter()
+                        .map(|h| {
+                            format!(
+                                "{} {}: {}[{}]{}\n",
+                                h["transcript"].as_str().unwrap_or(""),
+                                h["line"],
+                                h["before"].as_str().unwrap_or(""),
+                                h["found"].as_str().unwrap_or(""),
+                                h["after"].as_str().unwrap_or("")
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            s.push_str(&format!("{} hits", out["hits"]));
+            if let Some(n) = out["coded"].as_u64() {
+                s.push_str(&format!(", {n} coded"));
+            }
+            s.push('\n');
+            s
+        }
         "words" => out["words"]
             .as_array()
             .map(|v| {
@@ -175,12 +241,16 @@ fn render(verb: &str, out: &Value, json_out: bool) -> String {
                             .as_str()
                             .filter(|s| !s.is_empty())
                             .unwrap_or("All codes");
-                        let kappa = a["kappa"]
+                        let n =
+                            |k: &str| a[k].as_f64().map_or("–".to_owned(), |k| format!("{k:.3}"));
+                        let seg = a["segment_agreement"]
                             .as_f64()
-                            .map_or("–".to_owned(), |k| format!("{k:.3}"));
+                            .map_or("–".to_owned(), |k| format!("{:.1}%", k * 100.0));
                         format!(
-                            "{name}: agreement {:.1}%, kappa {kappa}\n",
-                            a["agreement"].as_f64().unwrap_or(0.0) * 100.0
+                            "{name}: agreement {:.1}%, kappa {}, alpha {}, segments {seg}\n",
+                            a["agreement"].as_f64().unwrap_or(0.0) * 100.0,
+                            n("kappa"),
+                            n("alpha"),
                         )
                     })
                     .collect()
@@ -216,6 +286,22 @@ mod tests {
         assert_eq!(v["output"], abs("/r.docx"));
         assert_eq!(v["quotes"], 2);
         assert!(parse("merge", &os(&["/p.kqual"])).is_err());
+        let (v, _) = parse(
+            "suggest",
+            &os(&[
+                "/p.kqual",
+                "--transcript",
+                "I1",
+                "--text",
+                "x",
+                "--code",
+                "K",
+            ]),
+        )
+        .unwrap();
+        assert_eq!(v["suggestions"][0]["code"], "K");
+        let (v, _) = parse("search", &os(&["/p.kqual", "--text", "x", "--whole-word"])).unwrap();
+        assert_eq!(v["whole_word"], true);
         assert!(parse("list", &os(&[])).is_err());
     }
 }

@@ -44,6 +44,7 @@ impl Render for QualView {
         let t = tokens(cx);
         let middle = match self.tab {
             Tab::Transcript => self.render_transcript(window, cx),
+            Tab::Search => self.render_search(window, cx),
             Tab::Segments => self.render_segments(window, cx),
             Tab::Cases => self.render_cases(window, cx),
             Tab::Matrix => self.render_matrix(window, cx),
@@ -72,6 +73,7 @@ impl Render for QualView {
             .text_color(t.fg)
             .text_size(FONT_BODY)
             .child(self.render_toolbar(cx))
+            .children(self.filter_open.then(|| self.render_filter_bar(cx)))
             .child(
                 h_flex()
                     .flex_1()
@@ -109,8 +111,8 @@ impl QualView {
             let (a, b, c, d) = (view.clone(), view.clone(), view.clone(), view.clone());
             menu.item(
                 PopupMenuItem::new(tr(
-                    "Transcripts (.docx, .odt, .txt)…",
-                    "Transkrip (.docx, .odt, .txt)…",
+                    "Transcripts, PDFs and Pictures…",
+                    "Transkrip, PDF, dan Gambar…",
                 ))
                 .on_click(move |_, window, cx| {
                     let _ = a.update(cx, |v, cx| v.import_files(false, window, cx));
@@ -156,6 +158,7 @@ impl QualView {
             .bg(t.surface);
         let mut all = vec![
             Tab::Transcript,
+            Tab::Search,
             Tab::Segments,
             Tab::Cases,
             Tab::Matrix,
@@ -190,7 +193,7 @@ impl QualView {
                     })),
             );
         }
-        let has_sel = self.selection.is_some();
+        let has_sel = self.has_selection();
         let view = cx.entity().downgrade();
         let export = Button::new("qual-export")
             .icon(Lucide::FileDown)
@@ -283,10 +286,108 @@ impl QualView {
                         cx.notify();
                     })),
             )
+            .child(
+                Button::new("qual-suggest")
+                    .icon(Lucide::Sparkles)
+                    .label(tr("Suggest Codes", "Sarankan Kode"))
+                    .xsmall()
+                    .ghost()
+                    .disabled(self.project.sources.is_empty())
+                    .tooltip(tr(
+                        "Paparan AI suggests codes for this transcript (or the selection); you accept or reject each",
+                        "Paparan AI menyarankan kode untuk transkrip ini (atau pilihan); Anda menerima atau menolak tiap saran",
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| this.suggest_codes(window, cx))),
+            )
+            .child(
+                Button::new("qual-filter")
+                    .icon(Lucide::Funnel)
+                    .label(if self.filter.is_empty() {
+                        tr("Filter", "Filter").to_owned()
+                    } else {
+                        fill(
+                            tr("Filter ({})", "Filter ({})"),
+                            &[&(self.filter.conditions.len() + usize::from(!self.filter.coders.is_empty()))],
+                        )
+                    })
+                    .xsmall()
+                    .ghost()
+                    .selected(self.filter_open || !self.filter.is_empty())
+                    .tooltip(tr(
+                        "Show some coders’ coding or some cases only",
+                        "Tampilkan pengodean pengode atau kasus tertentu saja",
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.filter_open = !this.filter_open;
+                        cx.notify();
+                    })),
+            )
             .child(div().flex_1())
             .child(tabs)
             .child(div().flex_1())
             .child(export)
+    }
+
+    /// Coders to show and case conditions, under the toolbar.
+    fn render_filter_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let t = tokens(cx);
+        let mut coders = h_flex().gap(SPACE_2);
+        for (i, c) in self.project.coders.iter().enumerate() {
+            let id = c.id;
+            let on = self.filter.coders.is_empty() || self.filter.coders.contains(&id);
+            coders = coders.child(
+                Button::new(("qual-filter-coder", i))
+                    .label(c.name.clone())
+                    .xsmall()
+                    .ghost()
+                    .selected(on)
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_coder(id, cx))),
+            );
+        }
+        let attrs = self.project.attributes.join(", ");
+        h_flex()
+            .h(px(40.))
+            .px(SPACE_5)
+            .gap(SPACE_4)
+            .border_b_1()
+            .border_color(t.border)
+            .bg(t.surface)
+            .text_size(FONT_SMALL)
+            .child(div().text_color(t.fg_muted).child(tr("Coders", "Pengode")))
+            .child(coders)
+            .child(div().w(px(1.)).h(px(20.)).bg(t.border))
+            .child(div().text_color(t.fg_muted).child(tr("Cases", "Kasus")))
+            .child(
+                div()
+                    .w(px(320.))
+                    .child(Input::new(&self.filter_input).xsmall()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t.fg_dim)
+                    .child(if attrs.is_empty() {
+                        tr(
+                            "Give cases attributes in the Cases tab to filter by them.",
+                            "Beri atribut pada kasus di tab Kasus untuk menyaring menurutnya.",
+                        )
+                        .to_owned()
+                    } else {
+                        fill(tr("Attributes: {}", "Atribut: {}"), &[&attrs])
+                    }),
+            )
+            .child(
+                Button::new("qual-filter-clear")
+                    .label(tr("Show All", "Tampilkan Semua"))
+                    .xsmall()
+                    .ghost()
+                    .disabled(self.filter.is_empty())
+                    .on_click(cx.listener(|this, _, window, cx| this.clear_filter(window, cx))),
+            )
+            .into_any_element()
     }
 
     fn render_left(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -304,6 +405,7 @@ impl QualView {
                 .count();
             let icon = match s.kind {
                 qual_engine::SourceKind::Survey => Lucide::ListChecks,
+                qual_engine::SourceKind::Picture => Lucide::ImagePlus,
                 _ => Lucide::FileText,
             };
             let renaming = self

@@ -19,6 +19,21 @@ use crate::QualView;
 impl QualView {
     fn page(&self, title: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = tokens(cx);
+        let filtered = (!self.filter.is_empty()).then(|| {
+            h_flex()
+                .gap(SPACE_3)
+                .px(SPACE_4)
+                .py(SPACE_2)
+                .rounded(RADIUS_MD)
+                .bg(t.accent.opacity(0.1))
+                .text_size(FONT_SMALL)
+                .child(
+                    gpui_kit::component::Icon::new(Lucide::Funnel)
+                        .with_size(ICON_SM)
+                        .text_color(t.accent),
+                )
+                .child(self.filter_status())
+        });
         v_flex()
             .id("qual-page")
             .size_full()
@@ -33,6 +48,7 @@ impl QualView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
+            .children(filtered)
     }
 
     fn note(&self, text: &str, cx: &mut Context<Self>) -> Div {
@@ -58,7 +74,7 @@ impl QualView {
                 .into_any_element();
         };
         let lang = crate::report_lang();
-        let mut quotes = self.project.retrieve(code.id, self.with_sub);
+        let mut quotes = self.shown().retrieve(code.id, self.with_sub);
         if let Some(case) = self.filter_case {
             quotes.retain(|q| q.case == Some(case));
         }
@@ -123,7 +139,12 @@ impl QualView {
                             .child(
                                 div()
                                     .text_size(FONT_BODY)
-                                    .child(qual_engine::report::quoted(&q.text, 900)),
+                                    .when(q.region.is_some(), |d| d.text_color(t.fg_muted))
+                                    .child(if q.region.is_some() {
+                                        qual_engine::report::region_label(q, lang)
+                                    } else {
+                                        qual_engine::report::quoted(&q.text, 900)
+                                    }),
                             )
                             .child(
                                 h_flex()
@@ -483,7 +504,7 @@ impl QualView {
     }
 
     pub(crate) fn render_matrix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let m = self.project.code_matrix(self.matrix_by, None);
+        let m = self.shown().code_matrix(self.matrix_by, None);
         let by = self.matrix_by;
         let table = if m.rows.is_empty() || m.cols.is_empty() {
             self.note(
@@ -540,7 +561,7 @@ impl QualView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let m = self.project.cooccurrence(None);
+        let m = self.shown().cooccurrence(None);
         let table = if m.rows.len() < 2 {
             self.note(
                 tr("Needs at least two codes.", "Perlu sedikitnya dua kode."),
@@ -597,7 +618,9 @@ impl QualView {
 
     pub(crate) fn render_words(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let t = tokens(cx);
-        let words = self.project.word_frequencies(self.code, 60);
+        let words = self
+            .project
+            .word_frequencies_where(self.code, 60, &self.filter);
         let title = match self.code.and_then(|c| self.project.code(c)) {
             Some(c) => fill(tr("Words in {}", "Kata dalam {}"), &[&c.name]),
             None => tr("Words in every transcript", "Kata dalam semua transkrip").to_owned(),
@@ -740,7 +763,9 @@ impl QualView {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(div().w(px(260.)).child(tr("Code", "Kode")))
                 .child(div().w(px(120.)).child(tr("Agreement", "Kesepakatan")))
-                .child(div().w(px(100.)).child("Kappa"))
+                .child(div().w(px(80.)).child("Kappa"))
+                .child(div().w(px(80.)).child("Alpha"))
+                .child(div().w(px(120.)).child(tr("Segments", "Segmen")))
                 .child(div().w(px(220.)).child(tr(
                     "Characters: both / only 1 / only 2",
                     "Karakter: keduanya / hanya 1 / hanya 2",
@@ -753,6 +778,11 @@ impl QualView {
                 let total = ag.code.is_none();
                 let kappa = ag.kappa.map_or("–".to_owned(), |k| format!("{k:.2}"));
                 let warn = ag.kappa.is_some_and(|k| k < 0.6);
+                let alpha = ag.alpha.map_or("–".to_owned(), |k| format!("{k:.2}"));
+                let alpha_warn = ag.alpha.is_some_and(|k| k < 0.667);
+                let segs = ag.segment_agreement().map_or("–".to_owned(), |k| {
+                    format!("{:.0}% ({}/{})", k * 100.0, ag.segments_agreed, ag.segments)
+                });
                 table = table.child(
                     h_flex()
                         .h(px(28.))
@@ -772,10 +802,17 @@ impl QualView {
                         )
                         .child(
                             div()
-                                .w(px(100.))
+                                .w(px(80.))
                                 .when(warn, |d| d.text_color(t.warning))
                                 .child(kappa),
                         )
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .when(alpha_warn, |d| d.text_color(t.warning))
+                                .child(alpha),
+                        )
+                        .child(div().w(px(120.)).child(segs))
                         .child(div().w(px(220.)).text_color(t.fg_muted).child(format!(
                             "{} / {} / {}",
                             ag.both, ag.first_only, ag.second_only
@@ -786,8 +823,8 @@ impl QualView {
         self.page(tr("Agreement between coders", "Kesepakatan antar pengode").to_owned(), cx)
             .child(self.note(
                 tr(
-                    "Cohen’s kappa and percentage agreement per code, counted over characters of the transcripts both coders coded (as NVivo’s coding comparison). Kappa under 0.60 is marked: discuss those codes’ definitions.",
-                    "Kappa Cohen dan persentase kesepakatan per kode, dihitung per karakter pada transkrip yang dikode kedua pengode (seperti coding comparison NVivo). Kappa di bawah 0,60 ditandai: diskusikan definisi kode tersebut.",
+                    "Percentage agreement, Cohen’s kappa and Krippendorff’s alpha per code, counted over characters of the transcripts both coders coded (as NVivo’s coding comparison), and segment agreement: segments the other coder coded alike, over at least 90% of the two segments together (as MAXQDA). Kappa under 0.60 and alpha under 0.667 are marked: discuss those codes’ definitions.",
+                    "Persentase kesepakatan, kappa Cohen, dan alfa Krippendorff per kode, dihitung per karakter pada transkrip yang dikode kedua pengode (seperti coding comparison NVivo), serta kesepakatan segmen: segmen yang juga dikode sama oleh pengode lain, minimal 90% dari gabungan kedua segmen (seperti MAXQDA). Kappa di bawah 0,60 dan alfa di bawah 0,667 ditandai: diskusikan definisi kode tersebut.",
                 ),
                 cx,
             ))

@@ -23,6 +23,10 @@ pub struct Para {
     pub range: Range<usize>,
     /// Top, relative to the content's top.
     pub y: Pixels,
+    /// Its line height (headings are larger).
+    pub lh: Pixels,
+    /// A PDF page starts here (1-based).
+    pub page: Option<usize>,
     pub rows: usize,
     pub wrapped: Option<WrappedLine>,
     /// Offsets (in the paragraph) where each visual row starts.
@@ -63,6 +67,71 @@ pub struct Layout {
     pub height: Pixels,
 }
 
+/// The colours a layout needs besides the text's.
+#[derive(Clone, Copy)]
+pub struct Ink {
+    pub text: Hsla,
+    /// Timestamps (`[00:12:30]`).
+    pub stamp: Hsla,
+}
+
+/// The runs of a paragraph: bold, italic, underline from the source's
+/// marks, timestamps in their colour.
+fn runs(
+    src: &qual_engine::Source,
+    r: Range<usize>,
+    stamps: &[qual_engine::time::Stamp],
+    font: &Font,
+    ink: Ink,
+    heading: bool,
+) -> Vec<TextRun> {
+    let mut cuts = vec![r.start, r.end];
+    for m in &src.marks {
+        if m.end > r.start && m.start < r.end {
+            cuts.push(m.start.clamp(r.start, r.end));
+            cuts.push(m.end.clamp(r.start, r.end));
+        }
+    }
+    for st in stamps {
+        if st.end > r.start && st.start < r.end {
+            cuts.push(st.start.clamp(r.start, r.end));
+            cuts.push(st.end.clamp(r.start, r.end));
+        }
+    }
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::new();
+    for w in cuts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a >= b {
+            continue;
+        }
+        let mark = src.marks.iter().find(|m| m.start <= a && b <= m.end);
+        let stamp = stamps.iter().any(|st| st.start <= a && b <= st.end);
+        let mut f = font.clone();
+        if heading || mark.is_some_and(|m| m.bold) {
+            f.weight = FontWeight::BOLD;
+        }
+        if mark.is_some_and(|m| m.italic) {
+            f.style = FontStyle::Italic;
+        }
+        let color = if stamp { ink.stamp } else { ink.text };
+        out.push(TextRun {
+            len: b - a,
+            font: f,
+            color,
+            background_color: None,
+            underline: (mark.is_some_and(|m| m.underline) || stamp).then_some(UnderlineStyle {
+                thickness: px(1.),
+                color: Some(color),
+                wavy: false,
+            }),
+            strikethrough: None,
+        });
+    }
+    out
+}
+
 impl Layout {
     pub fn build(
         p: &Project,
@@ -70,16 +139,39 @@ impl Layout {
         width: Pixels,
         size: Pixels,
         font: Font,
-        color: Hsla,
+        ink: Ink,
         window: &Window,
     ) -> Option<Self> {
         let src = p.source(source)?;
         let line_height = (size * 1.55).round();
-        let gap = (line_height * PARA_GAP).round();
         let ts = window.text_system();
+        let stamps = qual_engine::time::stamps(&src.text);
         let mut paras = Vec::new();
         let mut y = px(PAD_TOP);
+        let mut page_at = 0;
         for r in src.lines() {
+            // A PDF page starting at (or inside, for an empty page) this line.
+            let mut page = None;
+            while page_at < src.pages.len() && src.pages[page_at] <= r.end {
+                page = Some(page_at + 1);
+                page_at += 1;
+            }
+            if page.is_some() && !paras.is_empty() {
+                y += line_height;
+            }
+            let heading = src
+                .marks
+                .iter()
+                .find(|m| m.start <= r.start && r.start < m.end.max(m.start + 1))
+                .map_or(0, |m| m.heading);
+            let psize = match heading {
+                0 => size,
+                1 => (size * 1.3).round(),
+                2 => (size * 1.18).round(),
+                _ => (size * 1.08).round(),
+            };
+            let lh = (psize * 1.55).round();
+            let gap = (lh * PARA_GAP).round();
             // Tabs (table rows, typed indents) as spaces: one byte each, so
             // offsets stay the text's.
             let display: String = src.text[r.clone()]
@@ -89,15 +181,8 @@ impl Layout {
             let wrapped = if display.is_empty() {
                 None
             } else {
-                let run = TextRun {
-                    len: display.len(),
-                    font: font.clone(),
-                    color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                ts.shape_text(display.into(), size, &[run], Some(width.max(px(80.))), None)
+                let runs = runs(src, r.clone(), &stamps, &font, ink, heading > 0);
+                ts.shape_text(display.into(), psize, &runs, Some(width.max(px(80.))), None)
                     .ok()
                     .and_then(|v| v.into_iter().next())
             };
@@ -115,11 +200,13 @@ impl Layout {
             paras.push(Para {
                 range: r,
                 y,
+                lh,
+                page,
                 rows,
                 wrapped,
                 row_starts,
             });
-            y += line_height * rows as f32 + gap;
+            y += lh * rows as f32 + gap;
         }
         Some(Self {
             source,
@@ -155,8 +242,8 @@ impl Layout {
         let Some(w) = &p.wrapped else {
             return p.range.start;
         };
-        let row = (((pt.y - p.y) / self.line_height).floor().max(0.) as usize).min(p.rows - 1);
-        if pt.y >= p.y + self.line_height * p.rows as f32 {
+        let row = (((pt.y - p.y) / p.lh).floor().max(0.) as usize).min(p.rows - 1);
+        if pt.y >= p.y + p.lh * p.rows as f32 {
             // In the gap below the paragraph: its end.
             return p.range.end;
         }
@@ -199,9 +286,9 @@ impl Layout {
                 }
                 let x0 = p.x_of(s) - p.x_of(rs);
                 let x1 = p.x_of(e) - p.x_of(rs);
-                let y = p.y + self.line_height * row as f32;
+                let y = p.y + p.lh * row as f32;
                 if x1 > x0 {
-                    out.push(Bounds::new(point(x0, y), size(x1 - x0, self.line_height)));
+                    out.push(Bounds::new(point(x0, y), size(x1 - x0, p.lh)));
                 }
             }
         }
@@ -217,14 +304,15 @@ impl Layout {
             if end && row > 0 && p.row_starts.get(row) == Some(&local) {
                 row -= 1;
             }
-            p.y + self.line_height * row as f32
+            (p.y + p.lh * row as f32, p.lh)
         };
         if self.paras.is_empty() {
             return (px(0.), px(0.));
         }
-        let top = row_top(r.start, false);
-        let bottom = row_top(r.end, true) + self.line_height;
-        (top, bottom.max(top + self.line_height))
+        let (top, lh) = row_top(r.start, false);
+        let (end, end_lh) = row_top(r.end, true);
+        let bottom = end + end_lh;
+        (top, bottom.max(top + lh))
     }
 
     /// The top of the paragraph holding `at`.
@@ -257,7 +345,7 @@ pub fn stripes(
     let mut segs: Vec<(Pixels, Pixels, Id, Id)> = p
         .segments
         .iter()
-        .filter(|s| s.source == layout.source && !hidden(s.code))
+        .filter(|s| s.source == layout.source && s.is_text() && !hidden(s.code))
         .map(|s| {
             let (a, b) = layout.y_span(s.range());
             (a, b, s.id, s.code)
@@ -342,6 +430,10 @@ pub struct Frame {
     pub rule: Hsla,
     pub paper: Hsla,
     pub lanes: usize,
+    /// Suggested codes waiting for the user: (range, colour).
+    pub suggestions: Vec<(Range<usize>, Hsla)>,
+    /// "p." / "hlm." before PDF page numbers.
+    pub page_word: &'static str,
 }
 
 /// Where the text column starts and how wide it is in a viewport.
@@ -390,6 +482,23 @@ pub fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
                 ));
             }
         }
+        // Suggested codes: a dotted line under the passage in the code's
+        // colour (not coded until accepted).
+        for (r, c) in &f.suggestions {
+            for b in f.layout.rects(r.clone()) {
+                if b.origin.y + b.size.height < top || b.origin.y > bottom {
+                    continue;
+                }
+                let sb = to_screen(b);
+                let y = sb.origin.y + sb.size.height - px(2.);
+                let mut x = sb.origin.x;
+                while x < sb.origin.x + sb.size.width {
+                    let w = px(4.).min(sb.origin.x + sb.size.width - x);
+                    window.paint_quad(fill(Bounds::new(point(x, y), size(w, px(2.))), *c));
+                    x += px(7.);
+                }
+            }
+        }
         if let Some(sel) = &f.selection {
             for b in f.layout.rects(sel.clone()) {
                 window.paint_quad(fill(to_screen(b), f.selection_color));
@@ -399,15 +508,41 @@ pub fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
         let ts = window.text_system().clone();
         let small = (f.layout.size * 0.8).round();
         for (n, p) in f.layout.paras.iter().enumerate() {
-            let h = lh * p.rows as f32;
-            if p.y + h < top || p.y > bottom {
+            let h = p.lh * p.rows as f32;
+            if p.y + h < top - lh || p.y > bottom {
                 continue;
             }
             let y = origin.y + p.y - top;
+            // A PDF page's start: a rule and its number above the line.
+            if let Some(page) = p.page.filter(|_| n > 0) {
+                let ry = y - lh / 2.;
+                window.paint_quad(fill(
+                    Bounds::new(point(origin.x + left, ry), size(text_w, px(1.))),
+                    f.rule,
+                ));
+                let label: SharedString = format!("{} {page}", f.page_word).into();
+                let run = TextRun {
+                    len: label.len(),
+                    font: f.font.clone(),
+                    color: f.dim,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = ts.shape_line(label, small, &[run], None);
+                let _ = line.paint(
+                    point(origin.x + left + text_w - line.width, ry - small - px(2.)),
+                    small,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+            }
             if let Some(w) = &p.wrapped {
                 let _ = w.paint(
                     point(origin.x + left, y),
-                    lh,
+                    p.lh,
                     TextAlign::Left,
                     None,
                     window,
@@ -425,7 +560,7 @@ pub fn paint(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Ap
                 let line = ts.shape_line(label, small, &[run], None);
                 let x = origin.x + px(GUTTER) - line.width - px(4.);
                 let _ = line.paint(
-                    point(x, y + (lh - small) / 2. - px(1.)),
+                    point(x, y + (p.lh - small) / 2. - px(1.)),
                     small,
                     TextAlign::Left,
                     None,

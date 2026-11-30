@@ -101,6 +101,11 @@ impl App {
     }
 }
 
+/// The file in a job's folder holding its code suggestions for the open
+/// qualitative project (the chat panel hands them to it when the job
+/// ends).
+pub const QUAL_SUGGESTIONS: &str = "qual-suggestions.json";
+
 /// Pictures one `look` hands the model at most.
 const MAX_LOOK: usize = 4;
 /// The longest file `read_file` reads.
@@ -1005,6 +1010,66 @@ impl DocTools {
         Ok(ToolOutput::ok(serde_json::to_string(&out)?))
     }
 
+    /// A qualitative coding project (.kqual), read-only, and code
+    /// suggestions written beside it for the user to accept or reject in
+    /// Kantor ([`QUAL_SUGGESTIONS`]): the agent never codes.
+    fn qual(&self, args: &Value) -> Result<ToolOutput> {
+        let project = self.existing(args, "project")?;
+        let action = args.get("action").and_then(Value::as_str).unwrap_or("list");
+        let mut a = args.clone();
+        a["project"] = json!(project);
+        match action {
+            "list" | "read" | "segments" | "words" | "matrix" | "search" => {
+                // Search finds; coding the hits is the user's.
+                if let Some(o) = a.as_object_mut() {
+                    o.remove("code");
+                    o.remove("output");
+                }
+                let out = crate::agent::qual::run_tool(&a)?;
+                Ok(ToolOutput::ok(serde_json::to_string(&out)?))
+            }
+            "suggest" => {
+                let Some(Value::Array(list)) = args.get("suggestions") else {
+                    bail!("`suggestions`: [{{transcript, text, code, reason}}]");
+                };
+                // Checked against the project (the quote must be there).
+                let mut p = qual_engine::load(&project, "Paparan AI")?;
+                let mut ok = Vec::new();
+                let mut errors = Vec::new();
+                for g in list {
+                    let get = |k: &str| g.get(k).and_then(Value::as_str).unwrap_or("");
+                    let r = p
+                        .find_source(get("transcript"))
+                        .with_context(|| format!("no transcript \"{}\"", get("transcript")))
+                        .and_then(|src| {
+                            p.suggest(src, get("text"), get("code"), get("reason"), "")
+                        });
+                    match r {
+                        Ok(_) => ok.push(g.clone()),
+                        Err(e) => errors.push(format!("{e:#}")),
+                    }
+                }
+                let file = self.root.join(QUAL_SUGGESTIONS);
+                self.writable(&file)?;
+                let mut all: Vec<Value> = std::fs::read(&file)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .unwrap_or_default();
+                all.extend(ok.iter().cloned());
+                write_file(&file, &serde_json::to_vec_pretty(&all)?)?;
+                Ok(ToolOutput::ok(serde_json::to_string(&json!({
+                    "suggested": ok.len(),
+                    "errors": errors,
+                    "waiting": all.len(),
+                    "note": "Not coded: the user accepts or rejects each suggestion in Kantor when the job ends.",
+                }))?))
+            }
+            other => bail!(
+                "qual action {other}: give list, read, segments, search, words, matrix or suggest"
+            ),
+        }
+    }
+
     fn history_store(&self) -> Result<&kantor_history::Store> {
         self.history
             .as_ref()
@@ -1261,6 +1326,22 @@ impl Tools for DocTools {
                 ),
             ),
             ToolSpec::new(
+                "qual",
+                "A qualitative coding project (.kqual): list its codebook and transcripts, read a transcript with line numbers, see a code's segments, search words, word counts, matrices; `suggest` codes for passages. Suggestions are not coding: the user accepts or rejects each in Kantor. Suggest from the codebook (its descriptions say when a code applies) before new codes; quote short passages exactly (a phrase to a few sentences); one reason each, in the transcript's language.",
+                params(
+                    json!({
+                        "project": s("The .kqual file"),
+                        "action": json!({"type": "string", "enum": ["list", "read", "segments", "search", "words", "matrix", "suggest"]}),
+                        "transcript": s("read: the transcript's name"),
+                        "lines": s("read: lines, e.g. 10-60"),
+                        "code": s("segments, words: a code"),
+                        "text": s("search: words to find"),
+                        "suggestions": json!({"type": "array", "description": "suggest: [{transcript, text (exact quote), code (name, or Theme/Code for a new one), reason}]"}),
+                    }),
+                    &["project", "action"],
+                ),
+            ),
+            ToolSpec::new(
                 "history",
                 "The earlier versions Kantor kept of a .docx, .xlsx or .pptx's document (as `kantor history list`), newest first, and whether the file is the newest version, an older one, a copy saved elsewhere or changed in another program. Read-only.",
                 params(
@@ -1341,6 +1422,7 @@ impl Tools for DocTools {
             "look" => self.look(args),
             "convert" => self.convert(args),
             "pls" => self.pls(args),
+            "qual" => self.qual(args),
             "history" => self.history(args),
             "compare" => self.compare(args),
             other => Err(anyhow!("there is no tool {other}")),
