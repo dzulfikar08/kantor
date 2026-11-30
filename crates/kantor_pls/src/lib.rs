@@ -488,7 +488,7 @@ fn report(
     // Structural model.
     let mut core = core;
     if spec.rescale.iter().any(|r| *r) {
-        core::rescale(&mut core, &s, &spec, &prep.sd);
+        core::rescale(&mut core, &spec, &prep.sd);
     }
     let f2 = core::f2(&spec, &core);
     let paths: Vec<PathResult> = spec

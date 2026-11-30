@@ -69,7 +69,7 @@ impl Source<'_> {
         let s = m.correlation(spec.p())?;
         let mut c = core::estimate(&s, spec, opts).ok()?;
         if spec.rescale.iter().any(|r| *r) {
-            core::rescale(&mut c, &s, spec, &m.sd(spec.p()));
+            core::rescale(&mut c, spec, &m.sd(spec.p()));
         }
         Some((s, c))
     }
@@ -86,7 +86,7 @@ fn run_scaled(
 ) -> Option<Core> {
     let mut c = run_one(s, spec, opts, original, signs)?;
     if let Some(sd) = sd {
-        core::rescale(&mut c, s, spec, &sd);
+        core::rescale(&mut c, spec, &sd);
     }
     Some(c)
 }

@@ -305,21 +305,19 @@ pub(crate) fn f2(spec: &Spec, core: &Core) -> Mat {
 
 /// Interaction terms enter the structural model as the product of the
 /// standardized scores, not standardized again, as SmartPLS and seminr
-/// report them: the paths leaving one are divided by that product's
+/// report them: the paths leaving one are divided by the product's
 /// standard deviation (`sd`: the indicators' standard deviations, the
-/// products' own). R², f² and the other paths don't change.
-pub(crate) fn rescale(core: &mut Core, s: &Mat, spec: &Spec, sd: &[f64]) {
+/// products' own). With several product indicators, seminr's scale: their
+/// standard deviations averaged with the absolute loadings as weights.
+/// R², f² and the other paths don't change.
+pub(crate) fn rescale(core: &mut Core, spec: &Spec, sd: &[f64]) {
     for (j, b) in spec.blocks.iter().enumerate() {
         if !spec.rescale[j] {
             continue;
         }
-        let mut v = 0.0;
-        for &a in b {
-            for &c in b {
-                v += core.w[a] * core.w[c] * sd[a] * sd[c] * s[(a, c)];
-            }
-        }
-        let f = v.sqrt();
+        let num: f64 = b.iter().map(|&i| sd[i] * core.loadings[i].abs()).sum();
+        let den: f64 = b.iter().map(|&i| core.loadings[i].abs()).sum();
+        let f = num / den;
         if f.is_finite() && f > 0.0 {
             for t in 0..spec.k() {
                 core.beta[(j, t)] /= f;
