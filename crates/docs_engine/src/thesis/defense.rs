@@ -566,7 +566,7 @@ pub fn sentences(text: &str) -> Vec<String> {
                 .collect();
             let w = word.to_lowercase();
             let abbrev = c == '.'
-                && (ABBREVIATIONS.iter().any(|a| *a == w)
+                && (ABBREVIATIONS.contains(&w.as_str())
                     || (w.chars().count() == 1 && w.chars().all(char::is_alphabetic)));
             if !abbrev {
                 let s: String = chars[start..=i].iter().collect();
@@ -878,7 +878,7 @@ fn title_page(doc: &Document, o: &detect::Outline) -> TitlePage {
         let upper = l.to_uppercase();
         let lower = l.to_lowercase();
         let bare = upper.trim_end_matches(['.', ':']).trim();
-        if DEGREES.iter().any(|d| *d == bare) {
+        if DEGREES.contains(&bare) {
             if tp.degree.is_empty() {
                 tp.degree = upper.trim().to_owned();
             }
