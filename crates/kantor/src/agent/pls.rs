@@ -2234,7 +2234,7 @@ mod tests {
         });
         let out = run_tool(&args, None).unwrap();
         assert_eq!(out["mediation"][0]["path"], json!(["X", "M", "Y"]), "{out}");
-        assert!(out["plspredict"]["indicators"].as_array().unwrap().len() == 4);
+        assert_eq!(out["plspredict"]["indicators"].as_array().unwrap().len(), 7);
         assert_eq!(out["ipma"]["target"], "Y");
         assert_eq!(out["mga"]["comparisons"][0]["a"], "1");
         let book = Workbook::open(dir.path().join("a.xlsx")).unwrap();
