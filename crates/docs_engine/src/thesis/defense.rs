@@ -282,7 +282,10 @@ fn chapter_kind(title: &str, number: u32, count: usize) -> ChapterKind {
 fn topic_of(title: &str, chapter: ChapterKind) -> Topic {
     let t = title.to_lowercase();
     let t = t.as_str();
-    let raw = if has_any(t, &["latar belakang", "background"]) {
+    // "Theoretical Background" is a theory section, wherever it sits.
+    let raw = if has_any(t, &["theoretical background", "conceptual background"]) {
+        Topic::Theory
+    } else if has_any(t, &["latar belakang", "background"]) {
         Topic::Background
     } else if has_any(
         t,
@@ -1278,6 +1281,16 @@ fn sample_size(text: &str) -> Option<u32> {
         let next = words.get(k + 1).map(String::as_str).unwrap_or("");
         let prev = k.checked_sub(1).map(|j| words[j].as_str()).unwrap_or("");
         let prev2 = k.checked_sub(2).map(|j| words[j].as_str()).unwrap_or("");
+        // "sampel minimal adalah 105 responden": a bound, not the sample.
+        let bound = words[k.saturating_sub(3)..k].iter().any(|w| {
+            matches!(
+                w.as_str(),
+                "minimal" | "minimum" | "least" | "sekurang-kurangnya" | "maksimal" | "maximum"
+            )
+        });
+        if bound {
+            continue;
+        }
         if matches!(
             next,
             "responden"
@@ -2237,6 +2250,12 @@ mod tests {
         assert!(is_hypothesis("Ha1: X berpengaruh"));
         assert!(!is_hypothesis("Hasil penelitian menunjukkan"));
         assert_eq!(sample_size("n = 85 mahasiswa"), Some(85));
+        assert_eq!(
+            sample_size(
+                "Sampel minimal adalah 105 responden; penelitian ini menggunakan 210 responden."
+            ),
+            Some(210)
+        );
     }
 
     #[test]
@@ -2253,6 +2272,10 @@ mod tests {
         );
         assert_eq!(chapter_kind("CONCLUSION", 5, 5), ChapterKind::Conclusion);
         assert_eq!(chapter_kind("GAMBARAN UMUM", 4, 5), ChapterKind::Results);
+        assert_eq!(
+            topic_of("Theoretical Background", ChapterKind::Review),
+            Topic::Theory
+        );
         assert_eq!(
             topic_of("Problem Statement", ChapterKind::Introduction),
             Topic::Problem

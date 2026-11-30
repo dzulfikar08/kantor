@@ -120,34 +120,72 @@ const SMALL_EN: &[&str] = &[
     "with", "via", "versus", "vs",
 ];
 
+/// Short words typed in capitals that are words, not acronyms.
+const COMMON_SHORT: &[&str] = &[
+    "use", "era", "air", "age", "art", "way", "new", "old", "law", "tax", "oil", "gas", "job",
+    "pay", "day", "man", "men", "key", "top", "low", "big", "all", "not", "its", "our", "how",
+    "why", "who", "can", "is", "be", "are", "was", "ini", "itu", "dua", "apa", "tim", "ibu",
+];
+
 /// A heading typed in capitals in title case ("PENGARUH KUALITAS
 /// PELAYANAN TERHADAP …" → "Pengaruh Kualitas Pelayanan terhadap …");
-/// acronyms (with digits or hyphens, or three letters or fewer) stay.
+/// acronyms (with digits, short hyphenated parts, or three letters or
+/// fewer that aren't common words) stay.
 pub fn tidy_title(s: &str) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().any(char::is_lowercase) {
         return s;
     }
+    let core_of = |w: &str| -> String {
+        w.to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .collect()
+    };
+    let small = |core: &str| SMALL_ID.contains(&core) || SMALL_EN.contains(&core);
+    let acronym = |w: &str| {
+        let core = core_of(w);
+        let letters = core.chars().count();
+        w.chars().any(|c| c.is_ascii_digit())
+            || (letters <= 3
+                && letters > 0
+                && !small(&core)
+                && !COMMON_SHORT.contains(&core.as_str()))
+            || matches!(
+                core.as_str(),
+                "umkm" | "bumn" | "bumd" | "smes" | "covid" | "bpjs"
+            )
+    };
+    let capital = |w: &str| -> String {
+        let lower = w.to_lowercase();
+        let mut c = lower.chars();
+        match c.next() {
+            Some(f) => f.to_uppercase().chain(c).collect(),
+            None => String::new(),
+        }
+    };
     s.split(' ')
         .enumerate()
         .map(|(i, w)| {
-            let lower = w.to_lowercase();
-            let core: String = lower.chars().filter(|c| c.is_alphabetic()).collect();
-            let letters = w.chars().filter(|c| c.is_alphabetic()).count();
-            if i > 0 && (SMALL_ID.contains(&core.as_str()) || SMALL_EN.contains(&core.as_str())) {
-                lower
-            } else if w.chars().any(|c| c.is_ascii_digit())
-                || (w.contains('-') && letters <= 8)
-                || (letters <= 3 && letters > 0 && !SMALL_ID.contains(&core.as_str()))
-                || matches!(core.as_str(), "umkm" | "bumn" | "bumd" | "smes" | "covid")
-            {
+            let core = core_of(w);
+            if i > 0 && small(&core) {
+                w.to_lowercase()
+            } else if acronym(w) {
                 w.to_owned()
+            } else if w.contains('-') {
+                // "PLS-SEM" stays, "E-WALLET" becomes "E-Wallet".
+                w.split('-')
+                    .map(|part| {
+                        if acronym(part) || part.chars().count() <= 1 {
+                            part.to_owned()
+                        } else {
+                            capital(part)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("-")
             } else {
-                let mut c = lower.chars();
-                match c.next() {
-                    Some(f) => f.to_uppercase().chain(c).collect(),
-                    None => String::new(),
-                }
+                capital(w)
             }
         })
         .collect::<Vec<_>>()
@@ -850,6 +888,7 @@ impl Maker<'_> {
         let visuals: Vec<Visual> = d.visuals.clone();
         let results_kinds = [ChapterKind::Results, ChapterKind::Other];
         let mut shown_results = 0;
+        let mut hyp_table = false;
         for v in &visuals {
             let ck = d
                 .chapters
@@ -894,19 +933,29 @@ impl Maker<'_> {
             if let Some(s) = self.visual_slide(v, None) {
                 if results_kinds.contains(&ck) {
                     shown_results += 1;
+                    hyp_table |= matches!(
+                        v.kind,
+                        VisualKind::Table {
+                            hypotheses: true,
+                            ..
+                        }
+                    );
                 }
                 self.push(p, order, What::Other, s);
                 n += 1;
             }
         }
         // Hypothesis results in words.
-        if !d.findings.is_empty() {
+        // One sentence beside the hypothesis-test table's own slide is an
+        // almost empty slide with the same title: leave it to the notes.
+        let found = bullets(d.findings.iter().cloned(), 6, 22);
+        if !found.is_empty() && (found.len() > 1 || !hyp_table) {
             let mut s = self.content(
                 k,
                 w.w("Hasil Uji Hipotesis", "Hypothesis Testing"),
                 notes(&d.findings, 4000),
             );
-            s["bullets"] = json!(bullets(d.findings.iter().cloned(), 6, 22));
+            s["bullets"] = json!(found);
             self.push(82.0, 4090.0, What::Other, s);
         }
         // Key results in words.
@@ -1234,6 +1283,16 @@ mod tests {
         assert_eq!(
             tidy_title("ANALISIS PLS-SEM PADA UMKM 2024"),
             "Analisis PLS-SEM pada UMKM 2024"
+        );
+        assert_eq!(
+            tidy_title(
+                "THE EFFECT OF DIGITAL SERVICE QUALITY, TRUST, AND EASE OF USE ON E-WALLET USER LOYALTY"
+            ),
+            "The Effect of Digital Service Quality, Trust, and Ease of Use on E-Wallet User Loyalty"
+        );
+        assert_eq!(
+            tidy_title("STUDI PADA SMK DAN BPJS COVID-19"),
+            "Studi pada SMK dan BPJS COVID-19"
         );
         assert_eq!(short_title("Satu dua tiga empat lima", 14), "Satu dua tiga");
         assert_eq!(
