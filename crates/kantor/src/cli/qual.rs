@@ -206,14 +206,14 @@ mod tests {
         )
         .unwrap();
         assert!(j);
-        assert_eq!(v["files"][0], "/a.docx");
+        assert_eq!(v["files"][0], abs("/a.docx"));
         assert_eq!(v["speakers"], true);
         let (v, _) = parse(
             "export",
             &os(&["/p.kqual", "-o", "/r.docx", "--quotes", "2"]),
         )
         .unwrap();
-        assert_eq!(v["output"], "/r.docx");
+        assert_eq!(v["output"], abs("/r.docx"));
         assert_eq!(v["quotes"], 2);
         assert!(parse("merge", &os(&["/p.kqual"])).is_err());
         assert!(parse("list", &os(&[])).is_err());
