@@ -54,8 +54,7 @@ pub use model::{
     Algorithm, Bootstrap, Construct, Covariance, Estimator, HigherOrder, Identification,
     IndicatorSide, Interaction, InteractionMethod, Ipma, Layout, Likelihood, Measurement, Mga,
     Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemEstimator, SemOptions,
-    SignChanges,
-    WeightMode, Weighting,
+    SignChanges, WeightMode, Weighting,
 };
 pub use predict::{PredictConstruct, PredictIndicator, PredictResults};
 pub use results::{
