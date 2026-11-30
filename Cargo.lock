@@ -6575,6 +6575,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "qual_engine"
+version = "0.36.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "docs_engine",
+ "kantor_core",
+ "kantor_stats",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip 9.4.1",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
