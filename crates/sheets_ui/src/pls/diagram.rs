@@ -1613,6 +1613,60 @@ mod tests {
         v.iter().map(|x| (*x).to_owned()).collect()
     }
 
+    #[std::prelude::v1::test]
+    fn cb_sem_covariances_and_circles() {
+        let mut d = Diagram::new("Model 1", "Data", "A1:H101");
+        d.create_construct(&s(&["A1", "A2", "A3"]), None).unwrap();
+        d.create_construct(&s(&["B1", "B2", "B3"]), None).unwrap();
+        d.create_construct(&s(&["C1", "C2", "C3"]), None).unwrap();
+        d.add_path("A", "C").unwrap();
+        d.add_path("B", "C").unwrap();
+        assert!(d.covariance_curves().is_empty(), "PLS draws none");
+        assert!(d.set_estimator(Estimator::CbSem));
+        assert!(d.is_sem());
+        // Exogenous A and B covary on their own.
+        let curves = d.covariance_curves();
+        assert_eq!(curves.len(), 1);
+        assert!(curves[0].joins("B", "A") && !curves[0].explicit);
+        assert_eq!(d.add_covariance("A", "B"), Err(EditError::CovarianceExists));
+        assert_eq!(d.add_covariance("A", "C"), Err(EditError::BadCovariance));
+        d.add_covariance("A1", "A2").unwrap();
+        assert_eq!(d.covariance_curves().len(), 2);
+        assert_eq!(d.error_labels()["A2"], "e2");
+        assert_eq!(d.error_labels()["C1"], "e7");
+        assert_eq!(d.disturbance_labels()["C"], "d1");
+        assert!(d.disturbance_circle("C").is_some());
+        assert!(d.disturbance_circle("A").is_none());
+        // The curve can be hit, and an error circle selects its indicator.
+        let cv = d
+            .covariance_curves()
+            .into_iter()
+            .find(|c| c.explicit)
+            .unwrap();
+        assert_eq!(
+            d.hit(cv.middle()),
+            Some(Hit::Covariance("A1".into(), "A2".into()))
+        );
+        let a = d.construct("A").unwrap().clone();
+        let (name, rect) = d.indicator_boxes(&a).remove(0);
+        assert_eq!(
+            d.hit(d.error_circle(&a, &name, &rect)),
+            Some(Hit::Indicator(name))
+        );
+        // Renames and deletions carry the covariances along.
+        d.rename("A", "Alpha").unwrap();
+        assert!(d.covariance_curves().iter().any(|c| c.joins("Alpha", "B")));
+        assert!(d.remove_indicator("A1"));
+        assert!(!d.has_covariance("A1", "A2"));
+        d.add_covariance("B1", "B2").unwrap();
+        assert!(d.delete_construct("B"));
+        assert!(d.model.covariances.is_empty());
+        // The JSON round-trips with the CB-SEM fields.
+        let back = Diagram::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.model.estimator, Estimator::CbSem);
+        assert!(d.bounds().is_some());
+    }
+
     fn three() -> Diagram {
         let mut d = Diagram::new("Model 1", "Data", "A1:H101");
         d.create_construct(&s(&["IMAG1", "IMAG2"]), None).unwrap();

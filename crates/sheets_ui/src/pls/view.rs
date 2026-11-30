@@ -4178,7 +4178,7 @@ impl PlsView {
             .rounded(RADIUS_SM)
             .bg(t_.surface)
             .p(SPACE_2);
-        let mut shown = 0;
+        let mut shown = 0usize;
         for m in &r.modification {
             let drawable = matches!(
                 m.kind,
