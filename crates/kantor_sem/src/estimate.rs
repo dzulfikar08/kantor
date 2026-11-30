@@ -2,6 +2,7 @@
 
 use kantor_pls::{Code, Data, Likelihood, Missing, Model, Progress, SemOptions, Table};
 
+use crate::Error;
 use crate::boot;
 use crate::fit;
 use crate::linalg::Mat;
@@ -10,7 +11,6 @@ use crate::normality;
 use crate::results::*;
 use crate::robust;
 use crate::spec::{Implied, Kind, Mats, Spec};
-use crate::Error;
 
 /// The model's indicators from the data, missing values handled:
 /// `(x n × p row-major, kept data rows)`.
@@ -22,8 +22,9 @@ pub(crate) fn prepare(
     let cols: Vec<usize> = names
         .iter()
         .map(|n| {
-            data.column(n)
-                .ok_or_else(|| Error::Model(format!("the indicator {n} is not a column of the data")))
+            data.column(n).ok_or_else(|| {
+                Error::Model(format!("the indicator {n} is not a column of the data"))
+            })
         })
         .collect::<Result<_, _>>()?;
     let missing = |v: f64| !v.is_finite() || opts.missing_value == Some(v);
@@ -73,7 +74,7 @@ pub(crate) fn sample(x: &[f64], n: usize, p: usize, lik: Likelihood) -> Result<S
     let unbiased = lik == Likelihood::Wishart;
     let s = boot::weighted_cov(x, p, &vec![1; n], unbiased);
     for i in 0..p {
-        if !(s[(i, i)] > 0.0) {
+        if s[(i, i)].partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Err(Error::Data(
                 "an indicator has the same value in every case".into(),
             ));
@@ -423,9 +424,7 @@ pub fn estimate_with(
             let (se, rse) = match param_of(k) {
                 Some(j) if free => (
                     se[j],
-                    robust_fit
-                        .as_ref()
-                        .map(|r| r.acov[(j, j)].max(0.0).sqrt()),
+                    robust_fit.as_ref().map(|r| r.acov[(j, j)].max(0.0).sqrt()),
                 ),
                 _ => (f64::NAN, None),
             };
@@ -574,7 +573,13 @@ pub fn estimate_with(
     }
 
     // Fit.
-    let mut fit = fit::compute(&samples, &[d.imp.sigma.clone()], fitted.f, spec.q(), n);
+    let mut fit = fit::compute(
+        &samples,
+        std::slice::from_ref(&d.imp.sigma),
+        fitted.f,
+        spec.q(),
+        n,
+    );
     if let Some(r) = &robust_fit {
         let chi2 = fit.chi2 / r.c;
         let chib = fit.baseline_chi2 / r.c_baseline;
@@ -719,20 +724,20 @@ pub fn estimate_with(
                 ie.mediation = Some(kind.to_owned());
             }
         }
-        if b.bollen_stine {
-            if let Some(z) = boot::bollen_stine_data(&x, n, p, &samples[0].s, &d.imp.sigma) {
-                let setup = boot::Setup { x: &z, ..setup };
-                // Each resample's chi² = n F at its own optimum.
-                let stat = |theta: &[f64], s: &Sample| -> Option<Vec<f64>> {
-                    let f = ml::objective(&spec, std::slice::from_ref(s), theta)?;
-                    Some(vec![s.n * f])
-                };
-                let (bs, _) = boot::resample(&setup, b.samples as u64, progress, stat)
-                    .ok_or(Error::Cancelled)?;
-                if !bs.is_empty() {
-                    let worse = bs.iter().filter(|v| v[0] >= fit.chi2).count();
-                    fit.bollen_stine_p = Some(worse as f64 / bs.len() as f64);
-                }
+        if b.bollen_stine
+            && let Some(z) = boot::bollen_stine_data(&x, n, p, &samples[0].s, &d.imp.sigma)
+        {
+            let setup = boot::Setup { x: &z, ..setup };
+            // Each resample's chi² = n F at its own optimum.
+            let stat = |theta: &[f64], s: &Sample| -> Option<Vec<f64>> {
+                let f = ml::objective(&spec, std::slice::from_ref(s), theta)?;
+                Some(vec![s.n * f])
+            };
+            let (bs, _) =
+                boot::resample(&setup, b.samples as u64, progress, stat).ok_or(Error::Cancelled)?;
+            if !bs.is_empty() {
+                let worse = bs.iter().filter(|v| v[0] >= fit.chi2).count();
+                fit.bollen_stine_p = Some(worse as f64 / bs.len() as f64);
             }
         }
         boot_info = Some(BootInfo {
@@ -796,14 +801,18 @@ pub fn estimate_with(
 fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Validity {
     let m = spec.m();
     let fac = &spec.fac;
-    let corr = Mat::from_fn(m, m, |a, b| phi[(a, b)] / (phi[(a, a)] * phi[(b, b)]).sqrt());
+    let corr = Mat::from_fn(m, m, |a, b| {
+        phi[(a, b)] / (phi[(a, a)] * phi[(b, b)]).sqrt()
+    });
     let mut constructs = Vec::with_capacity(m);
     for k in 0..m {
         let lams: Vec<(String, f64)> = spec.blocks[k]
             .iter()
             .filter_map(|&i| {
                 est.iter()
-                    .find(|e| e.kind == ParamKind::Loading && e.from == fac[k] && e.to == spec.ind[i])
+                    .find(|e| {
+                        e.kind == ParamKind::Loading && e.from == fac[k] && e.to == spec.ind[i]
+                    })
                     .map(|e| (e.to.clone(), e.std))
             })
             .collect();
@@ -830,8 +839,16 @@ fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Validity {
             sqrt_ave: ave.sqrt(),
             msv,
             max_r_h,
-            below_05: lams.iter().filter(|l| l.1.abs() < 0.5).map(|l| l.0.clone()).collect(),
-            below_07: lams.iter().filter(|l| l.1.abs() < 0.7).map(|l| l.0.clone()).collect(),
+            below_05: lams
+                .iter()
+                .filter(|l| l.1.abs() < 0.5)
+                .map(|l| l.0.clone())
+                .collect(),
+            below_07: lams
+                .iter()
+                .filter(|l| l.1.abs() < 0.7)
+                .map(|l| l.0.clone())
+                .collect(),
         });
     }
     let correlations = table(fac, fac, |a, b| corr[(a, b)]);
@@ -915,10 +932,7 @@ fn modification_indices(
     }
     for t in 0..m {
         for f in 0..m {
-            if t != f
-                && !spec.is_free(0, Kind::Beta(t, f))
-                && !spec.is_free(0, Kind::Beta(f, t))
-            {
+            if t != f && !spec.is_free(0, Kind::Beta(t, f)) && !spec.is_free(0, Kind::Beta(f, t)) {
                 cand.push(Kind::Beta(t, f));
             }
         }
@@ -939,7 +953,9 @@ fn modification_indices(
         .filter_map(|(&k, (g, hee, hef))| {
             let t = hinv.mul_vec(&hef);
             let cond = hee - hef.iter().zip(&t).map(|(a, b)| a * b).sum::<f64>();
-            if !(cond > 1e-12 * hee.abs().max(1e-300)) {
+            if cond.partial_cmp(&(1e-12 * hee.abs().max(1e-300)))
+                != Some(std::cmp::Ordering::Greater)
+            {
                 return None;
             }
             let mi = ntot / 2.0 * g * g / cond;

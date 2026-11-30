@@ -71,8 +71,8 @@ pub fn normality(x: &[f64], n: usize, p: usize, names: &[String]) -> Normality {
     for r in 0..n {
         let d2 = dot(&centred[r], &transformed[r]);
         b2 += d2 * d2;
-        for t in 0..n {
-            let g = dot(&centred[r], &transformed[t]);
+        for t in &transformed {
+            let g = dot(&centred[r], t);
             b1 += g * g * g;
         }
     }

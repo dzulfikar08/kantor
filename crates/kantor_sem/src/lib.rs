@@ -22,6 +22,9 @@
 //!
 //! docs/decisions/0015-cb-sem.md records the choices behind it.
 
+// Matrix code reads best with explicit indices.
+#![allow(clippy::needless_range_loop)]
+
 mod boot;
 mod check;
 mod estimate;

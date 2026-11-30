@@ -8,12 +8,12 @@
 
 use kantor_pls::{Data, Model, Progress, SemOptions};
 
+use crate::Error;
 use crate::estimate::{derive, fit_model, kind_of, prepare, reported_cells, sample};
 use crate::fit;
 use crate::ml::{self, State};
 use crate::results::{Estimate, GroupResult, InvarianceStep, Multigroup, SemResults};
 use crate::spec::{Kind, Spec};
-use crate::Error;
 
 pub fn estimate(
     data: &Data,
@@ -78,10 +78,12 @@ pub fn estimate(
                 rows.len()
             )));
         }
-        samples.push(sample(&gx, rows.len(), p, opts.likelihood).map_err(|e| match e {
-            Error::Data(m) => Error::Data(format!("group {}: {m}", label(v))),
-            e => e,
-        })?);
+        samples.push(
+            sample(&gx, rows.len(), p, opts.likelihood).map_err(|e| match e {
+                Error::Data(m) => Error::Data(format!("group {}: {m}", label(v))),
+                e => e,
+            })?,
+        );
         sizes.push(rows.len());
     }
     let g = values.len();
@@ -90,10 +92,13 @@ pub fn estimate(
 
     let mut steps: Vec<InvarianceStep> = Vec::new();
     let mut configural = None;
-    let models: [(&str, fn(Kind) -> bool); 3] = [
+    type Equal = fn(Kind) -> bool;
+    let models: [(&str, Equal); 3] = [
         ("configural", |_| false),
         ("metric", |k| matches!(k, Kind::Load(..))),
-        ("structural", |k| matches!(k, Kind::Load(..) | Kind::Beta(..))),
+        ("structural", |k| {
+            matches!(k, Kind::Load(..) | Kind::Beta(..))
+        }),
     ];
     for (name, equal) in models {
         if name == "structural" && model.paths.is_empty() {

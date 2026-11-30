@@ -4,8 +4,8 @@
 
 use kantor_pls::{Data, Finding, Level, Measurement, Model, SemOptions};
 
-use crate::spec::Spec;
 use crate::Error;
+use crate::spec::Spec;
 
 fn finding(level: Level, check: &'static str, message: String, args: &[&str]) -> Finding {
     Finding {
@@ -123,7 +123,10 @@ pub fn check(data: &Data, model: &Model, opts: &SemOptions) -> Vec<Finding> {
             f.construct = Some(c.name.clone());
             out.push(f);
         } else if c.indicators.len() == 2 {
-            let linked = model.paths.iter().any(|p| p.from == c.name || p.to == c.name)
+            let linked = model
+                .paths
+                .iter()
+                .any(|p| p.from == c.name || p.to == c.name)
                 || (model.constructs.len() > 1 && opts.exogenous_covariances);
             if !linked {
                 let mut f = finding(
@@ -146,7 +149,9 @@ pub fn check(data: &Data, model: &Model, opts: &SemOptions) -> Vec<Finding> {
     match Spec::new(model, opts, 1) {
         Err(e) => {
             let msg = match e {
-                Error::Model(m) | Error::Unsupported(m) | Error::Data(m) | Error::Estimation(m) => m,
+                Error::Model(m) | Error::Unsupported(m) | Error::Data(m) | Error::Estimation(m) => {
+                    m
+                }
                 Error::Cancelled => "stopped".into(),
             };
             out.push(finding(Level::Error, "sem_model", msg.clone(), &[&msg]));

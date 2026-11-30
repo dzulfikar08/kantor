@@ -327,7 +327,9 @@ mod tests {
     fn noncentral_chi2() {
         // R: pchisq(30, 20, ncp = 5), pchisq(85, 24, ncp = 60).
         assert!((ncchi2_cdf(30.0, 20.0, 5.0) - 0.760_032_920_193).abs() < 1e-9);
-        assert!((ncchi2_cdf(30.0, 20.0, 0.0) - kantor_stats::dist::chi2_cdf(30.0, 20.0)).abs() < 1e-15);
+        assert!(
+            (ncchi2_cdf(30.0, 20.0, 0.0) - kantor_stats::dist::chi2_cdf(30.0, 20.0)).abs() < 1e-15
+        );
         assert!((ncchi2_cdf(85.0, 24.0, 60.0) - 0.545_520_174_359).abs() < 1e-9);
         assert!((ln_gamma(5.0) - 24f64.ln()).abs() < 1e-12);
         assert!((kantor_stats_quantile(0.95, 1.0) - 3.841_458_820_694_124).abs() < 1e-9);

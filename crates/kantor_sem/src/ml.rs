@@ -12,7 +12,6 @@ use crate::spec::{Implied, Kind, Mats, Spec};
 #[derive(Clone, Debug)]
 pub struct Sample {
     pub s: Mat,
-    pub s_inv: Mat,
     pub s_logdet: f64,
     /// n_g: the multiplier of F_g in chi².
     pub n: f64,
@@ -22,10 +21,9 @@ pub struct Sample {
 
 impl Sample {
     pub fn new(s: Mat, n: f64, nobs: f64) -> Option<Sample> {
-        let (s_inv, s_logdet) = s.spd_inverse()?;
+        let (_, s_logdet) = s.spd_inverse()?;
         Some(Sample {
             s,
-            s_inv,
             s_logdet,
             n,
             nobs,
@@ -299,10 +297,9 @@ pub fn fit(
             if let Some(next) = State::new(spec, samples, &trial)
                 && next.f <= st.f + 1e-13 * st.f.abs().max(1.0)
             {
-                let change = delta
-                    .iter()
-                    .zip(&theta)
-                    .fold(0.0f64, |m, (d, t)| m.max((step * d).abs() / (1.0 + t.abs())));
+                let change = delta.iter().zip(&theta).fold(0.0f64, |m, (d, t)| {
+                    m.max((step * d).abs() / (1.0 + t.abs()))
+                });
                 theta = trial;
                 st = next;
                 moved = true;

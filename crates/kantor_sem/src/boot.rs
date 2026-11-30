@@ -111,7 +111,11 @@ where
                 counts[below(&mut rng, n)] += 1;
             }
             let s = weighted_cov(setup.x, p, &counts, setup.unbiased);
-            let nn = if setup.unbiased { n as f64 - 1.0 } else { n as f64 };
+            let nn = if setup.unbiased {
+                n as f64 - 1.0
+            } else {
+                n as f64
+            };
             let sample = Sample::new(s, nn, n as f64)?;
             let samples = [sample];
             let fitted =

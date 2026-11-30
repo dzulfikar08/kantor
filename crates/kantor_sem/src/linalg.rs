@@ -95,10 +95,6 @@ impl Mat {
         }
     }
 
-    pub fn diag(&self) -> Vec<f64> {
-        (0..self.rows.min(self.cols)).map(|i| self[(i, i)]).collect()
-    }
-
     pub fn select(&self, rs: &[usize], cs: &[usize]) -> Mat {
         Mat::from_fn(rs.len(), cs.len(), |r, c| self[(rs[r], cs[c])])
     }

@@ -211,10 +211,6 @@ impl Spec {
         self.ind.iter().position(|x| x == name)
     }
 
-    pub fn fac_index(&self, name: &str) -> Option<usize> {
-        self.fac.iter().position(|x| x == name)
-    }
-
     /// Model degrees of freedom: sample moments minus free parameters.
     pub fn df(&self) -> i64 {
         let p = self.p() as i64;

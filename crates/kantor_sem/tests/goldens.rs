@@ -17,7 +17,12 @@ fn dir() -> PathBuf {
 fn read_csv(name: &str) -> Data {
     let text = std::fs::read_to_string(dir().join("data").join(name)).unwrap();
     let mut lines = text.lines();
-    let names: Vec<String> = lines.next().unwrap().split(',').map(str::to_owned).collect();
+    let names: Vec<String> = lines
+        .next()
+        .unwrap()
+        .split(',')
+        .map(str::to_owned)
+        .collect();
     let rows: Vec<Vec<String>> = lines
         .filter(|l| !l.trim().is_empty())
         .map(|l| l.split(',').map(str::to_owned).collect())
@@ -113,11 +118,26 @@ fn check_params(r: &SemResults, g: &Value) {
             row["op"].as_str().unwrap(),
             row["rhs"].as_str().unwrap()
         );
-        close(&format!("{what} est"), e.estimate, row["est"].as_f64().unwrap(), 1e-6);
-        close(&format!("{what} std"), e.std, row["std"].as_f64().unwrap(), 1e-6);
+        close(
+            &format!("{what} est"),
+            e.estimate,
+            row["est"].as_f64().unwrap(),
+            1e-6,
+        );
+        close(
+            &format!("{what} std"),
+            e.std,
+            row["std"].as_f64().unwrap(),
+            1e-6,
+        );
         if row["free"].as_bool().unwrap() {
             assert!(e.free, "{what} should be free");
-            close(&format!("{what} se"), e.se, row["se"].as_f64().unwrap(), 1e-5);
+            close(
+                &format!("{what} se"),
+                e.se,
+                row["se"].as_f64().unwrap(),
+                1e-5,
+            );
             if let Some(z) = row["z"].as_f64() {
                 close(&format!("{what} z"), e.cr, z, 1e-5);
             }
@@ -159,14 +179,24 @@ fn check_fit(r: &SemResults, g: &Value, robust: bool) {
         close("scaled chisq", rb.chi2, get("chisq.scaled"), 1e-6);
         close("scaling", rb.scaling, get("chisq.scaling.factor"), 1e-6);
         close("scaled p", rb.p, get("pvalue.scaled"), 1e-6);
-        close("scaled baseline", rb.baseline_chi2, get("baseline.chisq.scaled"), 1e-6);
+        close(
+            "scaled baseline",
+            rb.baseline_chi2,
+            get("baseline.chisq.scaled"),
+            1e-6,
+        );
         close("cfi scaled", rb.cfi, get("cfi.scaled"), 1e-6);
         close("tli scaled", rb.tli, get("tli.scaled"), 1e-6);
         close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), 1e-6);
         for row in g["params"].as_array().unwrap() {
             if row["free"].as_bool().unwrap() {
                 let e = ours(r, row);
-                close("robust se", e.robust_se.unwrap(), row["se"].as_f64().unwrap(), 1e-5);
+                close(
+                    "robust se",
+                    e.robust_se.unwrap(),
+                    row["se"].as_f64().unwrap(),
+                    1e-5,
+                );
             }
         }
     }
@@ -174,7 +204,11 @@ fn check_fit(r: &SemResults, g: &Value, robust: bool) {
 
 fn check_r2(r: &SemResults, g: &Value) {
     for (name, v) in g["r2"].as_object().unwrap() {
-        let s = r.smc.iter().find(|s| &s.name == name).unwrap_or_else(|| panic!("R² {name}"));
+        let s = r
+            .smc
+            .iter()
+            .find(|s| &s.name == name)
+            .unwrap_or_else(|| panic!("R² {name}"));
         close(&format!("R² {name}"), s.value, v.as_f64().unwrap(), 1e-6);
     }
 }
@@ -199,8 +233,18 @@ fn check_mi(r: &SemResults, g: &Value) {
             }
         });
         if let Some(row) = found {
-            close(&format!("MI {} {}", mi.from, mi.to), mi.mi, row["mi"].as_f64().unwrap(), 1e-5);
-            close(&format!("EPC {} {}", mi.from, mi.to), mi.epc, row["epc"].as_f64().unwrap(), 1e-5);
+            close(
+                &format!("MI {} {}", mi.from, mi.to),
+                mi.mi,
+                row["mi"].as_f64().unwrap(),
+                1e-5,
+            );
+            close(
+                &format!("EPC {} {}", mi.from, mi.to),
+                mi.epc,
+                row["epc"].as_f64().unwrap(),
+                1e-5,
+            );
             matched += 1;
         }
     }
@@ -215,8 +259,9 @@ fn check_mi(r: &SemResults, g: &Value) {
                 continue;
             }
             assert!(
-                r.modification.iter().any(|m| (m.from == lhs && m.to == rhs)
-                    || (m.from == rhs && m.to == lhs)),
+                r.modification
+                    .iter()
+                    .any(|m| (m.from == lhs && m.to == rhs) || (m.from == rhs && m.to == lhs)),
                 "missing MI {lhs} {op} {rhs}"
             );
         }
@@ -234,7 +279,13 @@ fn matrix(m: &Value) -> (Vec<String>, Vec<Vec<f64>>) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|r| r.as_array().unwrap().iter().map(|v| v.as_f64().unwrap_or(0.0)).collect())
+        .map(|r| {
+            r.as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap_or(0.0))
+                .collect()
+        })
         .collect();
     (names, values)
 }
@@ -268,22 +319,38 @@ fn check_indirect(r: &SemResults, g: &Value) {
             .iter()
             .find(|e| e.from == f && e.to == t)
             .unwrap_or_else(|| panic!("indirect {f} -> {t}"));
-        close(&format!("indirect {f} -> {t}"), e.estimate, row["value"].as_f64().unwrap(), 1e-6);
+        close(
+            &format!("indirect {f} -> {t}"),
+            e.estimate,
+            row["value"].as_f64().unwrap(),
+            1e-6,
+        );
         let spec_sum: f64 = r
             .specific_indirect
             .iter()
-            .filter(|s| s.path.first().map(String::as_str) == Some(f)
-                && s.path.last().map(String::as_str) == Some(t))
+            .filter(|s| {
+                s.path.first().map(String::as_str) == Some(f)
+                    && s.path.last().map(String::as_str) == Some(t)
+            })
             .map(|s| s.estimate)
             .sum();
-        close("specific indirect effects add up", spec_sum, e.estimate, 1e-9);
+        close(
+            "specific indirect effects add up",
+            spec_sum,
+            e.estimate,
+            1e-9,
+        );
     }
 }
 
 fn check_amos(r: &SemResults, g: &Value) {
     let a = &g["amos"];
     let arr = |k: &str| -> Vec<f64> {
-        a[k].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect()
+        a[k].as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
     };
     let n = &r.normality;
     for (j, v) in n.variables.iter().enumerate() {
@@ -292,9 +359,24 @@ fn check_amos(r: &SemResults, g: &Value) {
         close("kurtosis", v.kurtosis, arr("kurtosis")[j], 1e-8);
         close("kurtosis c.r.", v.kurtosis_cr, arr("kurtosis_cr")[j], 1e-8);
     }
-    close("multivariate kurtosis", n.multivariate_kurtosis, a["multivariate_kurtosis"].as_f64().unwrap(), 1e-8);
-    close("multivariate c.r.", n.multivariate_cr, a["multivariate_cr"].as_f64().unwrap(), 1e-8);
-    close("Mardia skewness", n.mardia_skewness, a["mardia_skewness"].as_f64().unwrap(), 1e-8);
+    close(
+        "multivariate kurtosis",
+        n.multivariate_kurtosis,
+        a["multivariate_kurtosis"].as_f64().unwrap(),
+        1e-8,
+    );
+    close(
+        "multivariate c.r.",
+        n.multivariate_cr,
+        a["multivariate_cr"].as_f64().unwrap(),
+        1e-8,
+    );
+    close(
+        "Mardia skewness",
+        n.mardia_skewness,
+        a["mardia_skewness"].as_f64().unwrap(),
+        1e-8,
+    );
     let rows = arr("mahalanobis_rows");
     let d2 = arr("mahalanobis");
     for k in 0..rows.len() {
@@ -303,14 +385,39 @@ fn check_amos(r: &SemResults, g: &Value) {
     }
     for rel in a["reliability"].as_array().unwrap() {
         let name = rel["name"].as_str().unwrap();
-        let c = r.validity.constructs.iter().find(|c| c.name == name).unwrap();
-        close(&format!("CR {name}"), c.cr, rel["cr"].as_f64().unwrap(), 1e-6);
-        close(&format!("AVE {name}"), c.ave, rel["ave"].as_f64().unwrap(), 1e-6);
+        let c = r
+            .validity
+            .constructs
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap();
+        close(
+            &format!("CR {name}"),
+            c.cr,
+            rel["cr"].as_f64().unwrap(),
+            1e-6,
+        );
+        close(
+            &format!("AVE {name}"),
+            c.ave,
+            rel["ave"].as_f64().unwrap(),
+            1e-6,
+        );
     }
     for h in a["htmt"].as_array().unwrap() {
         let (x, y) = (h["a"].as_str().unwrap(), h["b"].as_str().unwrap());
-        let got = r.validity.htmt.get(x, y).or_else(|| r.validity.htmt.get(y, x)).unwrap();
-        close(&format!("HTMT {x} {y}"), got, h["value"].as_f64().unwrap(), 1e-9);
+        let got = r
+            .validity
+            .htmt
+            .get(x, y)
+            .or_else(|| r.validity.htmt.get(y, x))
+            .unwrap();
+        close(
+            &format!("HTMT {x} {y}"),
+            got,
+            h["value"].as_f64().unwrap(),
+            1e-9,
+        );
     }
 }
 
@@ -375,11 +482,31 @@ fn multigroup_invariance() {
     assert_eq!(names, ["Pasteur", "Grant-White"]);
     for step in &mg.steps {
         let want = &g["steps"][&step.model];
-        close(&format!("{} chisq", step.model), step.chi2, want["chisq"].as_f64().unwrap(), 1e-7);
+        close(
+            &format!("{} chisq", step.model),
+            step.chi2,
+            want["chisq"].as_f64().unwrap(),
+            1e-7,
+        );
         assert_eq!(step.df as f64, want["df"].as_f64().unwrap());
-        close(&format!("{} cfi", step.model), step.cfi, want["cfi"].as_f64().unwrap(), 1e-7);
-        close(&format!("{} rmsea", step.model), step.rmsea, want["rmsea"].as_f64().unwrap(), 1e-7);
-        close(&format!("{} srmr", step.model), step.srmr, want["srmr"].as_f64().unwrap(), 1e-6);
+        close(
+            &format!("{} cfi", step.model),
+            step.cfi,
+            want["cfi"].as_f64().unwrap(),
+            1e-7,
+        );
+        close(
+            &format!("{} rmsea", step.model),
+            step.rmsea,
+            want["rmsea"].as_f64().unwrap(),
+            1e-7,
+        );
+        close(
+            &format!("{} srmr", step.model),
+            step.srmr,
+            want["srmr"].as_f64().unwrap(),
+            1e-6,
+        );
     }
     // The configural model's estimates per group.
     for row in g["steps"]["configural"]["params"].as_array().unwrap() {
@@ -394,7 +521,12 @@ fn multigroup_invariance() {
             _ => (e.from == lhs && e.to == rhs) || (e.from == rhs && e.to == lhs),
         });
         let e = est.unwrap_or_else(|| panic!("group {gi} {lhs} {op} {rhs}"));
-        close(&format!("group {gi} {lhs} {op} {rhs}"), e.estimate, row["est"].as_f64().unwrap(), 1e-6);
+        close(
+            &format!("group {gi} {lhs} {op} {rhs}"),
+            e.estimate,
+            row["est"].as_f64().unwrap(),
+            1e-6,
+        );
         if row["free"].as_bool().unwrap() {
             close("group se", e.se, row["se"].as_f64().unwrap(), 1e-5);
         }
@@ -421,14 +553,33 @@ fn bootstrap_is_seeded_and_brackets_the_estimates() {
         let (bx, by) = (x.boot.as_ref().unwrap(), y.boot.as_ref().unwrap());
         assert_eq!(bx.se.to_bits(), by.se.to_bits(), "same seed, same results");
         if x.free {
-            assert!(bx.lo <= x.estimate && x.estimate <= bx.hi, "{} {}", x.from, x.to);
+            assert!(
+                bx.lo <= x.estimate && x.estimate <= bx.hi,
+                "{} {}",
+                x.from,
+                x.to
+            );
             // Bootstrap SEs near the ML ones (75 cases, 200 resamples).
-            assert!(bx.se > 0.4 * x.se && bx.se < 2.5 * x.se, "{} {}: {} vs {}", x.from, x.to, bx.se, x.se);
+            assert!(
+                bx.se > 0.4 * x.se && bx.se < 2.5 * x.se,
+                "{} {}: {} vs {}",
+                x.from,
+                x.to,
+                bx.se,
+                x.se
+            );
         }
     }
-    let ie = a.indirect.iter().find(|e| e.from == "ind60" && e.to == "dem65").unwrap();
+    let ie = a
+        .indirect
+        .iter()
+        .find(|e| e.from == "ind60" && e.to == "dem65")
+        .unwrap();
     let bs = ie.boot.as_ref().unwrap();
-    assert!(bs.bc_lo > 0.0, "the indirect effect of ind60 on dem65 is positive: {bs:?}");
+    assert!(
+        bs.bc_lo > 0.0,
+        "the indirect effect of ind60 on dem65 is positive: {bs:?}"
+    );
     assert!(ie.mediation.is_some());
     let p = a.fit.bollen_stine_p.unwrap();
     assert!((0.0..=1.0).contains(&p));
@@ -450,16 +601,19 @@ fn check_and_errors() {
         r#"{"constructs":[{"name":"F","indicators":["x1","x2","x3"],"type":"composite"}]}"#,
     )
     .unwrap();
-    assert!(kantor_sem::check(&data, &formative, &opts)
-        .iter()
-        .any(|f| f.check == "sem_formative"));
-    let missing: Model = serde_json::from_str(
-        r#"{"constructs":[{"name":"F","indicators":["x1","x2","nope"]}]}"#,
-    )
-    .unwrap();
-    assert!(kantor_sem::check(&data, &missing, &opts)
-        .iter()
-        .any(|f| f.check == "missing_column"));
+    assert!(
+        kantor_sem::check(&data, &formative, &opts)
+            .iter()
+            .any(|f| f.check == "sem_formative")
+    );
+    let missing: Model =
+        serde_json::from_str(r#"{"constructs":[{"name":"F","indicators":["x1","x2","nope"]}]}"#)
+            .unwrap();
+    assert!(
+        kantor_sem::check(&data, &missing, &opts)
+            .iter()
+            .any(|f| f.check == "missing_column")
+    );
     // A model JSON with the CB-SEM fields round-trips.
     let text = r#"{"constructs":[{"name":"F","indicators":["x1","x2","x3"]}],"estimator":"cb_sem","covariances":[["x1","x2"]],"sem":{"likelihood":"normal"}}"#;
     let m: Model = serde_json::from_str(text).unwrap();
