@@ -73,6 +73,21 @@ pub fn weighted_cov(x: &[f64], p: usize, counts: &[u32], unbiased: bool) -> Mat 
     s
 }
 
+/// The means of rows `x` (n × p) weighted by `counts`.
+pub fn weighted_mean(x: &[f64], p: usize, counts: &[u32]) -> Vec<f64> {
+    let n: f64 = counts.iter().map(|&c| f64::from(c)).sum();
+    let mut mean = vec![0.0; p];
+    for (r, &c) in counts.iter().enumerate() {
+        for j in 0..p {
+            mean[j] += f64::from(c) * x[r * p + j];
+        }
+    }
+    for m in &mut mean {
+        *m /= n;
+    }
+    mean
+}
+
 /// What one bootstrap run needs.
 pub struct Setup<'a> {
     pub spec: &'a Spec,
@@ -116,7 +131,8 @@ where
             } else {
                 n as f64
             };
-            let sample = Sample::new(s, nn, n as f64)?;
+            let mean = weighted_mean(setup.x, p, &counts);
+            let sample = Sample::with_mean(s, mean, nn, n as f64)?;
             let samples = [sample];
             let fitted =
                 ml::fit(setup.spec, &samples, setup.theta.to_vec(), setup.max_iter).ok()?;

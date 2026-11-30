@@ -158,7 +158,7 @@ pub fn check(data: &Data, model: &Model, opts: &SemOptions) -> Vec<Finding> {
         }
         Ok(spec) => {
             let df = spec.df();
-            let moments = spec.p() * (spec.p() + 1) / 2;
+            let moments = spec.moments();
             if df < 0 {
                 out.push(finding(
                     Level::Error,
@@ -187,10 +187,40 @@ pub fn check(data: &Data, model: &Model, opts: &SemOptions) -> Vec<Finding> {
                     })
                 })
                 .count();
+            let answered = (0..data.rows())
+                .filter(|&r| {
+                    cols.iter().any(|&c| {
+                        let v = data.get(r, c);
+                        v.is_finite() && opts.missing_value != Some(v)
+                    })
+                })
+                .count();
             let n = match opts.missing {
                 kantor_pls::Missing::Listwise => complete,
                 kantor_pls::Missing::Mean => data.rows(),
+                kantor_pls::Missing::Fiml => answered,
             };
+            if opts.missing == kantor_pls::Missing::Fiml
+                && opts.effective_estimator() == kantor_pls::SemEstimator::Wlsmv
+            {
+                out.push(finding(
+                    Level::Error,
+                    "sem_wlsmv_fiml",
+                    "ordinal indicators (WLSMV) use complete cases: choose listwise deletion instead of FIML".into(),
+                    &[],
+                ));
+            }
+            if opts.missing == kantor_pls::Missing::Fiml && answered > complete {
+                out.push(finding(
+                    Level::Info,
+                    "sem_fiml_cases",
+                    format!(
+                        "FIML uses {answered} cases, {} of them with missing answers",
+                        answered - complete
+                    ),
+                    &[&answered.to_string(), &(answered - complete).to_string()],
+                ));
+            }
             if n <= spec.p() {
                 out.push(finding(
                     Level::Error,

@@ -1,9 +1,12 @@
 //! The estimation and everything reported from it.
 
-use kantor_pls::{Code, Data, Likelihood, Missing, Model, Progress, SemOptions, Table};
+use kantor_pls::{
+    Code, Data, Likelihood, Missing, Model, Progress, SemEstimator, SemOptions, Table,
+};
 
 use crate::Error;
 use crate::boot;
+use crate::fiml;
 use crate::fit;
 use crate::linalg::Mat;
 use crate::ml::{self, Sample, State};
@@ -32,7 +35,7 @@ pub(crate) fn prepare(
     let mut x = Vec::new();
     let mut kept = Vec::new();
     match opts.missing {
-        Missing::Listwise => {
+        Missing::Listwise | Missing::Fiml => {
             for r in 0..data.rows() {
                 if cols.iter().all(|&c| !missing(data.get(r, c))) {
                     x.extend(cols.iter().map(|&c| data.get(r, c)));
@@ -81,7 +84,8 @@ pub(crate) fn sample(x: &[f64], n: usize, p: usize, lik: Likelihood) -> Result<S
         }
     }
     let nn = if unbiased { n as f64 - 1.0 } else { n as f64 };
-    Sample::new(s, nn, n as f64).ok_or_else(|| {
+    let mean = boot::weighted_mean(x, p, &vec![1; n]);
+    Sample::with_mean(s, mean, nn, n as f64).ok_or_else(|| {
         Error::Data(
             "the indicators' covariance matrix is not positive definite: some indicators are copies or sums of others, or there are too few cases"
                 .into(),
@@ -145,6 +149,9 @@ pub(crate) fn reported_cells(spec: &Spec, group: usize) -> Vec<(Kind, bool)> {
     for &i in &spec.single {
         cells.push((Kind::theta(i, i), false));
     }
+    for &i in &spec.ordinal_fixed() {
+        cells.push((Kind::theta(i, i), false));
+    }
     cells.sort_by_key(|(k, _)| match *k {
         Kind::Beta(t, f) => (0, t, f),
         Kind::Load(i, f) => (1, f, i),
@@ -152,7 +159,10 @@ pub(crate) fn reported_cells(spec: &Spec, group: usize) -> Vec<(Kind, bool)> {
         Kind::Theta(a, b) if a != b => (3, b, a),
         Kind::Psi(a, _) => (4, a, 0),
         Kind::Theta(a, _) => (5, a, 0),
+        Kind::Nu(i) => (6, i, 0),
+        Kind::Alpha(k) => (7, k, 0),
     });
+    cells.dedup();
     cells
 }
 
@@ -183,6 +193,8 @@ pub(crate) fn derive(spec: &Spec, mats: &Mats, cells: &[(Kind, bool)]) -> Option
                 Kind::Psi(a, b) => v / (sd(mats.psi[(a, a)]) * sd(mats.psi[(b, b)])),
                 Kind::Theta(a, b) if a == b => v / sig[(a, a)],
                 Kind::Theta(a, b) => v / (sd(mats.theta[(a, a)]) * sd(mats.theta[(b, b)])),
+                Kind::Nu(i) => v / sd(sig[(i, i)]),
+                Kind::Alpha(k) => v / sd(phi[(k, k)]),
             }
         })
         .collect();
@@ -277,7 +289,7 @@ fn chain_value(mats: &Mats, phi: &Mat, chain: &[usize]) -> (f64, f64) {
     (v, v * (phi[(f, f)] / phi[(t, t)]).sqrt())
 }
 
-fn table(rows: &[String], cols: &[String], f: impl Fn(usize, usize) -> f64) -> Table {
+pub(crate) fn table(rows: &[String], cols: &[String], f: impl Fn(usize, usize) -> f64) -> Table {
     Table {
         rows: rows.to_vec(),
         cols: cols.to_vec(),
@@ -318,24 +330,157 @@ pub(crate) fn kind_of(spec: &Spec, k: Kind) -> (ParamKind, String, String) {
         }
         Kind::Theta(a, b) if a == b => (ParamKind::ErrorVariance, ind(a), ind(a)),
         Kind::Theta(a, b) => (ParamKind::ErrorCovariance, ind(b), ind(a)),
+        Kind::Nu(i) => (ParamKind::Intercept, ind(i), ind(i)),
+        Kind::Alpha(k) => (ParamKind::Mean, fac(k), fac(k)),
     }
 }
 
 /// Words a warning with its code.
-struct Warnings {
-    text: Vec<String>,
-    codes: Vec<Code>,
+pub(crate) struct Warnings {
+    pub text: Vec<String>,
+    pub codes: Vec<Code>,
 }
 
 impl Warnings {
-    fn add(&mut self, code: &'static str, args: &[&str], text: String) {
+    pub fn add(&mut self, code: &'static str, args: &[&str], text: String) {
         self.codes.push(Code::new(code, args));
         self.text.push(text);
     }
 }
 
-fn r3(x: f64) -> String {
+pub(crate) fn r3(x: f64) -> String {
     format!("{x:.3}")
+}
+
+/// The data as the estimation uses it.
+pub(crate) struct Input {
+    pub sample: Sample,
+    /// The cases used (every answer for complete data).
+    pub cases: Vec<ml::Case>,
+    /// Complete cases (n × p row-major) and their data rows: the
+    /// normality checks, the bootstrap and Satorra–Bentler use them.
+    pub x: Vec<f64>,
+    pub x_rows: Vec<usize>,
+    /// Cases with missing answers used (FIML), rows left out (listwise)
+    /// or rows with answers replaced (mean).
+    pub missing_cases: usize,
+    /// The independence model's chi² (FIML).
+    pub baseline_chi2: Option<f64>,
+}
+
+/// Rows with a missing answer in `names`.
+fn rows_with_missing(data: &Data, names: &[String], opts: &SemOptions) -> usize {
+    let cols: Vec<usize> = names.iter().filter_map(|n| data.column(n)).collect();
+    (0..data.rows())
+        .filter(|&r| {
+            cols.iter().any(|&c| {
+                let v = data.get(r, c);
+                !v.is_finite() || opts.missing_value == Some(v)
+            })
+        })
+        .count()
+}
+
+pub(crate) fn input(data: &Data, names: &[String], opts: &SemOptions) -> Result<Input, Error> {
+    let p = names.len();
+    if opts.missing == Missing::Fiml {
+        let pr = fiml::prepare(data, names, opts)?;
+        let sample = fiml::sample(&pr.cases, names)?;
+        let baseline = sample.n * fiml::baseline_f(&sample, &pr.cases, p);
+        let mut x = Vec::new();
+        let mut x_rows = Vec::new();
+        for (c, &r) in pr.cases.iter().zip(&pr.kept) {
+            if c.obs.len() == p {
+                x.extend_from_slice(&c.x);
+                x_rows.push(r);
+            }
+        }
+        return Ok(Input {
+            sample,
+            cases: pr.cases,
+            x,
+            x_rows,
+            missing_cases: pr.with_missing,
+            baseline_chi2: Some(baseline),
+        });
+    }
+    let (x, kept) = prepare(data, names, opts)?;
+    let n = kept.len();
+    let sample = sample(&x, n, p, opts.likelihood)?;
+    let cases = (0..n)
+        .map(|r| ml::Case {
+            obs: (0..p).collect(),
+            x: x[r * p..(r + 1) * p].to_vec(),
+        })
+        .collect();
+    let missing_cases = match opts.missing {
+        Missing::Mean => rows_with_missing(data, names, opts),
+        _ => data.rows() - n,
+    };
+    Ok(Input {
+        sample,
+        cases,
+        x,
+        x_rows: kept,
+        missing_cases,
+        baseline_chi2: None,
+    })
+}
+
+/// The options as the estimator needs them: FIML and MLR use the normal
+/// likelihood (N), as lavaan and Mplus.
+pub(crate) fn effective_options(opts: &SemOptions) -> Result<SemOptions, Error> {
+    let mut o = opts.clone();
+    let est = o.effective_estimator();
+    if o.missing == Missing::Fiml || est == SemEstimator::Mlr {
+        o.likelihood = Likelihood::Normal;
+    }
+    if o.missing == Missing::Fiml && est == SemEstimator::Mlm {
+        return Err(Error::Unsupported(
+            "Satorra–Bentler (MLM) needs complete data: use MLR with FIML".into(),
+        ));
+    }
+    if est == SemEstimator::Mlm {
+        o.robust = true;
+    }
+    Ok(o)
+}
+
+/// The covariance matrix of the estimates: 2/n times the inverse of the
+/// expected information (complete data) or of the observed one (FIML, as
+/// lavaan); also the expected information's inverse (modification
+/// indices).
+pub(crate) fn acov(
+    spec: &Spec,
+    samples: &[Sample],
+    st: &State,
+    theta: &[f64],
+    observed: bool,
+) -> (Option<Mat>, Option<Mat>) {
+    let (h, _) = ml::info_grad(spec, samples, st);
+    let ntot = ml::total_n(samples);
+    let hinv = h.spd_inverse().map(|(i, _)| i);
+    let base = if observed {
+        ml::observed_hessian(spec, samples, theta).and_then(|h| h.spd_inverse().map(|(i, _)| i))
+    } else {
+        hinv.clone()
+    };
+    let acov = base.map(|mut m| {
+        for v in &mut m.data {
+            *v *= 2.0 / ntot;
+        }
+        m
+    });
+    (acov, hinv)
+}
+
+pub(crate) fn estimator_name(opts: &SemOptions) -> &'static str {
+    match opts.effective_estimator() {
+        SemEstimator::Ml => "ML",
+        SemEstimator::Mlm => "MLM",
+        SemEstimator::Mlr => "MLR",
+        SemEstimator::Wlsmv => "WLSMV",
+    }
 }
 
 /// Estimate `model` on `data`.
@@ -348,12 +493,20 @@ pub fn estimate_with(
     if let Some(col) = &opts.group {
         return crate::multigroup::estimate(data, model, opts, col, progress);
     }
+    if opts.effective_estimator() == SemEstimator::Wlsmv {
+        return crate::wlsmv::estimate(data, model, opts);
+    }
+    let opts = &effective_options(opts)?;
+    let est_kind = opts.effective_estimator();
+    let fiml = opts.missing == Missing::Fiml;
     let spec = Spec::new(model, opts, 1)?;
-    let (x, kept) = prepare(data, &spec.ind, opts)?;
-    let n = kept.len();
+    let inp = input(data, &spec.ind, opts)?;
+    let n = inp.cases.len();
     let p = spec.p();
     let m = spec.m();
-    let samples = vec![sample(&x, n, p, opts.likelihood)?];
+    let samples = vec![inp.sample.clone()];
+    let x = &inp.x;
+    let nc = inp.x_rows.len();
     let fitted = fit_model(&spec, &samples, opts.max_iterations.max(1))?;
     let mut warn = Warnings {
         text: Vec::new(),
@@ -371,10 +524,9 @@ pub fn estimate_with(
     }
     let st = State::new(&spec, &samples, &fitted.theta)
         .ok_or_else(|| Error::Estimation("the solution is not admissible".into()))?;
-    let (h, _) = ml::info_grad(&spec, &samples, &st);
     let ntot = ml::total_n(&samples);
-    let hinv = h.spd_inverse().map(|(i, _)| i);
-    if hinv.is_none() {
+    let (acov, hinv) = acov(&spec, &samples, &st, &fitted.theta, fiml);
+    if acov.is_none() {
         warn.add(
             "singular_information",
             &[],
@@ -383,8 +535,8 @@ pub fn estimate_with(
     }
     let se: Vec<f64> = (0..spec.q())
         .map(|k| {
-            hinv.as_ref()
-                .map_or(f64::NAN, |hi| (2.0 / ntot * hi[(k, k)]).max(0.0).sqrt())
+            acov.as_ref()
+                .map_or(f64::NAN, |a| a[(k, k)].max(0.0).sqrt())
         })
         .collect();
 
@@ -392,40 +544,263 @@ pub fn estimate_with(
     let cells = reported_cells(&spec, 0);
     let d = derive(&spec, mats, &cells)
         .ok_or_else(|| Error::Estimation("the solution is not admissible".into()))?;
-    let param_of = |k: Kind| {
-        spec.params
-            .iter()
-            .position(|pp| pp.slots.iter().any(|s| s.group == 0 && s.kind == k))
-    };
 
-    // Robust (Satorra–Bentler).
-    let robust_fit = if opts.robust {
-        if p > 60 {
+    // Robust statistics: (scaling, baseline scaling, covariance matrix,
+    // method).
+    let robust_fit: Option<(f64, f64, Mat, &str)> = match est_kind {
+        SemEstimator::Mlm if p > 60 => {
             warn.add(
                 "robust_too_large",
                 &[&p.to_string()],
                 format!("robust (Satorra–Bentler) statistics are computed for up to 60 indicators; this model has {p}"),
             );
             None
-        } else {
-            let s_ml = boot::weighted_cov(&x, p, &vec![1; n], false);
-            robust::satorra_bentler(&spec, &st, &x, n, &s_ml)
         }
-    } else {
-        None
+        SemEstimator::Mlm => {
+            let s_ml = boot::weighted_cov(x, p, &vec![1; nc], false);
+            robust::satorra_bentler(&spec, &st, x, nc, &s_ml)
+                .map(|r| (r.c, r.c_baseline, r.acov, "satorra_bentler"))
+        }
+        SemEstimator::Mlr if p > 40 => {
+            warn.add(
+                "robust_too_large",
+                &[&p.to_string()],
+                format!("robust (Yuan–Bentler) statistics are computed for up to 40 indicators; this model has {p}"),
+            );
+            None
+        }
+        SemEstimator::Mlr => {
+            let sample = &samples[0];
+            let sat = Spec::saturated(&spec.ind, spec.means);
+            let sat_theta = fiml::saturated_theta(&sat, &sample.s, &sample.mean);
+            let base = Spec::independence(&spec.ind, spec.means);
+            let base_theta = fiml::independence_theta(&base, &inp.cases, p);
+            robust::yuan_bentler(
+                &spec,
+                &samples,
+                &fitted.theta,
+                &inp.cases,
+                (&sat, &sat_theta),
+                (&base, &base_theta),
+            )
+            .map(|r| (r.c, r.c_baseline, r.acov, "yuan_bentler"))
+        }
+        _ => None,
     };
 
-    let mut estimates: Vec<Estimate> = cells
+    let mut estimates = estimates_of(
+        &spec,
+        mats,
+        &cells,
+        &d.std,
+        &se,
+        robust_fit.as_ref().map(|r| &r.2),
+        0,
+    );
+    improper(&spec, &estimates, &d, &mut warn);
+
+    let mut smc = smc_of(&spec, &d);
+    let (effects, mut indirect, mut specific, pairs, chain_list) = effects_of(&spec, mats, &d);
+    if !spec.recursive() {
+        warn.add(
+            "non_recursive",
+            &[],
+            "the structural model has a feedback loop (non-recursive): check that it is identified; specific indirect effects aren't listed".into(),
+        );
+    }
+
+    // Fit.
+    let extra = fit::Extra {
+        means: spec.means,
+        baseline_chi2: inp.baseline_chi2,
+        // AMOS prints no GFI with missing data or a mean structure.
+        no_gfi: fiml || spec.means,
+    };
+    let mut fit = fit::compute(
+        &samples,
+        std::slice::from_ref(&d.imp.sigma),
+        fitted.f,
+        spec.q(),
+        n,
+        &extra,
+    );
+    if let Some((c, cb, _, method)) = &robust_fit {
+        fit.robust = Some(scaled(&fit, *c, *cb, method));
+    }
+
+    // Validity.
+    let validity = validity(&spec, &estimates, &d.imp.phi, &samples[0].s);
+
+    // Residuals.
+    let (sample_cov, implied_cov, residual_cov, std_residuals) =
+        residual_tables(&spec, &samples[0].s, &d.imp.sigma, samples[0].nobs);
+
+    // Modification indices (not with FIML, as AMOS).
+    let modification = match (&hinv, fiml) {
+        (Some(hi), false) => {
+            modification_indices(&spec, &samples, &st, hi, ntot, opts.mi_threshold)
+        }
+        (_, true) => {
+            warn.add(
+                "fiml_no_mi",
+                &[],
+                "modification indices aren't computed with FIML (as AMOS)".into(),
+            );
+            Vec::new()
+        }
+        _ => Vec::new(),
+    };
+
+    // Normality and outliers (complete cases).
+    let ind = &spec.ind;
+    let (normality, outliers) = if nc > p {
+        (
+            normality::normality(x, nc, p, ind),
+            normality::outliers(x, nc, p, &inp.x_rows, 100),
+        )
+    } else {
+        (Normality::default(), Vec::new())
+    };
+
+    // Bootstrap.
+    let mut boot_info = None;
+    if let Some(b) = opts.bootstrap.as_ref().filter(|b| b.samples > 0) {
+        if fiml {
+            warn.add(
+                "fiml_no_bootstrap",
+                &[],
+                "the bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors"
+                    .into(),
+            );
+        } else {
+            boot_info = Some(bootstrap(
+                &spec,
+                &samples,
+                &fitted.theta,
+                x,
+                nc,
+                opts,
+                b,
+                &cells,
+                &d,
+                &mut estimates,
+                &mut smc,
+                &mut indirect,
+                &mut specific,
+                &pairs,
+                &chain_list,
+                &mut fit,
+                &mut warn,
+                progress,
+            )?);
+        }
+    }
+
+    if n < 100 {
+        warn.add(
+            "small_sample",
+            &[&n.to_string()],
+            format!("{n} cases: maximum likelihood CB-SEM needs at least 100 to 150 (200 is the usual advice)"),
+        );
+    }
+
+    Ok(SemResults {
+        n,
+        rows: data.rows(),
+        estimator: estimator_name(opts).to_owned(),
+        missing: opts.missing,
+        missing_cases: inp.missing_cases,
+        normality_n: if nc > p { nc } else { 0 },
+        means: spec.means,
+        likelihood: opts.likelihood,
+        identification: opts.identification,
+        indicators: spec.ind.clone(),
+        error_labels: (1..=p).map(|i| format!("e{i}")).collect(),
+        constructs: spec.fac.clone(),
+        endogenous: (0..m)
+            .filter(|&k| spec.endo[k])
+            .map(|k| spec.fac[k].clone())
+            .collect(),
+        disturbance_labels: disturbance_labels(&spec),
+        converged: fitted.converged,
+        iterations: fitted.iterations,
+        estimates,
+        smc,
+        effects,
+        indirect,
+        specific_indirect: specific,
+        fit,
+        validity,
+        sample_cov,
+        implied_cov,
+        residual_cov,
+        std_residuals,
+        modification,
+        mi_threshold: opts.mi_threshold,
+        normality,
+        outliers,
+        bootstrap: boot_info,
+        multigroup: None,
+        warnings: warn.text,
+        warning_codes: warn.codes,
+    })
+}
+
+pub(crate) fn disturbance_labels(spec: &Spec) -> Vec<(String, String)> {
+    (0..spec.m())
+        .filter(|&k| spec.endo[k])
+        .enumerate()
+        .map(|(j, k)| (spec.fac[k].clone(), format!("d{}", j + 1)))
+        .collect()
+}
+
+/// Scaled statistics from the scaling factors of the model and of the
+/// baseline.
+pub(crate) fn scaled(fit: &fit::Fit, c: f64, cb: f64, method: &str) -> fit::Robust {
+    let chi2 = fit.chi2 / c;
+    let chib = fit.baseline_chi2 / cb;
+    let df = fit.df as f64;
+    let dfb = fit.baseline_df as f64;
+    let dd = (chi2 - df).max(0.0);
+    let db = (chib - dfb).max(dd);
+    fit::Robust {
+        method: method.to_owned(),
+        chi2,
+        scaling: c,
+        shift: None,
+        p: kantor_stats::dist::chi2_upper(chi2, df),
+        baseline_chi2: chib,
+        baseline_scaling: cb,
+        cfi: if db > 0.0 { 1.0 - dd / db } else { 1.0 },
+        tli: (chib / dfb - chi2 / df) / (chib / dfb - 1.0),
+        rmsea: (dd / (df * fit.n)).sqrt(),
+    }
+}
+
+/// Every reported cell as an estimate (S.E. from `se`, robust S.E. from
+/// `robust`).
+pub(crate) fn estimates_of(
+    spec: &Spec,
+    mats: &Mats,
+    cells: &[(Kind, bool)],
+    std: &[f64],
+    se: &[f64],
+    robust: Option<&Mat>,
+    group: usize,
+) -> Vec<Estimate> {
+    let param_of = |k: Kind| {
+        spec.params
+            .iter()
+            .position(|pp| pp.slots.iter().any(|s| s.group == group && s.kind == k))
+    };
+    cells
         .iter()
-        .zip(&d.std)
+        .zip(std)
         .map(|(&(k, free), &std)| {
-            let (kind, from, to) = kind_of(&spec, k);
+            let (kind, from, to) = kind_of(spec, k);
             let est = mats.get(k);
             let (se, rse) = match param_of(k) {
-                Some(j) if free => (
-                    se[j],
-                    robust_fit.as_ref().map(|r| r.acov[(j, j)].max(0.0).sqrt()),
-                ),
+                Some(j) if free => (se[j], robust.map(|r| r[(j, j)].max(0.0).sqrt())),
                 _ => (f64::NAN, None),
             };
             let cr = est / se;
@@ -442,12 +817,15 @@ pub fn estimate_with(
                 robust_se: rse,
                 boot: None,
                 boot_std: None,
+                label: spec.labels.get(&k).cloned(),
             }
         })
-        .collect();
+        .collect()
+}
 
-    // Heywood cases and other improper solutions.
-    for e in &estimates {
+/// Heywood cases and other improper solutions.
+pub(crate) fn improper(spec: &Spec, estimates: &[Estimate], d: &Derived, warn: &mut Warnings) {
+    for e in estimates {
         if e.kind.is_variance() && e.estimate < 0.0 {
             let label = match e.kind {
                 ParamKind::ErrorVariance => {
@@ -477,14 +855,14 @@ pub fn estimate_with(
             );
         }
     }
-    if d.imp.phi.cholesky().is_none() && m > 1 {
+    if d.imp.phi.cholesky().is_none() && spec.m() > 1 {
         warn.add(
             "phi_not_pd",
             &[],
             "the constructs' covariance matrix is not positive definite (a correlation above 1 or a negative variance): the solution is not admissible".into(),
         );
     }
-    for e in &estimates {
+    for e in estimates {
         if e.kind == ParamKind::Covariance && e.std.abs() > 1.0 {
             warn.add(
                 "correlation_above_one",
@@ -498,11 +876,13 @@ pub fn estimate_with(
             );
         }
     }
+}
 
-    // Squared multiple correlations: endogenous constructs, then
-    // indicators.
+/// Squared multiple correlations: endogenous constructs, then
+/// indicators.
+pub(crate) fn smc_of(spec: &Spec, d: &Derived) -> Vec<Smc> {
     let mut smc: Vec<Smc> = Vec::new();
-    for k in 0..m {
+    for k in 0..spec.m() {
         if spec.endo[k] {
             smc.push(Smc {
                 name: spec.fac[k].clone(),
@@ -512,7 +892,7 @@ pub fn estimate_with(
             });
         }
     }
-    for i in 0..p {
+    for i in 0..spec.p() {
         smc.push(Smc {
             name: spec.ind[i].clone(),
             construct: false,
@@ -520,8 +900,21 @@ pub fn estimate_with(
             boot: None,
         });
     }
+    smc
+}
 
-    // Effects.
+type EffectsOut = (
+    Effects,
+    Vec<IndirectEffect>,
+    Vec<SpecificIndirect>,
+    Vec<(usize, usize)>,
+    Vec<Vec<usize>>,
+);
+
+/// Total, direct and indirect effects; every total indirect effect and
+/// every chain.
+pub(crate) fn effects_of(spec: &Spec, mats: &Mats, d: &Derived) -> EffectsOut {
+    let m = spec.m();
     let phi = &d.imp.phi;
     let stdz = |v: f64, t: usize, f: usize| v * (phi[(f, f)] / phi[(t, t)]).sqrt();
     let indirect_m = Mat::from_fn(m, m, |t, f| d.total[(t, f)] - mats.beta[(t, f)]);
@@ -534,8 +927,8 @@ pub fn estimate_with(
         direct_std: table(fac, fac, |t, f| stdz(mats.beta[(t, f)], t, f)),
         indirect_std: table(fac, fac, |t, f| stdz(indirect_m[(t, f)], t, f)),
     };
-    let pairs = indirect_pairs(&spec);
-    let mut indirect: Vec<IndirectEffect> = pairs
+    let pairs = indirect_pairs(spec);
+    let indirect: Vec<IndirectEffect> = pairs
         .iter()
         .map(|&(f, t)| IndirectEffect {
             from: fac[f].clone(),
@@ -549,9 +942,12 @@ pub fn estimate_with(
             mediation: None,
         })
         .collect();
-    let recursive = spec.recursive();
-    let chain_list = if recursive { chains(&spec) } else { Vec::new() };
-    let mut specific: Vec<SpecificIndirect> = chain_list
+    let chain_list = if spec.recursive() {
+        chains(spec)
+    } else {
+        Vec::new()
+    };
+    let specific: Vec<SpecificIndirect> = chain_list
         .iter()
         .map(|c| {
             let (v, s) = chain_value(mats, phi, c);
@@ -564,242 +960,175 @@ pub fn estimate_with(
             }
         })
         .collect();
-    if !recursive {
-        warn.add(
-            "non_recursive",
-            &[],
-            "the structural model has a feedback loop (non-recursive): check that it is identified; specific indirect effects aren't listed".into(),
-        );
-    }
+    (effects, indirect, specific, pairs, chain_list)
+}
 
-    // Fit.
-    let mut fit = fit::compute(
-        &samples,
-        std::slice::from_ref(&d.imp.sigma),
-        fitted.f,
-        spec.q(),
-        n,
-    );
-    if let Some(r) = &robust_fit {
-        let chi2 = fit.chi2 / r.c;
-        let chib = fit.baseline_chi2 / r.c_baseline;
-        let df = fit.df as f64;
-        let dfb = fit.baseline_df as f64;
-        let dd = (chi2 - df).max(0.0);
-        let db = (chib - dfb).max(dd);
-        fit.robust = Some(fit::Robust {
-            chi2,
-            scaling: r.c,
-            p: kantor_stats::dist::chi2_upper(chi2, df),
-            baseline_chi2: chib,
-            baseline_scaling: r.c_baseline,
-            cfi: if db > 0.0 { 1.0 - dd / db } else { 1.0 },
-            tli: (chib / dfb - chi2 / df) / (chib / dfb - 1.0),
-            rmsea: (dd / (df * fit.n)).sqrt(),
-        });
-    }
-
-    // Validity.
-    let validity = validity(&spec, &estimates, phi, &samples[0].s);
-
-    // Residuals.
-    let s = &samples[0].s;
-    let sig = &d.imp.sigma;
+/// The sample, implied, residual and standardized residual covariance
+/// matrices.
+pub(crate) fn residual_tables(
+    spec: &Spec,
+    s: &Mat,
+    sig: &Mat,
+    nobs: f64,
+) -> (Table, Table, Table, Table) {
     let ind = &spec.ind;
-    let sample_cov = table(ind, ind, |i, j| s[(i, j)]);
-    let implied_cov = table(ind, ind, |i, j| sig[(i, j)]);
-    let residual_cov = table(ind, ind, |i, j| s[(i, j)] - sig[(i, j)]);
-    let std_residuals = table(ind, ind, |i, j| {
-        let r = s[(i, j)] - sig[(i, j)];
-        // The variance of an unbiased sample covariance under normality.
-        let v = (sig[(i, i)] * sig[(j, j)] + sig[(i, j)] * sig[(i, j)]) / (n as f64 - 1.0);
-        if r.abs() < 1e-12 { 0.0 } else { r / v.sqrt() }
-    });
+    (
+        table(ind, ind, |i, j| s[(i, j)]),
+        table(ind, ind, |i, j| sig[(i, j)]),
+        table(ind, ind, |i, j| s[(i, j)] - sig[(i, j)]),
+        table(ind, ind, |i, j| {
+            let r = s[(i, j)] - sig[(i, j)];
+            // The variance of an unbiased sample covariance under normality.
+            let v = (sig[(i, i)] * sig[(j, j)] + sig[(i, j)] * sig[(i, j)]) / (nobs - 1.0);
+            if r.abs() < 1e-12 { 0.0 } else { r / v.sqrt() }
+        }),
+    )
+}
 
-    // Modification indices.
-    let modification = match &hinv {
-        Some(hi) => modification_indices(&spec, &samples, &st, hi, ntot, opts.mi_threshold),
-        None => Vec::new(),
+/// AMOS's ML bootstrap and Bollen–Stine's p, written into the results.
+#[allow(clippy::too_many_arguments)]
+fn bootstrap(
+    spec: &Spec,
+    samples: &[Sample],
+    theta: &[f64],
+    x: &[f64],
+    n: usize,
+    opts: &SemOptions,
+    b: &kantor_pls::SemBootstrap,
+    cells: &[(Kind, bool)],
+    d: &Derived,
+    estimates: &mut [Estimate],
+    smc: &mut [Smc],
+    indirect: &mut [IndirectEffect],
+    specific: &mut [SpecificIndirect],
+    pairs: &[(usize, usize)],
+    chain_list: &[Vec<usize>],
+    fit: &mut fit::Fit,
+    warn: &mut Warnings,
+    progress: Option<&Progress>,
+) -> Result<BootInfo, Error> {
+    let p = spec.p();
+    let m = spec.m();
+    let q = spec.q();
+    let ncell = cells.len();
+    let nsmc = smc.len();
+    let npair = pairs.len();
+    let nchain = chain_list.len();
+    let values = |theta: &[f64], _: &Sample| -> Option<Vec<f64>> {
+        let mm = spec.mats(theta).remove(0);
+        let dd = derive(spec, &mm, cells)?;
+        let ph = &dd.imp.phi;
+        let mut v = Vec::with_capacity(q + ncell + nsmc + 2 * (npair + nchain));
+        v.extend(cells.iter().map(|&(k, _)| mm.get(k)));
+        v.extend_from_slice(&dd.std);
+        for k in 0..m {
+            if spec.endo[k] {
+                v.push(dd.smc_fac[k]);
+            }
+        }
+        v.extend_from_slice(&dd.smc_ind);
+        for &(f, t) in pairs {
+            let ind = dd.total[(t, f)] - mm.beta[(t, f)];
+            v.push(ind);
+            v.push(ind * (ph[(f, f)] / ph[(t, t)]).sqrt());
+        }
+        for c in chain_list {
+            let (a, b) = chain_value(&mm, ph, c);
+            v.push(a);
+            v.push(b);
+        }
+        Some(v)
     };
-
-    // Normality and outliers.
-    let normality = normality::normality(&x, n, p, ind);
-    let outliers = normality::outliers(&x, n, p, &kept, 100);
-
-    // Bootstrap.
-    let mut boot_info = None;
-    if let Some(b) = &opts.bootstrap
-        && b.samples > 0
-    {
-        let q = spec.q();
-        let ncell = cells.len();
-        let nsmc = smc.len();
-        let npair = pairs.len();
-        let nchain = chain_list.len();
-        let values = |theta: &[f64], _: &Sample| -> Option<Vec<f64>> {
-            let mm = spec.mats(theta).remove(0);
-            let dd = derive(&spec, &mm, &cells)?;
-            let ph = &dd.imp.phi;
-            let mut v = Vec::with_capacity(q + ncell + nsmc + 2 * (npair + nchain));
-            v.extend(cells.iter().map(|&(k, _)| mm.get(k)));
-            v.extend_from_slice(&dd.std);
-            for k in 0..m {
-                if spec.endo[k] {
-                    v.push(dd.smc_fac[k]);
-                }
-            }
-            v.extend_from_slice(&dd.smc_ind);
-            for &(f, t) in &pairs {
-                let ind = dd.total[(t, f)] - mm.beta[(t, f)];
-                v.push(ind);
-                v.push(ind * (ph[(f, f)] / ph[(t, t)]).sqrt());
-            }
-            for c in &chain_list {
-                let (a, b) = chain_value(&mm, ph, c);
-                v.push(a);
-                v.push(b);
-            }
-            Some(v)
-        };
-        let unbiased = opts.likelihood == Likelihood::Wishart;
-        let setup = boot::Setup {
-            spec: &spec,
-            x: &x,
-            n,
-            unbiased,
-            theta: &fitted.theta,
-            max_iter: opts.max_iterations.max(1),
-            samples: b.samples,
-            seed: b.seed,
-        };
-        if let Some(pr) = progress {
-            pr.start(b.samples * if b.bollen_stine { 2 } else { 1 });
-        }
-        let (runs, failed) = boot::resample(&setup, 0, progress, values).ok_or(Error::Cancelled)?;
-        if runs.len() < 2 {
-            warn.add(
-                "bootstrap_failed",
-                &[],
-                "the bootstrap failed: the model could not be estimated in the resamples".into(),
-            );
-        } else {
-            let a = b.alpha;
-            let mut j = 0;
-            for e in estimates.iter_mut() {
-                e.boot = Some(boot::stat(&runs, j, e.estimate, a));
-                j += 1;
-            }
-            for e in estimates.iter_mut() {
-                e.boot_std = Some(boot::stat(&runs, j, e.std, a));
-                j += 1;
-            }
-            for s in smc.iter_mut() {
-                s.boot = Some(boot::stat(&runs, j, s.value, a));
-                j += 1;
-            }
-            for ie in indirect.iter_mut() {
-                ie.boot = Some(boot::stat(&runs, j, ie.estimate, a));
-                ie.boot_std = Some(boot::stat(&runs, j + 1, ie.std, a));
-                j += 2;
-            }
-            for se in specific.iter_mut() {
-                se.boot = Some(boot::stat(&runs, j, se.estimate, a));
-                se.boot_std = Some(boot::stat(&runs, j + 1, se.std, a));
-                j += 2;
-            }
-            // Mediation types from the bias-corrected intervals.
-            for ie in indirect.iter_mut() {
-                let excludes = |b: &BootStat| b.bc_lo > 0.0 || b.bc_hi < 0.0;
-                let ind_sig = ie.boot.as_ref().is_some_and(excludes);
-                let direct = estimates
-                    .iter()
-                    .find(|e| e.kind == ParamKind::Path && e.from == ie.from && e.to == ie.to);
-                let dir_sig = direct.and_then(|e| e.boot.as_ref()).is_some_and(excludes);
-                let kind = match (ind_sig, dir_sig) {
-                    (true, false) => "full",
-                    (true, true) if ie.estimate * ie.direct > 0.0 => "complementary",
-                    (true, true) => "competitive",
-                    (false, true) => "direct_only",
-                    (false, false) => "none",
-                };
-                ie.mediation = Some(kind.to_owned());
-            }
-        }
-        if b.bollen_stine
-            && let Some(z) = boot::bollen_stine_data(&x, n, p, &samples[0].s, &d.imp.sigma)
-        {
-            let setup = boot::Setup { x: &z, ..setup };
-            // Each resample's chi² = n F at its own optimum.
-            let stat = |theta: &[f64], s: &Sample| -> Option<Vec<f64>> {
-                let f = ml::objective(&spec, std::slice::from_ref(s), theta)?;
-                Some(vec![s.n * f])
-            };
-            let (bs, _) =
-                boot::resample(&setup, b.samples as u64, progress, stat).ok_or(Error::Cancelled)?;
-            if !bs.is_empty() {
-                let worse = bs.iter().filter(|v| v[0] >= fit.chi2).count();
-                fit.bollen_stine_p = Some(worse as f64 / bs.len() as f64);
-            }
-        }
-        boot_info = Some(BootInfo {
-            samples: b.samples,
-            failed,
-            seed: b.seed,
-            alpha: b.alpha,
-        });
-    }
-
-    if n < 100 {
-        warn.add(
-            "small_sample",
-            &[&n.to_string()],
-            format!("{n} cases: maximum likelihood CB-SEM needs at least 100 to 150 (200 is the usual advice)"),
-        );
-    }
-
-    Ok(SemResults {
+    let unbiased = opts.likelihood == Likelihood::Wishart;
+    let setup = boot::Setup {
+        spec,
+        x,
         n,
-        rows: data.rows(),
-        likelihood: opts.likelihood,
-        identification: opts.identification,
-        indicators: spec.ind.clone(),
-        error_labels: (1..=p).map(|i| format!("e{i}")).collect(),
-        constructs: spec.fac.clone(),
-        endogenous: (0..m)
-            .filter(|&k| spec.endo[k])
-            .map(|k| spec.fac[k].clone())
-            .collect(),
-        disturbance_labels: (0..m)
-            .filter(|&k| spec.endo[k])
-            .enumerate()
-            .map(|(j, k)| (spec.fac[k].clone(), format!("d{}", j + 1)))
-            .collect(),
-        converged: fitted.converged,
-        iterations: fitted.iterations,
-        estimates,
-        smc,
-        effects,
-        indirect,
-        specific_indirect: specific,
-        fit,
-        validity,
-        sample_cov,
-        implied_cov,
-        residual_cov,
-        std_residuals,
-        modification,
-        mi_threshold: opts.mi_threshold,
-        normality,
-        outliers,
-        bootstrap: boot_info,
-        multigroup: None,
-        warnings: warn.text,
-        warning_codes: warn.codes,
+        unbiased,
+        theta,
+        max_iter: opts.max_iterations.max(1),
+        samples: b.samples,
+        seed: b.seed,
+    };
+    if let Some(pr) = progress {
+        pr.start(b.samples * if b.bollen_stine { 2 } else { 1 });
+    }
+    let (runs, failed) = boot::resample(&setup, 0, progress, values).ok_or(Error::Cancelled)?;
+    if runs.len() < 2 {
+        warn.add(
+            "bootstrap_failed",
+            &[],
+            "the bootstrap failed: the model could not be estimated in the resamples".into(),
+        );
+    } else {
+        let a = b.alpha;
+        let mut j = 0;
+        for e in estimates.iter_mut() {
+            e.boot = Some(boot::stat(&runs, j, e.estimate, a));
+            j += 1;
+        }
+        for e in estimates.iter_mut() {
+            e.boot_std = Some(boot::stat(&runs, j, e.std, a));
+            j += 1;
+        }
+        for s in smc.iter_mut() {
+            s.boot = Some(boot::stat(&runs, j, s.value, a));
+            j += 1;
+        }
+        for ie in indirect.iter_mut() {
+            ie.boot = Some(boot::stat(&runs, j, ie.estimate, a));
+            ie.boot_std = Some(boot::stat(&runs, j + 1, ie.std, a));
+            j += 2;
+        }
+        for se in specific.iter_mut() {
+            se.boot = Some(boot::stat(&runs, j, se.estimate, a));
+            se.boot_std = Some(boot::stat(&runs, j + 1, se.std, a));
+            j += 2;
+        }
+        // Mediation types from the bias-corrected intervals.
+        for ie in indirect.iter_mut() {
+            let excludes = |b: &BootStat| b.bc_lo > 0.0 || b.bc_hi < 0.0;
+            let ind_sig = ie.boot.as_ref().is_some_and(excludes);
+            let direct = estimates
+                .iter()
+                .find(|e| e.kind == ParamKind::Path && e.from == ie.from && e.to == ie.to);
+            let dir_sig = direct.and_then(|e| e.boot.as_ref()).is_some_and(excludes);
+            let kind = match (ind_sig, dir_sig) {
+                (true, false) => "full",
+                (true, true) if ie.estimate * ie.direct > 0.0 => "complementary",
+                (true, true) => "competitive",
+                (false, true) => "direct_only",
+                (false, false) => "none",
+            };
+            ie.mediation = Some(kind.to_owned());
+        }
+    }
+    if b.bollen_stine
+        && let Some(z) = boot::bollen_stine_data(x, n, p, &samples[0].s, &d.imp.sigma)
+    {
+        let setup = boot::Setup { x: &z, ..setup };
+        // Each resample's chi² = n F at its own optimum.
+        let stat = |theta: &[f64], s: &Sample| -> Option<Vec<f64>> {
+            let f = ml::objective(spec, std::slice::from_ref(s), theta)?;
+            Some(vec![s.n * f])
+        };
+        let (bs, _) =
+            boot::resample(&setup, b.samples as u64, progress, stat).ok_or(Error::Cancelled)?;
+        if !bs.is_empty() {
+            let worse = bs.iter().filter(|v| v[0] >= fit.chi2).count();
+            fit.bollen_stine_p = Some(worse as f64 / bs.len() as f64);
+        }
+    }
+    Ok(BootInfo {
+        samples: b.samples,
+        failed,
+        seed: b.seed,
+        alpha: b.alpha,
     })
 }
 
 /// CR, AVE, MSV, MaxR(H), Fornell–Larcker and HTMT.
-fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Validity {
+pub(crate) fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Validity {
     let m = spec.m();
     let fac = &spec.fac;
     let corr = Mat::from_fn(m, m, |a, b| {

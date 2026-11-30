@@ -62,11 +62,17 @@ pub struct Fit {
     pub bollen_stine_p: Option<f64>,
 }
 
-/// Satorra–Bentler scaled statistics.
+/// Robust (scaled) statistics: Satorra–Bentler (MLM), Yuan–Bentler (MLR)
+/// or mean- and variance-adjusted (WLSMV, with a shift).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Robust {
+    /// `satorra_bentler`, `yuan_bentler` or `scaled_shifted`.
+    pub method: String,
     pub chi2: f64,
     pub scaling: f64,
+    /// The scaled-shifted statistic's shift (WLSMV).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shift: Option<f64>,
     pub p: f64,
     pub baseline_chi2: f64,
     pub baseline_scaling: f64,
@@ -164,12 +170,31 @@ fn ncp_for(chi2: f64, df: f64, target: f64) -> f64 {
     0.5 * (lo + hi)
 }
 
+/// What else the fit indices depend on.
+#[derive(Clone, Debug, Default)]
+pub struct Extra {
+    /// A mean structure: the means are moments too.
+    pub means: bool,
+    /// The baseline model's chi² when it isn't the independence model of
+    /// the samples' covariance matrices (FIML).
+    pub baseline_chi2: Option<f64>,
+    /// No GFI, AGFI, PGFI (FIML, as AMOS).
+    pub no_gfi: bool,
+}
+
 /// The fit indices for chi² = n·`fmin` with `npar` free parameters.
-pub fn compute(samples: &[Sample], sigmas: &[Mat], fmin: f64, npar: usize, cases: usize) -> Fit {
+pub fn compute(
+    samples: &[Sample],
+    sigmas: &[Mat],
+    fmin: f64,
+    npar: usize,
+    cases: usize,
+    extra: &Extra,
+) -> Fit {
     let g = samples.len();
     let p = samples[0].s.rows;
     let pstar = p * (p + 1) / 2;
-    let moments = g * pstar;
+    let moments = g * (pstar + if extra.means { p } else { 0 });
     let df = moments as i64 - npar as i64;
     let n: f64 = samples.iter().map(|s| s.n).sum();
     let chi2 = n * fmin;
@@ -186,9 +211,9 @@ pub fn compute(samples: &[Sample], sigmas: &[Mat], fmin: f64, npar: usize, cases
         for i in 0..p {
             ld += s.s[(i, i)].ln();
         }
-        fb += s.n / n * (ld - s.s_logdet);
+        fb += s.n / n * (ld - (s.constant - p as f64));
     }
-    let baseline_chi2 = n * fb;
+    let baseline_chi2 = extra.baseline_chi2.unwrap_or(n * fb);
     let baseline_df = (g * p * (p - 1) / 2) as i64;
     let dfb = baseline_df as f64;
     // RMR, SRMR, GFI.
@@ -225,9 +250,13 @@ pub fn compute(samples: &[Sample], sigmas: &[Mat], fmin: f64, npar: usize, cases
             gden += w * t2;
         }
     }
-    let gfi = 1.0 - gnum / gden;
-    let agfi = 1.0 - (moments as f64 / dff) * (1.0 - gfi);
-    let pgfi = dff / moments as f64 * gfi;
+    let (gfi, agfi, pgfi) = if extra.no_gfi {
+        (f64::NAN, f64::NAN, f64::NAN)
+    } else {
+        let gfi = 1.0 - gnum / gden;
+        let agfi = 1.0 - (moments as f64 / dff) * (1.0 - gfi);
+        (gfi, agfi, dff / moments as f64 * gfi)
+    };
     let nfi = 1.0 - chi2 / baseline_chi2;
     let rfi = 1.0 - (chi2 / dff) / (baseline_chi2 / dfb);
     let ifi = (baseline_chi2 - chi2) / (baseline_chi2 - dff);

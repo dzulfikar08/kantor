@@ -195,6 +195,9 @@ fn kind_name(k: ParamKind) -> &'static str {
         ParamKind::Variance => "variance",
         ParamKind::DisturbanceVariance => "disturbance_variance",
         ParamKind::ErrorVariance => "error_variance",
+        ParamKind::Intercept => "intercept",
+        ParamKind::Mean => "mean",
+        ParamKind::Threshold => "threshold",
     }
 }
 

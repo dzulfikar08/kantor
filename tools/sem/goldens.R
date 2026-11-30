@@ -15,6 +15,12 @@
 # the estimates are exact to 1e-9. Robust cases use estimator = "MLM"
 # (Satorra-Bentler). Every value is deterministic.
 #
+# Missing answers (FIML) are lavaan's missing = "ml" with its observed
+# information; MLR is estimator = "MLR" (Yuan-Bentler, Mplus' variant);
+# ordinal indicators are estimator = "WLSMV" with ordered = (polychoric
+# correlations, DWLS, scaled-shifted chi²). Missing answers are blanked
+# with a fixed seed.
+#
 # Some AMOS outputs have no lavaan function: Mardia's multivariate
 # kurtosis and its critical ratio, univariate skewness and kurtosis with
 # critical ratios, Mahalanobis d², construct reliability, AVE and HTMT are
@@ -35,7 +41,7 @@ dir.create(file.path(tests, "data"), showWarnings = FALSE)
 dir.create(file.path(tests, "goldens"), showWarnings = FALSE)
 
 write_data <- function(df, name) {
-  write.csv(df, file.path(tests, "data", name), row.names = FALSE, quote = FALSE)
+  write.csv(df, file.path(tests, "data", name), row.names = FALSE, quote = FALSE, na = "")
 }
 
 hs <- HolzingerSwineford1939[, c("id", "sex", "school", paste0("x", 1:9))]
@@ -68,7 +74,7 @@ gn <- list(optim.method = "GN", gn.args = list(tol_x = 1e-13, tol_g = 1e-12, max
 
 params_of <- function(fit) {
   pe <- parameterEstimates(fit, standardized = TRUE)
-  pe <- pe[pe$op %in% c("=~", "~", "~~"), ]
+  pe <- pe[pe$op %in% c("=~", "~", "~~", "~1", "|"), ]
   lapply(seq_len(nrow(pe)), function(i) list(
     lhs = pe$lhs[i], op = pe$op[i], rhs = pe$rhs[i], group = if (is.null(pe$group)) 1 else pe$group[i],
     est = pe$est[i], se = pe$se[i], z = if (is.na(pe$z[i])) NULL else pe$z[i],
@@ -78,7 +84,7 @@ fit_of <- function(fit) {
   f <- unclass(fitMeasures(fit))
   keep <- c("npar", "chisq", "df", "pvalue", "baseline.chisq", "baseline.df", "cfi", "tli", "nfi", "rfi",
             "ifi", "pnfi", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper", "rmsea.pvalue", "rmr", "srmr_bentler",
-            "gfi_lisrel", "agfi_lisrel", "pgfi", "ecvi", "cn_05", "cn_01",
+            "gfi_lisrel", "agfi_lisrel", "pgfi", "ecvi", "cn_05", "cn_01", "srmr_bentler_nomean", "rmr_nomean",
             "chisq.scaled", "chisq.scaling.factor", "pvalue.scaled", "baseline.chisq.scaled",
             "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled")
   as.list(f[intersect(keep, names(f))])
@@ -136,7 +142,10 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
   args <- c(list(syntax, data = data), gn, list(...))
   fit <- do.call(sem, args)
   stopifnot(lavInspect(fit, "converged"))
-  mi <- modindices(fit, minimum.value = 0)
+  mi <- tryCatch(modindices(fit, minimum.value = 0), error = function(e) data.frame(lhs = character(0)))
+  if (nrow(mi) == 0 || lavInspect(fit, "options")$missing == "ml" || lavInspect(fit, "categorical"))
+    mi <- data.frame(lhs = character(0), op = character(0), rhs = character(0), mi = numeric(0), epc = numeric(0))
+  shift <- lavInspect(fit, "test")$scaled.shifted$shift.parameter
   out <- list(
     case = name, data = data_file, model = model, lavaan = syntax,
     params = params_of(fit), fit = fit_of(fit),
@@ -149,9 +158,11 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
     # N - 1 (lavaan's "normalized" residuals use S and N instead).
     std_residuals = local({
       S <- lavInspect(fit, "sampstat")$cov; Sig <- fitted(fit)$cov; N <- lavInspect(fit, "nobs")
+      if (lavInspect(fit, "options")$missing == "ml") S <- Sig
       mat_of((S - Sig) / sqrt((outer(diag(Sig), diag(Sig)) + Sig^2) / (N - 1)))
     }),
     indirect = indirect_of(fit))
+  if (!is.null(shift)) out$fit$shift <- shift
   if (extra) out$amos <- amos_extra(data[, lavNames(fit, "ov")], fit)
   write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
         file.path(tests, "goldens", paste0(name, ".json")))
@@ -212,21 +223,76 @@ lk_syntax <- "Quality =~ QU1 + QU2 + QU3 + QU4
  Loyalty ~ Satisfaction + Quality"
 run_case("likert", "likert.csv", lk_model, lk_syntax, lk, extra = TRUE, likelihood = "wishart")
 
-# Multigroup (HS by school): configural, metric, structural (no paths: the
-# same as metric, so only two steps).
-mg <- list()
-for (step in c("configural", "metric")) {
-  eq <- if (step == "metric") "loadings" else ""
-  args <- c(list(hs_syntax, data = hs, group = "school", likelihood = "wishart", group.equal = eq), gn)
-  fit <- do.call(cfa, args)
-  f <- unclass(fitMeasures(fit))
-  mg[[step]] <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
-                     srmr = f[["srmr_bentler_nomean"]], params = params_of(fit),
-                     groups = lavInspect(fit, "group.label"))
+# Multigroup (HS by school): configural, metric, scalar, strict (lavaan's
+# measurementInvariance sequence; no paths, so no structural step), with
+# lavaan's mean structure; the scalar model's latent means.
+mg_case <- function(name, data_file, model, data, ...) {
+  mg <- list()
+  steps <- list(configural = "", metric = "loadings", scalar = c("loadings", "intercepts"),
+                strict = c("loadings", "intercepts", "residuals"))
+  for (step in names(steps)) {
+    args <- c(list(hs_syntax, data = data, group = "school", group.equal = steps[[step]]), gn, list(...))
+    fit <- do.call(cfa, args)
+    stopifnot(lavInspect(fit, "converged"))
+    f <- unclass(fitMeasures(fit))
+    mg[[step]] <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
+                       srmr = f[["srmr_bentler_nomean"]], params = params_of(fit),
+                       groups = lavInspect(fit, "group.label"))
+  }
+  write(toJSON(list(case = name, data = data_file, model = model, steps = mg),
+               auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+        file.path(tests, "goldens", paste0(name, ".json")))
 }
-write(toJSON(list(case = "hs_multigroup", data = "hs.csv",
-                  model = c(hs_model, list(sem = list(likelihood = "wishart", group = "school"))),
-                  steps = mg), auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
-      file.path(tests, "goldens", "hs_multigroup.json"))
+mg_case("hs_multigroup", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart", group = "school"))),
+        hs, likelihood = "wishart")
+
+# Mean structure in one group (AMOS's "Estimate means and intercepts").
+run_case("hs_means", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart", means = TRUE))),
+         hs_syntax, hs, likelihood = "wishart", meanstructure = TRUE)
+
+# Labels: equal loadings and error variances, a loading fixed at 1.
+run_case("hs_labels", "hs.csv",
+         c(hs_model, list(labels = list("visual -> x2" = "a", "visual =~ x3" = "a", "textual -> x5" = "b",
+                                        "textual -> x6" = "b", "speed -> x9" = "1", "x7" = "e", "x8 ~~ x8" = "e"),
+                          sem = list(likelihood = "wishart"))),
+         "visual =~ x1 + a*x2 + a*x3\n textual =~ x4 + b*x5 + b*x6\n speed =~ x7 + x8 + 1*x9\n x7 ~~ e*x7\n x8 ~~ e*x8",
+         hs, likelihood = "wishart")
+
+# A cross-loading: x9 on visual and speed.
+run_case("hs_cross_loading", "hs.csv",
+         list(constructs = list(
+           list(name = "visual", indicators = c("x1", "x2", "x3", "x9")),
+           list(name = "textual", indicators = c("x4", "x5", "x6")),
+           list(name = "speed", indicators = c("x7", "x8", "x9"))), paths = list(),
+           sem = list(likelihood = "wishart")),
+         "visual =~ x1 + x2 + x3 + x9\n textual =~ x4 + x5 + x6\n speed =~ x7 + x8 + x9", hs,
+         likelihood = "wishart")
+
+# Missing answers: 8% of each indicator blanked, one row empty.
+set.seed(20261201)
+hsm <- hs
+for (v in paste0("x", 1:9)) hsm[[v]][runif(nrow(hsm)) < 0.08] <- NA
+hsm[5, paste0("x", 1:9)] <- NA
+write_data(hsm, "hs_missing.csv")
+em <- list(em.h1.args = list(tol = 1e-13, max_iter = 100000))
+run_case("hs_fiml", "hs_missing.csv", c(hs_model, list(sem = list(missing = "fiml")))[c("constructs", "paths", "sem")],
+         hs_syntax, hsm, missing = "ml", em.h1.args = em$em.h1.args)
+run_case("hs_fiml_mlr", "hs_missing.csv", c(hs_model, list(sem = list(missing = "fiml", estimator = "mlr"))),
+         hs_syntax, hsm, missing = "ml", estimator = "MLR", em.h1.args = em$em.h1.args)
+run_case("hs_mlr", "hs.csv", c(hs_model, list(sem = list(estimator = "mlr"))), hs_syntax, hs, estimator = "MLR")
+mg_case("hs_multigroup_fiml", "hs_missing.csv",
+        c(hs_model, list(sem = list(missing = "fiml", group = "school"))), hsm, missing = "ml",
+        em.h1.args = em$em.h1.args)
+
+# The questionnaire with missing answers (5%), FIML, and its answers as
+# ordinal (WLSMV).
+lkm <- lk
+set.seed(20261202)
+for (v in names(lkm)[1:16]) lkm[[v]][runif(nrow(lkm)) < 0.05] <- NA
+write_data(lkm, "likert_missing.csv")
+run_case("likert_fiml", "likert_missing.csv", c(lk_model[c("constructs", "paths")], list(sem = list(missing = "fiml"))),
+         lk_syntax, lkm, missing = "ml", em.h1.args = em$em.h1.args)
+run_case("likert_wlsmv", "likert.csv", c(lk_model[c("constructs", "paths")], list(sem = list(estimator = "wlsmv"))),
+         lk_syntax, lk, ordered = names(lk)[1:16], estimator = "WLSMV")
 
 cat("lavaan", format(packageVersion("lavaan")), "\n")

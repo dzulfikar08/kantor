@@ -30,6 +30,11 @@ pub enum Missing {
     /// Missing values are replaced by the indicator's mean over the rows
     /// that have it.
     Mean,
+    /// Full information maximum likelihood (CB-SEM only: every case's
+    /// observed answers, AMOS's and lavaan's `missing = "ml"`). PLS-SEM
+    /// treats it as listwise deletion.
+    #[serde(alias = "ml", alias = "full_information")]
+    Fiml,
 }
 
 impl Data {
@@ -154,7 +159,7 @@ impl Data {
     pub(crate) fn prepare(&self, cols: &[usize], missing: Missing) -> (Vec<f64>, Vec<usize>) {
         let p = cols.len();
         match missing {
-            Missing::Listwise => {
+            Missing::Listwise | Missing::Fiml => {
                 let mut out = Vec::new();
                 let mut kept = Vec::new();
                 for r in 0..self.rows {

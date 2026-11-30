@@ -259,7 +259,7 @@ fn check_raw(data: &Data, model: &Model, opts: &Options, repeated: bool) -> Vec<
                 out.push(f);
             }
         }
-        if opts.missing == Missing::Listwise {
+        if opts.missing != Missing::Mean {
             let dropped = data.rows() - kept.len();
             out.push(
                 finding(

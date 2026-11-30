@@ -1,8 +1,9 @@
-//! The model as LISREL matrices (all-y notation): indicators x = Λ η + ε,
-//! constructs η = B η + ζ, so Σ = Λ (I − B)⁻¹ Ψ (I − B)⁻ᵀ Λᵀ + Θ. Which
-//! cells are free, which are fixed (a marker loading of 1, a unit
-//! variance, a single indicator's error variance of 0), and the
-//! parameters' order.
+//! The model as LISREL matrices (all-y notation): indicators x = ν + Λ η
+//! + ε, constructs η = α + B η + ζ, so Σ = Λ (I − B)⁻¹ Ψ (I − B)⁻ᵀ Λᵀ + Θ
+//! and μ = ν + Λ (I − B)⁻¹ α. Which cells are free, which are fixed (a
+//! marker loading of 1, a unit variance, a single indicator's error
+//! variance of 0, a construct mean of 0), which are held equal (labels,
+//! invariance across groups), and the parameters' order.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +24,10 @@ pub enum Kind {
     Psi(usize, usize),
     /// Θ[i, j] with i ≥ j: an error variance or a correlated error.
     Theta(usize, usize),
+    /// ν[i]: an indicator's intercept (mean structure).
+    Nu(usize),
+    /// α[k]: a construct's mean (exogenous) or intercept (endogenous).
+    Alpha(usize),
 }
 
 impl Kind {
@@ -59,6 +64,10 @@ pub struct Mats {
     pub psi: Mat,
     /// p × p, symmetric.
     pub theta: Mat,
+    /// p intercepts.
+    pub nu: Vec<f64>,
+    /// m construct means (intercepts).
+    pub alpha: Vec<f64>,
 }
 
 impl Mats {
@@ -68,6 +77,8 @@ impl Mats {
             Kind::Beta(t, f) => self.beta[(t, f)],
             Kind::Psi(a, b) => self.psi[(a, b)],
             Kind::Theta(a, b) => self.theta[(a, b)],
+            Kind::Nu(i) => self.nu[i],
+            Kind::Alpha(k) => self.alpha[k],
         }
     }
 
@@ -83,6 +94,8 @@ impl Mats {
                 self.theta[(a, b)] = v;
                 self.theta[(b, a)] = v;
             }
+            Kind::Nu(i) => self.nu[i] = v,
+            Kind::Alpha(k) => self.alpha[k] = v,
         }
     }
 }
@@ -99,6 +112,10 @@ pub struct Implied {
     /// Λ Φ.
     pub h: Mat,
     pub sigma: Mat,
+    /// The constructs' means A α.
+    pub eta_mean: Vec<f64>,
+    /// The indicators' means ν + Λ A α.
+    pub mu: Vec<f64>,
 }
 
 impl Implied {
@@ -122,13 +139,42 @@ impl Implied {
                 sigma[(j, i)] = v;
             }
         }
+        let eta_mean = a.mul_vec(&m.alpha);
+        let mut mu = m.lam.mul_vec(&eta_mean);
+        for (x, n) in mu.iter_mut().zip(&m.nu) {
+            *x += n;
+        }
         Some(Implied {
             a,
             phi,
             g,
             h,
             sigma,
+            eta_mean,
+            mu,
         })
+    }
+
+    /// dμ/dθ for one cell; `None` when the cell doesn't move the means.
+    pub fn mean_piece(&self, kind: Kind) -> Option<Vec<f64>> {
+        let p = self.sigma.rows;
+        let col =
+            |m: &Mat, c: usize, s: f64| (0..m.rows).map(|r| s * m[(r, c)]).collect::<Vec<f64>>();
+        match kind {
+            Kind::Nu(i) => {
+                let mut v = vec![0.0; p];
+                v[i] = 1.0;
+                Some(v)
+            }
+            Kind::Alpha(k) => Some(col(&self.g, k, 1.0)),
+            Kind::Load(i, f) if self.eta_mean[f] != 0.0 => {
+                let mut v = vec![0.0; p];
+                v[i] = self.eta_mean[f];
+                Some(v)
+            }
+            Kind::Beta(t, f) if self.eta_mean[f] != 0.0 => Some(col(&self.g, t, self.eta_mean[f])),
+            _ => None,
+        }
     }
 
     /// dΣ/dθ for one cell as `u vᵀ + v uᵀ`.
@@ -153,7 +199,13 @@ impl Implied {
             Kind::Psi(k, l) => (col(&self.g, k), col(&self.g, l)),
             Kind::Theta(i, j) if i == j => (unit(i), half(unit(i))),
             Kind::Theta(i, j) => (unit(i), unit(j)),
+            Kind::Nu(_) | Kind::Alpha(_) => (vec![0.0; p], vec![0.0; p]),
         }
+    }
+
+    /// Whether the cell moves Σ (mean-structure cells don't).
+    pub fn moves_sigma(kind: Kind) -> bool {
+        !matches!(kind, Kind::Nu(_) | Kind::Alpha(_))
     }
 }
 
@@ -171,9 +223,17 @@ pub struct Spec {
     /// Single-indicator constructs' indicators (error variance fixed at 0).
     pub single: Vec<usize>,
     pub groups: usize,
+    /// A mean structure: intercepts (and construct means) are parameters
+    /// and the indicators' means are fitted.
+    pub means: bool,
+    /// Ordinal indicators (WLSMV): their error variances aren't
+    /// parameters (1 minus what the constructs explain).
+    pub ordinal: Vec<bool>,
     /// The fixed values every group starts from (free cells 0).
     pub base: Mats,
     pub params: Vec<Param>,
+    /// The user's labels of cells (`model.labels`).
+    pub labels: BTreeMap<Kind, String>,
 }
 
 impl Spec {
@@ -207,14 +267,28 @@ impl Spec {
             .any(|p| p.slots.iter().any(|s| s.group == g && s.kind == kind))
     }
 
+    /// Ordinal indicators whose error variance is fixed by the others
+    /// (WLSMV's delta parameterization).
+    pub fn ordinal_fixed(&self) -> Vec<usize> {
+        (0..self.p())
+            .filter(|&i| self.ordinal[i] && !self.single.contains(&i))
+            .collect()
+    }
+
     pub fn ind_index(&self, name: &str) -> Option<usize> {
         self.ind.iter().position(|x| x == name)
     }
 
+    /// Sample moments per group: variances and covariances, and means
+    /// with a mean structure.
+    pub fn moments(&self) -> usize {
+        let p = self.p();
+        p * (p + 1) / 2 - self.ordinal_fixed().len() + if self.means { p } else { 0 }
+    }
+
     /// Model degrees of freedom: sample moments minus free parameters.
     pub fn df(&self) -> i64 {
-        let p = self.p() as i64;
-        self.groups as i64 * p * (p + 1) / 2 - self.q() as i64
+        (self.groups * self.moments()) as i64 - self.q() as i64
     }
 
     /// Whether the structural model has no loops.
@@ -322,7 +396,11 @@ impl Spec {
             beta: Mat::zeros(m, m),
             psi: Mat::zeros(m, m),
             theta: Mat::zeros(p, p),
+            nu: vec![0.0; p],
+            alpha: vec![0.0; m],
         };
+        let ordinal_names = ordinal_indicators(opts, &ind);
+        let ordinal: Vec<bool> = ind.iter().map(|i| ordinal_names.contains(i)).collect();
         let mut free: Vec<Kind> = Vec::new();
         let mut blocks = Vec::with_capacity(m);
         let mut single = Vec::new();
@@ -394,21 +472,32 @@ impl Spec {
             }
         }
         for i in 0..p {
-            if single.contains(&i) {
+            if single.contains(&i) || ordinal[i] {
                 continue;
             }
             free.push(Kind::theta(i, i));
         }
-        // Order: loadings, paths, covariances of constructs, variances of
-        // constructs, error variances, error covariances (AMOS's tables).
-        free.sort_by_key(|k| match *k {
-            Kind::Load(i, f) => (0, f, i),
-            Kind::Beta(t, f) => (1, t, f),
-            Kind::Psi(a, b) if a != b => (2, b, a),
-            Kind::Psi(a, _) => (3, a, 0),
-            Kind::Theta(a, b) if a == b => (4, a, 0),
-            Kind::Theta(a, b) => (5, b, a),
-        });
+        let means = opts.means || opts.missing == kantor_pls::Missing::Fiml || groups > 1;
+        if means {
+            for i in 0..p {
+                free.push(Kind::Nu(i));
+            }
+        }
+        // Labels: numbers fix cells, words name them.
+        let labels = parse_labels(model, &fac, &ind)?;
+        for (kind, label) in &labels {
+            if !free.contains(kind) {
+                return Err(Error::Model(format!(
+                    "the label {label} is on {}, which isn't a free parameter of the model",
+                    describe_cell(&fac, &ind, *kind)
+                )));
+            }
+            if let Ok(v) = label.trim().replace(',', ".").parse::<f64>() {
+                free.retain(|k| k != kind);
+                base.set(*kind, v);
+            }
+        }
+        free.sort_by_key(|k| order_key(*k));
         let params = (0..groups)
             .flat_map(|g| {
                 free.iter().map(move |&kind| Param {
@@ -416,16 +505,125 @@ impl Spec {
                 })
             })
             .collect();
-        Ok(Spec {
+        let mut spec = Spec {
             ind,
             fac,
             endo,
             blocks,
             single,
             groups,
+            means,
+            ordinal,
             base,
             params,
-        })
+            labels: labels
+                .into_iter()
+                .filter(|(_, l)| l.trim().replace(',', ".").parse::<f64>().is_err())
+                .collect(),
+        };
+        spec.merge_labels();
+        Ok(spec)
+    }
+
+    /// Parameters whose cells carry the same label become one (in every
+    /// group).
+    fn merge_labels(&mut self) {
+        if self.labels.is_empty() {
+            return;
+        }
+        let mut by_label: BTreeMap<String, usize> = BTreeMap::new();
+        let mut out: Vec<Param> = Vec::new();
+        for p in std::mem::take(&mut self.params) {
+            let label = p
+                .slots
+                .iter()
+                .find_map(|s| self.labels.get(&s.kind))
+                .cloned();
+            match label {
+                Some(l) => match by_label.get(&l) {
+                    Some(&at) => out[at].slots.extend(p.slots),
+                    None => {
+                        by_label.insert(l, out.len());
+                        out.push(p);
+                    }
+                },
+                None => out.push(p),
+            }
+        }
+        self.params = out;
+    }
+
+    /// The saturated model of `p` indicators (every variance and
+    /// covariance free, and every mean with `means`): the H1 model of
+    /// FIML and of robust statistics.
+    pub fn saturated(names: &[String], means: bool) -> Spec {
+        Spec::observed(names, means, true)
+    }
+
+    /// The independence (baseline) model: variances free, covariances 0.
+    pub fn independence(names: &[String], means: bool) -> Spec {
+        Spec::observed(names, means, false)
+    }
+
+    fn observed(names: &[String], means: bool, covariances: bool) -> Spec {
+        let p = names.len();
+        let mut base = Mats {
+            lam: Mat::identity(p),
+            beta: Mat::zeros(p, p),
+            psi: Mat::zeros(p, p),
+            theta: Mat::zeros(p, p),
+            nu: vec![0.0; p],
+            alpha: vec![0.0; p],
+        };
+        base.lam = Mat::identity(p);
+        let mut free = Vec::new();
+        for k in 0..p {
+            for l in 0..=k {
+                if k == l || covariances {
+                    free.push(Kind::psi(k, l));
+                }
+            }
+        }
+        if means {
+            free.extend((0..p).map(Kind::Nu));
+        }
+        free.sort_by_key(|k| order_key(*k));
+        Spec {
+            ind: names.to_vec(),
+            fac: names.to_vec(),
+            endo: vec![false; p],
+            blocks: (0..p).map(|i| vec![i]).collect(),
+            single: (0..p).collect(),
+            groups: 1,
+            means,
+            ordinal: vec![false; p],
+            base,
+            params: free
+                .into_iter()
+                .map(|kind| Param {
+                    slots: vec![Slot { group: 0, kind }],
+                })
+                .collect(),
+            labels: BTreeMap::new(),
+        }
+    }
+
+    /// Free the constructs' means in every group but the first (scalar
+    /// invariance: with intercepts equal, the groups' construct means
+    /// can differ).
+    pub fn free_construct_means(&mut self) {
+        for g in 1..self.groups {
+            for k in 0..self.m() {
+                if !self.is_free(g, Kind::Alpha(k)) {
+                    self.params.push(Param {
+                        slots: vec![Slot {
+                            group: g,
+                            kind: Kind::Alpha(k),
+                        }],
+                    });
+                }
+            }
+        }
     }
 
     /// Hold the cells listed (in every group) equal across groups: one
@@ -452,13 +650,109 @@ impl Spec {
 
     /// A readable name of a cell: `Visual -> x2`, `e1 <-> e2`.
     pub fn describe(&self, kind: Kind) -> String {
-        match kind {
-            Kind::Load(i, f) => format!("{} -> {}", self.fac[f], self.ind[i]),
-            Kind::Beta(t, f) => format!("{} -> {}", self.fac[f], self.fac[t]),
-            Kind::Psi(a, b) if a == b => format!("variance of {}", self.fac[a]),
-            Kind::Psi(a, b) => format!("{} <-> {}", self.fac[b], self.fac[a]),
-            Kind::Theta(a, b) if a == b => format!("error variance of {}", self.ind[a]),
-            Kind::Theta(a, b) => format!("errors of {} <-> {}", self.ind[b], self.ind[a]),
-        }
+        describe_cell(&self.fac, &self.ind, kind)
     }
+}
+
+/// Order: loadings, paths, covariances of constructs, variances of
+/// constructs, error variances, error covariances (AMOS's tables), then
+/// intercepts and means.
+fn order_key(k: Kind) -> (u8, usize, usize) {
+    match k {
+        Kind::Load(i, f) => (0, f, i),
+        Kind::Beta(t, f) => (1, t, f),
+        Kind::Psi(a, b) if a != b => (2, b, a),
+        Kind::Psi(a, _) => (3, a, 0),
+        Kind::Theta(a, b) if a == b => (4, a, 0),
+        Kind::Theta(a, b) => (5, b, a),
+        Kind::Nu(i) => (6, i, 0),
+        Kind::Alpha(k) => (7, k, 0),
+    }
+}
+
+fn describe_cell(fac: &[String], ind: &[String], kind: Kind) -> String {
+    match kind {
+        Kind::Load(i, f) => format!("{} -> {}", fac[f], ind[i]),
+        Kind::Beta(t, f) => format!("{} -> {}", fac[f], fac[t]),
+        Kind::Psi(a, b) if a == b => format!("variance of {}", fac[a]),
+        Kind::Psi(a, b) => format!("{} <-> {}", fac[b], fac[a]),
+        Kind::Theta(a, b) if a == b => format!("error variance of {}", ind[a]),
+        Kind::Theta(a, b) => format!("errors of {} <-> {}", ind[b], ind[a]),
+        Kind::Nu(i) => format!("intercept of {}", ind[i]),
+        Kind::Alpha(k) => format!("mean of {}", fac[k]),
+    }
+}
+
+/// The ordinal indicators of `ind` under `opts`.
+pub fn ordinal_indicators(opts: &SemOptions, ind: &[String]) -> Vec<String> {
+    if opts.effective_estimator() != kantor_pls::SemEstimator::Wlsmv {
+        return Vec::new();
+    }
+    if opts.ordinal.is_empty() || opts.ordinal.iter().any(|o| o.trim() == "*") {
+        return ind.to_vec();
+    }
+    ind.iter()
+        .filter(|i| opts.ordinal.iter().any(|o| o == *i))
+        .cloned()
+        .collect()
+}
+
+/// `model.labels` as cells. A label key names a parameter as `F -> x1`
+/// (loading or path), `A <-> B` (covariance), `x1` (variance), `x1 ~ 1`
+/// (intercept or mean), or in lavaan's syntax `F =~ x1`, `Y ~ X`,
+/// `A ~~ B`.
+fn parse_labels(
+    model: &Model,
+    fac: &[String],
+    ind: &[String],
+) -> Result<BTreeMap<Kind, String>, Error> {
+    let fi = |n: &str| fac.iter().position(|x| x == n.trim());
+    let ii = |n: &str| ind.iter().position(|x| x == n.trim());
+    let mut out = BTreeMap::new();
+    for (key, label) in &model.labels {
+        let label = label.trim();
+        if label.is_empty() {
+            continue;
+        }
+        let bad = || {
+            Error::Model(format!(
+                "the label {label}: {key} doesn't name a parameter of the model (write F -> x1, A <-> B, x1 or x1 ~ 1)"
+            ))
+        };
+        let split = |op: &str| key.split_once(op).map(|(a, b)| (a.trim(), b.trim()));
+        let kind = if let Some((a, b)) = split("<->").or_else(|| split("~~")) {
+            match ((fi(a), fi(b)), (ii(a), ii(b))) {
+                ((Some(k), Some(l)), _) => Kind::psi(k, l),
+                (_, (Some(i), Some(j))) => Kind::theta(i, j),
+                _ => return Err(bad()),
+            }
+        } else if let Some((a, b)) = split("->").or_else(|| split("=~")) {
+            match (fi(a), fi(b), ii(b)) {
+                (Some(f), Some(t), _) => Kind::Beta(t, f),
+                (Some(f), None, Some(i)) => Kind::Load(i, f),
+                _ => return Err(bad()),
+            }
+        } else if let Some((a, b)) = split("~") {
+            if b == "1" {
+                match (fi(a), ii(a)) {
+                    (Some(k), _) => Kind::Alpha(k),
+                    (_, Some(i)) => Kind::Nu(i),
+                    _ => return Err(bad()),
+                }
+            } else {
+                match (fi(a), fi(b)) {
+                    (Some(t), Some(f)) => Kind::Beta(t, f),
+                    _ => return Err(bad()),
+                }
+            }
+        } else {
+            match (fi(key), ii(key)) {
+                (Some(k), _) => Kind::psi(k, k),
+                (_, Some(i)) => Kind::theta(i, i),
+                _ => return Err(bad()),
+            }
+        };
+        out.insert(kind, label.to_owned());
+    }
+    Ok(out)
 }

@@ -51,9 +51,23 @@ fn at_most(v: f64, good: f64, marginal: f64) -> Option<Verdict> {
     }
 }
 
-/// The goodness-of-fit table with each index's usual cut-off.
+/// The goodness-of-fit table with each index's usual cut-off. With MLR
+/// and WLSMV the chi²-based indices are the scaled ones (what lavaan and
+/// Mplus report for them); indices that don't exist for the estimator
+/// (GFI with FIML or WLSMV…) are left out.
 pub fn fit_checks(f: &Fit) -> Vec<FitCheck> {
-    vec![
+    let mut f = f.clone();
+    if let Some(r) = f.robust.as_ref().filter(|r| r.method != "satorra_bentler") {
+        f.chi2 = r.chi2;
+        f.p = r.p;
+        f.cmin_df = r.chi2 / f.df as f64;
+        f.cfi = r.cfi;
+        f.tli = r.tli;
+        f.rmsea = r.rmsea;
+        f.pclose = f64::NAN;
+    }
+    let f = &f;
+    let mut out = vec![
         FitCheck {
             index: "Chi-square p",
             value: f.p,
@@ -126,7 +140,9 @@ pub fn fit_checks(f: &Fit) -> Vec<FitCheck> {
             criterion: "≥ 0.90",
             verdict: at_least(f.ifi, 0.9, 0.8),
         },
-    ]
+    ];
+    out.retain(|c| c.value.is_finite() || matches!(c.index, "Chi-square p" | "CMIN/DF"));
+    out
 }
 
 /// Standardized loadings at least this large are adequate (Hair et al.).

@@ -18,6 +18,10 @@
 //!   distances; optionally Satorra–Bentler robust statistics, an ML
 //!   bootstrap with percentile and bias-corrected intervals (and
 //!   Bollen–Stine's p) and a multigroup invariance test.
+//!   Mean structures (intercepts, construct means; scalar and strict
+//!   invariance across groups), FIML for missing answers, labels that
+//!   hold parameters equal or fix them, Yuan–Bentler robust statistics
+//!   (MLR) and ordinal indicators (WLSMV).
 //! - [`check`][]: the model against the data before estimating.
 //!
 //! docs/decisions/0015-cb-sem.md records the choices behind it.
@@ -26,8 +30,10 @@
 #![allow(clippy::needless_range_loop)]
 
 mod boot;
+mod bvn;
 mod check;
 mod estimate;
+mod fiml;
 mod fit;
 mod linalg;
 mod ml;
@@ -37,12 +43,13 @@ mod results;
 mod robust;
 pub mod rules;
 mod spec;
+mod wlsmv;
 
 pub use check::check;
 pub use fit::{Fit, Robust};
 pub use kantor_pls::{
     Code, Covariance, Data, Estimator, Finding, Identification, Level, Likelihood, Missing, Model,
-    Progress, SemBootstrap, SemOptions, Table,
+    Progress, SemBootstrap, SemEstimator, SemOptions, Table,
 };
 pub use results::{
     BootInfo, BootStat, ConstructValidity, Effects, Estimate, GroupResult, IndirectEffect,

@@ -53,7 +53,8 @@ pub use mga::{
 pub use model::{
     Algorithm, Bootstrap, Construct, Covariance, Estimator, HigherOrder, Identification,
     IndicatorSide, Interaction, InteractionMethod, Ipma, Layout, Likelihood, Measurement, Mga,
-    Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemOptions, SignChanges,
+    Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemEstimator, SemOptions,
+    SignChanges,
     WeightMode, Weighting,
 };
 pub use predict::{PredictConstruct, PredictIndicator, PredictResults};
@@ -148,7 +149,7 @@ fn prepare(data: &Data, spec: &Spec, opts: &Options) -> Result<Prepared, Error> 
     }
     let replaced = match opts.missing {
         Missing::Mean => data.missing_counts(&spec.ind_cols).iter().sum(),
-        Missing::Listwise => 0,
+        Missing::Listwise | Missing::Fiml => 0,
     };
     let (mean, sd) = data::mean_sd(&x, p);
     for (i, s) in sd.iter().enumerate() {
@@ -256,7 +257,7 @@ fn planned(
     }
     let replaced = match opts.missing {
         Missing::Mean => data.missing_counts(&raw_cols).iter().sum(),
-        Missing::Listwise => 0,
+        Missing::Listwise | Missing::Fiml => 0,
     };
     let (mean, sd) = data::mean_sd(&xr, q);
     for (i, s) in sd.iter().enumerate() {

@@ -1,7 +1,7 @@
 //! What `estimate` returns (serialisable; docs/pls-json.md lists the
 //! fields). Values that can't be computed are NaN (`null` in JSON).
 
-use kantor_pls::{Code, Identification, Likelihood, Table};
+use kantor_pls::{Code, Identification, Likelihood, Missing, Table};
 use serde::Serialize;
 
 use crate::fit::Fit;
@@ -26,6 +26,12 @@ pub enum ParamKind {
     DisturbanceVariance,
     /// An indicator's error variance.
     ErrorVariance,
+    /// An indicator's intercept (mean structure).
+    Intercept,
+    /// A construct's mean (exogenous) or intercept (endogenous).
+    Mean,
+    /// A threshold of an ordinal indicator (WLSMV); `to` is `t1`, `t2`…
+    Threshold,
 }
 
 impl ParamKind {
@@ -94,6 +100,9 @@ pub struct Estimate {
     pub boot: Option<BootStat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boot_std: Option<BootStat>,
+    /// The user's label (parameters with one label are equal).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Squared multiple correlation of an endogenous construct or an
@@ -253,9 +262,12 @@ pub struct BootInfo {
 /// A step of the measurement invariance test (multigroup).
 #[derive(Clone, Debug, Serialize)]
 pub struct InvarianceStep {
-    /// `configural`, `metric` (equal loadings), `structural` (equal
-    /// loadings and paths).
+    /// `configural`, `metric` (equal loadings), `scalar` (and equal
+    /// intercepts), `strict` (and equal error variances), `structural`
+    /// (equal loadings and paths).
     pub model: String,
+    /// The model it is compared with (empty for the first).
+    pub against: String,
     pub chi2: f64,
     pub df: i64,
     pub p: f64,
@@ -277,6 +289,10 @@ pub struct GroupResult {
     pub n: usize,
     /// The configural model's estimates in this group.
     pub estimates: Vec<Estimate>,
+    /// The scalar model's construct means in this group (0 in the
+    /// first: the reference), when the scalar model was estimated.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub latent_means: Vec<Estimate>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -289,10 +305,22 @@ pub struct Multigroup {
 /// Everything `estimate` computes.
 #[derive(Clone, Debug, Serialize)]
 pub struct SemResults {
-    /// Cases used (after listwise deletion).
+    /// Cases used (after listwise deletion, or with at least one answer
+    /// with FIML).
     pub n: usize,
     /// Rows in the data.
     pub rows: usize,
+    /// `ML`, `MLM`, `MLR` or `WLSMV`.
+    pub estimator: String,
+    pub missing: Missing,
+    /// Cases used that have missing answers (FIML), or rows left out for
+    /// them (listwise deletion).
+    pub missing_cases: usize,
+    /// Cases the normality checks and Mahalanobis distances use (the
+    /// complete ones).
+    pub normality_n: usize,
+    /// A mean structure was estimated (intercepts).
+    pub means: bool,
     pub likelihood: Likelihood,
     pub identification: Identification,
     pub indicators: Vec<String>,

@@ -1,7 +1,8 @@
 //! kantor_sem against lavaan (tools/sem/goldens.R): estimates, standard
 //! errors, standardized values, R², fit indices, modification indices,
 //! normalized residuals and indirect effects; the AMOS-only statistics
-//! against their formulas computed in R.
+//! against their formulas computed in R. Also mean structures, labels,
+//! cross-loadings, FIML, MLR, WLSMV and scalar/strict invariance.
 
 use std::path::PathBuf;
 
@@ -13,7 +14,7 @@ fn dir() -> PathBuf {
 }
 
 /// A CSV with a header; text columns become categories (1, 2, … in order
-/// of appearance).
+/// of appearance); empty cells are missing.
 fn read_csv(name: &str) -> Data {
     let text = std::fs::read_to_string(dir().join("data").join(name)).unwrap();
     let mut lines = text.lines();
@@ -30,7 +31,9 @@ fn read_csv(name: &str) -> Data {
     let mut levels: Vec<Option<Vec<String>>> = vec![None; names.len()];
     let mut cols: Vec<(String, Vec<f64>)> = Vec::new();
     for (c, name) in names.iter().enumerate() {
-        let text_col = rows.iter().any(|r| r[c].parse::<f64>().is_err());
+        let text_col = rows
+            .iter()
+            .any(|r| !r[c].is_empty() && r[c].parse::<f64>().is_err());
         let mut labels: Vec<String> = Vec::new();
         let values = rows
             .iter()
@@ -44,6 +47,8 @@ fn read_csv(name: &str) -> Data {
                         }
                     };
                     (k + 1) as f64
+                } else if r[c].is_empty() {
+                    f64::NAN
                 } else {
                     r[c].parse().unwrap()
                 }
@@ -90,6 +95,9 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
     );
     let found = match op {
         "=~" => r.find(ParamKind::Loading, lhs, rhs),
+        "~1" if r.is_construct(lhs) => r.find(ParamKind::Mean, lhs, lhs),
+        "~1" => r.find(ParamKind::Intercept, lhs, lhs),
+        "|" => r.find(ParamKind::Threshold, lhs, rhs),
         "~" => r.find(ParamKind::Path, rhs, lhs),
         _ if lhs == rhs => [
             ParamKind::Variance,
@@ -109,7 +117,7 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
     found.unwrap_or_else(|| panic!("no estimate for {lhs} {op} {rhs}"))
 }
 
-fn check_params(r: &SemResults, g: &Value) {
+fn check_params(r: &SemResults, g: &Value, se: bool) {
     for row in g["params"].as_array().unwrap() {
         let e = ours(r, row);
         let what = format!(
@@ -132,14 +140,16 @@ fn check_params(r: &SemResults, g: &Value) {
         );
         if row["free"].as_bool().unwrap() {
             assert!(e.free, "{what} should be free");
-            close(
-                &format!("{what} se"),
-                e.se,
-                row["se"].as_f64().unwrap(),
-                1e-5,
-            );
-            if let Some(z) = row["z"].as_f64() {
-                close(&format!("{what} z"), e.cr, z, 1e-5);
+            if se {
+                close(
+                    &format!("{what} se"),
+                    e.se,
+                    row["se"].as_f64().unwrap(),
+                    1e-5,
+                );
+                if let Some(z) = row["z"].as_f64() {
+                    close(&format!("{what} z"), e.cr, z, 1e-5);
+                }
             }
         } else {
             assert!(!e.free, "{what} should be fixed");
@@ -147,14 +157,24 @@ fn check_params(r: &SemResults, g: &Value) {
     }
 }
 
-fn check_fit(r: &SemResults, g: &Value, robust: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum Robust {
+    None,
+    Mlm,
+    Mlr,
+    Wlsmv,
+}
+
+fn check_fit(r: &SemResults, g: &Value, robust: Robust) {
     let f = &g["fit"];
     let get = |k: &str| f[k].as_f64().unwrap_or_else(|| panic!("fit {k}"));
     let fit = &r.fit;
     assert_eq!(fit.npar as f64, get("npar"));
     assert_eq!(fit.df as f64, get("df"));
     close("chisq", fit.chi2, get("chisq"), 1e-7);
-    close("pvalue", fit.p, get("pvalue"), 1e-6);
+    if let Some(p) = f["pvalue"].as_f64() {
+        close("pvalue", fit.p, p, 1e-6);
+    }
     close("baseline", fit.baseline_chi2, get("baseline.chisq"), 1e-7);
     close("cfi", fit.cfi, get("cfi"), 1e-7);
     close("tli", fit.tli, get("tli"), 1e-7);
@@ -163,42 +183,62 @@ fn check_fit(r: &SemResults, g: &Value, robust: bool) {
     close("ifi", fit.ifi, get("ifi"), 1e-7);
     close("pnfi", fit.pnfi, get("pnfi"), 1e-7);
     close("rmsea", fit.rmsea, get("rmsea"), 1e-7);
-    close("rmsea lo", fit.rmsea_lo90, get("rmsea.ci.lower"), 1e-5);
-    close("rmsea hi", fit.rmsea_hi90, get("rmsea.ci.upper"), 1e-5);
-    close("pclose", fit.pclose, get("rmsea.pvalue"), 1e-5);
-    close("rmr", fit.rmr, get("rmr"), 1e-7);
-    close("srmr", fit.srmr, get("srmr_bentler"), 1e-7);
-    // AMOS's GFI is LISREL's (lavaan's gfi_lisrel; lavaan's own gfi uses
-    // another weight matrix).
-    close("gfi", fit.gfi, get("gfi_lisrel"), 1e-7);
-    close("agfi", fit.agfi, get("agfi_lisrel"), 1e-7);
-    close("pgfi", fit.pgfi, get("pgfi"), 1e-7);
-    close("ecvi", fit.ecvi, get("ecvi"), 1e-7);
-    assert_eq!(fit.hoelter05, get("cn_05").floor(), "hoelter .05");
-    assert_eq!(fit.hoelter01, get("cn_01").floor(), "hoelter .01");
-    if robust {
+    // SRMR without the means (Bentler's; lavaan's "nomean").
+    let srmr = f["srmr_bentler_nomean"]
+        .as_f64()
+        .unwrap_or_else(|| get("srmr_bentler"));
+    close("srmr", fit.srmr, srmr, 1e-7);
+    if robust == Robust::Wlsmv {
+        assert!(fit.gfi.is_nan() && fit.rmr.is_nan() && fit.aic.is_nan());
+    } else {
+        close("rmsea lo", fit.rmsea_lo90, get("rmsea.ci.lower"), 1e-5);
+        close("rmsea hi", fit.rmsea_hi90, get("rmsea.ci.upper"), 1e-5);
+        close("pclose", fit.pclose, get("rmsea.pvalue"), 1e-5);
+        let rmr = f["rmr_nomean"].as_f64().unwrap_or_else(|| get("rmr"));
+        close("rmr", fit.rmr, rmr, 1e-7);
+        if r.means {
+            // AMOS prints no GFI with means or missing data.
+            assert!(fit.gfi.is_nan() && fit.agfi.is_nan());
+        } else {
+            // AMOS's GFI is LISREL's (lavaan's gfi_lisrel; lavaan's own gfi
+            // uses another weight matrix).
+            close("gfi", fit.gfi, get("gfi_lisrel"), 1e-7);
+            close("agfi", fit.agfi, get("agfi_lisrel"), 1e-7);
+            close("pgfi", fit.pgfi, get("pgfi"), 1e-7);
+        }
+        close("ecvi", fit.ecvi, get("ecvi"), 1e-7);
+        assert_eq!(fit.hoelter05, get("cn_05").floor(), "hoelter .05");
+        assert_eq!(fit.hoelter01, get("cn_01").floor(), "hoelter .01");
+    }
+    if robust != Robust::None {
         let rb = fit.robust.as_ref().expect("robust statistics");
-        close("scaled chisq", rb.chi2, get("chisq.scaled"), 1e-6);
-        close("scaling", rb.scaling, get("chisq.scaling.factor"), 1e-6);
-        close("scaled p", rb.p, get("pvalue.scaled"), 1e-6);
+        let tol = if robust == Robust::Mlr { 1e-5 } else { 1e-6 };
+        close("scaled chisq", rb.chi2, get("chisq.scaled"), tol);
+        close("scaling", rb.scaling, get("chisq.scaling.factor"), tol);
+        close("scaled p", rb.p, get("pvalue.scaled"), tol);
         close(
             "scaled baseline",
             rb.baseline_chi2,
             get("baseline.chisq.scaled"),
-            1e-6,
+            tol,
         );
-        close("cfi scaled", rb.cfi, get("cfi.scaled"), 1e-6);
-        close("tli scaled", rb.tli, get("tli.scaled"), 1e-6);
-        close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), 1e-6);
-        for row in g["params"].as_array().unwrap() {
-            if row["free"].as_bool().unwrap() {
-                let e = ours(r, row);
-                close(
-                    "robust se",
-                    e.robust_se.unwrap(),
-                    row["se"].as_f64().unwrap(),
-                    1e-5,
-                );
+        close("cfi scaled", rb.cfi, get("cfi.scaled"), tol);
+        close("tli scaled", rb.tli, get("tli.scaled"), tol);
+        close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), tol);
+        if robust == Robust::Wlsmv {
+            close("shift", rb.shift.unwrap(), get("shift"), 1e-6);
+        }
+        if matches!(robust, Robust::Mlm | Robust::Mlr) {
+            for row in g["params"].as_array().unwrap() {
+                if row["free"].as_bool().unwrap() {
+                    let e = ours(r, row);
+                    close(
+                        &format!("robust se {} {}", e.from, e.to),
+                        e.robust_se.unwrap(),
+                        row["se"].as_f64().unwrap(),
+                        1e-5,
+                    );
+                }
             }
         }
     }
@@ -217,6 +257,11 @@ fn check_r2(r: &SemResults, g: &Value) {
 
 fn check_mi(r: &SemResults, g: &Value) {
     let rows = g["mi"].as_array().unwrap();
+    if rows.is_empty() {
+        // FIML and WLSMV: no modification indices.
+        assert!(r.modification.is_empty());
+        return;
+    }
     // lavaan computes modification indices with N even for the Wishart
     // likelihood; Kantor uses the chi²'s n = N − 1 as AMOS.
     let scale = match r.likelihood {
@@ -298,7 +343,7 @@ fn matrix(m: &Value) -> (Vec<String>, Vec<Vec<f64>>) {
     (names, values)
 }
 
-fn check_matrices(r: &SemResults, g: &Value) {
+fn check_matrices(r: &SemResults, g: &Value, residuals: bool) {
     let (names, implied) = matrix(&g["implied"]);
     let (_, normalized) = matrix(&g["std_residuals"]);
     for (i, a) in names.iter().enumerate() {
@@ -309,12 +354,14 @@ fn check_matrices(r: &SemResults, g: &Value) {
                 implied[i][j],
                 1e-7,
             );
-            close(
-                &format!("normalized residual {a},{b}"),
-                r.std_residuals.get(a, b).unwrap_or(0.0),
-                normalized[i][j],
-                1e-5,
-            );
+            if residuals {
+                close(
+                    &format!("normalized residual {a},{b}"),
+                    r.std_residuals.get(a, b).unwrap_or(0.0),
+                    normalized[i][j],
+                    1e-5,
+                );
+            }
         }
     }
 }
@@ -429,65 +476,142 @@ fn check_amos(r: &SemResults, g: &Value) {
     }
 }
 
-fn full(name: &str, robust: bool) {
+fn full(name: &str) {
+    full_with(name, Robust::None, true);
+}
+
+/// `mi`: compare the modification indices (lavaan's ignore equality
+/// constraints).
+fn full_with(name: &str, robust: Robust, mi: bool) -> SemResults {
     let g = golden(name);
     let r = run(&g);
     assert!(r.converged, "{name} converged");
-    check_params(&r, &g);
+    check_params(&r, &g, !matches!(robust, Robust::Mlm | Robust::Mlr));
     check_fit(&r, &g, robust);
     check_r2(&r, &g);
-    check_mi(&r, &g);
-    check_matrices(&r, &g);
+    if mi {
+        check_mi(&r, &g);
+    }
+    let complete = r.missing != kantor_sem::Missing::Fiml && robust != Robust::Wlsmv;
+    check_matrices(&r, &g, complete);
     check_indirect(&r, &g);
     if !g["amos"].is_null() {
         check_amos(&r, &g);
     }
+    r
 }
 
 #[test]
 fn hs_cfa() {
-    full("hs_cfa", false);
+    full("hs_cfa");
 }
 
 #[test]
 fn hs_cfa_normal_likelihood() {
-    full("hs_cfa_normal", false);
+    full("hs_cfa_normal");
 }
 
 #[test]
 fn hs_cfa_unit_variance() {
-    full("hs_cfa_unit_variance", false);
+    full("hs_cfa_unit_variance");
 }
 
 #[test]
 fn hs_cfa_correlated_errors() {
-    full("hs_cfa_correlated_errors", false);
+    full("hs_cfa_correlated_errors");
 }
 
 #[test]
 fn hs_cfa_satorra_bentler() {
     let g = golden("hs_cfa_mlm");
     let r = run(&g);
-    check_fit(&r, &g, true);
+    check_fit(&r, &g, Robust::Mlm);
 }
 
 #[test]
 fn political_democracy() {
-    full("poldem", false);
+    full("poldem");
 }
 
 #[test]
 fn likert_questionnaire() {
-    full("likert", false);
+    full("likert");
 }
 
 #[test]
-fn multigroup_invariance() {
-    let g = golden("hs_multigroup");
+fn hs_mean_structure() {
+    let r = full_with("hs_means", Robust::None, true);
+    assert!(r.means);
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Intercept)
+            .count(),
+        9
+    );
+}
+
+#[test]
+fn hs_labels_hold_parameters_equal() {
+    let r = full_with("hs_labels", Robust::None, false);
+    let a: Vec<f64> = r
+        .estimates
+        .iter()
+        .filter(|e| e.label.as_deref() == Some("a"))
+        .map(|e| e.estimate)
+        .collect();
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0].to_bits(), a[1].to_bits());
+}
+
+#[test]
+fn hs_cross_loading() {
+    full("hs_cross_loading");
+}
+
+#[test]
+fn hs_fiml() {
+    let r = full_with("hs_fiml", Robust::None, true);
+    assert_eq!(r.n, 300, "the empty row is left out");
+    assert!(r.missing_cases > 0);
+}
+
+#[test]
+fn hs_fiml_mlr() {
+    full_with("hs_fiml_mlr", Robust::Mlr, true);
+}
+
+#[test]
+fn hs_mlr() {
+    full_with("hs_mlr", Robust::Mlr, true);
+}
+
+#[test]
+fn likert_fiml() {
+    full_with("likert_fiml", Robust::None, true);
+}
+
+#[test]
+fn likert_wlsmv() {
+    let r = full_with("likert_wlsmv", Robust::Wlsmv, true);
+    assert_eq!(r.estimator, "WLSMV");
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Threshold)
+            .count(),
+        64
+    );
+}
+
+fn multigroup(name: &str) {
+    let g = golden(name);
     let r = run(&g);
     let mg = r.multigroup.as_ref().expect("multigroup results");
     let names: Vec<&str> = mg.groups.iter().map(|g| g.name.as_str()).collect();
     assert_eq!(names, ["Pasteur", "Grant-White"]);
+    let models: Vec<&str> = mg.steps.iter().map(|s| s.model.as_str()).collect();
+    assert_eq!(models, ["configural", "metric", "scalar", "strict"]);
     for step in &mg.steps {
         let want = &g["steps"][&step.model];
         close(
@@ -516,33 +640,77 @@ fn multigroup_invariance() {
             1e-6,
         );
     }
-    // The configural model's estimates per group.
-    for row in g["steps"]["configural"]["params"].as_array().unwrap() {
-        let gi = row["group"].as_u64().unwrap() as usize - 1;
+    let fiml = r.missing == kantor_sem::Missing::Fiml;
+    let find = |ests: &'_ [kantor_sem::Estimate], row: &Value| -> Option<kantor_sem::Estimate> {
         let (lhs, op, rhs) = (
             row["lhs"].as_str().unwrap(),
             row["op"].as_str().unwrap(),
             row["rhs"].as_str().unwrap(),
         );
-        let est = mg.groups[gi].estimates.iter().find(|e| match op {
-            "=~" => e.kind == ParamKind::Loading && e.from == lhs && e.to == rhs,
-            _ => (e.from == lhs && e.to == rhs) || (e.from == rhs && e.to == lhs),
-        });
-        let e = est.unwrap_or_else(|| panic!("group {gi} {lhs} {op} {rhs}"));
+        ests.iter()
+            .find(|e| match op {
+                "=~" => e.kind == ParamKind::Loading && e.from == lhs && e.to == rhs,
+                "~1" => matches!(e.kind, ParamKind::Intercept | ParamKind::Mean) && e.from == lhs,
+                _ => {
+                    !matches!(e.kind, ParamKind::Intercept | ParamKind::Mean)
+                        && ((e.from == lhs && e.to == rhs) || (e.from == rhs && e.to == lhs))
+                }
+            })
+            .cloned()
+    };
+    // The configural model's estimates per group.
+    for row in g["steps"]["configural"]["params"].as_array().unwrap() {
+        let gi = row["group"].as_u64().unwrap() as usize - 1;
+        let what = format!("group {gi} {} {} {}", row["lhs"], row["op"], row["rhs"]);
+        let e = find(&mg.groups[gi].estimates, row).unwrap_or_else(|| panic!("{what}"));
+        close(&what, e.estimate, row["est"].as_f64().unwrap(), 1e-6);
+        if row["free"].as_bool().unwrap() {
+            // lavaan weights multigroup Wishart information by N_g / N and
+            // divides by N − G; Kantor uses each group's N_g − 1 as a
+            // separate analysis would (a relative difference of about
+            // 1e-4 here). With FIML (normal likelihood) they agree.
+            let tol = if fiml { 1e-5 } else { 5e-4 };
+            close(
+                &format!("{what} se"),
+                e.se,
+                row["se"].as_f64().unwrap(),
+                tol,
+            );
+        }
+    }
+    // The scalar model's construct means.
+    for row in g["steps"]["scalar"]["params"].as_array().unwrap() {
+        let lhs = row["lhs"].as_str().unwrap();
+        if row["op"] != "~1" || !r.is_construct(lhs) {
+            continue;
+        }
+        let gi = row["group"].as_u64().unwrap() as usize - 1;
+        let e = mg.groups[gi]
+            .latent_means
+            .iter()
+            .find(|e| e.from == lhs)
+            .unwrap_or_else(|| panic!("latent mean {lhs} in group {gi}"));
         close(
-            &format!("group {gi} {lhs} {op} {rhs}"),
+            &format!("latent mean {lhs} group {gi}"),
             e.estimate,
             row["est"].as_f64().unwrap(),
             1e-6,
         );
         if row["free"].as_bool().unwrap() {
-            // lavaan weights multigroup Wishart information by N_g / N and
-            // divides by N − G; Kantor uses each group's N_g − 1 as a
-            // separate analysis would (a relative difference of about
-            // 1e-4 here).
-            close("group se", e.se, row["se"].as_f64().unwrap(), 5e-4);
+            let tol = if fiml { 1e-5 } else { 5e-4 };
+            close("latent mean se", e.se, row["se"].as_f64().unwrap(), tol);
         }
     }
+}
+
+#[test]
+fn multigroup_invariance() {
+    multigroup("hs_multigroup");
+}
+
+#[test]
+fn multigroup_invariance_fiml() {
+    multigroup("hs_multigroup_fiml");
 }
 
 /// AMOS 26 User's Guide, Example 8 (Holzinger & Swineford's Grant-White

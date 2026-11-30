@@ -27,6 +27,15 @@ pub struct Model {
     /// `sem.exogenous_covariances` is off. PLS ignores them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covariances: Vec<Covariance>,
+    /// CB-SEM parameter labels (AMOS's and lavaan's): parameter → label.
+    /// Parameters with the same label are held equal (in every group);
+    /// a number fixes the parameter at it. Parameters are written
+    /// `F -> x1` (loading or path), `A <-> B` (covariance), `x1` (a
+    /// variance or error variance) and `x1 ~ 1` (an intercept or mean);
+    /// lavaan's `F =~ x1`, `Y ~ X` and `A ~~ B` are read too. PLS ignores
+    /// them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, String>,
     /// CB-SEM settings saved with the model (`kantor_sem`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sem: Option<SemOptions>,
@@ -356,6 +365,26 @@ pub enum Identification {
     UnitVariance,
 }
 
+/// CB-SEM's estimator.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SemEstimator {
+    /// Maximum likelihood (AMOS); `robust: true` adds Satorra–Bentler's
+    /// statistics (MLM).
+    #[default]
+    Ml,
+    /// ML with Satorra–Bentler's scaled chi² and robust standard errors
+    /// (complete data).
+    Mlm,
+    /// ML with Yuan–Bentler's scaled chi² and Huber–White standard errors
+    /// (lavaan's and Mplus' MLR; also with FIML).
+    Mlr,
+    /// Ordinal answers: polychoric correlations and thresholds, diagonally
+    /// weighted least squares, mean- and variance-adjusted chi² (lavaan's
+    /// and Mplus' WLSMV).
+    Wlsmv,
+}
+
 /// CB-SEM bootstrap (AMOS's "Perform bootstrap"): ML on every resample.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -398,6 +427,17 @@ pub struct SemOptions {
     pub mi_threshold: f64,
     /// Satorra–Bentler scaled chi² and robust standard errors (MLM).
     pub robust: bool,
+    #[serde(skip_serializing_if = "is_ml")]
+    pub estimator: SemEstimator,
+    /// Indicators whose answers are ordinal (WLSMV); every indicator when
+    /// `estimator` is `wlsmv` and this is empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ordinal: Vec<String>,
+    /// Estimate means and intercepts (AMOS's option): the indicators'
+    /// intercepts (and, across groups, the constructs' means). Always on
+    /// with FIML and in multigroup analysis.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub means: bool,
     /// `None`: no bootstrap.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bootstrap: Option<SemBootstrap>,
@@ -407,6 +447,24 @@ pub struct SemOptions {
     /// The groups compared (values or labels); every group when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<String>,
+}
+
+fn is_ml(e: &SemEstimator) -> bool {
+    *e == SemEstimator::Ml
+}
+
+impl SemOptions {
+    /// The estimator in effect: WLSMV when indicators are ordinal, MLM for
+    /// ML with `robust`.
+    pub fn effective_estimator(&self) -> SemEstimator {
+        if !self.ordinal.is_empty() {
+            SemEstimator::Wlsmv
+        } else if self.estimator == SemEstimator::Ml && self.robust {
+            SemEstimator::Mlm
+        } else {
+            self.estimator
+        }
+    }
 }
 
 impl Default for SemOptions {
@@ -420,6 +478,9 @@ impl Default for SemOptions {
             missing_value: None,
             mi_threshold: 4.0,
             robust: false,
+            estimator: SemEstimator::Ml,
+            ordinal: Vec::new(),
+            means: false,
             bootstrap: None,
             group: None,
             groups: Vec::new(),

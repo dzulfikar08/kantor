@@ -1,9 +1,17 @@
-//! Satorra–Bentler scaled chi² and robust (sandwich) standard errors
-//! (lavaan's MLM): Γ from the fourth-order moments, U = W − WΔ(ΔᵀWΔ)⁻¹ΔᵀW
-//! with W the normal-theory weight at Σ̂, scaling c = tr(UΓ)/df.
+//! Robust statistics.
+//!
+//! - Satorra–Bentler scaled chi² and robust (sandwich) standard errors
+//!   (lavaan's MLM): Γ from the fourth-order moments, U = W −
+//!   WΔ(ΔᵀWΔ)⁻¹ΔᵀW with W the normal-theory weight at Σ̂, scaling c =
+//!   tr(UΓ)/df.
+//! - Yuan–Bentler (lavaan's and Mplus' MLR, also with FIML): Huber–White
+//!   standard errors E⁻¹ B E⁻¹ / N from the observed information E and the
+//!   casewise scores' cross-products B, and the scaling c = (tr(B₁A₁⁻¹) −
+//!   tr(B₀E⁻¹)) / df with A₁, B₁ the saturated model's information and
+//!   scores at its estimates (Mplus' variant).
 
 use crate::linalg::Mat;
-use crate::ml::State;
+use crate::ml::{self, Case, Sample, State};
 use crate::spec::Spec;
 
 pub struct Scaled {
@@ -105,7 +113,7 @@ pub fn satorra_bentler(spec: &Spec, st: &State, x: &[f64], n: usize, s: &Mat) ->
             }
         }
     }
-    let w = weight(&st.inv[0], &idx);
+    let w = weight(st.inv(0), &idx);
     let (tr, ainv, wd) = trace_u_gamma(&w, &delta, &gamma)?;
     let df = spec.df() as f64;
     let c = tr / df;
@@ -128,6 +136,93 @@ pub fn satorra_bentler(spec: &Spec, st: &State, x: &[f64], n: usize, s: &Mat) ->
     Some(Scaled {
         c,
         c_baseline: trb / dfb,
+        acov,
+    })
+}
+
+/// The observed information per case E = ½ ∂²F and the scores'
+/// cross-products B = Σ sᵢsᵢᵀ / N of `spec` at `theta` (one group).
+fn info_and_meat(
+    spec: &Spec,
+    samples: &[Sample],
+    theta: &[f64],
+    cases: &[Case],
+) -> Option<(Mat, Mat)> {
+    let mut e = ml::observed_hessian(spec, samples, theta)?;
+    for v in &mut e.data {
+        *v *= 0.5;
+    }
+    let sc = ml::scores(spec, samples, theta, 0, cases)?;
+    let q = theta.len();
+    let n = cases.len() as f64;
+    let mut b = Mat::zeros(q, q);
+    for row in &sc {
+        for i in 0..q {
+            for j in 0..=i {
+                b[(i, j)] += row[i] * row[j];
+            }
+        }
+    }
+    for i in 0..q {
+        for j in 0..=i {
+            let v = b[(i, j)] / n;
+            b[(i, j)] = v;
+            b[(j, i)] = v;
+        }
+    }
+    Some((e, b))
+}
+
+fn trace_prod(a: &Mat, b: &Mat) -> f64 {
+    let mut t = 0.0;
+    for i in 0..a.rows {
+        for j in 0..a.cols {
+            t += a[(i, j)] * b[(j, i)];
+        }
+    }
+    t
+}
+
+/// tr(B E⁻¹) of a model at its estimates, and E⁻¹ B E⁻¹.
+fn h0_trace(spec: &Spec, samples: &[Sample], theta: &[f64], cases: &[Case]) -> Option<(f64, Mat)> {
+    let (e, b) = info_and_meat(spec, samples, theta, cases)?;
+    let (einv, _) = e.spd_inverse()?;
+    let tr = trace_prod(&b, &einv);
+    let sand = einv.mul(&b).mul(&einv);
+    Some((tr, sand))
+}
+
+/// Yuan–Bentler's scaled statistics of a model and of its baseline.
+pub struct YuanBentler {
+    pub c: f64,
+    pub c_baseline: f64,
+    /// Huber–White covariance matrix of the estimates.
+    pub acov: Mat,
+}
+
+/// `sat` and `base`: the saturated and independence models with their
+/// estimates; `df`, `df_base` their degrees of freedom.
+pub fn yuan_bentler(
+    spec: &Spec,
+    samples: &[Sample],
+    theta: &[f64],
+    cases: &[Case],
+    sat: (&Spec, &[f64]),
+    base: (&Spec, &[f64]),
+) -> Option<YuanBentler> {
+    let n = cases.len() as f64;
+    let (tr0, sand) = h0_trace(spec, samples, theta, cases)?;
+    let (tr1, _) = h0_trace(sat.0, samples, sat.1, cases)?;
+    let (trb, _) = h0_trace(base.0, samples, base.1, cases)?;
+    let df = spec.df() as f64;
+    let dfb = base.0.df() as f64;
+    let mut acov = sand;
+    for v in &mut acov.data {
+        *v /= n;
+    }
+    Some(YuanBentler {
+        c: (tr1 - tr0) / df,
+        c_baseline: (tr1 - trb) / dfb,
         acov,
     })
 }
