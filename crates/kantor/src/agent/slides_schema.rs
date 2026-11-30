@@ -471,6 +471,12 @@ fn compact() -> Vec<(&'static str, Value)> {
     let desc = |name: &str| full[name]["description"].clone();
     vec![
         (
+            // Written out about 35 times; each tool's `units` says what
+            // bare numbers mean.
+            "length",
+            json!({"type": ["number", "string"], "description": "A number in `units` (emu: 914400 per inch) or \"1.5in\", \"2.5cm\", \"18pt\", \"120px\"."}),
+        ),
+        (
             "color",
             json!({"type": ["string", "object"], "description": desc("color")}),
         ),
@@ -559,7 +565,8 @@ mod tests {
         assert!(!e.to_string().contains("$ref"));
         assert!(e["properties"]["rows"].is_object());
         // The tool list stays small enough for an agent's context (85 KB
-        // since qualitative coding's `qual_run`).
+        // since qualitative coding's `qual_run`; the short `length` left
+        // about 4 KB free for new tools).
         let all = serde_json::to_string(&crate::mcp::tools::list()).unwrap();
         assert!(all.len() < 85_000, "{} bytes", all.len());
     }
