@@ -1993,8 +1993,8 @@ Normality	Normalitas
 Modification indices	Modification indices
 Estimate	Estimasi
 Boot S.E.	S.E. boot
-BC lower	Batas bawah BC
-BC upper	Batas atas BC
+BC lower	BC bawah
+BC upper	BC atas
 Regression weights	Regression weights (koefisien regresi)
 Standardized loadings of at least 0.70 are good and 0.50 acceptable (Hair et al.); *** p < 0.001; P (BC): bias-corrected bootstrap of the standardized value.	Loading terstandar minimal 0,70 baik dan 0,50 masih dapat diterima (Hair dkk.); *** p < 0,001; P (BC): bootstrap bias-corrected dari nilai terstandar.
 Correlation	Korelasi
