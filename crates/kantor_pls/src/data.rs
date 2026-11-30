@@ -106,6 +106,16 @@ impl Data {
         self.levels.insert(col, labels);
     }
 
+    /// Replace column `col` by category codes (1 for `labels[0]`, …; NaN
+    /// for none), e.g. a text group column read from a sheet.
+    pub fn set_categories(&mut self, col: usize, labels: Vec<String>, codes: &[f64]) {
+        let p = self.names.len();
+        for (r, v) in codes.iter().enumerate().take(self.rows) {
+            self.values[r * p + col] = *v;
+        }
+        self.levels.insert(col, labels);
+    }
+
     /// The categories' labels of column `col`, if it was text.
     pub fn levels(&self, col: usize) -> Option<&[String]> {
         self.levels.get(&col).map(Vec::as_slice)

@@ -48,7 +48,7 @@ outer_of <- function(m, what) {
   for (con in colnames(w)) for (ind in rownames(w)) if (w[ind, con] != 0) out[[length(out) + 1]] <- list(construct = con, indicator = ind, value = w[ind, con])
   out
 }
-r2_of <- function(m) as.list(m$rSquared["Rsq", ])
+r2_of <- function(m) setNames(as.list(m$rSquared["Rsq", ]), colnames(m$rSquared))
 basics <- function(m) list(paths = pairs_of(m$path_coef), loadings = outer_of(m, "loading"),
                            weights = outer_of(m, "weight"), r2 = r2_of(m))
 # R² of `y` on `xs` from construct scores (SmartPLS's f²).

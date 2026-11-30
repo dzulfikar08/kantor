@@ -33,7 +33,9 @@ pub const USAGE: &str = "usage: kantor pls run --model MODEL.json --data DATA [o
     \x20          rho_A, rho_C, AVE), HTMT and Fornell-Larcker, VIFs, path\n\
     \x20          coefficients, R², f², indirect and total effects, model fit\n\
     \x20          (SRMR, d_ULS, d_G, NFI); with --bootstrap, standard errors,\n\
-    \x20          t and p values and confidence intervals. Prints a summary;\n\
+    \x20          t and p values, confidence intervals and mediation types.\n\
+    \x20          Interaction terms and higher-order constructs come from the\n\
+    \x20          model JSON; --predict, --ipma and --mga add analyses. Prints a summary;\n\
     \x20          --out writes the results: .docx (an APA-style report),\n\
     \x20          .xlsx (every table, the bootstrap and construct scores) or\n\
     \x20          .json (everything). Repeat --out for several.\n\
@@ -58,6 +60,17 @@ pub const USAGE: &str = "usage: kantor pls run --model MODEL.json --data DATA [o
     \x20     --no-bca            skip the bias-corrected (BCa) intervals\n\
     \x20     --missing M         listwise (default) or mean (replacement)\n\
     \x20     --missing-value V   a number meaning missing, such as -99\n\
+    \x20     --predict           PLSpredict: Q²predict, RMSE and MAE against the LM benchmark\n\
+    \x20     --folds K           its k-fold cross-validation (default 10; 0: leave one out)\n\
+    \x20     --repetitions R     its repetitions (default 10)\n\
+    \x20     --predict-direct    predict from direct antecedents (default: earliest)\n\
+    \x20     --ipma TARGET       importance-performance map for the TARGET construct\n\
+    \x20     --ipma-scale MIN,MAX  the answer scale (1,5); default each indicator's range\n\
+    \x20     --mga GROUP         multigroup analysis by the GROUP column, with MICOM\n\
+    \x20     --groups A,B        the groups to compare (default all)\n\
+    \x20     --permutations N    permutations (default 1000)\n\
+    \x20     --group-bootstrap N bootstrap subsamples per group (default 1000)\n\
+    \x20     --no-micom          skip MICOM\n\
     \x20 -o, --out FILE          write results (.docx, .xlsx, .json); repeatable\n\
     \x20     --lang L            en (default) or id: the report's language\n\
     \x20     --title T           the report's title\n\
@@ -129,6 +142,57 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
                 }
             }
             "--no-bca" => o.settings.bca = Some(false),
+            "--predict" => {
+                o.settings.predict.get_or_insert_with(Default::default);
+            }
+            "--folds" | "--repetitions" => {
+                let v = value(&mut it, a)?;
+                let n: usize = v.parse().map_err(|_| format!("{a} {v}: give a number"))?;
+                let p = o.settings.predict.get_or_insert_with(Default::default);
+                if a == "--folds" {
+                    p.folds = n;
+                } else {
+                    p.repetitions = n;
+                }
+            }
+            "--predict-direct" => {
+                o.settings
+                    .predict
+                    .get_or_insert_with(Default::default)
+                    .approach = kantor_pls::PredictApproach::Direct;
+            }
+            "--ipma" => {
+                let t = value(&mut it, a)?;
+                o.settings.ipma.get_or_insert_with(Default::default).target = t;
+            }
+            "--ipma-scale" => {
+                let v = value(&mut it, a)?;
+                let bad = || format!("{a} {v}: give the scale's ends as MIN,MAX (1,5)");
+                let (lo, hi) = v.split_once(',').ok_or_else(bad)?;
+                let lo: f64 = lo.trim().parse().map_err(|_| bad())?;
+                let hi: f64 = hi.trim().parse().map_err(|_| bad())?;
+                o.settings.ipma.get_or_insert_with(Default::default).scale = Some([lo, hi]);
+            }
+            "--mga" => {
+                let g = value(&mut it, a)?;
+                o.settings.mga.get_or_insert_with(Default::default).group = g;
+            }
+            "--groups" => {
+                let v = value(&mut it, a)?;
+                o.settings.mga.get_or_insert_with(Default::default).groups =
+                    v.split(',').map(|g| g.trim().to_owned()).collect();
+            }
+            "--permutations" | "--group-bootstrap" => {
+                let v = value(&mut it, a)?;
+                let n: usize = v.parse().map_err(|_| format!("{a} {v}: give a number"))?;
+                let m = o.settings.mga.get_or_insert_with(Default::default);
+                if a == "--permutations" {
+                    m.permutations = n;
+                } else {
+                    m.bootstrap = n;
+                }
+            }
+            "--no-micom" => o.settings.mga.get_or_insert_with(Default::default).micom = false,
             "-o" | "--out" | "--output" => o.out.push(PathBuf::from(value(&mut it, a)?)),
             "--lang" => o.lang = Some(value(&mut it, a)?),
             "--title" => o.title = Some(value(&mut it, a)?),
@@ -201,8 +265,9 @@ fn load(opts: &Opts, model: &str, data: &str) -> Result<(kantor_pls::Model, pls:
 }
 
 fn check(opts: &Opts, model: &str, data: &str) -> Result<i32> {
-    let (model, loaded) = load(opts, model, data)?;
+    let (model, mut loaded) = load(opts, model, data)?;
     let options = opts.settings.options(&model)?;
+    loaded.code_groups(&options);
     let report = pls::check_json(&loaded, &model, &options);
     if opts.json {
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -241,8 +306,9 @@ fn run(opts: &Opts, model: &str, data: &str) -> Result<i32> {
             bail!("--out {}: give a .docx, .xlsx or .json file", out.display());
         }
     }
-    let (model, loaded) = load(opts, model, data)?;
+    let (model, mut loaded) = load(opts, model, data)?;
     let options = opts.settings.options(&model)?;
+    loaded.code_groups(&options);
     let report = pls::check_json(&loaded, &model, &options);
     for f in report["findings"].as_array().into_iter().flatten() {
         if f["level"] != "info" {
@@ -342,6 +408,119 @@ fn text_summary(r: &Results) -> String {
         }
         s += &format!("{}\n", f3(p.f2));
     }
+    for it in &r.interactions {
+        s += &format!(
+            "\nModeration {} -> {}: beta {}, f² {}; slopes at {} -1/0/+1 SD: {} / {} / {}\n",
+            it.name,
+            it.to,
+            f3(it.coefficient),
+            f3(it.f2),
+            it.moderator,
+            f3(it.slopes.first().and_then(|x| x.slope)),
+            f3(it.slopes.get(1).and_then(|x| x.slope)),
+            f3(it.slopes.get(2).and_then(|x| x.slope)),
+        );
+    }
+    for h in &r.higher_order {
+        let dims: Vec<String> = h
+            .dimensions
+            .iter()
+            .map(|d| {
+                let v = if h.measurement == kantor_pls::Measurement::Composite {
+                    d.weight
+                } else {
+                    d.loading
+                };
+                format!("{} {}", d.name, f3(v))
+            })
+            .collect();
+        s += &format!("\nHigher-order {}: {}\n", h.name, dims.join(", "));
+    }
+    if !r.mediation.is_empty() {
+        s += "\nMediation                     indirect p       direct  p       type\n";
+        for m in &r.mediation {
+            let kind = match m.kind {
+                kantor_pls::MediationKind::Full => "full",
+                kantor_pls::MediationKind::ComplementaryPartial => "partial (complementary)",
+                kantor_pls::MediationKind::CompetitivePartial => "partial (competitive)",
+                kantor_pls::MediationKind::DirectOnly => "none (direct only)",
+                kantor_pls::MediationKind::NoEffect => "no effect",
+            };
+            s += &format!(
+                "{:<29} {:<8} {:<8} {:<7} {:<7} {kind}\n",
+                m.path.join(" -> "),
+                f3(m.indirect.original),
+                f3(m.indirect.p),
+                f3(m.direct.as_ref().and_then(|d| d.original)),
+                f3(m.direct.as_ref().and_then(|d| d.p)),
+            );
+        }
+    }
+    if let Some(p) = &r.predict {
+        s += &format!(
+            "\nPLSpredict ({} folds, {} repetitions)\nIndicator        Q²predict  RMSE PLS  RMSE LM\n",
+            p.folds, p.repetitions
+        );
+        for i in &p.indicators {
+            s += &format!(
+                "{:<16} {:<10} {:<9} {}\n",
+                i.indicator,
+                f3(i.q2_predict),
+                f3(i.pls_rmse),
+                f3(i.lm_rmse)
+            );
+        }
+    }
+    if let Some(ip) = &r.ipma {
+        s += &format!(
+            "\nIPMA for {} (performance {})\nConstruct        importance  performance\n",
+            ip.target,
+            f3(ip.target_performance)
+        );
+        for c in &ip.constructs {
+            s += &format!(
+                "{:<16} {:<11} {}\n",
+                c.name,
+                f3(c.importance),
+                f3(c.performance)
+            );
+        }
+    }
+    if let Some(m) = &r.mga {
+        for c in &m.comparisons {
+            s += &format!(
+                "\nMGA {} vs {} ({})\nPath                          diff    p perm  p MGA   p Welch\n",
+                c.a, c.b, m.group
+            );
+            for p in &c.paths {
+                s += &format!(
+                    "{:<29} {:<7} {:<7} {:<7} {}\n",
+                    format!("{} -> {}", p.from, p.to),
+                    f3(p.diff),
+                    f3(p.p_permutation),
+                    f3(p.p_henseler_two),
+                    f3(p.p_welch)
+                );
+            }
+            if let Some(mi) = &c.micom {
+                for k in &mi.constructs {
+                    s += &format!(
+                        "MICOM {}: c {} (5% {}) {}, means {}, variances {}\n",
+                        k.name,
+                        f3(k.c),
+                        f3(k.c_quantile),
+                        if k.compositional {
+                            "invariant"
+                        } else {
+                            "NOT invariant"
+                        },
+                        if k.equal_mean { "equal" } else { "differ" },
+                        if k.equal_var { "equal" } else { "differ" },
+                    );
+                }
+            }
+        }
+    }
     let f = &r.fit.saturated;
     s += &format!(
         "\nSRMR {}  d_ULS {}  d_G {}  NFI {}\n",
@@ -382,6 +561,17 @@ mod tests {
             "r.xlsx",
             "--missing",
             "mean",
+            "--predict",
+            "--folds",
+            "5",
+            "--ipma",
+            "Y",
+            "--ipma-scale",
+            "1,5",
+            "--mga",
+            "G",
+            "--permutations",
+            "300",
         ]
         .iter()
         .map(OsString::from)
@@ -398,5 +588,9 @@ mod tests {
         let opts = o.settings.options(&m).unwrap();
         assert_eq!(opts.algorithm, kantor_pls::Algorithm::Plsc);
         assert_eq!(opts.bootstrap.unwrap().seed, 9);
+        assert_eq!(opts.predict.unwrap().folds, 5);
+        assert_eq!(opts.ipma.unwrap().scale, Some([1.0, 5.0]));
+        let m = opts.mga.unwrap();
+        assert_eq!((m.group.as_str(), m.permutations), ("G", 300));
     }
 }

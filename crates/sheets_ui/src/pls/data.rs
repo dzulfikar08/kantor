@@ -15,6 +15,47 @@ pub struct Loaded {
     pub range: String,
     /// Columns with text in them (read as missing values): name → count.
     pub text_cells: Vec<(String, usize)>,
+    /// Columns holding only text (no numbers): column → each row's text,
+    /// so a group column such as "Pria"/"Wanita" can be used as categories.
+    pub texts: Vec<(usize, Vec<Option<String>>)>,
+}
+
+impl Loaded {
+    /// When multigroup analysis groups by a text column, code its texts as
+    /// categories (in order of appearance) so the engine can split the
+    /// cases; the column then has no text cells left to report.
+    pub fn code_groups(&mut self, opts: &kantor_pls::Options) {
+        let Some(m) = &opts.mga else { return };
+        let Some(col) = self.data.column(&m.group) else {
+            return;
+        };
+        let Some((_, texts)) = self.texts.iter().find(|(c, _)| *c == col) else {
+            return;
+        };
+        let mut labels: Vec<String> = Vec::new();
+        let codes: Vec<f64> = texts
+            .iter()
+            .map(|t| match t {
+                None => f64::NAN,
+                Some(t) => {
+                    let k = match labels.iter().position(|l| l == t) {
+                        Some(k) => k,
+                        None => {
+                            labels.push(t.clone());
+                            labels.len() - 1
+                        }
+                    };
+                    (k + 1) as f64
+                }
+            })
+            .collect();
+        if labels.len() > 50 {
+            return;
+        }
+        let name = self.data.names()[col].clone();
+        self.data.set_categories(col, labels, &codes);
+        self.text_cells.retain(|(c, _)| *c != name);
+    }
 }
 
 /// `A`, `B`, … `AA` for column `c` (0-based).
@@ -52,20 +93,29 @@ pub fn read(book: &Workbook, sheet: u32, range: CellRange) -> Result<Loaded> {
         names.push(name);
     }
     let mut text = vec![0usize; names.len()];
+    let mut numbers = vec![0usize; names.len()];
+    let mut texts: Vec<Vec<Option<String>>> = vec![Vec::new(); names.len()];
     let mut out = Vec::new();
     for r in top + 1..=bottom {
         let mut row = Vec::with_capacity(names.len());
+        let mut row_texts = Vec::with_capacity(names.len());
         let mut empty = true;
         for (j, c) in (left..=right).enumerate() {
             match book.number_at(sheet, r, c) {
                 Some((n, _)) => {
                     empty = false;
+                    numbers[j] += 1;
                     row.push(n);
+                    row_texts.push(None);
                 }
                 None => {
-                    if !book.display_value(sheet, r, c).trim().is_empty() {
+                    let shown = book.display_value(sheet, r, c).trim().to_owned();
+                    if shown.is_empty() {
+                        row_texts.push(None);
+                    } else {
                         text[j] += 1;
                         empty = false;
+                        row_texts.push(Some(shown));
                     }
                     row.push(f64::NAN);
                 }
@@ -73,6 +123,9 @@ pub fn read(book: &Workbook, sheet: u32, range: CellRange) -> Result<Loaded> {
         }
         if !empty {
             out.push(row);
+            for (j, t) in row_texts.into_iter().enumerate() {
+                texts[j].push(t);
+            }
         }
     }
     let text_cells = names
@@ -86,7 +139,13 @@ pub fn read(book: &Workbook, sheet: u32, range: CellRange) -> Result<Loaded> {
         .get(sheet as usize)
         .cloned()
         .unwrap_or_default();
+    let texts = texts
+        .into_iter()
+        .enumerate()
+        .filter(|(j, _)| numbers[*j] == 0 && text[*j] > 0)
+        .collect();
     Ok(Loaded {
+        texts,
         data: Data::new(names, out).map_err(|e| anyhow!("{e}"))?,
         sheet: sheet_name,
         range: format!(

@@ -432,11 +432,12 @@ fn pls_check(args: &Value) -> Result<Value, String> {
         let opts = pls.options(&model)?;
         let data = crate::agent::path_arg(crate::agent::req_str(args, "data")?)?;
         let sheet = crate::agent::pls::sheet_arg(args);
-        let loaded = crate::agent::pls::read_data(
+        let mut loaded = crate::agent::pls::read_data(
             &data,
             sheet.as_deref(),
             crate::agent::opt_str(args, "range")?,
         )?;
+        loaded.code_groups(&opts);
         Ok(crate::agent::pls::check_json(&loaded, &model, &opts))
     };
     go().map_err(|e| format!("{e:#}"))

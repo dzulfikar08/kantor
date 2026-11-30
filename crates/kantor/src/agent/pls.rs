@@ -9,7 +9,8 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, bail};
 use kantor_pls::{
-    Algorithm, Bootstrap, Estimate, Measurement, Model, Options, Results, SignChanges, Weighting,
+    Algorithm, Bootstrap, Estimate, Ipma, Measurement, MediationKind, Mga, Model, Options, Predict,
+    Results, SignChanges, Weighting,
 };
 use serde_json::{Map, Value, json};
 use sheets_engine::Workbook;
@@ -106,6 +107,10 @@ pub struct Settings {
     pub missing_value: Option<f64>,
     pub sign_changes: Option<SignChanges>,
     pub bca: Option<bool>,
+    /// PLSpredict, IPMA and multigroup analysis (docs/pls-json.md).
+    pub predict: Option<Predict>,
+    pub ipma: Option<Ipma>,
+    pub mga: Option<Mga>,
 }
 
 impl Settings {
@@ -142,6 +147,35 @@ impl Settings {
             missing_value: num("missing_value")?,
             sign_changes: de(args, "sign_changes", "none, construct or individual")?,
             bca: super::opt_bool(args, "bca")?,
+            predict: match args.get("predict").filter(|v| !v.is_null()) {
+                None | Some(Value::Bool(false)) => None,
+                Some(Value::Bool(true)) => Some(Predict::default()),
+                Some(v) => Some(
+                    serde_json::from_value(v.clone())
+                        .context("`predict`: true or {folds, repetitions, seed, approach}")?,
+                ),
+            },
+            ipma: match args.get("ipma").filter(|v| !v.is_null()) {
+                None => None,
+                Some(Value::String(t)) => Some(Ipma {
+                    target: t.clone(),
+                    scale: None,
+                }),
+                Some(v) => Some(
+                    serde_json::from_value(v.clone())
+                        .context("`ipma`: the target construct, or {target, scale: [min, max]}")?,
+                ),
+            },
+            mga: match args.get("mga").filter(|v| !v.is_null()) {
+                None => None,
+                Some(Value::String(g)) => Some(Mga {
+                    group: g.clone(),
+                    ..Default::default()
+                }),
+                Some(v) => Some(serde_json::from_value(v.clone()).context(
+                    "`mga`: the group column, or {group, groups, permutations, bootstrap, seed, micom}",
+                )?),
+            },
         })
     }
 
@@ -158,6 +192,20 @@ impl Settings {
         }
         if self.missing_value.is_some() {
             o.missing_value = self.missing_value;
+        }
+        if self.predict.is_some() {
+            o.predict.clone_from(&self.predict);
+        }
+        if self.ipma.is_some() {
+            o.ipma.clone_from(&self.ipma);
+        }
+        if self.mga.is_some() {
+            o.mga.clone_from(&self.mga);
+        }
+        if let Some(m) = &o.mga
+            && (m.permutations > 20_000 || m.bootstrap > 20_000)
+        {
+            bail!("at most 20000 permutations and bootstrap subsamples per group");
         }
         match self.bootstrap {
             Some(0) => o.bootstrap = None,
@@ -292,14 +340,14 @@ pub fn summary(r: &Results) -> Value {
             let mut m = json!({"construct": o.construct, "indicator": o.indicator, "loading": r4(o.loading), "vif": r4(o.vif)});
             if formative {
                 m["weight"] = r4(o.weight);
-                if let Some(e) = boot.and_then(|b| find(&b.weights, &|e| e.indicator.as_deref() == Some(&o.indicator))) {
+                if let Some(e) = boot.and_then(|b| find(&b.weights, &|e| e.indicator.as_deref() == Some(&o.indicator) && e.construct.as_deref() == Some(&o.construct))) {
                     m["weight_p"] = r4(e.p);
                 }
                 if o.vif.is_some_and(|v| v > 5.0) {
                     flags.push(format!("VIF of formative indicator {} is {:.2} (above 5)", o.indicator, o.vif.unwrap_or_default()));
                 }
             } else {
-                if let Some(e) = boot.and_then(|b| find(&b.loadings, &|e| e.indicator.as_deref() == Some(&o.indicator))) {
+                if let Some(e) = boot.and_then(|b| find(&b.loadings, &|e| e.indicator.as_deref() == Some(&o.indicator) && e.construct.as_deref() == Some(&o.construct))) {
                     m["loading_p"] = r4(e.p);
                 }
                 if o.loading.is_some_and(|l| l < 0.708)
@@ -393,6 +441,7 @@ pub fn summary(r: &Results) -> Value {
             }
         }
     }
+    let more = round2_summary(r, &mut flags);
     let fit = &r.fit.saturated;
     if fit.srmr.is_some_and(|s| s > 0.08) {
         flags.push(format!(
@@ -420,6 +469,9 @@ pub fn summary(r: &Results) -> Value {
         "rule_of_thumb_flags": flags,
         "warnings": r.warnings,
     });
+    if let Some(o) = out.as_object_mut() {
+        o.extend(more);
+    }
     if let Some(b) = boot {
         out["bootstrap"] = json!({"samples": b.samples, "failed": b.failed, "seed": b.seed, "alpha": b.alpha,
             "note": "se, t, p (two-tailed) and percentile ci from the bootstrap; ci_bca bias-corrected and accelerated"});
@@ -427,6 +479,160 @@ pub fn summary(r: &Results) -> Value {
         out["bootstrap"] = json!(null);
         out["note"] = json!(
             "no bootstrap: run with bootstrap (e.g. 5000) for standard errors, t and p values"
+        );
+    }
+    out
+}
+
+fn kind_name(k: MediationKind) -> &'static str {
+    match k {
+        MediationKind::Full => "full mediation (indirect only)",
+        MediationKind::ComplementaryPartial => "partial mediation (complementary)",
+        MediationKind::CompetitivePartial => "partial mediation (competitive)",
+        MediationKind::DirectOnly => "no mediation (direct only)",
+        MediationKind::NoEffect => "no effect",
+    }
+}
+
+/// The round-2 parts of the summary: moderation, higher-order constructs,
+/// mediation types, PLSpredict, IPMA, multigroup analysis.
+fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
+    let mut out = Map::new();
+    let boot = r.bootstrap.as_ref();
+    let path_est = |f: &str, t: &str| {
+        boot.and_then(|b| {
+            b.paths
+                .iter()
+                .find(|e| e.from.as_deref() == Some(f) && e.to.as_deref() == Some(t))
+        })
+    };
+    if !r.interactions.is_empty() {
+        let v: Vec<Value> = r
+            .interactions
+            .iter()
+            .map(|it| {
+                let mut m = json!({
+                    "term": it.name, "predictor": it.predictor, "moderator": it.moderator, "to": it.to,
+                    "method": it.method, "beta": r4(it.coefficient), "f2": r4(it.f2),
+                    "simple_slopes": it.slopes.iter().map(|s| json!({"moderator_sd": s.moderator, "slope": r4(s.slope), "intercept": r4(s.intercept)})).collect::<Vec<_>>(),
+                });
+                if let Some(e) = path_est(&it.name, &it.to) {
+                    m.as_object_mut().unwrap().extend(est_json(e));
+                }
+                m
+            })
+            .collect();
+        out.insert("moderation".into(), json!(v));
+    }
+    if !r.higher_order.is_empty() {
+        let v: Vec<Value> = r
+            .higher_order
+            .iter()
+            .map(|h| {
+                json!({
+                    "name": h.name, "method": h.method, "type": h.measurement,
+                    "dimensions": h.dimensions.iter().map(|d| {
+                        let mut m = json!({"name": d.name, "loading": r4(d.loading), "weight": r4(d.weight), "vif": r4(d.vif)});
+                        if let Some(e) = &d.estimate {
+                            m["p"] = r4(e.p);
+                        }
+                        m
+                    }).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        out.insert("higher_order".into(), json!(v));
+        if r.stage1.is_some() {
+            out.insert("higher_order_note".into(), json!("two-stage: the dimensions' reliability and validity are in stage one (the .xlsx/.json results); the higher-order construct's are in this model"));
+        }
+    }
+    if !r.mediation.is_empty() {
+        let v: Vec<Value> = r
+            .mediation
+            .iter()
+            .map(|m| {
+                json!({
+                    "path": m.path,
+                    "indirect": r4(m.indirect.original), "indirect_p": r4(m.indirect.p),
+                    "indirect_ci": [r4(m.indirect.ci[0]), r4(m.indirect.ci[1])],
+                    "direct": r4(m.direct.as_ref().and_then(|d| d.original)),
+                    "direct_p": r4(m.direct.as_ref().and_then(|d| d.p)),
+                    "total": r4(m.total), "vaf": r4(m.vaf),
+                    "type": kind_name(m.kind),
+                })
+            })
+            .collect();
+        out.insert("mediation".into(), json!(v));
+    }
+    if let Some(p) = &r.predict {
+        for i in &p.indicators {
+            if i.q2_predict.is_some_and(|q| q <= 0.0) {
+                flags.push(format!(
+                    "Q²predict of {} is not above 0 (no predictive relevance)",
+                    i.indicator
+                ));
+            }
+        }
+        let better = p
+            .indicators
+            .iter()
+            .filter(|i| matches!((i.pls_rmse, i.lm_rmse), (Some(a), Some(b)) if a < b))
+            .count();
+        out.insert(
+            "plspredict".into(),
+            json!({
+                "folds": p.folds, "repetitions": p.repetitions, "approach": p.approach,
+                "indicators": p.indicators.iter().map(|i| json!({
+                    "indicator": i.indicator, "construct": i.construct, "q2_predict": r4(i.q2_predict),
+                    "pls_rmse": r4(i.pls_rmse), "lm_rmse": r4(i.lm_rmse), "pls_mae": r4(i.pls_mae), "lm_mae": r4(i.lm_mae),
+                })).collect::<Vec<_>>(),
+                "constructs": p.constructs.iter().map(|c| json!({"name": c.name, "q2_predict": r4(c.q2_predict), "rmse": r4(c.rmse), "mae": r4(c.mae)})).collect::<Vec<_>>(),
+                "pls_rmse_below_lm": format!("{better} of {}", p.indicators.len()),
+                "note": "Shmueli et al. (2019): PLS below LM for all indicators = high, majority = medium, minority = low, none = no predictive power",
+            }),
+        );
+    }
+    if let Some(ip) = &r.ipma {
+        out.insert(
+            "ipma".into(),
+            json!({
+                "target": ip.target, "target_performance": r4(ip.target_performance),
+                "constructs": ip.constructs.iter().map(|c| json!({"name": c.name, "importance": r4(c.importance), "performance": r4(c.performance)})).collect::<Vec<_>>(),
+                "indicators": ip.indicators.iter().map(|i| json!({"indicator": i.indicator, "construct": i.construct, "importance": r4(i.importance), "performance": r4(i.performance)})).collect::<Vec<_>>(),
+            }),
+        );
+    }
+    if let Some(m) = &r.mga {
+        for c in &m.comparisons {
+            if let Some(mi) = &c.micom {
+                for k in &mi.constructs {
+                    if !k.compositional {
+                        flags.push(format!(
+                            "MICOM step 2 fails for {} ({} vs {}): compare the groups' paths with care",
+                            k.name, c.a, c.b
+                        ));
+                    }
+                }
+            }
+        }
+        out.insert(
+            "mga".into(),
+            json!({
+                "group": m.group, "permutations": m.permutations, "bootstrap_per_group": m.bootstrap,
+                "groups": m.groups.iter().map(|g| json!({"label": g.label, "n": g.n,
+                    "paths": g.paths.iter().map(|p| json!({"from": p.from, "to": p.to, "beta": r4(p.coefficient)})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                "comparisons": m.comparisons.iter().map(|c| json!({
+                    "a": c.a, "b": c.b,
+                    "paths": c.paths.iter().map(|p| json!({"from": p.from, "to": p.to, "a": r4(p.a), "b": r4(p.b), "diff": r4(p.diff),
+                        "p_permutation": r4(p.p_permutation), "p_pls_mga": r4(p.p_henseler), "p_pls_mga_two_tailed": r4(p.p_henseler_two),
+                        "p_parametric": r4(p.p_parametric), "p_welch": r4(p.p_welch)})).collect::<Vec<_>>(),
+                    "micom": c.micom.as_ref().map(|mi| mi.constructs.iter().map(|k| json!({
+                        "construct": k.name, "c": r4(k.c), "c_5pct": r4(k.c_quantile), "compositional_invariance": k.compositional,
+                        "mean_diff": r4(k.mean_diff), "mean_ci": [r4(k.mean_ci[0]), r4(k.mean_ci[1])], "equal_means": k.equal_mean,
+                        "log_var_diff": r4(k.var_diff), "var_ci": [r4(k.var_ci[0]), r4(k.var_ci[1])], "equal_variances": k.equal_var,
+                    })).collect::<Vec<_>>()),
+                })).collect::<Vec<_>>(),
+            }),
         );
     }
     out
@@ -557,7 +763,7 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
         .filter(|c| c.measurement == Measurement::Reflective)
     {
         for (i, ind) in c.indicators.iter().enumerate() {
-            let o = r.outer(ind);
+            let o = outer_of(r, &c.name, ind);
             let first = i == 0;
             let cell = |x: Option<f64>| if first { json!(w.num(x)) } else { json!("") };
             rows.push(json!([
@@ -594,11 +800,12 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
         let mut rows = Vec::new();
         for c in formative {
             for (i, ind) in c.indicators.iter().enumerate() {
-                let o = r.outer(ind);
+                let o = outer_of(r, &c.name, ind);
                 let e = boot.and_then(|b| {
-                    b.weights
-                        .iter()
-                        .find(|e| e.indicator.as_deref() == Some(ind))
+                    b.weights.iter().find(|e| {
+                        e.indicator.as_deref() == Some(ind)
+                            && e.construct.as_deref() == Some(c.name.as_str())
+                    })
                 });
                 rows.push(json!([
                     if i == 0 {
@@ -623,6 +830,7 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
             "rows": rows,
         }));
     }
+    hoc_report(r, w, &mut blocks);
     // Discriminant validity.
     blocks.push(json!({"h1": w.pick("Discriminant validity", "Validitas diskriminan")}));
     let matrix = |t: &kantor_pls::Table| -> (Vec<String>, Vec<Value>) {
@@ -793,6 +1001,7 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
             "header": header, "rows": rows,
         }));
     }
+    structural_report(r, w, &mut blocks);
     let f = &r.fit;
     blocks.push(json!({
         "type": "table", "id": "fit",
@@ -810,6 +1019,7 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
         "*Note.* SRMR below 0.08 indicates good fit (Hu & Bentler, 1999).",
         "*Catatan.* SRMR di bawah 0,08 menunjukkan kecocokan yang baik (Hu & Bentler, 1999)."
     )));
+    analyses_report(r, w, &mut blocks);
     if !r.warnings.is_empty() {
         blocks.push(json!({"h2": w.pick("Warnings", "Peringatan")}));
         blocks.push(json!({"bullets": r.warnings}));
@@ -823,6 +1033,458 @@ pub fn report_doc(r: &Results, w: &Words, title: Option<&str>) -> Value {
             .chain(blocks)
             .collect::<Vec<_>>(),
     })
+}
+
+fn outer_of<'a>(r: &'a Results, construct: &str, ind: &str) -> Option<&'a kantor_pls::OuterResult> {
+    r.outer
+        .iter()
+        .find(|o| o.construct == construct && o.indicator == ind)
+}
+
+fn est_pair<'a>(list: &'a [Estimate], from: &str, to: &str) -> Option<&'a Estimate> {
+    list.iter()
+        .find(|e| e.from.as_deref() == Some(from) && e.to.as_deref() == Some(to))
+}
+
+/// Whether an estimate is significant at the bootstrap's level.
+fn sig(e: Option<&Estimate>, alpha: f64) -> bool {
+    e.and_then(|e| e.p).is_some_and(|p| p < alpha)
+}
+
+fn mediation_words(k: MediationKind, w: &Words) -> &'static str {
+    match k {
+        MediationKind::Full => w.pick("Full mediation", "Mediasi penuh"),
+        MediationKind::ComplementaryPartial => w.pick(
+            "Partial mediation (complementary)",
+            "Mediasi parsial (komplementer)",
+        ),
+        MediationKind::CompetitivePartial => w.pick(
+            "Partial mediation (competitive)",
+            "Mediasi parsial (kompetitif)",
+        ),
+        MediationKind::DirectOnly => w.pick(
+            "No mediation (direct effect only)",
+            "Tidak ada mediasi (hanya efek langsung)",
+        ),
+        MediationKind::NoEffect => w.pick("No effect", "Tidak ada efek"),
+    }
+}
+
+/// Higher-order constructs: their dimensions, and stage one's measurement
+/// of the dimensions in two-stage models.
+fn hoc_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
+    if r.higher_order.is_empty() {
+        return;
+    }
+    let alpha = r.bootstrap.as_ref().map(|b| b.alpha);
+    blocks.push(json!({"h2": w.pick("Higher-order constructs", "Konstruk orde tinggi")}));
+    let mut rows = Vec::new();
+    for h in &r.higher_order {
+        let formative = h.measurement == Measurement::Composite;
+        for (i, d) in h.dimensions.iter().enumerate() {
+            let e = d.estimate.as_ref();
+            let mut row = vec![
+                json!(if i == 0 {
+                    h.name.clone()
+                } else {
+                    String::new()
+                }),
+                json!(d.name),
+                json!(w.num(if formative { d.weight } else { d.loading })),
+            ];
+            if let Some(a) = alpha {
+                row.push(json!(w.num(e.and_then(|e| e.t))));
+                row.push(json!(w.p(e.and_then(|e| e.p))));
+                row.push(json!(if sig(e, a) {
+                    w.pick("Significant", "Signifikan")
+                } else {
+                    w.pick("Not significant", "Tidak signifikan")
+                }));
+            }
+            row.push(json!(w.num(d.vif)));
+            rows.push(Value::Array(row));
+        }
+    }
+    let mut header = vec![
+        json!(w.pick("Higher-order construct", "Konstruk orde tinggi")),
+        json!(w.pick("Dimension", "Dimensi")),
+        json!(w.pick("Loading / weight", "Loading / bobot")),
+    ];
+    if alpha.is_some() {
+        header.extend([json!("t"), json!("p"), json!(w.pick("Result", "Hasil"))]);
+    }
+    header.push(json!("VIF"));
+    blocks.push(json!({
+        "type": "table", "id": "higher_order",
+        "caption": w.pick("Dimensions of the higher-order constructs", "Dimensi konstruk orde tinggi"),
+        "header": header, "rows": rows,
+    }));
+    let methods: Vec<&str> = r
+        .higher_order
+        .iter()
+        .map(|h| match h.method {
+            kantor_pls::HigherOrder::RepeatedIndicators => w.pick(
+                "the repeated indicators approach",
+                "pendekatan indikator berulang",
+            ),
+            kantor_pls::HigherOrder::TwoStage => w.pick(
+                "the embedded two-stage approach",
+                "pendekatan dua tahap (embedded)",
+            ),
+            kantor_pls::HigherOrder::DisjointTwoStage => w.pick(
+                "the disjoint two-stage approach",
+                "pendekatan dua tahap (disjoint)",
+            ),
+        })
+        .collect();
+    blocks.push(json!(if w.id {
+        format!(
+            "*Catatan.* Konstruk orde tinggi diestimasi dengan {} (Sarstedt dkk., 2019). Dimensi reflektif dinilai dari loading-nya (minimal 0,708), dimensi formatif dari bobot, signifikansi dan VIF-nya.",
+            methods.join(", ")
+        )
+    } else {
+        format!(
+            "*Note.* The higher-order constructs were estimated with {} (Sarstedt et al., 2019). Reflective dimensions are judged by their loadings (at least 0.708), formative ones by their weights, significance and VIF.",
+            methods.join(", ")
+        )
+    }));
+    if let Some(s1) = &r.stage1 {
+        let dims: Vec<&str> = r
+            .higher_order
+            .iter()
+            .flat_map(|h| h.dimensions.iter().map(|d| d.name.as_str()))
+            .collect();
+        let mut rows = Vec::new();
+        for c in s1
+            .constructs
+            .iter()
+            .filter(|c| dims.contains(&c.name.as_str()))
+        {
+            for (i, ind) in c.indicators.iter().enumerate() {
+                let o = outer_of(s1, &c.name, ind);
+                let first = i == 0;
+                let cell = |x: Option<f64>| if first { json!(w.num(x)) } else { json!("") };
+                rows.push(json!([
+                    if first { c.name.clone() } else { String::new() },
+                    ind,
+                    w.num(o.and_then(|o| o.loading)),
+                    cell(c.alpha),
+                    cell(c.rho_a),
+                    cell(c.rho_c),
+                    cell(c.ave),
+                ]));
+            }
+        }
+        if !rows.is_empty() {
+            blocks.push(json!({
+                "type": "table", "id": "stage1",
+                "caption": w.pick("Stage one: measurement of the dimensions", "Tahap pertama: pengukuran dimensi"),
+                "header": [w.pick("Dimension", "Dimensi"), w.pick("Indicator", "Indikator"), "Loading", "α", "ρA", "ρC", "AVE"],
+                "columns": [3, 2, 1, 1, 1, 1, 1],
+                "rows": rows,
+            }));
+            blocks.push(json!(w.pick(
+                "*Note.* In the two-stage approach the dimensions' reliability and convergent validity come from stage one (the repeated indicators model); their scores then measure the higher-order construct.",
+                "*Catatan.* Pada pendekatan dua tahap, reliabilitas dan validitas konvergen dimensi diambil dari tahap pertama (model indikator berulang); skornya lalu menjadi indikator konstruk orde tinggi."
+            )));
+        }
+    }
+}
+
+/// Mediation types and moderation (with the simple slope chart).
+fn structural_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
+    let alpha = r.bootstrap.as_ref().map_or(0.05, |b| b.alpha);
+    if !r.mediation.is_empty() {
+        blocks.push(json!({"h2": w.pick("Mediation analysis", "Analisis mediasi")}));
+        let rows: Vec<Value> = r
+            .mediation
+            .iter()
+            .map(|m| {
+                json!([
+                    m.path.join(" → "),
+                    w.num(m.indirect.original),
+                    w.p(m.indirect.p),
+                    w.ci(m.indirect.ci),
+                    w.num(m.direct.as_ref().and_then(|d| d.original)),
+                    w.p(m.direct.as_ref().and_then(|d| d.p)),
+                    w.num(m.vaf),
+                    mediation_words(m.kind, w),
+                ])
+            })
+            .collect();
+        blocks.push(json!({
+            "type": "table", "id": "mediation",
+            "caption": w.pick("Mediation analysis", "Analisis mediasi"),
+            "header": [w.pick("Indirect path", "Jalur tidak langsung"), w.pick("Indirect", "Tidak langsung"), "p",
+                       w.pick("95% CI", "IK 95%"), w.pick("Direct", "Langsung"), "p", "VAF", w.pick("Type", "Jenis")],
+            "columns": [4, 1, 1, 2, 1, 1, 1, 3],
+            "rows": rows,
+        }));
+        blocks.push(json!(w.pick(
+            "*Note.* An effect is significant when its bootstrap percentile confidence interval excludes zero. Types follow Zhao et al. (2010) as in Hair et al. (2022): indirect only = full mediation; indirect and direct with the same sign = complementary partial mediation, opposite signs = competitive partial mediation; direct only = no mediation. VAF = indirect / total effect (above 0.80 full, 0.20–0.80 partial; Hair et al., 2014).",
+            "*Catatan.* Efek signifikan bila interval kepercayaan persentil bootstrap-nya tidak memuat nol. Jenis mediasi mengikuti Zhao dkk. (2010) seperti pada Hair dkk. (2022): hanya efek tidak langsung = mediasi penuh; efek tidak langsung dan langsung bertanda sama = mediasi parsial komplementer, bertanda berlawanan = mediasi parsial kompetitif; hanya efek langsung = tidak ada mediasi. VAF = efek tidak langsung / efek total (di atas 0,80 penuh, 0,20–0,80 parsial; Hair dkk., 2014)."
+        )));
+    }
+    if r.interactions.is_empty() {
+        return;
+    }
+    blocks.push(json!({"h2": w.pick("Moderation analysis", "Analisis moderasi")}));
+    let boot = r.bootstrap.as_ref();
+    let rows: Vec<Value> = r
+        .interactions
+        .iter()
+        .map(|it| {
+            let e = boot.and_then(|b| est_pair(&b.paths, &it.name, &it.to));
+            let mut row = vec![
+                json!(format!("{} × {} → {}", it.predictor, it.moderator, it.to)),
+                json!(w.num(it.coefficient)),
+            ];
+            if boot.is_some() {
+                row.push(json!(w.num(e.and_then(|e| e.t))));
+                row.push(json!(w.p(e.and_then(|e| e.p))));
+                row.push(json!(e.map_or_else(|| "–".to_owned(), |e| w.ci(e.ci))));
+            }
+            row.push(json!(w.num(it.f2)));
+            if boot.is_some() {
+                row.push(json!(if sig(e, alpha) {
+                    w.pick("Moderates", "Memoderasi")
+                } else {
+                    w.pick("Does not moderate", "Tidak memoderasi")
+                }));
+            }
+            Value::Array(row)
+        })
+        .collect();
+    let mut header = vec![json!(w.pick("Interaction", "Interaksi")), json!("β")];
+    if boot.is_some() {
+        header.extend([json!("t"), json!("p"), json!(w.pick("95% CI", "IK 95%"))]);
+    }
+    header.push(json!("f²"));
+    if boot.is_some() {
+        header.push(json!(w.pick("Decision", "Keputusan")));
+    }
+    blocks.push(json!({
+        "type": "table", "id": "moderation",
+        "caption": w.pick("Moderating effects", "Efek moderasi"),
+        "header": header, "rows": rows,
+    }));
+    for (k, it) in r.interactions.iter().enumerate() {
+        let level = |m: f64| -> String {
+            if m == 0.0 {
+                w.pick("mean", "rata-rata").to_owned()
+            } else if m < 0.0 {
+                "−1 SD".to_owned()
+            } else {
+                "+1 SD".to_owned()
+            }
+        };
+        let series: Vec<Value> = it
+            .slopes
+            .iter()
+            .map(|s| {
+                let y = |x: f64| {
+                    let v = s.intercept.unwrap_or(0.0) + s.slope.unwrap_or(0.0) * x;
+                    (v * 1000.0).round() / 1000.0
+                };
+                json!({"name": format!("{} {}", it.moderator, level(s.moderator)), "values": [y(-1.0), y(1.0)]})
+            })
+            .collect();
+        blocks.push(json!({
+            "type": "chart", "chart": "line", "id": format!("slopes_{}", k + 1),
+            "categories": [format!("{} −1 SD", it.predictor), format!("{} +1 SD", it.predictor)],
+            "series": series,
+            "legend": "bottom",
+            "axis": {"title": it.to.clone()},
+            "caption": if w.id {
+                format!("Simple slope: {} → {} pada tingkat {}", it.predictor, it.to, it.moderator)
+            } else {
+                format!("Simple slopes of {} → {} at levels of {}", it.predictor, it.to, it.moderator)
+            },
+            "alt": if w.id {
+                format!("Tiga garis {} terhadap {} untuk {} rendah, rata-rata dan tinggi", it.to, it.predictor, it.moderator)
+            } else {
+                format!("Three lines of {} against {} for low, average and high {}", it.to, it.predictor, it.moderator)
+            },
+        }));
+    }
+    blocks.push(json!(w.pick(
+        "*Note.* Interaction terms were formed with the two-stage approach (product of the construct scores) unless stated otherwise; the simple slopes show the predictor's effect at the moderator's mean and one standard deviation above and below (standardized scores). f² of 0.005, 0.01 and 0.025 are small, medium and large interaction effects (Kenny, 2018).",
+        "*Catatan.* Term interaksi dibentuk dengan pendekatan dua tahap (hasil kali skor konstruk) kecuali disebutkan lain; simple slope menunjukkan efek prediktor pada rata-rata moderator dan satu simpangan baku di atas dan di bawahnya (skor terstandar). f² sebesar 0,005, 0,01 dan 0,025 berarti efek interaksi kecil, sedang dan besar (Kenny, 2018)."
+    )));
+}
+
+/// PLSpredict, IPMA and multigroup analysis.
+fn analyses_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
+    if let Some(p) = &r.predict {
+        blocks.push(json!({"h1": "PLSpredict"}));
+        let rows: Vec<Value> = p
+            .indicators
+            .iter()
+            .map(|i| {
+                json!([
+                    i.indicator,
+                    w.num(i.q2_predict),
+                    w.num(i.pls_rmse),
+                    w.num(i.lm_rmse),
+                    w.num(i.pls_mae),
+                    w.num(i.lm_mae),
+                ])
+            })
+            .collect();
+        blocks.push(json!({
+            "type": "table", "id": "plspredict",
+            "caption": w.pick("Out-of-sample predictive power (PLSpredict)", "Daya prediksi di luar sampel (PLSpredict)"),
+            "header": [w.pick("Indicator", "Indikator"), "Q²predict", "RMSE (PLS)", "RMSE (LM)", "MAE (PLS)", "MAE (LM)"],
+            "rows": rows,
+        }));
+        let better = p
+            .indicators
+            .iter()
+            .filter(|i| matches!((i.pls_rmse, i.lm_rmse), (Some(a), Some(b)) if a < b))
+            .count();
+        let total = p.indicators.len();
+        blocks.push(json!(if w.id {
+            format!(
+                "*Catatan.* Validasi silang {}-fold, {} kali pengulangan. Q²predict di atas 0 menunjukkan relevansi prediktif. RMSE PLS lebih kecil daripada benchmark LM pada {} dari {} indikator; semua = daya prediksi tinggi, sebagian besar = sedang, sebagian kecil = rendah, tidak ada = tidak ada daya prediksi (Shmueli dkk., 2019).",
+                p.folds, p.repetitions, better, total
+            )
+        } else {
+            format!(
+                "*Note.* {}-fold cross-validation, {} repetitions. Q²predict above 0 shows predictive relevance. PLS has a lower RMSE than the LM benchmark for {} of {} indicators: all = high, the majority = medium, a minority = low, none = no predictive power (Shmueli et al., 2019).",
+                p.folds, p.repetitions, better, total
+            )
+        }));
+    }
+    if let Some(ip) = &r.ipma {
+        blocks.push(json!({"h1": w.pick("Importance-performance map analysis (IPMA)", "Analisis peta kepentingan-kinerja (IPMA)")}));
+        let rows: Vec<Value> = ip
+            .constructs
+            .iter()
+            .map(|c| json!([c.name, w.num(c.importance), w.num(c.performance)]))
+            .collect();
+        blocks.push(json!({
+            "type": "table", "id": "ipma",
+            "caption": if w.id { format!("Kepentingan dan kinerja terhadap {}", ip.target) } else { format!("Importance and performance for {}", ip.target) },
+            "header": [w.pick("Construct", "Konstruk"), w.pick("Importance", "Kepentingan"), w.pick("Performance", "Kinerja")],
+            "rows": rows,
+        }));
+        let xs: Vec<Value> = ip
+            .constructs
+            .iter()
+            .map(|c| json!(c.importance.map(|v| (v * 1000.0).round() / 1000.0)))
+            .collect();
+        let series: Vec<Value> = ip
+            .constructs
+            .iter()
+            .enumerate()
+            .map(|(k, c)| {
+                let values: Vec<Value> = (0..ip.constructs.len())
+                    .map(|j| {
+                        if j == k {
+                            json!(c.performance.map(|v| (v * 10.0).round() / 10.0))
+                        } else {
+                            Value::Null
+                        }
+                    })
+                    .collect();
+                json!({"name": c.name, "values": values})
+            })
+            .collect();
+        blocks.push(json!({
+            "type": "chart", "chart": "scatter", "id": "ipma_map",
+            "categories": xs, "series": series, "legend": "right",
+            "axis": {"title": w.pick("Performance", "Kinerja"), "min": 0, "max": 100},
+            "category_axis": {"title": w.pick("Importance", "Kepentingan")},
+            "caption": if w.id { format!("Peta kepentingan-kinerja untuk {}", ip.target) } else { format!("Importance-performance map for {}", ip.target) },
+            "alt": w.pick("Each construct placed by its importance (across) and performance (up)", "Setiap konstruk diletakkan menurut kepentingan (mendatar) dan kinerjanya (ke atas)"),
+        }));
+        blocks.push(json!(if w.id {
+            format!(
+                "*Catatan.* Kepentingan = efek total tak terstandar terhadap {}; kinerja = skor konstruk berskala 0–100 (Ringle & Sarstedt, 2016). Kinerja {}: {}. Prioritas perbaikan: konstruk dengan kepentingan tinggi dan kinerja rendah.",
+                ip.target, ip.target, w.num(ip.target_performance)
+            )
+        } else {
+            format!(
+                "*Note.* Importance = unstandardized total effect on {}; performance = construct score rescaled to 0–100 (Ringle & Sarstedt, 2016). Performance of {}: {}. Constructs high in importance and low in performance are the first to improve.",
+                ip.target, ip.target, w.num(ip.target_performance)
+            )
+        }));
+    }
+    if let Some(m) = &r.mga {
+        blocks.push(json!({"h1": w.pick("Multigroup analysis", "Analisis multigrup (MGA)")}));
+        for (ci, c) in m.comparisons.iter().enumerate() {
+            let na = m.groups.iter().find(|g| g.label == c.a).map_or(0, |g| g.n);
+            let nb = m.groups.iter().find(|g| g.label == c.b).map_or(0, |g| g.n);
+            if let Some(mi) = &c.micom {
+                let rows: Vec<Value> = mi
+                    .constructs
+                    .iter()
+                    .map(|k| {
+                        let yes = |b: bool| {
+                            if b {
+                                w.pick("Yes", "Ya")
+                            } else {
+                                w.pick("No", "Tidak")
+                            }
+                        };
+                        json!([
+                            k.name,
+                            w.num(k.c),
+                            w.num(k.c_quantile),
+                            yes(k.compositional),
+                            w.num(k.mean_diff),
+                            w.ci(k.mean_ci),
+                            yes(k.equal_mean),
+                            w.num(k.var_diff),
+                            w.ci(k.var_ci),
+                            yes(k.equal_var),
+                        ])
+                    })
+                    .collect();
+                blocks.push(json!({
+                    "type": "table", "id": format!("micom_{}", ci + 1),
+                    "caption": if w.id { format!("MICOM: {} (n = {}) dan {} (n = {})", c.a, na, c.b, nb) } else { format!("MICOM: {} (n = {}) and {} (n = {})", c.a, na, c.b, nb) },
+                    "header": [w.pick("Construct", "Konstruk"), "c", w.pick("5% quantile", "Kuantil 5%"), w.pick("Compositional invariance", "Invariansi komposisi"),
+                               w.pick("Mean diff.", "Selisih rata-rata"), w.pick("95% CI", "IK 95%"), w.pick("Equal", "Sama"),
+                               w.pick("Variance diff. (log)", "Selisih varians (log)"), w.pick("95% CI", "IK 95%"), w.pick("Equal", "Sama")],
+                    "rows": rows,
+                }));
+            }
+            let rows: Vec<Value> = c
+                .paths
+                .iter()
+                .map(|p| {
+                    json!([
+                        format!("{} → {}", p.from, p.to),
+                        w.num(p.a),
+                        w.num(p.b),
+                        w.num(p.diff),
+                        w.p(p.p_permutation),
+                        w.p(p.p_henseler_two),
+                        w.p(p.p_welch),
+                    ])
+                })
+                .collect();
+            blocks.push(json!({
+                "type": "table", "id": format!("mga_{}", ci + 1),
+                "caption": if w.id { format!("Perbandingan koefisien jalur: {} dan {}", c.a, c.b) } else { format!("Path coefficients compared: {} and {}", c.a, c.b) },
+                "header": [w.pick("Path", "Jalur"), format!("β ({})", c.a), format!("β ({})", c.b), w.pick("Difference", "Selisih"),
+                           w.pick("p (permutation)", "p (permutasi)"), "p (PLS-MGA)", "p (Welch)"],
+                "rows": rows,
+            }));
+        }
+        blocks.push(json!(if w.id {
+            format!(
+                "*Catatan.* Selisih = β kelompok pertama − β kelompok kedua; p dua sisi dari uji permutasi ({} permutasi), PLS-MGA Henseler dan uji Welch–Satterthwaite ({} subsampel bootstrap per kelompok). MICOM (Henseler dkk., 2016): langkah 1 (invariansi konfigural) terpenuhi karena model, indikator dan perlakuan data sama; langkah 2 terpenuhi bila c tidak di bawah kuantil 5%; langkah 3 bila selisih rata-rata dan varians berada di dalam interval permutasinya. Invariansi parsial (langkah 1 dan 2) cukup untuk membandingkan koefisien jalur antarkelompok.",
+                m.permutations, m.bootstrap
+            )
+        } else {
+            format!(
+                "*Note.* Difference = β of the first group − β of the second; two-tailed p values from the permutation test ({} permutations), Henseler's PLS-MGA and the Welch–Satterthwaite test ({} bootstrap subsamples per group). MICOM (Henseler et al., 2016): step 1 (configural invariance) holds as the model, indicators and data treatment are the same; step 2 holds when c is not below its 5% quantile; step 3 when the mean and variance differences lie within their permutation intervals. Partial invariance (steps 1 and 2) is enough to compare path coefficients across groups.",
+                m.permutations, m.bootstrap
+            )
+        }));
+    }
 }
 
 fn n(x: Option<f64>) -> Value {
@@ -1057,6 +1719,308 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
             rows,
         ));
     }
+    let s = |v: &str| json!(v);
+    if !r.interactions.is_empty() {
+        sheets.push(sheet(
+            w.pick("Moderation", "Moderasi"),
+            [
+                "Interaction",
+                "Predictor",
+                "Moderator",
+                "To",
+                "Coefficient",
+                "f²",
+                "Slope at -1 SD",
+                "Slope at mean",
+                "Slope at +1 SD",
+            ]
+            .map(s)
+            .to_vec(),
+            r.interactions
+                .iter()
+                .map(|it| {
+                    let mut v = vec![
+                        json!(it.name),
+                        json!(it.predictor),
+                        json!(it.moderator),
+                        json!(it.to),
+                        n(it.coefficient),
+                        n(it.f2),
+                    ];
+                    v.extend(it.slopes.iter().map(|x| n(x.slope)));
+                    v
+                })
+                .collect(),
+        ));
+    }
+    if !r.higher_order.is_empty() {
+        let mut rows = Vec::new();
+        for h in &r.higher_order {
+            for d in &h.dimensions {
+                let e = d.estimate.as_ref();
+                rows.push(vec![
+                    json!(h.name),
+                    json!(d.name),
+                    n(d.loading),
+                    n(d.weight),
+                    n(d.vif),
+                    n(e.and_then(|e| e.t)),
+                    n(e.and_then(|e| e.p)),
+                ]);
+            }
+        }
+        sheets.push(sheet(
+            w.pick("Higher-order", "Orde tinggi"),
+            [
+                "Higher-order construct",
+                "Dimension",
+                "Loading",
+                "Weight",
+                "VIF",
+                "t",
+                "p",
+            ]
+            .map(s)
+            .to_vec(),
+            rows,
+        ));
+        if let Some(s1) = &r.stage1 {
+            sheets.push(sheet(
+                w.pick("Stage 1 constructs", "Konstruk tahap 1"),
+                [
+                    "Construct",
+                    "Cronbach's alpha",
+                    "rho_A",
+                    "rho_C",
+                    "AVE",
+                    "R²",
+                ]
+                .map(s)
+                .to_vec(),
+                s1.constructs
+                    .iter()
+                    .map(|c| {
+                        vec![
+                            json!(c.name),
+                            n(c.alpha),
+                            n(c.rho_a),
+                            n(c.rho_c),
+                            n(c.ave),
+                            n(c.r2),
+                        ]
+                    })
+                    .collect(),
+            ));
+            sheets.push(sheet(
+                w.pick("Stage 1 outer", "Model luar tahap 1"),
+                ["Indicator", "Construct", "Loading", "Weight", "VIF"]
+                    .map(s)
+                    .to_vec(),
+                s1.outer
+                    .iter()
+                    .map(|o| {
+                        vec![
+                            json!(o.indicator),
+                            json!(o.construct),
+                            n(o.loading),
+                            n(o.weight),
+                            n(o.vif),
+                        ]
+                    })
+                    .collect(),
+            ));
+        }
+    }
+    if !r.mediation.is_empty() {
+        sheets.push(sheet(
+            w.pick("Mediation", "Mediasi"),
+            [
+                "Path",
+                "Indirect",
+                "Indirect p",
+                "CI lower",
+                "CI upper",
+                "Direct",
+                "Direct p",
+                "Total",
+                "VAF",
+                "Type",
+            ]
+            .map(s)
+            .to_vec(),
+            r.mediation
+                .iter()
+                .map(|m| {
+                    vec![
+                        json!(m.path.join(" -> ")),
+                        n(m.indirect.original),
+                        n(m.indirect.p),
+                        n(m.indirect.ci[0]),
+                        n(m.indirect.ci[1]),
+                        n(m.direct.as_ref().and_then(|d| d.original)),
+                        n(m.direct.as_ref().and_then(|d| d.p)),
+                        n(m.total),
+                        n(m.vaf),
+                        json!(mediation_words(m.kind, w)),
+                    ]
+                })
+                .collect(),
+        ));
+    }
+    if let Some(p) = &r.predict {
+        let mut rows: Vec<Vec<Value>> = p
+            .indicators
+            .iter()
+            .map(|i| {
+                vec![
+                    json!(i.indicator),
+                    json!(i.construct),
+                    n(i.q2_predict),
+                    n(i.pls_rmse),
+                    n(i.pls_mae),
+                    n(i.lm_rmse),
+                    n(i.lm_mae),
+                ]
+            })
+            .collect();
+        rows.extend(p.constructs.iter().map(|c| {
+            vec![
+                json!(format!("{} (scores)", c.name)),
+                json!(c.name),
+                n(c.q2_predict),
+                n(c.rmse),
+                n(c.mae),
+                Value::Null,
+                Value::Null,
+            ]
+        }));
+        sheets.push(sheet(
+            "PLSpredict",
+            [
+                "Indicator",
+                "Construct",
+                "Q²predict",
+                "PLS RMSE",
+                "PLS MAE",
+                "LM RMSE",
+                "LM MAE",
+            ]
+            .map(s)
+            .to_vec(),
+            rows,
+        ));
+    }
+    if let Some(ip) = &r.ipma {
+        let mut rows: Vec<Vec<Value>> = ip
+            .constructs
+            .iter()
+            .map(|c| {
+                vec![
+                    json!("construct"),
+                    json!(c.name),
+                    json!(c.name),
+                    n(c.importance),
+                    n(c.performance),
+                ]
+            })
+            .collect();
+        rows.extend(ip.indicators.iter().map(|i| {
+            vec![
+                json!("indicator"),
+                json!(i.indicator),
+                json!(i.construct),
+                n(i.importance),
+                n(i.performance),
+            ]
+        }));
+        sheets.push(sheet(
+            "IPMA",
+            ["Level", "Name", "Construct", "Importance", "Performance"]
+                .map(s)
+                .to_vec(),
+            rows,
+        ));
+    }
+    if let Some(m) = &r.mga {
+        let mut rows = Vec::new();
+        for c in &m.comparisons {
+            for p in &c.paths {
+                rows.push(vec![
+                    json!(format!("{} vs {}", c.a, c.b)),
+                    json!(format!("{} -> {}", p.from, p.to)),
+                    n(p.a),
+                    n(p.b),
+                    n(p.diff),
+                    n(p.p_permutation),
+                    n(p.p_henseler),
+                    n(p.p_henseler_two),
+                    n(p.p_parametric),
+                    n(p.p_welch),
+                ]);
+            }
+        }
+        sheets.push(sheet(
+            "MGA",
+            [
+                "Groups",
+                "Path",
+                "Group a",
+                "Group b",
+                "Difference",
+                "p permutation",
+                "p PLS-MGA (a > b)",
+                "p PLS-MGA (two-tailed)",
+                "p parametric",
+                "p Welch",
+            ]
+            .map(s)
+            .to_vec(),
+            rows,
+        ));
+        let mut rows = Vec::new();
+        for c in &m.comparisons {
+            for k in c.micom.iter().flat_map(|mi| &mi.constructs) {
+                rows.push(vec![
+                    json!(format!("{} vs {}", c.a, c.b)),
+                    json!(k.name),
+                    n(k.c),
+                    n(k.c_quantile),
+                    json!(k.compositional),
+                    n(k.mean_diff),
+                    n(k.mean_ci[0]),
+                    n(k.mean_ci[1]),
+                    json!(k.equal_mean),
+                    n(k.var_diff),
+                    n(k.var_ci[0]),
+                    n(k.var_ci[1]),
+                    json!(k.equal_var),
+                ]);
+            }
+        }
+        if !rows.is_empty() {
+            sheets.push(sheet(
+                "MICOM",
+                [
+                    "Groups",
+                    "Construct",
+                    "c",
+                    "5% quantile",
+                    "Compositional invariance",
+                    "Mean difference",
+                    "CI lower",
+                    "CI upper",
+                    "Equal means",
+                    "Log variance difference",
+                    "CI lower",
+                    "CI upper",
+                    "Equal variances",
+                ]
+                .map(s)
+                .to_vec(),
+                rows,
+            ));
+        }
+    }
     let mut header = vec![json!("Row")];
     header.extend(r.scores.cols.iter().map(|c| json!(c)));
     sheets.push(sheet(
@@ -1084,7 +2048,8 @@ pub fn run_tool(args: &Value, base: Option<&Path>) -> Result<Value> {
     let settings = Settings::from_args(args)?;
     let opts = settings.options(&model)?;
     let sheet = sheet_arg(args);
-    let loaded = read_data(&data_path, sheet.as_deref(), super::opt_str(args, "range")?)?;
+    let mut loaded = read_data(&data_path, sheet.as_deref(), super::opt_str(args, "range")?)?;
+    loaded.code_groups(&opts);
     let checked = check_json(&loaded, &model, &opts);
     if checked["errors"].as_u64().unwrap_or(0) > 0 {
         bail!(

@@ -789,7 +789,7 @@ const SPECS: &[Spec] = &[
         "PLS-SEM as SmartPLS on a data file (docs/pls-json.md): reliability, validity, paths, R², f², effects, fit; with `bootstrap` (5000 for final results) SE, t, p, CIs; `rule_of_thumb_flags`. Optionally writes a .docx `report`, a `workbook` and `results_json`. `check: true` only checks the model against the data.",
         || {
             json!({
-                "model": {"type": ["object", "string"], "description": "{constructs: [{name, indicators: [columns], type: reflective|composite}], paths: [[from, to]]}, or a JSON file's absolute path."},
+                "model": {"type": ["object", "string"], "description": "{constructs: [{name, indicators: [columns], type: reflective|composite}], paths: [[from, to]]}, or a JSON file's absolute path. Moderation: a construct {name, interaction: {of: [X, M]}} with a path to Y; higher-order: {name, dimensions: [A, B], higher_order: repeated_indicators|two_stage|disjoint_two_stage}."},
                 "data": {"type": "string", "description": "Absolute path (.xlsx, .csv…), names in row 1."},
                 "sheet": {"type": ["string", "integer"]},
                 "range": {"type": "string", "description": "e.g. A1:K300 (default: used area)."},
@@ -801,6 +801,9 @@ const SPECS: &[Spec] = &[
                 "alpha": {"type": "number"},
                 "missing": {"type": "string", "enum": ["listwise", "mean"]},
                 "missing_value": {"type": "number", "description": "e.g. -99"},
+                "predict": {"type": ["boolean", "object"], "description": "PLSpredict: true or {folds, repetitions, approach: earliest|direct}"},
+                "ipma": {"type": ["string", "object"], "description": "IPMA target construct, or {target, scale: [1, 5]}"},
+                "mga": {"type": ["string", "object"], "description": "Multigroup analysis + MICOM by this group column, or {group, groups, permutations, bootstrap}"},
                 "report": {"type": "string"},
                 "workbook": {"type": "string"},
                 "results_json": {"type": "string"},

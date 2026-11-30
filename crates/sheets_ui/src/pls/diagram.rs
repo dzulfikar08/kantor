@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use kantor_pls::{Bootstrap, Construct, Layout, Measurement, Model, Options, Path};
+use kantor_pls::{
+    Bootstrap, Construct, HigherOrder, InteractionMethod, Layout, Measurement, Model, Options, Path,
+};
 
 /// Where a construct's indicators are drawn (saved in the model's
 /// `layout.sides` when the user chose it).
@@ -721,6 +723,21 @@ impl Diagram {
                 p.to = new.to_owned();
             }
         }
+        // Interaction terms and higher-order constructs name it too.
+        for c in &mut self.model.constructs {
+            if let Some(it) = &mut c.interaction {
+                for part in &mut it.of {
+                    if part == old {
+                        *part = new.to_owned();
+                    }
+                }
+            }
+            for d in &mut c.dimensions {
+                if d == old {
+                    *d = new.to_owned();
+                }
+            }
+        }
         let l = self.layout_mut();
         if let Some(at) = l.positions.remove(old) {
             l.positions.insert(new.to_owned(), at);
@@ -756,15 +773,207 @@ impl Diagram {
             .construct(name)
             .map(|c| c.indicators.clone())
             .unwrap_or_default();
-        self.model.constructs.retain(|c| c.name != name);
-        self.model.paths.retain(|p| p.from != name && p.to != name);
+        // Interaction terms made from it go with it.
+        let mut gone: Vec<String> = vec![name.to_owned()];
+        gone.extend(
+            self.model
+                .constructs
+                .iter()
+                .filter(|c| {
+                    c.interaction
+                        .as_ref()
+                        .is_some_and(|it| it.of.iter().any(|p| p == name))
+                })
+                .map(|c| c.name.clone()),
+        );
+        self.model.constructs.retain(|c| !gone.contains(&c.name));
+        self.model
+            .paths
+            .retain(|p| !gone.contains(&p.from) && !gone.contains(&p.to));
+        for c in &mut self.model.constructs {
+            c.dimensions.retain(|d| d != name);
+        }
         let l = self.layout_mut();
-        l.positions.remove(name);
-        l.sides.remove(name);
+        for g in &gone {
+            l.positions.remove(g);
+            l.sides.remove(g);
+        }
         for i in &indicators {
             l.indicators.remove(i);
         }
         true
+    }
+
+    /// A free construct name from `stem` ("HOC", "HOC 2", …).
+    fn fresh_name(&self, stem: &str) -> String {
+        let taken = |n: &str| {
+            self.model
+                .constructs
+                .iter()
+                .any(|c| c.name.eq_ignore_ascii_case(n))
+        };
+        if !taken(stem) {
+            return stem.to_owned();
+        }
+        (2..)
+            .map(|k| format!("{stem} {k}"))
+            .find(|n| !taken(n))
+            .unwrap_or_else(|| stem.to_owned())
+    }
+
+    /// Moderate the path `predictor` → `target` by `moderator`: a new
+    /// interaction term (two-stage, as SmartPLS 4) with a path to `target`,
+    /// and the moderator's own path to `target` when missing. Returns the
+    /// term's name.
+    pub fn add_interaction(
+        &mut self,
+        predictor: &str,
+        target: &str,
+        moderator: &str,
+    ) -> Result<String, EditError> {
+        for n in [predictor, target, moderator] {
+            if self.construct(n).is_none() {
+                return Err(EditError::NoConstruct(n.to_owned()));
+            }
+        }
+        if moderator == predictor || moderator == target {
+            return Err(EditError::SelfPath);
+        }
+        if !self.has_path(moderator, target) && self.reaches(target, moderator) {
+            return Err(EditError::Cycle);
+        }
+        self.checkpoint();
+        let name = self.fresh_name(&format!("{predictor} × {moderator}"));
+        let (a, b) = (self.position(predictor), self.position(target));
+        let at = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0 + 2.5 * RY + 40.0);
+        self.model.constructs.push(Construct::interaction(
+            &name,
+            predictor,
+            moderator,
+            InteractionMethod::TwoStage,
+        ));
+        self.model.paths.push(Path::new(&name, target));
+        if !self.has_path(moderator, target) {
+            self.model.paths.push(Path::new(moderator, target));
+        }
+        self.layout_mut()
+            .positions
+            .insert(name.clone(), [at.0, at.1]);
+        Ok(name)
+    }
+
+    /// Two-stage or product-indicator interaction term.
+    pub fn set_interaction_method(&mut self, name: &str, how: InteractionMethod) -> bool {
+        match self.construct(name).and_then(|c| c.interaction.as_ref()) {
+            Some(it) if it.method != how => {}
+            _ => return false,
+        }
+        self.checkpoint();
+        if let Some(it) = self
+            .construct_mut(name)
+            .and_then(|c| c.interaction.as_mut())
+        {
+            it.method = how;
+        }
+        true
+    }
+
+    /// A new higher-order construct (no dimensions yet; two-stage) at `at`
+    /// or a free spot. Returns its name.
+    pub fn create_higher_order(&mut self, at: Option<(f64, f64)>) -> String {
+        self.checkpoint();
+        let name = self.fresh_name("HOC");
+        let at = at.unwrap_or_else(|| self.free_spot());
+        self.model
+            .constructs
+            .push(Construct::higher_order(&name, &[], HigherOrder::TwoStage));
+        self.layout_mut()
+            .positions
+            .insert(name.clone(), [at.0, at.1]);
+        name
+    }
+
+    /// Whether `name` is a higher-order construct.
+    pub fn is_higher_order(&self, name: &str) -> bool {
+        self.construct(name).is_some_and(Construct::is_higher_order)
+    }
+
+    /// Constructs that can be dimensions of `hoc`: measured by indicators,
+    /// not interaction terms, not another higher-order construct's.
+    pub fn dimension_candidates(&self, hoc: &str) -> Vec<String> {
+        self.model
+            .constructs
+            .iter()
+            .filter(|c| {
+                c.name != hoc
+                    && !c.indicators.is_empty()
+                    && c.interaction.is_none()
+                    && !c.is_higher_order()
+                    && !self
+                        .model
+                        .constructs
+                        .iter()
+                        .any(|o| o.name != hoc && o.dimensions.iter().any(|d| *d == c.name))
+            })
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
+    /// Add `dim` to the dimensions of `hoc`, or take it out.
+    pub fn toggle_dimension(&mut self, hoc: &str, dim: &str) -> bool {
+        if !self.is_higher_order(hoc) || self.construct(dim).is_none() {
+            return false;
+        }
+        self.checkpoint();
+        if let Some(c) = self.construct_mut(hoc) {
+            if let Some(i) = c.dimensions.iter().position(|d| d == dim) {
+                c.dimensions.remove(i);
+            } else {
+                c.dimensions.push(dim.to_owned());
+            }
+            if c.higher_order.is_none() {
+                c.higher_order = Some(HigherOrder::TwoStage);
+            }
+        }
+        // A path between them is implied by the higher-order construct.
+        self.model
+            .paths
+            .retain(|p| !((p.from == hoc && p.to == dim) || (p.from == dim && p.to == hoc)));
+        true
+    }
+
+    /// How the higher-order construct is estimated.
+    pub fn set_higher_order(&mut self, name: &str, how: HigherOrder) -> bool {
+        match self.construct(name) {
+            Some(c) if c.is_higher_order() && c.higher_order != Some(how) => {}
+            _ => return false,
+        }
+        self.checkpoint();
+        if let Some(c) = self.construct_mut(name) {
+            c.higher_order = Some(how);
+        }
+        true
+    }
+
+    /// The links between higher-order constructs and their dimensions:
+    /// `(from, to)`, pointing as the model implies (a reflective
+    /// higher-order construct to its dimensions, the dimensions to a
+    /// formative one).
+    pub fn dimension_links(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for c in &self.model.constructs {
+            for d in &c.dimensions {
+                if self.construct(d).is_none() {
+                    continue;
+                }
+                if c.measurement == Measurement::Composite {
+                    out.push((d.clone(), c.name.clone()));
+                } else {
+                    out.push((c.name.clone(), d.clone()));
+                }
+            }
+        }
+        out
     }
 
     pub fn add_path(&mut self, from: &str, to: &str) -> Result<(), EditError> {
@@ -939,12 +1148,24 @@ impl Diagram {
         let k = self.model.constructs.len();
         for _ in 0..k {
             let mut changed = false;
-            for p in &self.model.paths {
-                let (Some(&f), Some(&t)) = (depth.get(&p.from), depth.get(&p.to)) else {
+            let dims = self.model.constructs.iter().flat_map(|c| {
+                c.dimensions
+                    .iter()
+                    .map(move |d| (d.clone(), c.name.clone()))
+            });
+            let edges: Vec<(String, String)> = self
+                .model
+                .paths
+                .iter()
+                .map(|p| (p.from.clone(), p.to.clone()))
+                .chain(dims)
+                .collect();
+            for (from, to) in &edges {
+                let (Some(&f), Some(&t)) = (depth.get(from), depth.get(to)) else {
                     continue;
                 };
                 if t <= f && f < k {
-                    depth.insert(p.to.clone(), f + 1);
+                    depth.insert(to.clone(), f + 1);
                     changed = true;
                 }
             }
@@ -1267,6 +1488,37 @@ mod tests {
         let (w, h) = d.extent();
         assert!(b.x + b.w <= w && b.y + b.h <= h);
         assert_eq!(Diagram::new("x", "s", "A1").bounds(), None);
+    }
+
+    #[std::prelude::v1::test]
+    fn interactions_and_higher_order_constructs() {
+        let mut d = three();
+        let names: Vec<String> = d.model.constructs.iter().map(|c| c.name.clone()).collect();
+        let (x, m, y) = (&names[0], &names[1], &names[2]);
+        let it = d.add_interaction(x, y, m).unwrap();
+        assert!(d.has_path(&it, y) && d.has_path(m, y));
+        assert!(d.set_interaction_method(&it, InteractionMethod::ProductIndicator));
+        d.rename(m, "Mod").unwrap();
+        let c = d.construct(&it).unwrap();
+        assert_eq!(c.interaction.as_ref().unwrap().of[1], "Mod");
+        // Deleting a part deletes the term.
+        d.delete_construct("Mod");
+        assert!(d.construct(&it).is_none());
+        assert!(!d.model.paths.iter().any(|p| p.from == it));
+        let h = d.create_higher_order(None);
+        assert!(d.is_higher_order(&h));
+        assert_eq!(d.dimension_candidates(&h).len(), 2);
+        assert!(d.toggle_dimension(&h, x));
+        assert!(d.toggle_dimension(&h, y));
+        assert_eq!(d.dimension_links().len(), 2);
+        assert!(d.set_higher_order(&h, HigherOrder::RepeatedIndicators));
+        assert!(d.undo());
+        assert_eq!(
+            d.construct(&h).unwrap().higher_order,
+            Some(HigherOrder::TwoStage)
+        );
+        assert!(d.toggle_dimension(&h, y));
+        assert_eq!(d.construct(&h).unwrap().dimensions, vec![x.clone()]);
     }
 
     #[std::prelude::v1::test]
