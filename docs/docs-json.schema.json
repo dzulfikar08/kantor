@@ -1329,7 +1329,7 @@
                   "description": "#RRGGBB (also #RGB, or #RRGGBBAA with opacity), a theme colour (accent1-accent6, tx1, tx2, bg1, bg2, dk1, lt1, dk2, lt2, hlink, folHlink), or {color, opacity}."
                 },
                 "width": {
-                  "description": "A length: a number in `units` (default emu: 914400 per inch, 12700 per point, 360000 per cm) or a string with a unit: \"1.5in\", \"2.5cm\", \"40mm\", \"18pt\", \"120px\", \"914400emu\".",
+                  "description": "A number in `units` (emu: 914400 per inch) or \"1.5in\", \"2.5cm\", \"18pt\", \"120px\".",
                   "type": [
                     "number",
                     "string"
