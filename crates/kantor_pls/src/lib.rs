@@ -14,6 +14,11 @@
 //!   d_ULS, d_G, chi², NFI) and, when asked, bootstrap standard errors,
 //!   t and p values and percentile/BCa confidence intervals.
 //! - [`check`][]: the model against the data before estimating.
+//! - Round 2 (docs/decisions/0014-pls-round-2.md): interaction terms
+//!   (moderation, two-stage or product indicators) with simple slopes,
+//!   mediation types, higher-order constructs (repeated indicators,
+//!   embedded and disjoint two-stage), PLSpredict, IPMA, and multigroup
+//!   analysis with MICOM, asked for in [`Options`].
 //!
 //! docs/pls-json.md describes the model and results JSON;
 //! docs/decisions/0006-pls-sem.md the choices behind them.
@@ -24,8 +29,13 @@ mod core;
 mod data;
 mod dist;
 mod fit;
+mod ipma;
 mod linalg;
+mod mediation;
+mod mga;
 mod model;
+mod plan;
+mod predict;
 mod results;
 mod spec;
 
@@ -36,14 +46,22 @@ pub use bootstrap::{BootstrapResults, Estimate};
 pub use check::{Finding, Level, check};
 pub use data::{Data, Missing};
 pub use fit::{Fit, FitMeasures};
-pub use model::{
-    Algorithm, Bootstrap, Construct, HigherOrder, IndicatorSide, Layout, Measurement, Model,
-    Options, Path, SignChanges, WeightMode, Weighting,
+pub use ipma::{IpmaConstruct, IpmaIndicator, IpmaResults};
+pub use mga::{
+    GroupPath, GroupR2, MgaComparison, MgaGroup, MgaPath, MgaResults, Micom, MicomConstruct,
 };
+pub use model::{
+    Algorithm, Bootstrap, Construct, HigherOrder, IndicatorSide, Interaction, InteractionMethod,
+    Ipma, Layout, Measurement, Mga, Model, Options, Path, Predict, PredictApproach, SignChanges,
+    WeightMode, Weighting,
+};
+pub use predict::{PredictConstruct, PredictIndicator, PredictResults};
 pub use results::{
-    ConstructResult, Effect, Effects, OuterResult, PathResult, Results, SpecificEffect, Table,
+    ConstructResult, Effect, Effects, HigherOrderResult, HocDimension, InteractionResult,
+    Mediation, MediationKind, OuterResult, PathResult, Results, SimpleSlope, SpecificEffect, Table,
 };
 
+use bootstrap::Source;
 use linalg::Mat;
 use spec::Spec;
 
@@ -113,6 +131,7 @@ fn table(rows: &[String], cols: &[String], f: impl Fn(usize, usize) -> f64) -> T
 struct Prepared {
     x: Vec<f64>,
     kept: Vec<usize>,
+    mean: Vec<f64>,
     sd: Vec<f64>,
     replaced: usize,
 }
@@ -147,6 +166,7 @@ fn prepare(data: &Data, spec: &Spec, opts: &Options) -> Result<Prepared, Error> 
     Ok(Prepared {
         x,
         kept,
+        mean,
         sd,
         replaced,
     })
@@ -170,11 +190,176 @@ pub fn estimate_with(
         Some(code) => Cow::Owned(data.clone().with_missing_code(code)),
         None => Cow::Borrowed(data),
     };
-    let spec = Spec::new(model, &data)?;
-    let prep = prepare(&data, &spec, opts)?;
-    let (p, k) = (spec.p(), spec.k());
+    let plan = plan::Plan::new(model).map_err(Error::from)?;
+    let mut r = match &plan {
+        None => plain(&data, model, opts, progress)?,
+        Some(plan) => planned(&data, plan, opts, progress)?,
+    };
+    r.mediation = mediation::mediation(&r);
+    Ok(r)
+}
+
+/// An ordinary model.
+fn plain(
+    data: &Data,
+    model: &Model,
+    opts: &Options,
+    progress: Option<&Progress>,
+) -> Result<Results, Error> {
+    let spec = Spec::new(model, data)?;
+    let prep = prepare(data, &spec, opts)?;
+    let src = Source::Fixed(&prep.x);
+    let mut r = report(&spec, &prep, opts, progress, &src)?;
+    r.rows = data.rows();
+    r.dropped = data.rows() - r.n;
+    if let Some(p) = &opts.predict {
+        r.predict = Some(predict::run(&spec, &prep.x, p, opts, progress)?);
+    }
+    if let Some(i) = &opts.ipma {
+        let (ipma, warn) = ipma::run(&spec, &prep.x, &prep.mean, i, &r)?;
+        if let Some(w) = warn {
+            r.warnings.push(w.1);
+            r.warning_codes.push(w.0);
+        }
+        r.ipma = Some(ipma);
+    }
+    if let Some(m) = &opts.mga {
+        r.mga = Some(mga::run(data, &spec, &src, &prep.kept, m, opts, progress)?);
+    }
+    Ok(r)
+}
+
+/// A model with interaction terms or higher-order constructs: the raw
+/// columns with missing values handled, stage one when needed, then the
+/// final model on the derived columns.
+fn planned(
+    data: &Data,
+    plan: &plan::Plan,
+    opts: &Options,
+    progress: Option<&Progress>,
+) -> Result<Results, Error> {
+    let full_raw = Spec::new(&plan.raw, data)?;
+    let mut raw_cols: Vec<usize> = Vec::new();
+    for &c in &full_raw.ind_cols {
+        if !raw_cols.contains(&c) {
+            raw_cols.push(c);
+        }
+    }
+    let q = raw_cols.len();
+    let (mut xr, kept) = data.prepare(&raw_cols, opts.missing);
+    let n = kept.len();
+    if n < 3 {
+        return Err(Error::Data(format!(
+            "{n} complete rows: too few to estimate the model"
+        )));
+    }
+    let replaced = match opts.missing {
+        Missing::Mean => data.missing_counts(&raw_cols).iter().sum(),
+        Missing::Listwise => 0,
+    };
+    let (mean, sd) = data::mean_sd(&xr, q);
+    for (i, s) in sd.iter().enumerate() {
+        if s.is_nan() || *s <= 0.0 || !s.is_finite() {
+            return Err(Error::Data(format!(
+                "indicator {} has the same value in every row",
+                data.names()[raw_cols[i]]
+            )));
+        }
+    }
+    for r in 0..n {
+        for i in 0..q {
+            xr[r * q + i] -= mean[i];
+        }
+    }
+    let raw_names: Vec<String> = raw_cols.iter().map(|&c| data.names()[c].clone()).collect();
+    let raw_data = Data::new(
+        raw_names.clone(),
+        (0..n).map(|r| xr[r * q..(r + 1) * q].to_vec()).collect(),
+    )?;
+    let raw_spec = Spec::new(&plan.raw, &raw_data)?;
+    let pipe = plan::Pipeline::new(plan, &raw_spec, &raw_names, xr, opts)?;
+    let aug = pipe.build(None).ok_or_else(|| {
+        Error::Estimation(
+            "stage one (the model without interaction terms) could not be estimated".into(),
+        )
+    })?;
+    let m = pipe.names.len();
+    let aug_data = Data::new(
+        pipe.names.clone(),
+        (0..n).map(|r| aug[r * m..(r + 1) * m].to_vec()).collect(),
+    )?;
+    let mut spec = Spec::new(&plan.model, &aug_data)?;
+    for it in &plan.interactions {
+        if let Some(j) = spec.names.iter().position(|n| *n == it.name) {
+            spec.rescale[j] = true;
+        }
+    }
+    let mut flat = opts.clone();
+    flat.missing = Missing::Listwise;
+    flat.missing_value = None;
+    let prep = prepare(&aug_data, &spec, &flat)?;
+    let src = Source::Derived {
+        pipe: &pipe,
+        cols: &spec.ind_cols,
+    };
+    let mut r = report(&spec, &prep, opts, progress, &src)?;
+    r.rows = data.rows();
+    r.dropped = data.rows() - n;
+    r.replaced = replaced;
+    r.scores.rows = kept.iter().map(|k| (k + 1).to_string()).collect();
+    for (f, t) in &plan.added {
+        r.warnings.push(format!(
+            "the path {f} -> {t} was added: an interaction term needs the main effects of its predictor and moderator"
+        ));
+        r.warning_codes
+            .push(Code::new("main_effect_added", &[f, t]));
+    }
+    r.interactions = mediation::interactions(plan, &r);
+    r.higher_order = mediation::higher_order(plan, &r);
+    if plan.staged_hocs() {
+        let mut o1 = flat.clone();
+        o1.bootstrap = None;
+        o1.predict = None;
+        o1.ipma = None;
+        o1.mga = None;
+        let p1 = prepare(&raw_data, &raw_spec, &o1)?;
+        let mut s1 = report(&raw_spec, &p1, &o1, None, &Source::Fixed(&p1.x))?;
+        s1.rows = r.rows;
+        s1.dropped = r.dropped;
+        s1.replaced = replaced;
+        s1.scores.rows = r.scores.rows.clone();
+        r.stage1 = Some(Box::new(s1));
+    }
+    if opts.predict.is_some() {
+        r.warnings.push(
+            "PLSpredict was not run: it has no published method for interaction terms or higher-order constructs".into(),
+        );
+        r.warning_codes.push(Code::new("predict_unsupported", &[]));
+    }
+    if opts.ipma.is_some() {
+        r.warnings.push(
+            "IPMA was not run: it needs a linear model without interaction terms or higher-order constructs".into(),
+        );
+        r.warning_codes.push(Code::new("ipma_unsupported", &[]));
+    }
+    if let Some(mg) = &opts.mga {
+        r.mga = Some(mga::run(data, &spec, &src, &kept, mg, opts, progress)?);
+    }
+    Ok(r)
+}
+
+/// Estimate `spec` on prepared data and report everything (bootstrap
+/// included when asked). `rows` and `dropped` are the caller's to set.
+fn report(
+    spec: &Spec,
+    prep: &Prepared,
+    opts: &Options,
+    progress: Option<&Progress>,
+    src: &Source,
+) -> Result<Results, Error> {
+    let spec = spec.clone();
     let n = prep.kept.len();
-    let s = data::correlation_two_pass(&prep.x, p)
+    let s = data::correlation_two_pass(&prep.x, spec.p())
         .ok_or_else(|| Error::Data("the indicators' correlations can't be computed".into()))?;
     let core = core::estimate(&s, &spec, opts)?;
     let mut warnings = Vec::new();
@@ -186,6 +371,8 @@ pub fn estimate_with(
         ));
         warning_codes.push(Code::new("not_converged", &[&core.iterations.to_string()]));
     }
+
+    let (p, k) = (spec.p(), spec.k());
 
     // Measurement model.
     let mut outer_vif = vec![1.0; p];
@@ -296,7 +483,13 @@ pub fn estimate_with(
         }
     }
 
+    // Model fit, from the standardized structural model.
+    let fit = fit::fit(&s, &spec, &core, n);
     // Structural model.
+    let mut core = core;
+    if spec.rescale.iter().any(|r| *r) {
+        core::rescale(&mut core, &spec, &prep.sd);
+    }
     let f2 = core::f2(&spec, &core);
     let paths: Vec<PathResult> = spec
         .paths
@@ -370,7 +563,6 @@ pub fn estimate_with(
         |a, b| if a > b { h2[(a, b)] } else { f64::NAN },
     );
     let cross_loadings = table(&spec.ind_names, names, |i, j| core.sw[(i, j)]);
-    let fit = fit::fit(&s, &spec, &core, n);
 
     // Construct scores.
     let score_rows: Vec<String> = prep.kept.iter().map(|r| (r + 1).to_string()).collect();
@@ -386,7 +578,7 @@ pub fn estimate_with(
         .bootstrap
         .as_ref()
         .filter(|b| b.samples > 0)
-        .map(|b| bootstrap::run(&prep.x, &spec, opts, b, &core, &s, progress))
+        .map(|b| bootstrap::run(src, &spec, opts, b, &core, &s, progress))
         .transpose()?;
     if let Some(b) = &bootstrap
         && b.failed > 0
@@ -405,8 +597,8 @@ pub fn estimate_with(
         algorithm: opts.algorithm,
         weighting: opts.weighting,
         n,
-        rows: data.rows(),
-        dropped: data.rows() - n,
+        rows: n,
+        dropped: 0,
         replaced: prep.replaced,
         iterations: core.iterations,
         converged: core.converged,
@@ -421,6 +613,13 @@ pub fn estimate_with(
         effects,
         fit,
         bootstrap,
+        interactions: Vec::new(),
+        higher_order: Vec::new(),
+        mediation: Vec::new(),
+        stage1: None,
+        predict: None,
+        ipma: None,
+        mga: None,
         warnings,
         warning_codes,
         scores,

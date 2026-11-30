@@ -14,6 +14,9 @@ pub struct Data {
     rows: usize,
     /// Row-major values.
     values: Vec<f64>,
+    /// Column → the labels of a text column read as categories (the value
+    /// k stands for `labels[k - 1]`).
+    levels: std::collections::BTreeMap<usize, Vec<String>>,
 }
 
 /// How rows with missing values are treated (SmartPLS's options).
@@ -48,6 +51,7 @@ impl Data {
             names,
             rows: rows.len(),
             values,
+            levels: Default::default(),
         })
     }
 
@@ -94,6 +98,44 @@ impl Data {
 
     pub fn column_values(&self, col: usize) -> Vec<f64> {
         (0..self.rows).map(|r| self.get(r, col)).collect()
+    }
+
+    /// Say that column `col` holds categories coded 1, 2, … for `labels`
+    /// (a text column such as a group: "Pria", "Wanita").
+    pub fn set_levels(&mut self, col: usize, labels: Vec<String>) {
+        self.levels.insert(col, labels);
+    }
+
+    /// Replace column `col` by category codes (1 for `labels[0]`, …; NaN
+    /// for none), e.g. a text group column read from a sheet.
+    pub fn set_categories(&mut self, col: usize, labels: Vec<String>, codes: &[f64]) {
+        let p = self.names.len();
+        for (r, v) in codes.iter().enumerate().take(self.rows) {
+            self.values[r * p + col] = *v;
+        }
+        self.levels.insert(col, labels);
+    }
+
+    /// The categories' labels of column `col`, if it was text.
+    pub fn levels(&self, col: usize) -> Option<&[String]> {
+        self.levels.get(&col).map(Vec::as_slice)
+    }
+
+    /// How a value of column `col` is shown: its category's label, else
+    /// the number (without ".0").
+    pub fn label(&self, col: usize, value: f64) -> String {
+        if let Some(l) = self.levels.get(&col)
+            && value.fract() == 0.0
+            && value >= 1.0
+            && let Some(s) = l.get(value as usize - 1)
+        {
+            return s.clone();
+        }
+        if value.fract() == 0.0 && value.abs() < 1e15 {
+            format!("{}", value as i64)
+        } else {
+            format!("{value}")
+        }
     }
 
     /// Treat `code` (e.g. -99) as missing.
@@ -220,6 +262,19 @@ impl Moments {
             }
         }
         m
+    }
+
+    /// Each variable's standard deviation (n − 1).
+    pub fn sd(&self, p: usize) -> Vec<f64> {
+        let n = self.n;
+        (0..p)
+            .map(|i| {
+                let mean = self.sum[i] / n;
+                ((self.cross[i * p + i] - n * mean * mean) / (n - 1.0))
+                    .max(0.0)
+                    .sqrt()
+            })
+            .collect()
     }
 
     /// The correlation matrix (p × p); `None` when a variable is constant.

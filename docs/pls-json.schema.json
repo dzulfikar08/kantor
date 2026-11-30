@@ -68,7 +68,7 @@
     },
     "construct": {
       "type": "object",
-      "required": ["name", "indicators"],
+      "required": ["name"],
       "additionalProperties": false,
       "properties": {
         "name": {"type": "string", "minLength": 1},
@@ -87,13 +87,23 @@
           "enum": ["mode_a", "mode_b"]
         },
         "dimensions": {
-          "description": "Reserved for higher-order constructs (not estimated yet).",
+          "description": "A higher-order construct's dimensions (lower-order constructs, at least two); it then has no indicators of its own.",
           "type": "array",
           "items": {"type": "string"}
         },
         "higher_order": {
-          "description": "Reserved for higher-order constructs (not estimated yet).",
-          "enum": ["repeated_indicators", "two_stage"]
+          "description": "How a higher-order construct is estimated: repeated_indicators, two_stage (embedded) or disjoint_two_stage.",
+          "enum": ["repeated_indicators", "two_stage", "embedded_two_stage", "disjoint_two_stage"]
+        },
+        "interaction": {
+          "description": "An interaction term (moderation), with no indicators of its own: of = [predictor, moderator]; its paths go to the moderated constructs.",
+          "type": "object",
+          "required": ["of"],
+          "additionalProperties": false,
+          "properties": {
+            "of": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
+            "method": {"enum": ["two_stage", "product_indicator"], "default": "two_stage"}
+          }
         }
       }
     },
@@ -116,6 +126,41 @@
             "alpha": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.05},
             "bca": {"type": "boolean", "default": true},
             "sign_changes": {"enum": ["none", "construct", "individual"], "default": "none"}
+          }
+        },
+        "predict": {
+          "description": "PLSpredict (out-of-sample prediction).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "folds": {"type": "integer", "minimum": 0, "default": 10, "description": "0: leave one out"},
+            "repetitions": {"type": "integer", "minimum": 1, "default": 10},
+            "seed": {"type": "integer", "minimum": 0, "default": 1},
+            "approach": {"enum": ["earliest", "direct"], "default": "earliest"}
+          }
+        },
+        "ipma": {
+          "description": "Importance-performance map analysis.",
+          "type": "object",
+          "required": ["target"],
+          "additionalProperties": false,
+          "properties": {
+            "target": {"type": "string"},
+            "scale": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "The answer scale [min, max]; each indicator's observed range when absent"}
+          }
+        },
+        "mga": {
+          "description": "Multigroup analysis with MICOM.",
+          "type": "object",
+          "required": ["group"],
+          "additionalProperties": false,
+          "properties": {
+            "group": {"type": "string", "description": "The data column holding each case's group"},
+            "groups": {"type": "array", "items": {"type": "string"}, "description": "The groups to compare (default: all)"},
+            "permutations": {"type": "integer", "minimum": 0, "default": 1000},
+            "bootstrap": {"type": "integer", "minimum": 0, "default": 1000},
+            "seed": {"type": "integer", "minimum": 0, "default": 1},
+            "micom": {"type": "boolean", "default": true}
           }
         }
       }

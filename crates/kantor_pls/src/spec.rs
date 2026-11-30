@@ -17,7 +17,7 @@ pub(crate) struct Problem {
 }
 
 impl Problem {
-    fn new(code: &'static str, args: &[&str], message: String) -> Self {
+    pub(crate) fn new(code: &'static str, args: &[&str], message: String) -> Self {
         Self {
             code: Code::new(code, args),
             message,
@@ -55,6 +55,10 @@ pub(crate) struct Spec {
     /// Chains of three or more constructs along paths (specific indirect
     /// effects).
     pub chains: Vec<Vec<usize>>,
+    /// Interaction terms: their paths are reported for the product of
+    /// the standardized scores, not standardized again (see
+    /// `core::rescale`).
+    pub rescale: Vec<bool>,
 }
 
 impl Spec {
@@ -96,19 +100,6 @@ impl Spec {
                     &[&c.name],
                     format!("construct {} is defined twice", c.name),
                 ));
-            }
-            if !c.dimensions.is_empty() || c.higher_order.is_some() {
-                return Err(Problem {
-                    unsupported: true,
-                    ..Problem::new(
-                        "higher_order",
-                        &[&c.name],
-                        format!(
-                            "{} is a higher-order construct; these aren't estimated yet",
-                            c.name
-                        ),
-                    )
-                });
             }
             if c.indicators.is_empty() {
                 return Err(Problem::new(
@@ -257,6 +248,7 @@ impl Spec {
             paths,
             order,
             chains,
+            rescale: vec![false; k],
         })
     }
 

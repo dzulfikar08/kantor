@@ -13,6 +13,8 @@ kantor pls run   --model model.json --data survey.xlsx            # estimate, pr
 kantor pls run   --model model.json --data survey.xlsx --sheet Data --range A1:X251 \
                  --bootstrap 5000 --seed 7 --out report.docx --out results.xlsx --lang id
 kantor pls run   --model model.json --data survey.csv --json      # the summary as JSON
+kantor pls run   --model model.json --data survey.xlsx --bootstrap 5000 \
+                 --predict --ipma LOY --ipma-scale 1,5 --mga gender --out report.docx
 kantor pls schema > pls-json.schema.json
 ```
 
@@ -75,6 +77,9 @@ out) or **mean replacement** (`missing: "mean"`, SmartPLS's default).
 | `missing` | `listwise` | or `mean` |
 | `missing_value` | none | a number meaning missing (`-99`) |
 | `bootstrap` | none | `{samples: 5000, seed: 1, alpha: 0.05, bca: true, sign_changes: "none"}` |
+| `predict` | none | PLSpredict: `{folds: 10, repetitions: 10, seed: 1, approach: "earliest"}` (`folds: 0`: leave one out; `approach: "direct"`: direct antecedents) |
+| `ipma` | none | `{target: "LOY", scale: [1, 5]}`: importance-performance map for the target (scale: the answer scale; each indicator's observed range when absent) |
+| `mga` | none | `{group: "gender", groups: [], permutations: 1000, bootstrap: 1000, seed: 1, micom: true}`: multigroup analysis by a data column (numbers, or text read as categories) |
 
 `layout` (optional) is what the Sheets PLS-SEM editor keeps beside the
 model: `name`, `positions` (construct → `[x, y]`, the ellipse's centre),
@@ -98,9 +103,49 @@ Sheets runs here unchanged.
 }
 ```
 
-`dimensions` and `higher_order` on a construct are reserved for
-higher-order constructs (repeated indicators, two-stage), a later phase:
-models with them are refused for now.
+### Moderation: interaction terms
+
+```json
+{"name": "CUSA x SC", "interaction": {"of": ["CUSA", "SC"], "method": "two_stage"}}
+```
+
+with a path `["CUSA x SC", "CUSL"]`. `of` is `[predictor, moderator]`;
+`method` is `two_stage` (default, as SmartPLS 4: the product of the
+construct scores of the model without interaction terms) or
+`product_indicator` (every product of the two constructs' standardized
+indicators). The term has no indicators of its own and no paths into it;
+the predictor's and moderator's own paths to the moderated construct are
+added when missing (a warning says so). The results add `interactions`
+(coefficient, f², the main effects and the simple slopes at the
+moderator's mean and ±1 SD). As in SmartPLS and seminr, the interaction
+term's path is for the product of the standardized scores as it is (not
+standardized again).
+
+### Higher-order constructs
+
+```json
+{"name": "QUALITY", "dimensions": ["SERV", "PROD", "PRICE"], "higher_order": "two_stage"}
+```
+
+with no indicators of its own; draw the higher-order construct's own paths
+(`["QUALITY", "SAT"]`). `type` reflective (default; reflective-reflective,
+the construct points to its dimensions) or composite / formative
+(reflective-formative, the dimensions point to it, Mode B). `higher_order`:
+
+- `repeated_indicators`: every dimension's indicators repeated on it, one
+  model;
+- `two_stage` (embedded two-stage): stage one is the repeated-indicators
+  model, its dimension scores become the indicators of the higher-order
+  construct in stage two (the dimensions leave the model);
+- `disjoint_two_stage`: stage one links the dimensions directly to the
+  higher-order construct's neighbours (seminr's approach); stage two as
+  embedded.
+
+In two-stage models the dimensions can have no paths of their own. The
+results add `higher_order` (each dimension's loading or weight, VIF and its
+bootstrap) and, for two-stage models, `stage1` (stage one's full results,
+where the dimensions' reliability and validity are judged). Every bootstrap
+subsample runs stage one again.
 
 ## What is estimated
 
@@ -124,6 +169,22 @@ models with them are refused for now.
   total indirect, specific indirect and total effects, and HTMT (with the
   one-sided upper bound for the HTMT < 0.85/0.90 test). The same seed gives
   the same numbers on any machine and number of threads.
+- **Mediation** (after a bootstrap): each specific indirect effect beside
+  the direct one, VAF and the type (Zhao et al. 2010, as Hair et al. 2022
+  name them): `full` (indirect only), `complementary_partial`,
+  `competitive_partial`, `direct_only`, `no_effect`; significant = the
+  percentile interval excludes zero.
+- **PLSpredict**: per endogenous indicator Q²predict, RMSE and MAE of PLS
+  and of the LM benchmark (out of sample, k-fold with repetitions), and per
+  endogenous construct Q²predict, RMSE and MAE of its scores.
+- **IPMA**: per construct with a total effect on the target its importance
+  (unstandardized total effect) and performance (0-100), the same per
+  indicator, and the target's performance.
+- **MGA**: the model per group (paths, R²); per pair of groups each path's
+  difference with p values of the permutation test, PLS-MGA (one- and
+  two-tailed), the parametric and the Welch-Satterthwaite tests; MICOM
+  steps 1-3 (c with its 5% quantile, mean and log-variance differences with
+  permutation intervals).
 
 ## Output
 
@@ -135,7 +196,9 @@ summary). `--out` (repeatable) writes:
   formative indicators (weights, t, p, VIF), HTMT and Fornell–Larcker,
   path coefficients (β, SE, t, p, 95% CI, decision, f², VIF), R², specific
   indirect effects and model fit, each with an APA note giving the usual
-  thresholds. Built with the docs JSON builder ([docs-json.md](docs-json.md)),
+  thresholds; with the round-2 analyses also higher-order dimensions (and
+  stage one), mediation types, moderating effects with a simple slope
+  chart, PLSpredict, IPMA with its map, MICOM and group comparisons. Built with the docs JSON builder ([docs-json.md](docs-json.md)),
   so it is an ordinary editable Word file.
 - `.xlsx`: a sheet per table (constructs, outer model, paths, HTMT, HTMT2,
   Fornell–Larcker, correlations, cross-loadings, effects, model fit), every
@@ -186,8 +249,10 @@ verdicts.
 `not_converged`, `seed`, `alpha`, `sign_changes`, and lists of estimates
 `paths`, `loadings`, `weights`, `r2`, `f2`, `total_indirect`,
 `specific_indirect`, `total`, `htmt`, each with `original`, `mean`, `se`,
-`t`, `p`, `p_one_tailed`, `ci`, `ci_bca`); `warnings`; `scores` (construct
-scores, standardized, one row per case estimated).
+`t`, `p`, `p_one_tailed`, `ci`, `ci_bca`); when present `interactions`,
+`higher_order`, `mediation`, `stage1`, `predict`, `ipma`, `mga`;
+`warnings`; `scores` (construct scores, standardized, one row per case
+estimated).
 
 ## Conventions, and how they compare
 
@@ -219,6 +284,15 @@ Checked against seminr 2.6.0, cSEM 0.7.1 and SmartPLS 4 (the goldens of
   leaves them blank; seminr shows rho_A = 1 and alpha, rho_C, AVE).
 - **Iterations** are counted from the first update; SmartPLS sometimes
   reports one more for the same stop criterion. The estimates don't differ.
+- **Round 2** (decision [0014](decisions/0014-pls-round-2.md)) agrees with
+  seminr and cSEM to 1e-6 on everything deterministic: two-stage and
+  product-indicator interaction terms, repeated-indicator, embedded and
+  disjoint two-stage higher-order constructs, leave-one-out PLSpredict,
+  IPMA (cSEM on the rescaled data) and MICOM's statistics; and with
+  SmartPLS 4's moderation example (-0.071). f² of interaction terms as
+  SmartPLS; PLSpredict's default is SmartPLS's earliest antecedents
+  (seminr's is direct); MICOM pools the data before standardizing (cSEM
+  standardizes each group first).
 - **Bootstrap** draws different random numbers from SmartPLS or seminr, so
   standard errors and intervals agree only within resampling error. Sign
   changes default to none (SmartPLS 4's default); `construct` and

@@ -3,9 +3,12 @@
 
 use serde::Serialize;
 
-use crate::bootstrap::BootstrapResults;
+use crate::bootstrap::{BootstrapResults, Estimate};
 use crate::fit::Fit;
-use crate::model::{Algorithm, Measurement, WeightMode, Weighting};
+use crate::ipma::IpmaResults;
+use crate::mga::MgaResults;
+use crate::model::{Algorithm, HigherOrder, InteractionMethod, Measurement, WeightMode, Weighting};
+use crate::predict::PredictResults;
 
 /// A labelled matrix (`values[row][col]`, null where undefined).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -119,6 +122,27 @@ pub struct Results {
     pub fit: Fit,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bootstrap: Option<BootstrapResults>,
+    /// Interaction terms (moderation): each moderated path with its simple
+    /// slopes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub interactions: Vec<InteractionResult>,
+    /// Higher-order constructs and how their dimensions load on them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub higher_order: Vec<HigherOrderResult>,
+    /// Each specific indirect effect with the direct effect beside it and
+    /// the type of mediation (after a bootstrap).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mediation: Vec<Mediation>,
+    /// Stage one of a two-stage higher-order model (the dimensions'
+    /// measurement quality is judged there).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage1: Option<Box<Results>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub predict: Option<PredictResults>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ipma: Option<IpmaResults>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mga: Option<MgaResults>,
     pub warnings: Vec<String>,
     /// The warnings' codes, in the same order (not in the JSON).
     #[serde(skip)]
@@ -127,6 +151,89 @@ pub struct Results {
     /// the JSON.
     #[serde(skip)]
     pub scores: Table,
+}
+
+/// The type of mediation (Zhao, Lynch & Chen 2010, as Hair et al. 2022
+/// name them), from whether the indirect and the direct effect are
+/// significant (their bootstrap percentile interval excludes zero).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediationKind {
+    /// Indirect effect only ("full mediation").
+    Full,
+    /// Both, with the same sign ("partial mediation").
+    ComplementaryPartial,
+    /// Both, with opposite signs.
+    CompetitivePartial,
+    /// Direct effect only (no mediation).
+    DirectOnly,
+    /// Neither (no effect, no mediation).
+    NoEffect,
+}
+
+/// One specific indirect effect, `path[0]` → … → `path[last]`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Mediation {
+    pub path: Vec<String>,
+    pub indirect: Estimate,
+    /// The direct path first → last; `None` when the model has none.
+    pub direct: Option<Estimate>,
+    /// The total effect first → last.
+    pub total: Option<f64>,
+    /// Variance accounted for: indirect / total (Hair et al. 2014's older
+    /// rule: above 0.80 full, 0.20–0.80 partial).
+    pub vaf: Option<f64>,
+    pub kind: MediationKind,
+}
+
+/// The simple slope of the predictor at a moderator level.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SimpleSlope {
+    /// The moderator's level in standard deviations (−1, 0, +1).
+    pub moderator: f64,
+    pub slope: Option<f64>,
+    pub intercept: Option<f64>,
+}
+
+/// An interaction term's effect on one construct.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct InteractionResult {
+    pub name: String,
+    pub predictor: String,
+    pub moderator: String,
+    pub method: InteractionMethod,
+    /// The moderated construct.
+    pub to: String,
+    pub coefficient: Option<f64>,
+    pub f2: Option<f64>,
+    /// The predictor's and the moderator's own (main) effects.
+    pub predictor_effect: Option<f64>,
+    pub moderator_effect: Option<f64>,
+    /// predictor → `to` at the moderator's mean and ±1 SD (standardized
+    /// scores: y = (b_x + b_xm m) x + b_m m).
+    pub slopes: Vec<SimpleSlope>,
+}
+
+/// One dimension of a higher-order construct.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HocDimension {
+    pub name: String,
+    pub loading: Option<f64>,
+    pub weight: Option<f64>,
+    pub vif: Option<f64>,
+    /// The bootstrap of the loading (reflective) or weight (formative
+    /// higher-order construct).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<Estimate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct HigherOrderResult {
+    pub name: String,
+    pub method: HigherOrder,
+    #[serde(rename = "type")]
+    pub measurement: Measurement,
+    pub dimensions: Vec<HocDimension>,
 }
 
 impl Results {

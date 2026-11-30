@@ -94,7 +94,7 @@ fn errors_name_the_problem() {
     m.constructs[2].dimensions = vec!["X".into()];
     assert!(matches!(
         estimate(&d, &m, &Options::default()),
-        Err(kantor_pls::Error::Unsupported(_))
+        Err(kantor_pls::Error::Model(e)) if e.contains("at least two dimensions")
     ));
 }
 

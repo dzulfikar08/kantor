@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::model::{Model, Options};
+use crate::plan::Plan;
 use crate::spec::Spec;
 use crate::{Data, Missing, data};
 
@@ -52,6 +53,120 @@ impl Finding {
 
 /// Check `model` against `data`.
 pub fn check(data: &Data, model: &Model, opts: &Options) -> Vec<Finding> {
+    // Interaction terms and higher-order constructs: the data is checked
+    // against the model of their data columns (stage one's).
+    let plan = match Plan::new(model) {
+        Ok(p) => p,
+        Err(p) => {
+            let mut f = finding(Level::Error, p.code.code, p.message);
+            f.args = p.code.args;
+            return vec![f];
+        }
+    };
+    let repeated = plan.as_ref().is_some_and(|p| !p.hocs.is_empty());
+    let mut out = check_raw(
+        data,
+        plan.as_ref().map_or(model, |p| &p.raw),
+        opts,
+        repeated,
+    );
+    if let Some(p) = &plan {
+        for (f, t) in &p.added {
+            out.push(
+                finding(
+                    Level::Info,
+                    "main_effect_added",
+                    format!(
+                        "the path {f} -> {t} will be added: an interaction term needs the main effects of its predictor and moderator"
+                    ),
+                )
+                .with_args(&[f, t]),
+            );
+        }
+    }
+    if out.iter().any(|f| f.level == Level::Error) {
+        return out;
+    }
+    if let Some(i) = &opts.ipma {
+        let norm = |s: &str| s.trim().to_lowercase();
+        let target = model
+            .constructs
+            .iter()
+            .find(|c| norm(&c.name) == norm(&i.target));
+        let endogenous = model.paths.iter().any(|p| norm(&p.to) == norm(&i.target));
+        if target.is_none() || !endogenous {
+            out.push(
+                finding(
+                    Level::Error,
+                    "ipma_target",
+                    format!(
+                        "the IPMA target {} must be an endogenous construct of the model",
+                        i.target
+                    ),
+                )
+                .with_args(&[&i.target]),
+            );
+        }
+    }
+    if let Some(m) = &opts.mga {
+        match data.column(&m.group) {
+            None => out.push(
+                finding(
+                    Level::Error,
+                    "mga_group_column",
+                    format!("the group column {} is not in the data", m.group),
+                )
+                .with_args(&[&m.group]),
+            ),
+            Some(col) => {
+                let mut counts: Vec<(f64, usize)> = Vec::new();
+                for r in 0..data.rows() {
+                    let v = data.get(r, col);
+                    if !v.is_finite() {
+                        continue;
+                    }
+                    match counts.iter_mut().find(|c| c.0 == v) {
+                        Some(c) => c.1 += 1,
+                        None => counts.push((v, 1)),
+                    }
+                }
+                if counts.len() < 2 {
+                    out.push(
+                        finding(
+                            Level::Error,
+                            "mga_groups",
+                            format!(
+                                "{} needs at least two groups (it has {})",
+                                m.group,
+                                counts.len()
+                            ),
+                        )
+                        .with_args(&[&m.group, &counts.len().to_string()]),
+                    );
+                }
+                for (v, c) in counts {
+                    if c < 30 {
+                        out.push(
+                            finding(
+                                Level::Warning,
+                                "mga_small_group",
+                                format!(
+                                    "group {} of {} has only {c} cases (multigroup results are unstable below about 30)",
+                                    data.label(col, v),
+                                    m.group
+                                ),
+                            )
+                            .with_args(&[&data.label(col, v), &m.group, &c.to_string()]),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn check_raw(data: &Data, model: &Model, opts: &Options, repeated: bool) -> Vec<Finding> {
     let mut out = Vec::new();
     // Every indicator that isn't a column, not just the first.
     for c in &model.constructs {
@@ -85,8 +200,12 @@ pub fn check(data: &Data, model: &Model, opts: &Options) -> Vec<Finding> {
             return out;
         }
     };
-    // Indicators in more than one construct.
+    // Indicators in more than one construct (higher-order constructs
+    // repeat them on purpose).
     for (i, &col) in spec.ind_cols.iter().enumerate() {
+        if repeated {
+            break;
+        }
         if let Some(first) = spec.ind_cols.iter().position(|&c| c == col)
             && first < i
         {

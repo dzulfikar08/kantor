@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use kantor_pls::{Estimate, Measurement, Results, WeightMode};
+use kantor_pls::{Estimate, Measurement, MediationKind, Results, WeightMode};
 use kantor_ui::i18n::{t, t_dyn, tf, tk};
 
 /// How numbers are written.
@@ -114,9 +114,87 @@ pub fn engine_message(code: &str, args: &[String], english: &str, comma: bool) -
         ("no_constructs", 0) => t("The model has no constructs").to_owned(),
         ("unnamed_construct", 0) => t("A construct has no name").to_owned(),
         ("duplicate_construct", 1) => tf("Construct {} is defined twice", &[&n(0)]),
-        ("higher_order", 1) => tf(
-            "{} is a higher-order construct; these aren't estimated yet",
+        // Interaction terms and higher-order constructs.
+        ("hoc_interaction", 1) => tf(
+            "{} can't be both a higher-order construct and an interaction term",
             &[&n(0)],
+        ),
+        ("hoc_dimensions", 1) => tf(
+            "Higher-order construct {} needs at least two dimensions: check them in its panel",
+            &[&n(0)],
+        ),
+        ("hoc_indicators", 1) => tf(
+            "Higher-order construct {} takes its indicators from its dimensions: remove its own",
+            &[&n(0)],
+        ),
+        ("hoc_unknown_dimension", 2) => tf(
+            "{} has a dimension {} that is not a construct of the model",
+            &[&n(0), &n(1)],
+        ),
+        ("hoc_bad_dimension", 2) => tf(
+            "{} can't be a dimension of {}: dimensions are constructs measured by indicators",
+            &[&n(1), &n(0)],
+        ),
+        ("hoc_shared_dimension", 3) => tf(
+            "{} is a dimension of both {} and {}",
+            &[&n(0), &n(1), &n(2)],
+        ),
+        ("hoc_dimension_path", 2) => tf(
+            "{} is a dimension of {} (two-stage): draw its paths from or to {} instead",
+            &[&n(0), &n(1), &n(1)],
+        ),
+        ("interaction_indicators", 1) => tf(
+            "Interaction term {} is made from its constructs: remove its indicators",
+            &[&n(0)],
+        ),
+        ("interaction_same", 1) => tf(
+            "Interaction term {} needs two different constructs",
+            &[&n(0)],
+        ),
+        ("interaction_unknown", 2) => tf(
+            "{} of interaction term {} is not a construct of the model",
+            &[&n(1), &n(0)],
+        ),
+        ("interaction_bad_part", 2) => tf(
+            "{} can't be a part of interaction term {}",
+            &[&n(1), &n(0)],
+        ),
+        ("interaction_no_target", 1) => tf(
+            "Interaction term {} needs a path to the construct it moderates",
+            &[&n(0)],
+        ),
+        ("interaction_incoming", 2) => tf(
+            "Interaction term {} can't be explained by {}: remove that path",
+            &[&n(0), &n(1)],
+        ),
+        ("main_effect_added", 2) => tf(
+            "The path {} → {} was added: an interaction term needs the main effects of its predictor and moderator",
+            &[&n(0), &n(1)],
+        ),
+        ("ipma_target", 1) => tf(
+            "The IPMA target {} must be a construct something points at",
+            &[&n(0)],
+        ),
+        ("ipma_negative_weights", 1) => tf(
+            "{} has a negative outer weight, which makes its IPMA performance hard to read",
+            &[&n(0)],
+        ),
+        ("ipma_unsupported", 0) => {
+            t("IPMA was not run: it needs a model without interaction terms or higher-order constructs")
+                .to_owned()
+        }
+        ("predict_unsupported", 0) => t(
+            "PLSpredict was not run: it has no published method for interaction terms or higher-order constructs",
+        )
+        .to_owned(),
+        ("mga_group_column", 1) => tf("The group column {} is not in the data", &[&n(0)]),
+        ("mga_groups", 2) => tf(
+            "{} needs at least two groups (it has {})",
+            &[&n(0), &n(1)],
+        ),
+        ("mga_small_group", 3) => tf(
+            "Group {} of {} has only {} cases (multigroup results are unstable below about 30)",
+            &[&n(0), &n(1), &n(2)],
         ),
         ("no_indicators", 1) => tf("Construct {} has no indicators", &[&n(0)]),
         ("duplicate_indicator", 2) => {
@@ -175,6 +253,9 @@ pub struct DiagramLabels {
     /// Indicator → its loading (reflective) or weight (formative), and
     /// whether it is flagged (a loading below 0.708).
     pub outer: HashMap<String, (String, bool)>,
+    /// (higher-order construct, dimension) → its loading or weight, with
+    /// the p value after a bootstrap, and whether it is significant.
+    pub dimensions: HashMap<(String, String), (String, Option<bool>)>,
 }
 
 /// The labels of `r` for the diagram.
@@ -202,7 +283,27 @@ pub fn diagram_labels(r: &Results, f: &Fmt) -> DiagramLabels {
             out.r2.insert(c.name.clone(), format!("R² {}", f.num(c.r2)));
         }
     }
+    for h in &r.higher_order {
+        let formative = h.measurement == Measurement::Composite;
+        for d in &h.dimensions {
+            let v = if formative { d.weight } else { d.loading };
+            let label = match d.estimate.as_ref().and_then(|e| f.p_of(e)) {
+                Some(pv) => (
+                    format!("{} ({})", f.num(v), f.num(Some(pv))),
+                    Some(pv < f.alpha),
+                ),
+                None => (f.num(v), None),
+            };
+            out.dimensions
+                .insert((h.name.clone(), d.name.clone()), label);
+        }
+    }
     for o in &r.outer {
+        // A higher-order construct repeats its dimensions' indicators: the
+        // boxes show the dimensions' own loadings.
+        if r.higher_order.iter().any(|h| h.name == o.construct) {
+            continue;
+        }
         let Some(c) = r.construct(&o.construct) else {
             continue;
         };
@@ -215,6 +316,22 @@ pub fn diagram_labels(r: &Results, f: &Fmt) -> DiagramLabels {
             (o.loading, low)
         };
         out.outer.insert(o.indicator.clone(), (f.num(value), low));
+    }
+    // Two-stage models: the dimensions' own indicators are measured in
+    // stage one.
+    if let Some(s1) = &r.stage1 {
+        for o in &s1.outer {
+            let dim = r
+                .higher_order
+                .iter()
+                .any(|h| h.dimensions.iter().any(|d| d.name == o.construct));
+            if !dim || out.outer.contains_key(&o.indicator) {
+                continue;
+            }
+            let low = o.loading.is_some_and(|l| l.abs() < 0.708);
+            out.outer
+                .insert(o.indicator.clone(), (f.num(o.loading), low));
+        }
     }
     out
 }
@@ -248,6 +365,12 @@ impl Cell {
 
     fn flagged(mut self, flag: bool) -> Self {
         self.flag = flag && self.value.is_some();
+        self
+    }
+
+    /// Flag a text cell (a "No").
+    fn flagged_text(mut self, flag: bool) -> Self {
+        self.flag = flag;
         self
     }
 }
@@ -297,12 +420,19 @@ impl ResultTable {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Measurement,
+    HigherOrder,
     Discriminant,
     Structural,
+    Mediation,
+    Moderation,
     Fit,
+    Predict,
+    Ipma,
+    Mga,
 }
 
 impl Section {
+    /// The sections every estimate has.
     pub const ALL: [Section; 4] = [
         Section::Measurement,
         Section::Discriminant,
@@ -310,12 +440,44 @@ impl Section {
         Section::Fit,
     ];
 
+    /// The sections `r` has, in the order the tabs show them.
+    pub fn available(r: &Results) -> Vec<Section> {
+        let mut v = vec![Section::Measurement];
+        if !r.higher_order.is_empty() {
+            v.push(Section::HigherOrder);
+        }
+        v.extend([Section::Discriminant, Section::Structural]);
+        if !r.mediation.is_empty() {
+            v.push(Section::Mediation);
+        }
+        if !r.interactions.is_empty() {
+            v.push(Section::Moderation);
+        }
+        v.push(Section::Fit);
+        if r.predict.is_some() {
+            v.push(Section::Predict);
+        }
+        if r.ipma.is_some() {
+            v.push(Section::Ipma);
+        }
+        if r.mga.is_some() {
+            v.push(Section::Mga);
+        }
+        v
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Section::Measurement => t("Measurement"),
+            Section::HigherOrder => t("Higher-order"),
             Section::Discriminant => t("Discriminant validity"),
             Section::Structural => t("Structural model"),
+            Section::Mediation => t("Mediation"),
+            Section::Moderation => t("Moderation"),
             Section::Fit => t("Model fit"),
+            Section::Predict => "PLSpredict",
+            Section::Ipma => "IPMA",
+            Section::Mga => t("Multigroup"),
         }
     }
 }
@@ -383,6 +545,436 @@ pub fn tables(r: &Results, section: Section, f: &Fmt) -> Vec<ResultTable> {
         Section::Discriminant => discriminant(r, f),
         Section::Structural => structural(r, f),
         Section::Fit => fit(r, f),
+        Section::HigherOrder => higher_order(r, f),
+        Section::Mediation => mediation(r, f),
+        Section::Moderation => moderation(r, f),
+        Section::Predict => predict(r, f),
+        Section::Ipma => ipma(r, f),
+        Section::Mga => mga(r, f),
+    }
+}
+
+fn yes_no(b: bool) -> Cell {
+    Cell::text(if b { t("Yes") } else { t("No") })
+}
+
+fn higher_order(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let boot = r.bootstrap.is_some();
+    let mut head = cols(&[
+        tk("Higher-order construct"),
+        tk("Dimension"),
+        tk("Loading"),
+        tk("Weight"),
+        "VIF",
+    ]);
+    if boot {
+        head.extend(cols(&["t", "p"]));
+    }
+    let mut dims = ResultTable::new(t("Dimensions of the higher-order constructs"), head).note(t(
+        "A reflective higher-order construct is judged by its dimensions' loadings (0.708 or more), a formative one by their weights, p values and VIF (below 5). Flagged: loadings below 0.708, VIF of 5 or more, p values at or above the significance level.",
+    ));
+    for h in &r.higher_order {
+        let formative = h.measurement == Measurement::Composite;
+        for d in &h.dimensions {
+            let mut row = vec![
+                Cell::text(h.name.clone()),
+                Cell::text(d.name.clone()),
+                Cell::num(f, d.loading)
+                    .flagged(!formative && d.loading.is_some_and(|l| l.abs() < 0.708)),
+                Cell::num(f, d.weight),
+                Cell::num(f, d.vif).flagged(d.vif.is_some_and(|v| v >= 5.0)),
+            ];
+            if boot {
+                let e = d.estimate.as_ref();
+                let p = e.and_then(|e| f.p_of(e));
+                row.push(Cell::num(f, e.and_then(|e| e.t)));
+                row.push(Cell::num(f, p).flagged(p.is_some_and(|p| p >= f.alpha)));
+            }
+            dims.rows.push(row);
+        }
+    }
+    let mut out = vec![dims];
+    if let Some(s1) = &r.stage1 {
+        for mut table in measurement(s1, f) {
+            table.title = tf("Stage one: {}", &[&table.title]);
+            out.push(table);
+        }
+    }
+    out
+}
+
+fn mediation_label(k: MediationKind) -> &'static str {
+    match k {
+        MediationKind::Full => t("Full mediation"),
+        MediationKind::ComplementaryPartial => t("Partial mediation (complementary)"),
+        MediationKind::CompetitivePartial => t("Partial mediation (competitive)"),
+        MediationKind::DirectOnly => t("No mediation (direct effect only)"),
+        MediationKind::NoEffect => t("No effect"),
+    }
+}
+
+fn mediation(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let pct = |x: f64| {
+        let s = trim_pct(x);
+        if f.comma { s.replace('.', ",") } else { s }
+    };
+    let mut table = ResultTable::new(
+        t("Mediation analysis"),
+        vec![
+            t("Indirect path").to_owned(),
+            t("Indirect effect").to_owned(),
+            "p".to_owned(),
+            format!("{}%", pct(f.alpha / 2.0 * 100.0)),
+            format!("{}%", pct(100.0 - f.alpha / 2.0 * 100.0)),
+            t("Direct effect").to_owned(),
+            "p".to_owned(),
+            "VAF".to_owned(),
+            t("Type").to_owned(),
+        ],
+    )
+    .note(t(
+        "An effect is significant when its bootstrap percentile interval excludes zero. Types after Zhao et al. (2010), as in Hair et al. (2022): indirect effect only = full mediation; both with the same sign = complementary partial mediation, opposite signs = competitive; direct effect only = no mediation. VAF = indirect / total effect.",
+    ));
+    for m in &r.mediation {
+        let d = m.direct.as_ref();
+        table.rows.push(vec![
+            Cell::text(m.path.join(" → ")),
+            Cell::num(f, m.indirect.original),
+            Cell::num(f, f.p_of(&m.indirect)),
+            Cell::num(f, m.indirect.ci[0]),
+            Cell::num(f, m.indirect.ci[1]),
+            Cell::num(f, d.and_then(|d| d.original)),
+            Cell::num(f, d.and_then(|d| f.p_of(d))),
+            Cell::num(f, m.vaf),
+            Cell::text(mediation_label(m.kind)),
+        ]);
+    }
+    vec![table]
+}
+
+fn moderation(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let boot = r.bootstrap.as_ref();
+    let base = cols(&[tk("Interaction"), tk("Coefficient"), "f²"]);
+    let head = if boot.is_some() {
+        boot_cols(f, base)
+    } else {
+        base
+    };
+    let mut effects = ResultTable::new(t("Moderating effects"), head).note(t(
+        "f² of 0.005, 0.01 and 0.025 are small, medium and large interaction effects (Kenny, 2018). Flagged: p values at or above the significance level.",
+    ));
+    let mut slopes = ResultTable::new(
+        t("Simple slopes"),
+        cols(&[tk("Path"), tk("Moderator level"), tk("Slope"), tk("Intercept")]),
+    )
+    .note(t(
+        "The predictor's effect at the moderator's mean and one standard deviation below and above it (standardized scores).",
+    ));
+    for it in &r.interactions {
+        let mut row = vec![
+            Cell::text(format!("{} × {} → {}", it.predictor, it.moderator, it.to)),
+            Cell::num(f, it.coefficient),
+            Cell::num(f, it.f2),
+        ];
+        if let Some(b) = boot {
+            row.extend(boot_cells(f, find_pair(&b.paths, &it.name, &it.to)));
+        }
+        effects.rows.push(row);
+        for s in &it.slopes {
+            let level = if s.moderator == 0.0 {
+                tf("{} at its mean", &[&it.moderator])
+            } else if s.moderator < 0.0 {
+                tf("{} at −1 SD", &[&it.moderator])
+            } else {
+                tf("{} at +1 SD", &[&it.moderator])
+            };
+            slopes.rows.push(vec![
+                Cell::text(format!("{} → {}", it.predictor, it.to)),
+                Cell::text(level),
+                Cell::num(f, s.slope),
+                Cell::num(f, s.intercept),
+            ]);
+        }
+    }
+    vec![effects, slopes]
+}
+
+fn predict(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let Some(p) = &r.predict else {
+        return Vec::new();
+    };
+    let mut items = ResultTable::new(
+        t("Indicators: out-of-sample prediction"),
+        cols(&[
+            tk("Indicator"),
+            "Q²predict",
+            "RMSE PLS",
+            "RMSE LM",
+            "MAE PLS",
+            "MAE LM",
+        ]),
+    )
+    .note(&tf(
+        "{}-fold cross-validation, {} repetitions. Q²predict above 0 means the model predicts better than the mean. PLS below LM for all indicators: high predictive power; the majority: medium; a minority: low; none: none (Shmueli et al., 2019). Flagged: Q²predict of 0 or less, PLS RMSE above LM's.",
+        &[&p.folds, &p.repetitions],
+    ));
+    for i in &p.indicators {
+        let worse = matches!((i.pls_rmse, i.lm_rmse), (Some(a), Some(b)) if a > b);
+        items.rows.push(vec![
+            Cell::text(i.indicator.clone()),
+            Cell::num(f, i.q2_predict).flagged(i.q2_predict.is_some_and(|q| q <= 0.0)),
+            Cell::num(f, i.pls_rmse).flagged(worse),
+            Cell::num(f, i.lm_rmse),
+            Cell::num(f, i.pls_mae),
+            Cell::num(f, i.lm_mae),
+        ]);
+    }
+    let mut cons = ResultTable::new(
+        t("Constructs: out-of-sample prediction"),
+        cols(&[tk("Construct"), "Q²predict", "RMSE", "MAE"]),
+    );
+    for c in &p.constructs {
+        cons.rows.push(vec![
+            Cell::text(c.name.clone()),
+            Cell::num(f, c.q2_predict).flagged(c.q2_predict.is_some_and(|q| q <= 0.0)),
+            Cell::num(f, c.rmse),
+            Cell::num(f, c.mae),
+        ]);
+    }
+    vec![items, cons]
+}
+
+fn ipma(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let Some(ip) = &r.ipma else {
+        return Vec::new();
+    };
+    let mut cons = ResultTable::new(
+        &tf("Importance and performance for {}", &[&ip.target]),
+        cols(&[tk("Construct"), tk("Importance"), tk("Performance")]),
+    )
+    .note(&tf(
+        "Importance: the unstandardized total effect on {}; performance: the construct's mean on a 0–100 scale. Improve first what is high in importance and low in performance. Performance of {}: {}.",
+        &[&ip.target, &ip.target, &f.num(ip.target_performance)],
+    ));
+    for c in &ip.constructs {
+        cons.rows.push(vec![
+            Cell::text(c.name.clone()),
+            Cell::num(f, c.importance),
+            Cell::num(f, c.performance),
+        ]);
+    }
+    let mut items = ResultTable::new(
+        t("Indicators: importance and performance"),
+        cols(&[
+            tk("Indicator"),
+            tk("Construct"),
+            tk("Importance"),
+            tk("Performance"),
+        ]),
+    );
+    for i in &ip.indicators {
+        items.rows.push(vec![
+            Cell::text(i.indicator.clone()),
+            Cell::text(i.construct.clone()),
+            Cell::num(f, i.importance),
+            Cell::num(f, i.performance),
+        ]);
+    }
+    vec![cons, items]
+}
+
+fn mga(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let Some(m) = &r.mga else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut groups = ResultTable::new(&tf("Groups of {}", &[&m.group]), cols(&[tk("Group"), "n"]));
+    for g in &m.groups {
+        groups.rows.push(vec![
+            Cell::text(g.label.clone()),
+            Cell {
+                text: f.count(g.n),
+                value: Some(g.n as f64),
+                flag: false,
+            },
+        ]);
+    }
+    out.push(groups);
+    for c in &m.comparisons {
+        let mut paths = ResultTable::new(
+            &tf("Path differences: {} vs {}", &[&c.a, &c.b]),
+            vec![
+                t("Path").to_owned(),
+                format!("β {}", c.a),
+                format!("β {}", c.b),
+                t("Difference").to_owned(),
+                t("p (permutation)").to_owned(),
+                "p (PLS-MGA)".to_owned(),
+                "p (Welch)".to_owned(),
+                t("p (parametric)").to_owned(),
+            ],
+        )
+        .note(&tf(
+            "Two-tailed p values: permutation test ({} permutations), Henseler's PLS-MGA, Welch–Satterthwaite and parametric tests ({} bootstrap subsamples per group). Below the significance level, the path differs between the groups.",
+            &[&f.count(m.permutations), &f.count(m.bootstrap)],
+        ));
+        for p in &c.paths {
+            paths.rows.push(vec![
+                Cell::text(format!("{} → {}", p.from, p.to)),
+                Cell::num(f, p.a),
+                Cell::num(f, p.b),
+                Cell::num(f, p.diff),
+                Cell::num(f, p.p_permutation),
+                Cell::num(f, p.p_henseler_two),
+                Cell::num(f, p.p_welch),
+                Cell::num(f, p.p_parametric),
+            ]);
+        }
+        out.push(paths);
+        if let Some(mi) = &c.micom {
+            let mut step2 = ResultTable::new(
+                &tf("MICOM step 2 (compositional invariance): {} vs {}", &[&c.a, &c.b]),
+                cols(&[tk("Construct"), "c", tk("5% quantile"), "p", tk("Invariant")]),
+            )
+            .note(t(
+                "Step 1 (configural invariance) holds: the same indicators, data treatment and algorithm in both groups. Step 2 holds when c is not below the 5% quantile of its permutation distribution. Flagged: not invariant.",
+            ));
+            let mut step3 = ResultTable::new(
+                &tf("MICOM step 3 (equal means and variances): {} vs {}", &[&c.a, &c.b]),
+                cols(&[
+                    tk("Construct"),
+                    tk("Mean difference"),
+                    "2.5%",
+                    "97.5%",
+                    tk("Equal"),
+                    tk("Log variance ratio"),
+                    "2.5%",
+                    "97.5%",
+                    tk("Equal"),
+                ]),
+            )
+            .note(t(
+                "Equal when the difference lies within its permutation interval. Steps 1 and 2 (partial invariance) are enough to compare the groups' path coefficients; with step 3 too (full invariance) the groups may be pooled.",
+            ));
+            for k in &mi.constructs {
+                step2.rows.push(vec![
+                    Cell::text(k.name.clone()),
+                    Cell::num(f, k.c),
+                    Cell::num(f, k.c_quantile),
+                    Cell::num(f, k.c_p),
+                    yes_no(k.compositional).flagged_text(!k.compositional),
+                ]);
+                step3.rows.push(vec![
+                    Cell::text(k.name.clone()),
+                    Cell::num(f, k.mean_diff),
+                    Cell::num(f, k.mean_ci[0]),
+                    Cell::num(f, k.mean_ci[1]),
+                    yes_no(k.equal_mean).flagged_text(!k.equal_mean),
+                    Cell::num(f, k.var_diff),
+                    Cell::num(f, k.var_ci[0]),
+                    Cell::num(f, k.var_ci[1]),
+                    yes_no(k.equal_var).flagged_text(!k.equal_var),
+                ]);
+            }
+            out.push(step2);
+            out.push(step3);
+        }
+    }
+    out
+}
+
+/// A small chart the results view draws (no GPUI here): lines and labelled
+/// points in data coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plot {
+    pub title: String,
+    pub x_label: String,
+    pub y_label: String,
+    pub x: [f64; 2],
+    pub y: [f64; 2],
+    /// Series of points joined by lines, with their legend labels.
+    pub lines: Vec<(String, Vec<(f64, f64)>)>,
+    /// Labelled points.
+    pub points: Vec<(String, f64, f64)>,
+    /// Dashed guides: `Some(x)` vertical, `None, Some(y)` horizontal.
+    pub guides: Vec<(Option<f64>, Option<f64>)>,
+}
+
+/// The charts of a section: simple slopes (moderation), the
+/// importance-performance map (IPMA).
+pub fn plots(r: &Results, section: Section) -> Vec<Plot> {
+    match section {
+        Section::Moderation => r
+            .interactions
+            .iter()
+            .map(|it| {
+                let lines: Vec<(String, Vec<(f64, f64)>)> = it
+                    .slopes
+                    .iter()
+                    .map(|s| {
+                        let y = |x: f64| s.intercept.unwrap_or(0.0) + s.slope.unwrap_or(0.0) * x;
+                        let label = if s.moderator == 0.0 {
+                            tf("{} at its mean", &[&it.moderator])
+                        } else if s.moderator < 0.0 {
+                            tf("{} at −1 SD", &[&it.moderator])
+                        } else {
+                            tf("{} at +1 SD", &[&it.moderator])
+                        };
+                        (label, vec![(-1.0, y(-1.0)), (1.0, y(1.0))])
+                    })
+                    .collect();
+                let ys = lines.iter().flat_map(|l| l.1.iter().map(|p| p.1));
+                let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+                    (a.min(v), b.max(v))
+                });
+                let pad = ((hi - lo) * 0.15).max(0.1);
+                Plot {
+                    title: tf("Simple slopes: {} → {}", &[&it.predictor, &it.to]),
+                    x_label: it.predictor.clone(),
+                    y_label: it.to.clone(),
+                    x: [-1.0, 1.0],
+                    y: [lo - pad, hi + pad],
+                    lines,
+                    points: Vec::new(),
+                    guides: Vec::new(),
+                }
+            })
+            .collect(),
+        Section::Ipma => {
+            let Some(ip) = &r.ipma else {
+                return Vec::new();
+            };
+            let pts: Vec<(String, f64, f64)> = ip
+                .constructs
+                .iter()
+                .filter_map(|c| Some((c.name.clone(), c.importance?, c.performance?)))
+                .collect();
+            if pts.is_empty() {
+                return Vec::new();
+            }
+            let n = pts.len() as f64;
+            let mean_x = pts.iter().map(|p| p.1).sum::<f64>() / n;
+            let mean_y = pts.iter().map(|p| p.2).sum::<f64>() / n;
+            let max_x = pts.iter().map(|p| p.1).fold(0.0f64, f64::max);
+            let min_y = pts.iter().map(|p| p.2).fold(100.0f64, f64::min);
+            let max_y = pts.iter().map(|p| p.2).fold(0.0f64, f64::max);
+            let lo = ((min_y - 10.0) / 10.0).floor() * 10.0;
+            let hi = ((max_y + 10.0) / 10.0).ceil() * 10.0;
+            vec![Plot {
+                title: tf("Importance-performance map: {}", &[&ip.target]),
+                x_label: t("Importance").to_owned(),
+                y_label: t("Performance").to_owned(),
+                x: [
+                    0.0f64.min(pts.iter().map(|p| p.1).fold(0.0, f64::min)),
+                    max_x * 1.15 + 1e-9,
+                ],
+                y: [lo.max(0.0), hi.min(100.0)],
+                lines: Vec::new(),
+                points: pts,
+                guides: vec![(Some(mean_x), None), (None, Some(mean_y))],
+            }]
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -424,9 +1016,10 @@ fn measurement(r: &Results, f: &Fmt) -> Vec<ResultTable> {
         ];
         if let Some(b) = boot {
             let list = if mode_b { &b.weights } else { &b.loadings };
-            let e = list
-                .iter()
-                .find(|e| e.indicator.as_deref() == Some(o.indicator.as_str()));
+            let e = list.iter().find(|e| {
+                e.indicator.as_deref() == Some(o.indicator.as_str())
+                    && e.construct.as_deref() == Some(o.construct.as_str())
+            });
             let p = e.and_then(|e| f.p_of(e));
             row.push(Cell::num(f, e.and_then(|e| e.t)));
             row.push(Cell::num(f, p).flagged(many && p.is_some_and(|p| p >= f.alpha)));

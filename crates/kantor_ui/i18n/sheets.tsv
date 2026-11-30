@@ -1520,7 +1520,6 @@ The indicators of {} are perfectly collinear (Mode B can't weight them)	Indikato
 The model has no constructs	Model belum punya konstruk
 A construct has no name	Ada konstruk tanpa nama
 Construct {} is defined twice	Konstruk {} didefinisikan dua kali
-{} is a higher-order construct; these aren't estimated yet	{} adalah konstruk orde tinggi; jenis ini belum bisa diestimasi
 Construct {} has no indicators	Konstruk {} belum punya indikator
 Indicator {} is listed twice in {}	Indikator {} tercantum dua kali di {}
 Path {} → {}: there is no construct {}	Jalur {} → {}: tidak ada konstruk {}
@@ -1853,3 +1852,104 @@ No output yet	Belum ada output
 Choose an analysis from Analyze: its tables appear here, in the order you run them, and are saved with the workbook.	Pilih analisis dari Analisis: tabelnya muncul di sini sesuai urutan dijalankan dan disimpan bersama buku kerja.
 Output contents	Daftar isi output
 Statistics Output	Output Statistik
+# PLS-SEM round 2: moderation, mediation, higher-order constructs, PLSpredict, IPMA, MGA
+{} can't be both a higher-order construct and an interaction term	{} tidak bisa sekaligus menjadi konstruk orde tinggi dan term interaksi
+Higher-order construct {} needs at least two dimensions: check them in its panel	Konstruk orde tinggi {} memerlukan minimal dua dimensi: centang di panelnya
+Higher-order construct {} takes its indicators from its dimensions: remove its own	Konstruk orde tinggi {} mengambil indikator dari dimensinya: hapus indikatornya sendiri
+{} has a dimension {} that is not a construct of the model	{} memiliki dimensi {} yang bukan konstruk dalam model
+{} can't be a dimension of {}: dimensions are constructs measured by indicators	{} tidak bisa menjadi dimensi {}: dimensi adalah konstruk yang diukur oleh indikator
+{} is a dimension of both {} and {}	{} menjadi dimensi dari {} sekaligus {}
+{} is a dimension of {} (two-stage): draw its paths from or to {} instead	{} adalah dimensi {} (dua tahap): gambarlah jalurnya dari atau ke {}
+Interaction term {} is made from its constructs: remove its indicators	Term interaksi {} dibentuk dari konstruknya: hapus indikatornya
+Interaction term {} needs two different constructs	Term interaksi {} memerlukan dua konstruk yang berbeda
+{} of interaction term {} is not a construct of the model	{} pada term interaksi {} bukan konstruk dalam model
+{} can't be a part of interaction term {}	{} tidak bisa menjadi bagian term interaksi {}
+Interaction term {} needs a path to the construct it moderates	Term interaksi {} memerlukan jalur ke konstruk yang dimoderasinya
+Interaction term {} can't be explained by {}: remove that path	Term interaksi {} tidak bisa dijelaskan oleh {}: hapus jalur itu
+The path {} → {} was added: an interaction term needs the main effects of its predictor and moderator	Jalur {} → {} ditambahkan: term interaksi memerlukan efek utama prediktor dan moderatornya
+The IPMA target {} must be a construct something points at	Target IPMA {} harus konstruk yang dituju oleh jalur
+{} has a negative outer weight, which makes its IPMA performance hard to read	{} memiliki outer weight negatif, sehingga kinerja IPMA-nya sulit dibaca
+IPMA was not run: it needs a model without interaction terms or higher-order constructs	IPMA tidak dijalankan: IPMA memerlukan model tanpa term interaksi atau konstruk orde tinggi
+PLSpredict was not run: it has no published method for interaction terms or higher-order constructs	PLSpredict tidak dijalankan: belum ada metode terbitan untuk term interaksi atau konstruk orde tinggi
+The group column {} is not in the data	Kolom kelompok {} tidak ada di data
+{} needs at least two groups (it has {})	{} memerlukan minimal dua kelompok (saat ini {})
+Group {} of {} has only {} cases (multigroup results are unstable below about 30)	Kelompok {} pada {} hanya memiliki {} responden (hasil multigrup tidak stabil di bawah sekitar 30)
+Higher-order	Orde tinggi
+Mediation	Mediasi
+Moderation	Moderasi
+Multigroup	Multigrup
+Higher-order construct	Konstruk orde tinggi
+Dimension	Dimensi
+Dimensions of the higher-order constructs	Dimensi konstruk orde tinggi
+A reflective higher-order construct is judged by its dimensions' loadings (0.708 or more), a formative one by their weights, p values and VIF (below 5). Flagged: loadings below 0.708, VIF of 5 or more, p values at or above the significance level.	Konstruk orde tinggi reflektif dinilai dari loading dimensinya (0,708 atau lebih), yang formatif dari bobot, nilai p dan VIF-nya (di bawah 5). Ditandai: loading di bawah 0,708, VIF 5 atau lebih, nilai p sama dengan atau di atas taraf signifikansi.
+Stage one: {}	Tahap pertama: {}
+Full mediation	Mediasi penuh
+Partial mediation (complementary)	Mediasi parsial (komplementer)
+Partial mediation (competitive)	Mediasi parsial (kompetitif)
+No mediation (direct effect only)	Tidak ada mediasi (hanya efek langsung)
+No effect	Tidak ada efek
+Mediation analysis	Analisis mediasi
+Indirect path	Jalur tidak langsung
+Indirect effect	Efek tidak langsung
+Direct effect	Efek langsung
+An effect is significant when its bootstrap percentile interval excludes zero. Types after Zhao et al. (2010), as in Hair et al. (2022): indirect effect only = full mediation; both with the same sign = complementary partial mediation, opposite signs = competitive; direct effect only = no mediation. VAF = indirect / total effect.	Efek signifikan bila interval persentil bootstrap-nya tidak memuat nol. Jenis mediasi menurut Zhao dkk. (2010), seperti pada Hair dkk. (2022): hanya efek tidak langsung = mediasi penuh; keduanya bertanda sama = mediasi parsial komplementer, bertanda berlawanan = kompetitif; hanya efek langsung = tidak ada mediasi. VAF = efek tidak langsung / efek total.
+Interaction	Interaksi
+Moderating effects	Efek moderasi
+f² of 0.005, 0.01 and 0.025 are small, medium and large interaction effects (Kenny, 2018). Flagged: p values at or above the significance level.	f² sebesar 0,005, 0,01 dan 0,025 berarti efek interaksi kecil, sedang dan besar (Kenny, 2018). Ditandai: nilai p sama dengan atau di atas taraf signifikansi.
+Simple slopes	Simple slope
+Moderator level	Tingkat moderator
+Slope	Kemiringan
+Intercept	Intersep
+The predictor's effect at the moderator's mean and one standard deviation below and above it (standardized scores).	Efek prediktor pada rata-rata moderator dan satu simpangan baku di bawah dan di atasnya (skor terstandar).
+{} at its mean	{} pada rata-rata
+{} at −1 SD	{} pada −1 SB
+{} at +1 SD	{} pada +1 SB
+Indicators: out-of-sample prediction	Indikator: prediksi di luar sampel
+{}-fold cross-validation, {} repetitions. Q²predict above 0 means the model predicts better than the mean. PLS below LM for all indicators: high predictive power; the majority: medium; a minority: low; none: none (Shmueli et al., 2019). Flagged: Q²predict of 0 or less, PLS RMSE above LM's.	Validasi silang {}-fold, {} pengulangan. Q²predict di atas 0 berarti model memprediksi lebih baik daripada rata-rata. PLS di bawah LM untuk semua indikator: daya prediksi tinggi; sebagian besar: sedang; sebagian kecil: rendah; tidak ada: tidak ada (Shmueli dkk., 2019). Ditandai: Q²predict 0 atau kurang, RMSE PLS di atas LM.
+Constructs: out-of-sample prediction	Konstruk: prediksi di luar sampel
+Importance and performance for {}	Kepentingan dan kinerja terhadap {}
+Importance	Kepentingan
+Performance	Kinerja
+Importance: the unstandardized total effect on {}; performance: the construct's mean on a 0–100 scale. Improve first what is high in importance and low in performance. Performance of {}: {}.	Kepentingan: efek total tak terstandar terhadap {}; kinerja: rata-rata konstruk pada skala 0–100. Perbaiki dulu yang kepentingannya tinggi dan kinerjanya rendah. Kinerja {}: {}.
+Indicators: importance and performance	Indikator: kepentingan dan kinerja
+Groups of {}	Kelompok {}
+Path differences: {} vs {}	Selisih koefisien jalur: {} vs {}
+Difference	Selisih
+p (permutation)	p (permutasi)
+p (parametric)	p (parametrik)
+Two-tailed p values: permutation test ({} permutations), Henseler's PLS-MGA, Welch–Satterthwaite and parametric tests ({} bootstrap subsamples per group). Below the significance level, the path differs between the groups.	Nilai p dua arah: uji permutasi ({} permutasi), PLS-MGA Henseler, uji Welch–Satterthwaite dan parametrik ({} subsampel bootstrap per kelompok). Di bawah taraf signifikansi, jalur berbeda antarkelompok.
+MICOM step 2 (compositional invariance): {} vs {}	MICOM langkah 2 (invariansi komposisi): {} vs {}
+5% quantile	Kuantil 5%
+Invariant	Invarian
+Step 1 (configural invariance) holds: the same indicators, data treatment and algorithm in both groups. Step 2 holds when c is not below the 5% quantile of its permutation distribution. Flagged: not invariant.	Langkah 1 (invariansi konfigural) terpenuhi: indikator, perlakuan data dan algoritme sama di kedua kelompok. Langkah 2 terpenuhi bila c tidak di bawah kuantil 5% distribusi permutasinya. Ditandai: tidak invarian.
+MICOM step 3 (equal means and variances): {} vs {}	MICOM langkah 3 (kesamaan rata-rata dan varians): {} vs {}
+Mean difference	Selisih rata-rata
+Equal	Sama
+Log variance ratio	Log rasio varians
+Equal when the difference lies within its permutation interval. Steps 1 and 2 (partial invariance) are enough to compare the groups' path coefficients; with step 3 too (full invariance) the groups may be pooled.	Sama bila selisihnya berada di dalam interval permutasinya. Langkah 1 dan 2 (invariansi parsial) cukup untuk membandingkan koefisien jalur antarkelompok; bila langkah 3 juga terpenuhi (invariansi penuh), kelompok boleh digabung.
+Simple slopes: {} → {}	Simple slope: {} → {}
+Importance-performance map: {}	Peta kepentingan-kinerja: {}
+Write the answer scale as its lowest and highest value, such as 1-5	Tulis skala jawaban sebagai nilai terendah dan tertingginya, misalnya 1-5
+Which construct moderates {} → {}?	Konstruk mana yang memoderasi {} → {}?
+Select a path to add a moderator to it	Pilih jalur untuk menambahkan moderator padanya
+New higher-order construct	Konstruk orde tinggi baru
+Analyses	Analisis
+Off	Mati
+10 folds × 10 repetitions	10 fold × 10 pengulangan
+IPMA target	Target IPMA
+IPMA answer scale (optional, e.g. 1-5)	Skala jawaban IPMA (opsional, mis. 1-5)
+Multigroup analysis: group column (optional)	Analisis multigrup: kolom kelompok (opsional)
+A column of the data such as gender: numbers or text. Runs MICOM, the permutation test and PLS-MGA (1,000 each).	Kolom data seperti jenis kelamin: angka atau teks. Menjalankan MICOM, uji permutasi dan PLS-MGA (masing-masing 1.000).
+Interaction term	Term interaksi
+Interaction term made by	Term interaksi dibentuk dengan
+Two-stage	Dua tahap
+Product indicators	Indikator perkalian
+Two-stage (SmartPLS 4's default) multiplies the construct scores of a model without the interaction; product indicators multiply every pair of standardized indicators.	Dua tahap (bawaan SmartPLS 4) mengalikan skor konstruk dari model tanpa interaksi; indikator perkalian mengalikan setiap pasang indikator terstandar.
+Reflective: the construct is reflected in its dimensions	Reflektif: konstruk tercermin pada dimensinya
+Formative: the dimensions form the construct	Formatif: dimensi membentuk konstruk
+Estimated with	Diestimasi dengan
+Repeated indicators	Indikator berulang
+Two-stage (embedded)	Dua tahap (embedded)
+Two-stage (disjoint)	Dua tahap (disjoint)
+Dimensions (lower-order constructs)	Dimensi (konstruk orde rendah)
+Draw paths to and from the higher-order construct itself; in two-stage models its dimensions have no paths of their own.	Gambar jalur ke dan dari konstruk orde tinggi itu sendiri; pada model dua tahap, dimensinya tidak memiliki jalur sendiri.

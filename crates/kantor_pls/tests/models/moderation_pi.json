@@ -1,0 +1,54 @@
+{
+ "constructs": [
+  {
+   "name": "X",
+   "indicators": [
+    "X_1",
+    "X_2",
+    "X_3",
+    "X_4"
+   ]
+  },
+  {
+   "name": "M",
+   "indicators": [
+    "M_1",
+    "M_2",
+    "M_3"
+   ]
+  },
+  {
+   "name": "Y",
+   "indicators": [
+    "Y_1",
+    "Y_2",
+    "Y_3",
+    "Y_4"
+   ]
+  },
+  {
+   "name": "X x M",
+   "interaction": {
+    "of": [
+     "X",
+     "M"
+    ],
+    "method": "product_indicator"
+   }
+  }
+ ],
+ "paths": [
+  [
+   "X",
+   "Y"
+  ],
+  [
+   "M",
+   "Y"
+  ],
+  [
+   "X x M",
+   "Y"
+  ]
+ ]
+}

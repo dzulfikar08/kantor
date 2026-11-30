@@ -988,11 +988,12 @@ impl DocTools {
             let model = crate::agent::pls::model_from(&a["model"], Some(&self.root))?;
             let opts = crate::agent::pls::Settings::from_args(&a)?.options(&model)?;
             let sheet = crate::agent::pls::sheet_arg(&a);
-            let loaded = crate::agent::pls::read_data(
+            let mut loaded = crate::agent::pls::read_data(
                 &data,
                 sheet.as_deref(),
                 args.get("range").and_then(Value::as_str),
             )?;
+            loaded.code_groups(&opts);
             let out = crate::agent::pls::check_json(&loaded, &model, &opts);
             return Ok(ToolOutput::ok(serde_json::to_string(&out)?));
         }
@@ -1233,7 +1234,7 @@ impl Tools for DocTools {
                 "PLS-SEM (as SmartPLS): estimate a model of constructs measured by survey items on a data file and get reliability, validity, path coefficients, R², effects, model fit and, with bootstrap, t and p values; flags values outside the usual thresholds. Optionally writes an APA-style .docx report (lang en or id) and a results .xlsx. `check: true` only checks the model against the data.",
                 params(
                     json!({
-                        "model": json!({"type": ["object", "string"], "description": "{constructs: [{name, indicators: [column names], type: reflective|composite}], paths: [[from, to], ...]}, or a JSON file holding it"}),
+                        "model": json!({"type": ["object", "string"], "description": "{constructs: [{name, indicators: [column names], type: reflective|composite}], paths: [[from, to], ...]}, or a JSON file holding it. Moderation: a construct {name, interaction: {of: [X, M]}} with a path to Y; higher-order: {name, dimensions: [A, B], higher_order: repeated_indicators|two_stage|disjoint_two_stage}"}),
                         "data": s("The data file (.xlsx, .csv…): column names in the first row"),
                         "sheet": s("The data's sheet (default: the first)"),
                         "range": s("Cells to read, e.g. A1:K300 (default: the used area)"),
@@ -1242,6 +1243,9 @@ impl Tools for DocTools {
                         "seed": i("Bootstrap seed (default 1)"),
                         "missing": json!({"type": "string", "enum": ["listwise", "mean"]}),
                         "missing_value": json!({"type": "number", "description": "A number meaning missing, e.g. -99"}),
+                        "predict": json!({"type": ["boolean", "object"], "description": "PLSpredict: true, or {folds, repetitions, approach: earliest|direct}"}),
+                        "ipma": json!({"type": ["string", "object"], "description": "IPMA for this target construct, or {target, scale: [1, 5]}"}),
+                        "mga": json!({"type": ["string", "object"], "description": "Multigroup analysis with MICOM by this group column, or {group, groups, permutations, bootstrap}"}),
                         "report": s("A .docx report to write"),
                         "workbook": s("A .xlsx of all results to write"),
                         "lang": json!({"type": "string", "enum": ["en", "id"]}),

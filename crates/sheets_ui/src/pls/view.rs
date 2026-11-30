@@ -21,7 +21,10 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use kantor_pls::{Algorithm, Measurement, Missing, Model, Options, Progress, Results, Weighting};
+use kantor_pls::{
+    Algorithm, HigherOrder, InteractionMethod, Measurement, Missing, Model, Options, Progress,
+    Results, Weighting,
+};
 use kantor_ui::i18n::{self, t, tf};
 use kantor_ui::{metrics::*, tokens};
 
@@ -165,6 +168,10 @@ pub struct PlsView {
     samples_input: Entity<InputState>,
     seed_input: Entity<InputState>,
     missing_input: Entity<InputState>,
+    /// Multigroup analysis: the group column (empty: off).
+    group_input: Entity<InputState>,
+    /// IPMA: the answer scale ("1-5"; empty: each indicator's range).
+    scale_input: Entity<InputState>,
     running: Option<Running>,
     results: Option<Arc<Results>>,
     /// The constructs and paths the results are for.
@@ -207,6 +214,23 @@ impl PlsView {
             window,
             cx,
         );
+        let group_input = input(
+            opts.mga
+                .as_ref()
+                .map(|m| m.group.clone())
+                .unwrap_or_default(),
+            window,
+            cx,
+        );
+        let scale_input = input(
+            opts.ipma
+                .as_ref()
+                .and_then(|i| i.scale)
+                .map(|[a, b]| format!("{a}-{b}"))
+                .unwrap_or_default(),
+            window,
+            cx,
+        );
         let mut subs = Vec::new();
         let on_commit = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             move |this: &mut Self,
@@ -221,7 +245,13 @@ impl PlsView {
         };
         subs.push(cx.subscribe_in(&name_input, window, on_commit(Self::apply_name)));
         subs.push(cx.subscribe_in(&rename_input, window, on_commit(Self::apply_rename)));
-        for i in [&samples_input, &seed_input, &missing_input] {
+        for i in [
+            &samples_input,
+            &seed_input,
+            &missing_input,
+            &group_input,
+            &scale_input,
+        ] {
             subs.push(cx.subscribe_in(i, window, on_commit(Self::apply_settings_inputs)));
         }
         Self {
@@ -248,6 +278,8 @@ impl PlsView {
             samples_input,
             seed_input,
             missing_input,
+            group_input,
+            scale_input,
             running: None,
             results: None,
             results_model: None,
@@ -573,13 +605,50 @@ impl PlsView {
                 }
             }
         };
+        let group = self.group_input.read(cx).value().trim().to_owned();
+        let scale_text = self.scale_input.read(cx).value().trim().to_owned();
+        let scale = if scale_text.is_empty() {
+            None
+        } else {
+            let parts: Vec<f64> = scale_text
+                .split(['-', '–', ';', '/'])
+                .filter_map(|p| p.trim().replace(',', ".").parse().ok())
+                .collect();
+            match parts.as_slice() {
+                [a, b] if b > a => Some([*a, *b]),
+                _ => {
+                    self.say(
+                        t("Write the answer scale as its lowest and highest value, such as 1-5"),
+                        true,
+                        cx,
+                    );
+                    return false;
+                }
+            }
+        };
         self.update_options(cx, |o| {
             let b = o.bootstrap.get_or_insert_with(Default::default);
             b.samples = samples;
             b.seed = seed;
             o.missing_value = missing;
+            if group.is_empty() {
+                o.mga = None;
+            } else {
+                o.mga.get_or_insert_with(Default::default).group = group;
+            }
+            if let Some(i) = &mut o.ipma {
+                i.scale = scale;
+            }
         });
         true
+    }
+
+    /// The IPMA target (`None`: no IPMA).
+    fn set_ipma(&mut self, target: Option<String>, cx: &mut Context<Self>) {
+        let scale = self.diagram.options().ipma.and_then(|i| i.scale);
+        self.update_options(cx, |o| {
+            o.ipma = target.map(|target| kantor_pls::Ipma { target, scale });
+        });
     }
 
     // ------------------------------------------------------- the canvas
@@ -784,7 +853,7 @@ impl PlsView {
             })?;
             data::read(book, s, r)
         });
-        let loaded = match loaded {
+        let mut loaded = match loaded {
             Ok(l) => l,
             Err(e) => {
                 self.say(format!("{e:#}"), true, cx);
@@ -801,6 +870,7 @@ impl PlsView {
             opts.bootstrap.get_or_insert_with(Default::default);
         }
         model.options = None;
+        loaded.code_groups(&opts);
         let findings = kantor_pls::check(&loaded.data, &model, &opts);
         let comma = self.fmt().comma;
         let errors: Vec<String> = findings
@@ -927,6 +997,9 @@ impl PlsView {
                 if self.results.is_none() {
                     self.request_fit(cx);
                 }
+                if !Section::available(&r).contains(&self.section) {
+                    self.section = Section::Measurement;
+                }
                 self.results = Some(Arc::new(r));
                 self.show_results = true;
                 if warn {
@@ -1034,7 +1107,7 @@ impl PlsView {
             return;
         };
         let f = self.fmt();
-        let tables: Vec<ResultTable> = Section::ALL
+        let tables: Vec<ResultTable> = Section::available(r)
             .iter()
             .flat_map(|s| labels::tables(r, *s, &f))
             .collect();
@@ -1167,6 +1240,211 @@ fn data_csv(d: &kantor_pls::Data) -> String {
 }
 
 // ------------------------------------------------------------- render
+
+/// A simple slope plot or an importance-performance map: axes, dashed
+/// guides, lines with a legend, labelled points.
+fn render_plot(plot: labels::Plot, cx: &App) -> Div {
+    let t_ = tokens(cx);
+    const W: f32 = 440.0;
+    const H: f32 = 260.0;
+    const LEFT: f32 = 48.0;
+    const RIGHT: f32 = 16.0;
+    const TOP: f32 = 12.0;
+    const BOTTOM: f32 = 34.0;
+    let [x0, x1] = plot.x;
+    let [y0, y1] = plot.y;
+    let sx = move |x: f64| LEFT + ((x - x0) / (x1 - x0).max(1e-12)) as f32 * (W - LEFT - RIGHT);
+    let sy =
+        move |y: f64| TOP + (1.0 - ((y - y0) / (y1 - y0).max(1e-12)) as f32) * (H - TOP - BOTTOM);
+    let colors = [t_.accent, t_.success, t_.warning, t_.danger, t_.sheets];
+    let mut labels: Vec<AnyElement> = Vec::new();
+    let tick = |v: f64, span: f64| {
+        let s = if span.abs() >= 10.0 {
+            format!("{v:.0}")
+        } else {
+            format!("{v:.2}")
+        };
+        if i18n::lang() == i18n::Lang::Id {
+            s.replace('.', ",")
+        } else {
+            s
+        }
+    };
+    // Axis ticks: the ends and the middle.
+    for k in 0..3 {
+        let v = y0 + (y1 - y0) * f64::from(k) / 2.0;
+        labels.push(
+            div()
+                .absolute()
+                .left(px(0.))
+                .w(px(LEFT - 6.))
+                .top(px(sy(v) - 8.))
+                .text_right()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_dim)
+                .child(tick(v, y1 - y0))
+                .into_any_element(),
+        );
+        let v = x0 + (x1 - x0) * f64::from(k) / 2.0;
+        labels.push(
+            div()
+                .absolute()
+                .left(px(sx(v) - 30.))
+                .w(px(60.))
+                .top(px(H - BOTTOM + 4.))
+                .flex()
+                .justify_center()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_dim)
+                .child(tick(v, x1 - x0))
+                .into_any_element(),
+        );
+    }
+    labels.push(
+        div()
+            .absolute()
+            .left(px(LEFT))
+            .right(px(RIGHT))
+            .top(px(H - 16.))
+            .flex()
+            .justify_center()
+            .text_size(FONT_CAPTION)
+            .text_color(t_.fg_muted)
+            .child(plot.x_label.clone())
+            .into_any_element(),
+    );
+    for (name, x, y) in &plot.points {
+        labels.push(
+            div()
+                .absolute()
+                .left(px(sx(*x) + 6.))
+                .top(px(sy(*y) - 16.))
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg)
+                .child(name.clone())
+                .into_any_element(),
+        );
+    }
+    let lines: Vec<(Hsla, Vec<(f32, f32)>)> = plot
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(k, (_, pts))| {
+            (
+                colors[k % colors.len()],
+                pts.iter().map(|&(x, y)| (sx(x), sy(y))).collect(),
+            )
+        })
+        .collect();
+    let points: Vec<(f32, f32)> = plot.points.iter().map(|p| (sx(p.1), sy(p.2))).collect();
+    let guides: Vec<((f32, f32), (f32, f32))> = plot
+        .guides
+        .iter()
+        .filter_map(|g| match g {
+            (Some(x), _) => Some(((sx(*x), TOP), (sx(*x), H - BOTTOM))),
+            (None, Some(y)) => Some(((LEFT, sy(*y)), (W - RIGHT, sy(*y)))),
+            _ => None,
+        })
+        .collect();
+    let (axis, dim, accent) = (t_.border_strong, t_.fg_dim, t_.accent);
+    let painter = canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let o = b.origin;
+            let pt = |(x, y): (f32, f32)| point(o.x + px(x), o.y + px(y));
+            let line = |window: &mut Window,
+                        a: (f32, f32),
+                        z: (f32, f32),
+                        w: f32,
+                        c: Hsla,
+                        dashed: bool| {
+                let mut p = PathBuilder::stroke(px(w));
+                if dashed {
+                    p = p.dash_array(&[px(4.), px(4.)]);
+                }
+                p.move_to(pt(a));
+                p.line_to(pt(z));
+                if let Ok(path) = p.build() {
+                    window.paint_path(path, c);
+                }
+            };
+            line(window, (LEFT, TOP), (LEFT, H - BOTTOM), 1.0, axis, false);
+            line(
+                window,
+                (LEFT, H - BOTTOM),
+                (W - RIGHT, H - BOTTOM),
+                1.0,
+                axis,
+                false,
+            );
+            for (a, z) in &guides {
+                line(window, *a, *z, 1.0, dim, true);
+            }
+            for (c, pts) in &lines {
+                for w in pts.windows(2) {
+                    line(window, w[0], w[1], 2.0, *c, false);
+                }
+            }
+            for &(x, y) in &points {
+                let mut p = PathBuilder::fill();
+                let ring: Vec<Point<Pixels>> = (0..16)
+                    .map(|i| {
+                        let a = i as f32 / 16.0 * std::f32::consts::TAU;
+                        pt((x + 4.5 * a.cos(), y + 4.5 * a.sin()))
+                    })
+                    .collect();
+                p.add_polygon(&ring, true);
+                if let Ok(path) = p.build() {
+                    window.paint_path(path, accent);
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0();
+    let mut legend = h_flex().gap(SPACE_4).flex_wrap();
+    for (k, (name, _)) in plot.lines.iter().enumerate() {
+        legend = legend.child(
+            h_flex()
+                .gap(SPACE_2)
+                .items_center()
+                .child(div().w(px(14.)).h(px(3.)).bg(colors[k % colors.len()]))
+                .child(
+                    div()
+                        .text_size(FONT_CAPTION)
+                        .text_color(t_.fg_muted)
+                        .child(name.clone()),
+                ),
+        );
+    }
+    v_flex()
+        .gap(SPACE_2)
+        .child(
+            div()
+                .text_size(FONT_BODY)
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(plot.title.clone()),
+        )
+        .child(
+            div()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_muted)
+                .child(plot.y_label.clone()),
+        )
+        .child(
+            div()
+                .relative()
+                .w(px(W))
+                .h(px(H))
+                .bg(t_.surface)
+                .border_1()
+                .border_color(t_.border)
+                .rounded(RADIUS_SM)
+                .child(painter)
+                .children(labels),
+        )
+        .when(!plot.lines.is_empty(), |d| d.child(legend))
+}
 
 fn seg_button(
     id: impl Into<ElementId>,
@@ -1620,6 +1898,32 @@ impl PlsView {
                 }
             }
         }
+        // Higher-order constructs and their dimensions: dashed links.
+        for (from, to) in d.dimension_links() {
+            let (a, b) = d.path_line(&from, &to);
+            prims.push(Prim::Line {
+                a: at(a),
+                b: at(b),
+                width: 1.5,
+                color: t_.sheets,
+                dashed: true,
+            });
+            let [l, r] = diagram::arrow_head(a, b, 9.0);
+            prims.push(Prim::Polygon {
+                points: vec![at(b), at(l), at(r)],
+                fill: Some(t_.sheets),
+                stroke: None,
+            });
+            let key = if d.construct(&from).is_some_and(|c| !c.dimensions.is_empty()) {
+                (from.clone(), to.clone())
+            } else {
+                (to.clone(), from.clone())
+            };
+            if let Some((text, _)) = shown.as_ref().and_then(|s| s.dimensions.get(&key)) {
+                let (x, y) = at(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
+                texts.push(chip(x, y, text.clone(), t_.fg, t_.chrome));
+            }
+        }
         // Paths.
         for p in &d.model.paths {
             let (a, b) = d.path_line(&p.from, &p.to);
@@ -1664,9 +1968,12 @@ impl PlsView {
                     at((center.0 + RX * a.cos(), center.1 + RY * a.sin()))
                 })
                 .collect();
+            let special = c.interaction.is_some() || c.is_higher_order();
             prims.push(Prim::Polygon {
                 points,
-                fill: Some(if formative {
+                fill: Some(if special {
+                    t_.hover
+                } else if formative {
                     t_.accent_soft
                 } else {
                     t_.elevated
@@ -1976,6 +2283,14 @@ impl PlsView {
             .overflow_y_scroll();
         // The selection.
         match &self.selection {
+            Some(Hit::Construct(name))
+                if self
+                    .diagram
+                    .construct(name)
+                    .is_some_and(|c| c.interaction.is_some() || c.is_higher_order()) =>
+            {
+                side = self.render_side_special(side, name, cx);
+            }
             Some(Hit::Construct(name)) => {
                 if let Some(c) = self.diagram.construct(name) {
                     let reflective = c.measurement == Measurement::Reflective;
@@ -2113,6 +2428,57 @@ impl PlsView {
                                 let _ = del.update(cx, |this, cx| this.delete_selection(cx));
                             }),
                     );
+                // Moderation: an interaction term on this path.
+                let source_is_term = self
+                    .diagram
+                    .construct(a)
+                    .is_some_and(|c| c.interaction.is_some());
+                let moderators: Vec<String> = self
+                    .diagram
+                    .model
+                    .constructs
+                    .iter()
+                    .filter(|c| {
+                        c.name != *a
+                            && c.name != *b
+                            && c.interaction.is_none()
+                            && !c.indicators.is_empty()
+                    })
+                    .map(|c| c.name.clone())
+                    .collect();
+                if !source_is_term && !moderators.is_empty() {
+                    side = side
+                        .child(kantor_ui::components::section_label(t("Moderation"), cx))
+                        .child(
+                            div()
+                                .text_size(FONT_CAPTION)
+                                .text_color(t_.fg_dim)
+                                .child(tf("Which construct moderates {} → {}?", &[a, b])),
+                        );
+                    let mut list = h_flex().gap(SPACE_1).flex_wrap();
+                    for (k, m) in moderators.into_iter().enumerate() {
+                        let v = view.clone();
+                        let (a, b, m2) = (a.clone(), b.clone(), m.clone());
+                        list = list.child(
+                            Button::new(("pls-moderator", k))
+                                .xsmall()
+                                .ghost()
+                                .label(m)
+                                .on_click(move |_, _, cx| {
+                                    let _ = v.update(cx, |this, cx| {
+                                        match this.diagram.add_interaction(&a, &b, &m2) {
+                                            Ok(name) => {
+                                                this.selection = Some(Hit::Construct(name));
+                                                this.changed(cx);
+                                            }
+                                            Err(e) => this.edit_error(e, cx),
+                                        }
+                                    });
+                                }),
+                        );
+                    }
+                    side = side.child(list);
+                }
             }
             Some(Hit::Indicator(i)) => {
                 let del = view.clone();
@@ -2152,6 +2518,28 @@ impl PlsView {
                             .child(tip),
                     );
                 }
+                let hoc = view.clone();
+                side = side
+                    .child(
+                        div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(t_.fg_dim)
+                            .child(t("Select a path to add a moderator to it")),
+                    )
+                    .child(
+                        Button::new("pls-new-hoc")
+                            .xsmall()
+                            .ghost()
+                            .icon(Lucide::Plus)
+                            .label(t("New higher-order construct"))
+                            .on_click(move |_, window, cx| {
+                                let _ = hoc.update(cx, |this, cx| {
+                                    let name = this.diagram.create_higher_order(None);
+                                    this.select(Some(Hit::Construct(name)), window, cx);
+                                    this.changed(cx);
+                                });
+                            }),
+                    );
             }
         }
         // The settings.
@@ -2284,6 +2672,263 @@ impl PlsView {
             )
             .child(row(t("Missing value code (optional, e.g. -99)")))
             .child(Input::new(&self.missing_input).small())
+            .child(kantor_ui::components::section_label(t("Analyses"), cx))
+            .child(row("PLSpredict"))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(opt("pls-pred-off", t("Off"), o.predict.is_none(), |o| {
+                        o.predict = None;
+                    }))
+                    .child(opt(
+                        "pls-pred-on",
+                        t("10 folds × 10 repetitions"),
+                        o.predict.is_some(),
+                        |o| {
+                            o.predict.get_or_insert_with(Default::default);
+                        },
+                    )),
+            )
+            .child(row(t("IPMA target")))
+            .child(self.render_ipma_targets(&o, cx))
+            .child(row(t("IPMA answer scale (optional, e.g. 1-5)")))
+            .child(Input::new(&self.scale_input).small())
+            .child(row(t("Multigroup analysis: group column (optional)")))
+            .child(Input::new(&self.group_input).small())
+            .child(
+                div()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t_.fg_dim)
+                    .child(t(
+                        "A column of the data such as gender: numbers or text. Runs MICOM, the permutation test and PLS-MGA (1,000 each).",
+                    )),
+            )
+    }
+
+    /// The IPMA target buttons: off, or one of the endogenous constructs.
+    fn render_ipma_targets(&self, o: &Options, cx: &mut Context<Self>) -> Div {
+        let view_target = o.ipma.as_ref().map(|i| i.target.clone());
+        let mut targets = h_flex().gap(SPACE_1).flex_wrap();
+        let endogenous: Vec<String> = self
+            .diagram
+            .model
+            .constructs
+            .iter()
+            .filter(|c| self.diagram.model.paths.iter().any(|p| p.to == c.name))
+            .map(|c| c.name.clone())
+            .collect();
+        let me = cx.entity().downgrade();
+        let off = me.clone();
+        targets = targets.child(seg_button(
+            "pls-ipma-off",
+            t("Off"),
+            view_target.is_none(),
+            move |_, cx| {
+                let _ = off.update(cx, |this, cx| this.set_ipma(None, cx));
+            },
+        ));
+        for (k, name) in endogenous.into_iter().enumerate() {
+            let v = me.clone();
+            let on = view_target.as_deref() == Some(name.as_str());
+            let n = name.clone();
+            targets = targets.child(seg_button(("pls-ipma", k), &name, on, move |_, cx| {
+                let _ = v.update(cx, |this, cx| this.set_ipma(Some(n.clone()), cx));
+            }));
+        }
+        targets
+    }
+
+    /// The side panel of an interaction term or a higher-order construct.
+    fn render_side_special(
+        &self,
+        mut side: Stateful<Div>,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t_ = tokens(cx);
+        let view = cx.entity().downgrade();
+        let Some(c) = self.diagram.construct(name) else {
+            return side;
+        };
+        let del = view.clone();
+        let delete = Button::new("pls-del-construct")
+            .xsmall()
+            .ghost()
+            .icon(Lucide::Trash)
+            .label(t("Delete construct"))
+            .on_click(move |_, _, cx| {
+                let _ = del.update(cx, |this, cx| this.delete_selection(cx));
+            });
+        if let Some(it) = &c.interaction {
+            let targets: Vec<&str> = self
+                .diagram
+                .model
+                .paths
+                .iter()
+                .filter(|p| p.from == name)
+                .map(|p| p.to.as_str())
+                .collect();
+            let method = |id: &'static str, label: &str, how: InteractionMethod| {
+                let v = view.clone();
+                let n = name.to_owned();
+                seg_button(id, label, it.method == how, move |_, cx| {
+                    let _ = v.update(cx, |this, cx| {
+                        if this.diagram.set_interaction_method(&n, how) {
+                            this.changed(cx);
+                        }
+                    });
+                })
+            };
+            return side
+                .child(kantor_ui::components::section_label(t("Interaction term"), cx))
+                .child(Input::new(&self.rename_input).small())
+                .child(div().text_size(FONT_BODY).child(format!(
+                    "{} × {} → {}",
+                    it.of[0],
+                    it.of[1],
+                    targets.join(", ")
+                )))
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(t("Interaction term made by")),
+                )
+                .child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .flex_wrap()
+                        .child(method("pls-int-two", t("Two-stage"), InteractionMethod::TwoStage))
+                        .child(method(
+                            "pls-int-pi",
+                            t("Product indicators"),
+                            InteractionMethod::ProductIndicator,
+                        )),
+                )
+                .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(
+                    t("Two-stage (SmartPLS 4's default) multiplies the construct scores of a model without the interaction; product indicators multiply every pair of standardized indicators."),
+                ))
+                .child(delete);
+        }
+        let reflective = c.measurement == Measurement::Reflective;
+        let how = c.higher_order.unwrap_or_default();
+        let (a, b) = (view.clone(), view.clone());
+        let (n1, n2) = (name.to_owned(), name.to_owned());
+        let method = |id: &'static str, label: &str, m: HigherOrder| {
+            let v = view.clone();
+            let n = name.to_owned();
+            seg_button(id, label, how == m, move |_, cx| {
+                let _ = v.update(cx, |this, cx| {
+                    if this.diagram.set_higher_order(&n, m) {
+                        this.changed(cx);
+                    }
+                });
+            })
+        };
+        side = side
+            .child(kantor_ui::components::section_label(
+                t("Higher-order construct"),
+                cx,
+            ))
+            .child(Input::new(&self.rename_input).small())
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(seg_button(
+                        "pls-refl",
+                        t("Reflective"),
+                        reflective,
+                        move |_, cx| {
+                            let _ = a.update(cx, |this, cx| {
+                                this.set_measurement(&n1, Measurement::Reflective, cx)
+                            });
+                        },
+                    ))
+                    .child(seg_button(
+                        "pls-form",
+                        t("Formative"),
+                        !reflective,
+                        move |_, cx| {
+                            let _ = b.update(cx, |this, cx| {
+                                this.set_measurement(&n2, Measurement::Composite, cx)
+                            });
+                        },
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t_.fg_dim)
+                    .child(if reflective {
+                        t("Reflective: the construct is reflected in its dimensions")
+                    } else {
+                        t("Formative: the dimensions form the construct")
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(t("Estimated with")),
+            )
+            .child(
+                h_flex()
+                    .gap(SPACE_1)
+                    .flex_wrap()
+                    .child(method(
+                        "pls-hoc-rep",
+                        t("Repeated indicators"),
+                        HigherOrder::RepeatedIndicators,
+                    ))
+                    .child(method(
+                        "pls-hoc-two",
+                        t("Two-stage (embedded)"),
+                        HigherOrder::TwoStage,
+                    ))
+                    .child(method(
+                        "pls-hoc-dis",
+                        t("Two-stage (disjoint)"),
+                        HigherOrder::DisjointTwoStage,
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .text_color(t_.fg_muted)
+                    .child(t("Dimensions (lower-order constructs)")),
+            );
+        for (k, d) in self
+            .diagram
+            .dimension_candidates(name)
+            .into_iter()
+            .enumerate()
+        {
+            let v = view.clone();
+            let on = c.dimensions.contains(&d);
+            let (h, d2) = (name.to_owned(), d.clone());
+            side =
+                side.child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(Checkbox::new(("pls-dim", k)).checked(on).on_click(
+                            move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    if this.diagram.toggle_dimension(&h, &d2) {
+                                        this.changed(cx);
+                                    }
+                                });
+                            },
+                        ))
+                        .child(div().text_size(FONT_SMALL).child(d)),
+                );
+        }
+        side.child(
+            div()
+                .text_size(FONT_CAPTION)
+                .text_color(t_.fg_dim)
+                .child(t("Draw paths to and from the higher-order construct itself; in two-stage models its dimensions have no paths of their own.")),
+        )
+        .child(delete)
     }
 
     fn render_results(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -2294,7 +2939,10 @@ impl PlsView {
         let hide = view.clone();
         let insert = view.clone();
         let mut tabs = h_flex().gap(SPACE_2);
-        for (i, s) in Section::ALL.into_iter().enumerate() {
+        let sections = self
+            .fresh_results()
+            .map_or_else(|| Section::ALL.to_vec(), |r| Section::available(r.as_ref()));
+        for (i, s) in sections.into_iter().enumerate() {
             let v = view.clone();
             tabs = tabs.child(seg_button(
                 ("pls-sec", i),
@@ -2372,6 +3020,17 @@ impl PlsView {
             .p(SPACE_4)
             .gap(SPACE_6);
         if self.show_results && !stale {
+            // Charts first (a simple slope plot, the IPMA map), then the tables.
+            if let Some(r) = self.fresh_results() {
+                let plots = labels::plots(r, self.section);
+                if !plots.is_empty() {
+                    let mut row = h_flex().gap(SPACE_6).flex_wrap();
+                    for plot in plots {
+                        row = row.child(render_plot(plot, cx));
+                    }
+                    body = body.child(row);
+                }
+            }
             for (k, table) in self.section_tables().into_iter().enumerate() {
                 body = body.child(self.render_table(k, table, cx));
             }
