@@ -300,7 +300,7 @@ fn matrix(m: &Value) -> (Vec<String>, Vec<Vec<f64>>) {
 
 fn check_matrices(r: &SemResults, g: &Value) {
     let (names, implied) = matrix(&g["implied"]);
-    let (_, normalized) = matrix(&g["normalized"]);
+    let (_, normalized) = matrix(&g["std_residuals"]);
     for (i, a) in names.iter().enumerate() {
         for (j, b) in names.iter().enumerate() {
             close(

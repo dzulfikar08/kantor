@@ -1987,3 +1987,130 @@ No duplicates, straight-lining or blank items found.	Tidak ada duplikat, jawaban
 Checks: {} respondents flagged. Nothing is deleted; the Checks sheet lists them.	Pemeriksaan: {} responden ditandai. Tidak ada yang dihapus; sheet Pemeriksaan mencantumkannya.
 Imported {} responses: coded data, codebook and checks added as new sheets	{} respons diimpor: data berkode, buku kode, dan pemeriksaan ditambahkan sebagai sheet baru
 Construct:	Konstruk:
+Estimates	Estimasi
+Validity	Validitas
+Normality	Normalitas
+Modification indices	Modification indices
+Estimate	Estimasi
+Boot S.E.	S.E. boot
+BC lower	Batas bawah BC
+BC upper	Batas atas BC
+Regression weights	Regression weights (koefisien regresi)
+Standardized loadings of at least 0.70 are good and 0.50 acceptable (Hair et al.); *** p < 0.001; P (BC): bias-corrected bootstrap of the standardized value.	Loading terstandar minimal 0,70 baik dan 0,50 masih dapat diterima (Hair dkk.); *** p < 0,001; P (BC): bootstrap bias-corrected dari nilai terstandar.
+Correlation	Korelasi
+Covariances and correlations	Kovarians dan korelasi
+Variances	Varians
+A negative variance is a Heywood case: the solution is not admissible.	Varians negatif adalah kasus Heywood: solusinya tidak dapat diterima.
+Squared multiple correlations	Squared multiple correlations (R²)
+Good fit	Baik (good fit)
+Marginal fit	Marginal
+Poor fit	Kurang baik
+Goodness of fit	Kecocokan model (goodness of fit)
+Criterion	Kriteria
+Result	Keterangan
+Chi-square {} with {} degrees of freedom; RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	Chi-square {} dengan derajat bebas {}; IK 90% RMSEA {} sampai {}; {} parameter bebas, N = {}. Kriteria menurut Hair dkk. (2019) dan Hu & Bentler (1999).
+Satorra–Bentler χ²	χ² Satorra–Bentler
+Scaling factor	Faktor skala
+Scaled p	p terskala
+Robust CFI	CFI robust
+Robust TLI	TLI robust
+Robust RMSEA	RMSEA robust
+Bollen–Stine p	p Bollen–Stine
+Standardized residual covariances	Standardized residual covariances
+Values beyond ±2.58 show pairs of indicators the model reproduces badly.	Nilai di luar ±2,58 menunjukkan pasangan indikator yang tidak direproduksi dengan baik oleh model.
+Convergent validity	Validitas konvergen
+Loadings < 0.50	Loading < 0,50
+CR at least 0.70 and AVE at least 0.50 show convergent validity; MSV below AVE supports discriminant validity (Hair et al.).	CR minimal 0,70 dan AVE minimal 0,50 menunjukkan validitas konvergen; MSV di bawah AVE mendukung validitas diskriminan (Hair dkk.).
+The diagonal is √AVE; it should exceed the construct's correlations.	Diagonal adalah √AVE; nilainya sebaiknya lebih besar daripada korelasi konstruk.
+HTMT	HTMT
+HTMT below 0.85 shows discriminant validity (Henseler et al., 2015).	HTMT di bawah 0,85 menunjukkan validitas diskriminan (Henseler dkk., 2015).
+Partial (complementary)	Parsial (komplementer)
+Partial (competitive)	Parsial (kompetitif)
+Direct only	Hanya langsung
+Indirect	Tidak langsung
+Direct (std.)	Langsung (std.)
+Bias-corrected bootstrap intervals of the standardized effect, as AMOS; mediation types after Zhao, Lynch & Chen (2010).	Interval bootstrap bias-corrected dari efek terstandar, seperti AMOS; jenis mediasi menurut Zhao, Lynch & Chen (2010).
+Run Bootstrap to test the indirect effects (AMOS tests them with bias-corrected bootstrap intervals).	Jalankan Bootstrap untuk menguji efek tidak langsung (AMOS mengujinya dengan interval bootstrap bias-corrected).
+Standardized total effects	Efek total terstandar
+Rows are the effects, columns the causes (as AMOS).	Baris adalah akibat, kolom adalah penyebab (seperti AMOS).
+Assessment of normality	Uji normalitas (assessment of normality)
+Critical ratios beyond ±2.58 suggest non-normality at the 1% level; the multivariate row is Mardia's coefficient. With non-normal data use Bootstrap or robust statistics.	Critical ratio di luar ±2,58 menunjukkan data tidak normal pada taraf 1%; baris multivariat adalah koefisien Mardia. Bila data tidak normal, gunakan Bootstrap atau statistik robust.
+Multivariate	Multivariat
+Observations farthest from the centroid (Mahalanobis distance)	Observasi terjauh dari centroid (jarak Mahalanobis)
+p1 below 0.001 marks a multivariate outlier; p2 is the chance that the case's rank among N normal cases is this extreme.	p1 di bawah 0,001 menandai outlier multivariat; p2 adalah peluang peringkat kasus itu seekstrem ini di antara N kasus normal.
+Covariances	Kovarians
+Par Change	Par Change
+Modification indices of at least {} (AMOS's threshold). Correlate errors only when there is a reason, such as items with similar wording.	Modification indices minimal {} (ambang AMOS). Korelasikan error hanya bila ada alasannya, misalnya butir dengan kalimat yang mirip.
+Measurement invariance across {}	Invariansi pengukuran menurut {}
+Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).	Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002).
+Configural	Konfigural
+Metric (equal loadings)	Metrik (loading sama)
+Structural (equal loadings and paths)	Struktural (loading dan jalur sama)
+Group {} (N = {})	Kelompok {} (N = {})
+{} is an interaction term or a higher-order construct: CB-SEM doesn't estimate those here (use PLS-SEM)	{} adalah suku interaksi atau konstruk orde tinggi: CB-SEM di sini tidak mengestimasinya (gunakan PLS-SEM)
+{} is formative: CB-SEM estimates reflective constructs only	{} formatif: CB-SEM hanya mengestimasi konstruk reflektif
+{} has no indicators	{} tidak punya indikator
+The indicator {} is not a column of the data	Indikator {} bukan kolom data
+{} has no numbers (code text answers first)	{} tidak berisi angka (kodekan dulu jawaban berupa teks)
+{} has {} missing values	{} punya {} nilai hilang
+{} has one indicator: its loading is fixed at 1 and its error variance at 0	{} hanya punya satu indikator: loading-nya ditetapkan 1 dan varians error-nya 0
+{} has two indicators and no link to another construct: it is not identified on its own	{} punya dua indikator tanpa hubungan dengan konstruk lain: konstruk ini tidak teridentifikasi sendiri
+The model is not identified: {} free parameters but only {} variances and covariances (df = {})	Model tidak teridentifikasi: {} parameter bebas tetapi hanya {} varians dan kovarians (df = {})
+The model is saturated (df = 0): it fits perfectly, so fit indices say nothing	Model jenuh (df = 0): cocok sempurna, sehingga indeks kecocokan tidak bermakna
+{} complete cases for {} indicators: CB-SEM needs more cases than indicators	{} kasus lengkap untuk {} indikator: CB-SEM membutuhkan kasus lebih banyak daripada indikator
+{} cases: maximum likelihood CB-SEM needs at least 100 to 150 (200 is the usual advice)	{} kasus: CB-SEM maximum likelihood membutuhkan minimal 100 sampai 150 (umumnya dianjurkan 200)
+{} cases for {} free parameters: fewer than 5 cases per parameter	{} kasus untuk {} parameter bebas: kurang dari 5 kasus per parameter
+The estimation did not converge in {} iterations: the estimates can't be trusted	Estimasi tidak konvergen dalam {} iterasi: hasil estimasi tidak dapat dipercaya
+The information matrix is singular: standard errors can't be computed (the model may not be identified)	Matriks informasi singular: standard error tidak dapat dihitung (model mungkin tidak teridentifikasi)
+Robust statistics are computed for up to 60 indicators; this model has {}	Statistik robust dihitung untuk paling banyak 60 indikator; model ini punya {}
+{} has a negative variance ({}): a Heywood case, the solution is not admissible	{} punya varians negatif ({}): kasus Heywood, solusinya tidak dapat diterima
+The standardized loading of {} is {} (above 1): a Heywood case	Loading terstandar {} adalah {} (di atas 1): kasus Heywood
+The constructs' covariance matrix is not positive definite: the solution is not admissible	Matriks kovarians konstruk tidak positive definite: solusinya tidak dapat diterima
+The correlation of {} and {} is {} (above 1): the two constructs aren't distinct	Korelasi {} dan {} adalah {} (di atas 1): kedua konstruk tidak berbeda
+The structural model has a feedback loop: check that it is identified	Model struktural punya umpan balik (loop): periksa apakah model teridentifikasi
+The bootstrap failed: the model could not be estimated in the resamples	Bootstrap gagal: model tidak dapat diestimasi pada sampel ulang
+Bootstrap done: {} samples, {} cases	Bootstrap selesai: {} sampel, {} kasus
+Write the interpretation of these CB-SEM (AMOS-style) results for the results chapter of a thesis: normality and outliers, the measurement model (standardized loadings, construct reliability, AVE, discriminant validity), goodness of fit with the usual cut-offs (and any modification made), the structural model (standardized paths with C.R. and p, R²) and indirect effects. model.json is the model, data.csv its data and results.json the results; the pls tool with estimator cb_sem can estimate it again.	Tuliskan interpretasi hasil CB-SEM (gaya AMOS) ini untuk bab hasil penelitian skripsi: normalitas dan outlier, model pengukuran (loading terstandar, construct reliability, AVE, validitas diskriminan), kecocokan model dengan kriteria yang lazim (dan modifikasi yang dilakukan), model struktural (jalur terstandar dengan C.R. dan p, R²) serta efek tidak langsung. model.json adalah modelnya, data.csv datanya dan results.json hasilnya; tool pls dengan estimator cb_sem dapat mengestimasinya lagi.
+Estimate the model by maximum likelihood (as AMOS)	Estimasi model dengan maximum likelihood (seperti AMOS)
+Estimate with an ML bootstrap: bias-corrected intervals of every estimate and indirect effect	Estimasi dengan bootstrap ML: interval bias-corrected untuk setiap estimasi dan efek tidak langsung
+Standardized	Terstandar
+Unstandardized	Tidak terstandar
+Shift+drag from one construct to another to draw a path	Shift+seret dari satu konstruk ke konstruk lain untuk menggambar jalur
+Shift+drag from one indicator to another to correlate their errors	Shift+seret dari satu indikator ke indikator lain untuk mengkorelasikan error-nya
+Exogenous constructs covary (the curved two-headed arrows); turn that off under Settings to draw only the ones you want	Konstruk eksogen saling berkovarians (panah melengkung berkepala dua); matikan di Pengaturan untuk menggambar hanya yang Anda inginkan
+After Calculate, the Modification indices tab can draw a correlated error with one click	Setelah Hitung, tab Modification indices dapat menggambar korelasi error dengan satu klik
+Method	Metode
+CB-SEM (AMOS)	CB-SEM (AMOS)
+Estimator	Estimator
+ML (N − 1, as AMOS)	ML (N − 1, seperti AMOS)
+ML (N, as lavaan)	ML (N, seperti lavaan)
+Construct scale	Skala konstruk
+First loading = 1	Loading pertama = 1
+Variance = 1	Varians = 1
+Exogenous constructs covary	Konstruk eksogen berkovarians
+Robust statistics (Satorra–Bentler)	Statistik robust (Satorra–Bentler)
+For non-normal data (see the Normality tab): scaled chi-square and robust standard errors.	Untuk data tidak normal (lihat tab Normalitas): chi-square terskala dan standard error robust.
+Bootstrap samples	Sampel bootstrap
+Bollen–Stine bootstrap p	p bootstrap Bollen–Stine
+Multigroup: group column (optional)	Multigrup: kolom kelompok (opsional)
+A column such as gender: configural, metric and structural invariance are compared.	Kolom seperti jenis kelamin: invariansi konfigural, metrik dan struktural dibandingkan.
+Endogenous: its disturbance is the circle beside it	Endogen: disturbance-nya adalah lingkaran di sampingnya
+Exogenous: its variance is estimated	Eksogen: variansnya diestimasi
+Correlate its disturbance with	Korelasikan disturbance-nya dengan
+Covariance with	Kovarians dengan
+Correlate the error {} with	Korelasikan error {} dengan
+Shift+drag to another construct's indicator to correlate across constructs	Shift+seret ke indikator konstruk lain untuk mengkorelasikan antarkonstruk
+Covariance	Kovarians
+A two-headed arrow joins two indicators' errors, or two constructs that are both exogenous or both endogenous	Panah berkepala dua menghubungkan error dua indikator, atau dua konstruk yang sama-sama eksogen atau sama-sama endogen
+Covariance {}, correlation {}, p {}	Kovarians {}, korelasi {}, p {}
+Delete the two-headed arrow	Hapus panah berkepala dua
+Those two already covary	Keduanya sudah berkovarians
+Exogenous constructs covary automatically; turn that off under Settings to choose them one by one	Konstruk eksogen berkovarians secara otomatis; matikan di Pengaturan untuk memilihnya satu per satu
+Draw the path	Gambar jalurnya
+M.I. {}	M.I. {}
+Par Change {}	Par Change {}
+Add it to the diagram and calculate again	Tambahkan ke diagram dan hitung lagi
+No modification index reaches the threshold: nothing to add	Tidak ada modification index yang mencapai ambang: tidak ada yang perlu ditambahkan
+Suggested changes	Saran perubahan
+Bootstrap samples must be a whole number from 10 to 100000	Sampel bootstrap harus bilangan bulat dari 10 sampai 100000
+PLS-SEM and CB-SEM	PLS-SEM dan CB-SEM

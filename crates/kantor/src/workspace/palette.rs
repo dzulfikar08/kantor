@@ -1167,6 +1167,14 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.pls_new_doc(w, cx)),
     },
     Command {
+        title: tk("CB-SEM (AMOS)…"),
+        detail: tk(
+            "Sheets · covariance-based SEM as AMOS or LISREL on the selected survey data: CFA, fit indices, modification indices, report",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.sem_new_doc(w, cx)),
+    },
+    Command {
         title: tk("Open PLS-SEM Model…"),
         detail: tk("Sheets · open a PLS-SEM model saved as .json beside this workbook's data"),
         keys: "",

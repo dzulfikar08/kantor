@@ -298,3 +298,96 @@ Checked against seminr 2.6.0, cSEM 0.7.1 and SmartPLS 4 (the goldens of
   changes default to none (SmartPLS 4's default); `construct` and
   `individual` are there for older SmartPLS 3 habits. p values use Student's
   t with samples − 1 degrees of freedom.
+
+## CB-SEM: `kantor sem` (AMOS's job)
+
+The same model JSON runs covariance-based SEM by maximum likelihood, what
+AMOS and LISREL do ([decision 0015](decisions/0015-cb-sem.md); engine
+`kantor_sem`). Constructs must be reflective; interaction terms and
+higher-order constructs are PLS-only. Three fields are CB-SEM's own (PLS
+ignores them):
+
+```json
+{
+  "estimator": "cb_sem",
+  "constructs": [
+    {"name": "Quality", "indicators": ["QU1", "QU2", "QU3", "QU4"]},
+    {"name": "Satisfaction", "indicators": ["SA1", "SA2", "SA3", "SA4"]},
+    {"name": "Loyalty", "indicators": ["LO1", "LO2", "LO3", "LO4"]}
+  ],
+  "paths": [["Quality", "Satisfaction"], ["Satisfaction", "Loyalty"], ["Quality", "Loyalty"]],
+  "covariances": [["QU1", "QU2"]],
+  "sem": {"likelihood": "wishart", "bootstrap": {"samples": 2000, "seed": 1}}
+}
+```
+
+- `estimator`: which estimator Kantor's editor shows (`pls` or `cb_sem`);
+  `pls_run` with `estimator: "cb_sem"` (argument or model field) runs CB-SEM.
+- `covariances`: two-headed arrows, `[a, b]`. Two indicators: their errors
+  correlate (e7 ↔ e8 in AMOS). Two endogenous constructs: their
+  disturbances correlate. Two exogenous constructs: only needed with
+  `sem.exogenous_covariances: false` (by default every pair of exogenous
+  constructs covaries, the double arrows AMOS users draw).
+- `sem`: `likelihood` `wishart` (default: S with N − 1 and chi² = (N − 1)F,
+  AMOS's and LISREL's default) or `normal` (N, lavaan's and Mplus'
+  default); `identification` `marker` (first loading 1, AMOS's default) or
+  `unit_variance` (exogenous constructs' variances 1; endogenous ones keep a
+  marker); `exogenous_covariances` (true); `robust` (Satorra–Bentler);
+  `mi_threshold` (4); `missing` and `missing_value`; `bootstrap`
+  (`samples`, `seed`, `alpha`, `bollen_stine`); `group` and `groups`
+  (multigroup invariance). A construct with one indicator is an observed
+  variable: loading 1, error variance 0.
+
+```sh
+kantor sem check --model model.json --data survey.xlsx
+kantor sem run   --model model.json --data survey.xlsx --out laporan.docx --out hasil.xlsx --lang id
+kantor sem run   --model model.json --data survey.xlsx --bootstrap 2000 --bollen-stine --robust --json
+kantor sem run   --model model.json --data survey.xlsx --group gender
+```
+
+What is estimated (AMOS's output, with its names):
+
+- **Estimates**: regression weights (paths and loadings), covariances,
+  variances (errors e1…, disturbances d1…), each with Estimate, S.E., C.R.
+  and P (AMOS prints *** for p < .001), standardized values (correlations
+  for covariances), squared multiple correlations. Standard errors from
+  the expected information.
+- **Fit**: CMIN (chi²), DF, P, CMIN/DF, RMR, SRMR, GFI, AGFI, PGFI, NFI,
+  RFI, IFI, TLI, CFI, PRATIO, PNFI, PCFI, NCP, RMSEA with its 90% interval
+  and PCLOSE, AIC (chi² + 2q), BIC (chi² + q ln N), ECVI, HOELTER .05 and
+  .01; with `robust`, the Satorra–Bentler scaled chi², its scaling factor
+  and p, robust CFI, TLI and RMSEA and robust S.E.; with
+  `bootstrap.bollen_stine`, the Bollen–Stine p. `fit_checks` in the
+  summary gives each index's usual cut-off and verdict (good, marginal,
+  poor).
+- **Validity**: construct reliability (CR), AVE, MSV, MaxR(H) from the
+  standardized loadings; the constructs' implied correlations, the
+  Fornell–Larcker table and HTMT (absolute indicator correlations, as
+  SmartPLS 4).
+- **Effects**: total, direct and indirect effects (unstandardized and
+  standardized), every specific indirect effect along a chain of paths.
+- **Modification indices** for correlated errors, cross-loadings, paths
+  and construct covariances, with the expected parameter change, from the
+  threshold; **standardized residual covariances** (residual / its
+  normal-theory S.E.).
+- **Normality**: AMOS's assessment of normality (min, max, skew and
+  kurtosis with critical ratios, Mardia's multivariate kurtosis and its
+  c.r.) and the 100 cases farthest from the centroid (Mahalanobis d², p1,
+  p2).
+- **Bootstrap** (`--bootstrap N`): every estimate, standardized value, SMC
+  and indirect effect refitted on N resamples (seeded ChaCha streams, all
+  cores): bootstrap S.E., percentile and bias-corrected intervals and the
+  bias-corrected two-tailed p (AMOS); a mediation type for each indirect
+  effect from the bias-corrected intervals (Zhao, Lynch & Chen 2010).
+- **Multigroup** (`--group`): configural, metric (equal loadings) and
+  structural (also equal paths) models, each step's chi², df, CFI, TLI,
+  RMSEA, SRMR and Δchi², Δdf, p, ΔCFI; the configural model's estimates per
+  group.
+
+The summary (`--json`, `pls_run` with `estimator: "cb_sem"`) holds
+`fit` (with `checks`), `loadings`, `paths`, `covariances`, `r2`,
+`validity`, `htmt`, `indirect`, `specific_indirect`,
+`modification_indices` (the 15 largest), `normality`,
+`outliers_p1_below_001`, `bootstrap`, `multigroup`, `warnings` and
+`rule_of_thumb_flags`. The full results (`.json`) are `SemResults`
+serialised.

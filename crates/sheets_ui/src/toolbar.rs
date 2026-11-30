@@ -564,13 +564,19 @@ pub(crate) fn render(active: &Active, compact: bool, cx: &mut Context<SheetsView
             .xsmall()
             .icon(Lucide::Network)
             .dropdown_caret(true)
-            .tooltip(i18n::t("PLS-SEM"))
+            .tooltip(i18n::t("PLS-SEM and CB-SEM"))
             .dropdown_menu(move |menu, _, _| {
                 let (a, b) = (pls_view.clone(), pls_view.clone());
                 let (c, d) = (pls_view.clone(), pls_view.clone());
+                let e = pls_view.clone();
                 menu.item(
                     PopupMenuItem::new(i18n::t("PLS-SEM…")).on_click(move |_, w, cx| {
                         let _ = a.update(cx, |v, cx| v.pls_new_doc(w, cx));
+                    }),
+                )
+                .item(
+                    PopupMenuItem::new(i18n::t("CB-SEM (AMOS)…")).on_click(move |_, w, cx| {
+                        let _ = e.update(cx, |v, cx| v.sem_new_doc(w, cx));
                     }),
                 )
                 .item(PopupMenuItem::new(i18n::t("Open PLS-SEM Model…")).on_click(

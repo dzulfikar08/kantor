@@ -200,7 +200,11 @@ fn load(
     opts: &Opts,
     model: &str,
     data: &str,
-) -> Result<(kantor_sem::Model, kantor_sem::SemOptions, crate::agent::pls::Loaded)> {
+) -> Result<(
+    kantor_sem::Model,
+    kantor_sem::SemOptions,
+    crate::agent::pls::Loaded,
+)> {
     let model_path = std::path::absolute(model).with_context(|| model.to_owned())?;
     let model = crate::agent::pls::model_from(&json!(model_path), None)?;
     let options = opts.settings.options(&model)?;
@@ -275,8 +279,8 @@ fn run(opts: &Opts, model: &str, data: &str) -> Result<i32> {
         );
     }
     let started = std::time::Instant::now();
-    let r = kantor_sem::estimate(&loaded.data, &model, &options)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let r =
+        kantor_sem::estimate(&loaded.data, &model, &options).map_err(|e| anyhow::anyhow!("{e}"))?;
     let words = Words {
         id: opts.lang.as_deref().is_some_and(|l| l.starts_with("id")),
     };
@@ -314,7 +318,11 @@ fn text_summary(r: &SemResults) -> String {
         "{lik}, N = {}, {} iterations{}\n\n",
         r.n,
         r.iterations,
-        if r.converged { "" } else { " (did not converge)" }
+        if r.converged {
+            ""
+        } else {
+            " (did not converge)"
+        }
     );
     let f = &r.fit;
     s += &format!(
@@ -368,7 +376,13 @@ fn text_summary(r: &SemResults) -> String {
     }
     s += "\nConstruct         CR      AVE     MSV\n";
     for c in &r.validity.constructs {
-        s += &format!("{:<17} {:<7} {:<7} {}\n", c.name, f3(c.cr), f3(c.ave), f3(c.msv));
+        s += &format!(
+            "{:<17} {:<7} {:<7} {}\n",
+            c.name,
+            f3(c.cr),
+            f3(c.ave),
+            f3(c.msv)
+        );
     }
     let smc: Vec<String> = r
         .smc
@@ -443,8 +457,21 @@ mod tests {
     #[std::prelude::v1::test]
     fn options_parse() {
         let args: Vec<OsString> = [
-            "--model", "m.json", "--data", "d.csv", "--likelihood", "normal", "--bootstrap", "500",
-            "--seed", "9", "--robust", "--group", "G", "--out", "r.docx",
+            "--model",
+            "m.json",
+            "--data",
+            "d.csv",
+            "--likelihood",
+            "normal",
+            "--bootstrap",
+            "500",
+            "--seed",
+            "9",
+            "--robust",
+            "--group",
+            "G",
+            "--out",
+            "r.docx",
         ]
         .iter()
         .map(OsString::from)

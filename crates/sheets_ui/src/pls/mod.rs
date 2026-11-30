@@ -24,6 +24,7 @@
 pub mod data;
 pub mod diagram;
 pub mod labels;
+pub mod sem_labels;
 mod view;
 
 use std::path::Path;
@@ -51,6 +52,14 @@ pub struct PlsHooks {
 }
 
 impl Global for PlsHooks {}
+
+/// The same for CB-SEM results (`kantor_sem`).
+pub struct SemHooks {
+    pub write: fn(&kantor_sem::SemResults, &Path, bool) -> anyhow::Result<()>,
+    pub summary: fn(&kantor_sem::SemResults) -> String,
+}
+
+impl Global for SemHooks {}
 
 /// The workbook's model tabs.
 #[derive(Default)]
@@ -179,6 +188,21 @@ impl SheetsView {
 
     /// Data ▸ PLS-SEM…: a new model on the selected data, in its own tab.
     pub fn pls_new_doc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model_new_doc(kantor_pls::Estimator::Pls, window, cx);
+    }
+
+    /// Data ▸ CB-SEM (AMOS)…: a new covariance-based model on the selected
+    /// data (docs/decisions/0015-cb-sem.md).
+    pub fn sem_new_doc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model_new_doc(kantor_pls::Estimator::CbSem, window, cx);
+    }
+
+    fn model_new_doc(
+        &mut self,
+        estimator: kantor_pls::Estimator,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.blocked(cx) {
             return;
         }
@@ -196,7 +220,11 @@ impl SheetsView {
         };
         let n = self.pls.views.as_ref().map_or(0, Vec::len) + 1;
         let name = format!("{} {n}", t("Model"));
-        let d = diagram::Diagram::new(&name, &sheet, &range);
+        let mut d = diagram::Diagram::new(&name, &sheet, &range);
+        if d.set_estimator(estimator) {
+            // Not an undo step of the new model.
+            d = diagram::Diagram::from_model(d.model.clone());
+        }
         self.pls_add(d, window, cx);
     }
 

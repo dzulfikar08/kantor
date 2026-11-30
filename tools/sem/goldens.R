@@ -144,7 +144,13 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
     mi = lapply(seq_len(nrow(mi)), function(i) list(lhs = mi$lhs[i], op = mi$op[i], rhs = mi$rhs[i],
                                                     mi = mi$mi[i], epc = mi$epc[i])),
     implied = mat_of(fitted(fit)$cov),
-    normalized = mat_of(resid(fit, type = "normalized")$cov),
+    # AMOS's (and LISREL's) standardized residual covariances: the residual
+    # over the normal-theory S.E. of a covariance at the fitted Σ, with
+    # N - 1 (lavaan's "normalized" residuals use S and N instead).
+    std_residuals = local({
+      S <- lavInspect(fit, "sampstat")$cov; Sig <- fitted(fit)$cov; N <- lavInspect(fit, "nobs")
+      mat_of((S - Sig) / sqrt((outer(diag(Sig), diag(Sig)) + Sig^2) / (N - 1)))
+    }),
     indirect = indirect_of(fit))
   if (extra) out$amos <- amos_extra(data[, lavNames(fit, "ov")], fit)
   write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
