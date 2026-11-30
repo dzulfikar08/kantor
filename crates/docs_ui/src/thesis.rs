@@ -285,6 +285,9 @@ const PLACEHOLDERS: [&[(&str, bool)]; 8] = [
 type Choice = (String, bool, Box<dyn Fn(&mut Profile)>);
 
 /// The open thesis dialog.
+/// Changes one of the Make Defense Slides choices (language, look, slide count).
+type DefenseSetter = dyn Fn(&mut &'static str, &mut &'static str, &mut usize);
+
 pub(crate) enum Dialog {
     /// The profile editor.
     Profile {
@@ -1463,7 +1466,7 @@ impl DocsView {
                 look: chosen_look,
                 slides: chosen_slides,
             } => {
-                let set = |f: Box<dyn Fn(&mut &'static str, &mut &'static str, &mut usize)>| {
+                let set = |f: Box<DefenseSetter>| {
                     let v = view.clone();
                     move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                         let _ = v.update(cx, |this, cx| {
