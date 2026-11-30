@@ -75,7 +75,13 @@ pub struct Ctx {
     pub area: Option<[Emu; 4]>,
     /// The slide's number (shown by slide number fields until updated).
     pub slide_no: Option<usize>,
+    /// Pictures given in memory, by the name a `path` uses for them (the
+    /// pictures of a thesis made into defense slides).
+    pub pictures: Option<Arc<Pictures>>,
 }
+
+/// Pictures in memory for [`build_with`]: name → PNG or JPEG bytes.
+pub type Pictures = std::collections::HashMap<String, Arc<[u8]>>;
 
 impl Ctx {
     /// For one tool call: `units` from its arguments.
@@ -990,6 +996,9 @@ pub(super) fn keys_with(lists: &[&[&'static str]]) -> Vec<&'static str> {
 /// Read a file as the context resolves it (`~/`, relative to `base`).
 fn read_file(path: &str, cx: &Ctx) -> Result<(PathBuf, Vec<u8>)> {
     let text = path.trim();
+    if let Some(bytes) = cx.pictures.as_ref().and_then(|m| m.get(text)) {
+        return Ok((PathBuf::from(text), bytes.to_vec()));
+    }
     let mut p = match text.strip_prefix("~/") {
         Some(rest) => kantor_core::dirs::user_home_dir()
             .context("HOME is not set")?
@@ -1773,10 +1782,20 @@ fn deck_theme(v: &Value) -> Result<DeckTheme> {
 /// A presentation built from a deck description. Relative picture paths
 /// start from `base`.
 pub fn build(deck: &Value, base: Option<&Path>) -> Result<Presentation> {
+    build_with(deck, base, None)
+}
+
+/// [`build`], with pictures in memory that `path`s name.
+pub fn build_with(
+    deck: &Value,
+    base: Option<&Path>,
+    pictures: Option<Arc<Pictures>>,
+) -> Result<Presentation> {
     let o = object(deck, "the deck", DECK_KEYS)?;
     let mut cx = Ctx {
         units: units_arg(deck)?,
         base: base.map(Path::to_path_buf),
+        pictures,
         ..Ctx::default()
     };
     let size = get(o, "size")

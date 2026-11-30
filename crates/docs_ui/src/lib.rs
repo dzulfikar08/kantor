@@ -72,6 +72,7 @@ pub use equation::{EquationDialog, EquationEvent};
 pub use font_bridge::FontBridge;
 pub use mailings::{DocsEvent, Finish as MergeFinish};
 pub use ruler::{ruler_visible, set_ruler_visible, toggle_ruler};
+pub use thesis::DefenseRequest;
 
 pub use docs_engine::Toggle as DocsToggle;
 

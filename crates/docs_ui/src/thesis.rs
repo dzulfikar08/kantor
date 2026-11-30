@@ -11,6 +11,9 @@
 //!   user's profiles, or exported as a file to share; imported likewise.
 //! - Title Page Details…: the New Thesis form that fills the template's
 //!   placeholders ([JUDUL SKRIPSI], [Nama Mahasiswa]…) and the logo.
+//! - Make Defense Slides…: language, look and length for a first draft of
+//!   the sidang deck, which the workspace builds and opens in Slides
+//!   ([`crate::DocsEvent::MakeDefenseSlides`]).
 //!
 //! The engine's findings carry codes; their wording here is the app's, in
 //! the interface language.
@@ -282,6 +285,9 @@ const PLACEHOLDERS: [&[(&str, bool)]; 8] = [
 type Choice = (String, bool, Box<dyn Fn(&mut Profile)>);
 
 /// The open thesis dialog.
+/// Changes one of the Make Defense Slides choices (language, look, slide count).
+type DefenseSetter = dyn Fn(&mut &'static str, &mut &'static str, &mut usize);
+
 pub(crate) enum Dialog {
     /// The profile editor.
     Profile {
@@ -299,7 +305,37 @@ pub(crate) enum Dialog {
         inputs: Vec<Entity<InputState>>,
         logo: Option<PathBuf>,
     },
+    /// Make Defense Slides: the slides' language, look and length.
+    Defense {
+        lang: &'static str,
+        look: &'static str,
+        slides: usize,
+    },
 }
+
+/// Defense slides to make from a thesis (Make Defense Slides…): the
+/// workspace builds the deck in the background and opens it in Slides.
+pub struct DefenseRequest {
+    /// The thesis as it is now (unsaved edits included).
+    pub doc: docs_engine::Document,
+    /// `id` or `en`.
+    pub lang: String,
+    /// A slides preset: editorial, swiss, mono.
+    pub look: String,
+    pub slides: usize,
+    /// The thesis's file name without its extension.
+    pub name: String,
+}
+
+/// The looks offered, as `kantor slides` names them.
+const LOOKS: [(&str, &str); 3] = [
+    ("editorial", "Editorial"),
+    ("swiss", "Swiss"),
+    ("mono", "Mono"),
+];
+
+/// Lengths offered: minutes and slides.
+const LENGTHS: [(u32, usize); 3] = [(10, 12), (15, 15), (20, 20)];
 
 /// Where users' own profiles are kept.
 fn profiles_dir() -> Option<PathBuf> {
@@ -781,6 +817,45 @@ impl DocsView {
     }
 
     /// The title page form (New Thesis opens it).
+    /// Make Defense Slides…: the dialog, set to the thesis's language.
+    pub fn open_defense_slides_doc(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let lang = if docs_engine::thesis::defense::language(self.main_doc()) == "en" {
+            "en"
+        } else {
+            "id"
+        };
+        self.thesis_dialog = Some(Dialog::Defense {
+            lang,
+            look: "editorial",
+            slides: 15,
+        });
+        cx.notify();
+    }
+
+    /// Make the slides the dialog describes: the workspace builds them.
+    fn make_defense_slides(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Dialog::Defense { lang, look, slides }) = self.thesis_dialog.take() else {
+            return;
+        };
+        let doc = self.whole_doc().into_owned();
+        let name = doc
+            .source_path()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        cx.emit(crate::DocsEvent::MakeDefenseSlides(Box::new(
+            DefenseRequest {
+                doc,
+                lang: lang.to_owned(),
+                look: look.to_owned(),
+                slides,
+                name,
+            },
+        )));
+        self.focus(window, cx);
+        cx.notify();
+    }
+
     pub fn open_thesis_details_doc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let inputs: Vec<Entity<InputState>> = DETAILS
             .iter()
@@ -1088,7 +1163,7 @@ impl DocsView {
                 })
         };
         let actions = {
-            let (a, b, c) = (view.clone(), view.clone(), view.clone());
+            let (a, b, c, d) = (view.clone(), view.clone(), view.clone(), view.clone());
             h_flex()
                 .gap(SPACE_2)
                 .flex_wrap()
@@ -1114,6 +1189,16 @@ impl DocsView {
                             let _ = c.update(cx, |this, cx| this.recheck_thesis(cx));
                         },
                     ),
+                )
+                .child(
+                    button(
+                        "thesis-defense".into(),
+                        t("Defense Slides…").to_owned(),
+                        false,
+                    )
+                    .on_click(move |_, window, cx| {
+                        let _ = d.update(cx, |this, cx| this.open_defense_slides_doc(window, cx));
+                    }),
                 )
         };
         Some(
@@ -1375,6 +1460,115 @@ impl DocsView {
                         .child(later)
                         .child(ok),
                 )
+            }
+            Dialog::Defense {
+                lang: chosen_lang,
+                look: chosen_look,
+                slides: chosen_slides,
+            } => {
+                let set = |f: Box<DefenseSetter>| {
+                    let v = view.clone();
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        let _ = v.update(cx, |this, cx| {
+                            if let Some(Dialog::Defense { lang, look, slides }) =
+                                &mut this.thesis_dialog
+                            {
+                                f(lang, look, slides);
+                            }
+                            cx.notify();
+                        });
+                    }
+                };
+                let row = |label: String, chips: Div| {
+                    h_flex()
+                        .gap(SPACE_3)
+                        .child(
+                            div()
+                                .w(REM * 9.)
+                                .flex_none()
+                                .text_color(tok.fg_muted)
+                                .child(label),
+                        )
+                        .child(chips)
+                };
+                let mut langs = h_flex().gap(SPACE_2).flex_wrap();
+                for (code, name) in [("id", t("Indonesian")), ("en", t("English"))] {
+                    langs = langs.child(
+                        chip(
+                            SharedString::from(format!("defense-lang-{code}")),
+                            name.to_owned(),
+                            *chosen_lang == code,
+                        )
+                        .on_click(set(Box::new(
+                            move |l: &mut &'static str, _: &mut &'static str, _: &mut usize| {
+                                *l = code
+                            },
+                        ))),
+                    );
+                }
+                let mut looks = h_flex().gap(SPACE_2).flex_wrap();
+                for (code, name) in LOOKS {
+                    looks = looks.child(
+                        chip(
+                            SharedString::from(format!("defense-look-{code}")),
+                            name.to_owned(),
+                            *chosen_look == code,
+                        )
+                        .on_click(set(Box::new(
+                            move |_: &mut &'static str, k: &mut &'static str, _: &mut usize| {
+                                *k = code
+                            },
+                        ))),
+                    );
+                }
+                let mut lengths = h_flex().gap(SPACE_2).flex_wrap();
+                for (minutes, n) in LENGTHS {
+                    lengths = lengths.child(
+                        chip(
+                            SharedString::from(format!("defense-len-{n}")),
+                            tf("About {} minutes ({} slides)", &[&minutes, &n]),
+                            *chosen_slides == n,
+                        )
+                        .on_click(set(Box::new(
+                            move |_: &mut &'static str, _: &mut &'static str, s: &mut usize| *s = n,
+                        ))),
+                    );
+                }
+                let make = {
+                    let v = view.clone();
+                    button("defense-make".into(), t("Make Slides").to_owned(), true).on_click(
+                        move |_, window, cx| {
+                            let _ = v.update(cx, |this, cx| this.make_defense_slides(window, cx));
+                        },
+                    )
+                };
+                let cancel = {
+                    let v = view.clone();
+                    button("defense-cancel".into(), t("Cancel").to_owned(), false).on_click(
+                        move |_, window, cx| {
+                            let _ = v.update(cx, |this, cx| {
+                                this.thesis_dialog = None;
+                                this.focus(window, cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                };
+                panel("thesis-defense-dialog", REM * 34.)
+                    .child(title(t("Make Defense Slides")))
+                    .child(div().text_color(tok.fg_muted).child(t(
+                        "A first draft of the sidang deck from this thesis: cover, background, research questions, method, results and conclusion, with the thesis's own text in the speaker notes",
+                    )))
+                    .child(row(t("Slides' language").to_owned(), langs))
+                    .child(row(t("Look").to_owned(), looks))
+                    .child(row(t("Length").to_owned(), lengths))
+                    .child(
+                        h_flex()
+                            .gap(SPACE_2)
+                            .child(div().flex_1())
+                            .child(cancel)
+                            .child(make),
+                    )
             }
             Dialog::Profile {
                 profile,

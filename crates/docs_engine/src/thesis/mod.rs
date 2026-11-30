@@ -15,6 +15,7 @@
 
 pub mod apply;
 pub mod check;
+pub mod defense;
 pub mod detect;
 pub mod store;
 

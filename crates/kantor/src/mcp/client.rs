@@ -138,7 +138,11 @@ impl AppClient {
 pub fn build_deck(args: &Value) -> Result<Value, String> {
     let run = || -> anyhow::Result<Value> {
         use anyhow::{Context as _, bail};
-        let deck = args.get("deck").context("`deck` is required")?;
+        let thesis = crate::agent::opt_str(args, "from_thesis")?;
+        let deck = args.get("deck").filter(|d| !d.is_null());
+        if thesis.is_none() && deck.is_none() {
+            bail!("give `deck` (or `from_thesis`, a thesis .docx)");
+        }
         let path = crate::agent::path_arg(crate::agent::req_str(args, "path")?)?;
         if !path
             .extension()
@@ -156,7 +160,25 @@ pub fn build_deck(args: &Value) -> Result<Value, String> {
                 path.display()
             );
         }
-        let p = crate::agent::slides_author::build(deck, base.as_deref())?;
+        let p = match (thesis, deck) {
+            (Some(t), _) => {
+                let opts = crate::agent::slides_thesis::Options {
+                    lang: crate::agent::opt_str(args, "lang")?.map(str::to_owned),
+                    look: crate::agent::opt_str(args, "look")?
+                        .unwrap_or("editorial")
+                        .to_owned(),
+                    slides: crate::agent::opt_count(args, "slides", 1)?
+                        .map_or(crate::agent::slides_thesis::DEFAULT_SLIDES, |n| n as usize),
+                };
+                let file = crate::agent::path_arg(t)?;
+                let doc = docs_engine::Document::open(&file)
+                    .with_context(|| format!("can't open {}", file.display()))?;
+                let profile = crate::agent::slides_thesis::profile_of(&doc);
+                crate::agent::slides_thesis::build(&doc, &profile, &opts)?.0
+            }
+            (None, Some(deck)) => crate::agent::slides_author::build(deck, base.as_deref())?,
+            (None, None) => unreachable!(),
+        };
         let bytes = p.to_bytes()?;
         crate::cli::slides::write_file(&path, &bytes)?;
         Ok(json!({"path": path, "slides": p.len(), "bytes": bytes.len()}))

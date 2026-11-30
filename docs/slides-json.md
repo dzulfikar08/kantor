@@ -11,6 +11,7 @@ kantor slides edit deck.pptx -o out.pptx --ops ops.json   # [{"tool": "add_table
 kantor slides schema > slides-deck.schema.json
 kantor slides check deck.pptx                  # layout problems (see "Checking your deck")
 kantor convert deck.pptx -o shots/ --to png    # each slide as a PNG
+kantor slides from-thesis skripsi.docx -o sidang.pptx [--lang id|en] [--look swiss] [--slides 15]
 ```
 
 The MCP server (`kantor mcp`) offers the same as tools on the presentation
@@ -21,6 +22,14 @@ open in Kantor: `slides_add_shape`, `slides_add_picture`, `slides_add_table`,
 takes a whole deck and writes a `.pptx` (`open: true` opens it). An element is
 the same object everywhere: in a deck's `elements`, in `slides_add_elements`,
 and as the arguments of the single-element tools (plus `slide`).
+
+`from-thesis` makes a defense deck (sidang) from a skripsi, tesis or thesis
+`.docx`: the title page, research questions, objectives, hypotheses, method,
+the result tables, figures, charts and equations, conclusions and suggestions,
+as short bullets with the thesis's paragraphs in the speaker notes, in a
+preset look and about the number of slides asked for (`--outline` prints
+what it read). The MCP `slides_build` tool does the same with `from_thesis`
+in place of `deck`. See [decision 0012](decisions/0012-defense-slides.md).
 
 The full schema is [slides-deck.schema.json](slides-deck.schema.json).
 Two complete examples (their pictures come from

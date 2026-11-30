@@ -823,7 +823,7 @@ fn text_between(paras: &[Paragraph], a: Position, b: Position) -> String {
 impl Document {
     /// A paragraph's outline level from its style (1–9: built-in headings
     /// and styles with `w:outlineLvl`), if it has one.
-    pub(crate) fn heading_level(&self, p: &Paragraph) -> Option<u8> {
+    pub fn heading_level(&self, p: &Paragraph) -> Option<u8> {
         self.style_level(p)
     }
 

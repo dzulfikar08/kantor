@@ -71,6 +71,8 @@ pub enum Finish {
 pub enum DocsEvent {
     /// Open this document in a new tab (Edit Individual Documents).
     OpenMerged(Box<docs_engine::Document>),
+    /// Make defense slides from this thesis and open them in Slides.
+    MakeDefenseSlides(Box<crate::thesis::DefenseRequest>),
 }
 
 impl EventEmitter<DocsEvent> for DocsView {}

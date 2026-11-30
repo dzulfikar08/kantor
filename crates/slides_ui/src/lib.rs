@@ -444,6 +444,17 @@ impl SlidesView {
         Self::with_presentation(pres, status, window, cx)
     }
 
+    /// A new presentation Kantor made (defense slides from a thesis),
+    /// untitled and unsaved, with `status` in the status bar.
+    pub fn new_made(
+        pres: Presentation,
+        status: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::with_presentation(pres, status, window, cx)
+    }
+
     fn with_presentation(
         pres: Presentation,
         status: String,

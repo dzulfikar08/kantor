@@ -1895,6 +1895,14 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_thesis_details_doc(w, cx)),
     },
     Command {
+        title: tk("Make Defense Slides…"),
+        detail: tk(
+            "Docs · a first draft of the sidang deck from this thesis, opened in Slides: questions, method, results, conclusion",
+        ),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_defense_slides_doc(w, cx)),
+    },
+    Command {
         title: tk("Insert Citation…"),
         detail: tk("Docs · from Zotero, or from the sources imported into the document"),
         keys: "",

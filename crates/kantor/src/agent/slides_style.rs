@@ -1400,11 +1400,19 @@ pub fn cover(so: &Map<String, Value>, cx: &Ctx, look: &Look, section: bool) -> R
     let title = opt_str(so, "title")?;
     let subtitle = opt_str(so, "subtitle")?;
     let gap = (0.14 * IN as f64) as Emu;
-    let title_lines = title.map_or(0, |t| look.lines(s_title, 44.0, t, w).min(5));
     let sub_lines = subtitle.map_or(0, |t| look.lines(s_sub, 17.0, t, w).min(5));
     let eh = look.line_h(s_eyebrow, 12.0);
-    let th = look.line_h(s_title, 44.0) * title_lines as Emu;
     let sh = look.line_h(s_sub, 17.0) * sub_lines as Emu;
+    // The title's height at `f` times its style's size: smaller type fits
+    // as many words as a wider box at full size.
+    let title_h = |f: f64| -> Emu {
+        title.map_or(0, |t| {
+            let lines = look.lines(s_title, 44.0, t, (w as f64 / f) as Emu).min(8);
+            (look.line_h(s_title, 44.0) as f64 * f).ceil() as Emu * lines as Emu
+        })
+    };
+    let mut title_scale = 1.0;
+    let mut th = title_h(1.0);
     let rule = if section {
         None
     } else {
@@ -1429,6 +1437,22 @@ pub fn cover(so: &Map<String, Value>, cx: &Ctx, look: &Look, section: bool) -> R
         Some(v) => length(v, cx, y_key)?,
         None => ((size.cy as f64 * if section { 0.5 } else { 0.47 }) - total as f64 / 2.0) as Emu,
     };
+    // A long title (a thesis's, say) must not run into the meta line or off
+    // the slide: move the block up, then make the title smaller.
+    let bottom = if text_of(so, "meta")?.is_some() {
+        size.cy - (0.85 * IN as f64) as Emu - gap
+    } else {
+        size.cy - (0.6 * IN as f64) as Emu
+    };
+    if y + total > bottom {
+        let top = (if section { 0.6 } else { 1.2 } * IN as f64) as Emu;
+        y = (bottom - total).max(top).min(y);
+        let rest = total - th;
+        while y + rest + th > bottom && title_scale > 0.56 {
+            title_scale -= 0.05;
+            th = title_h(title_scale);
+        }
+    }
     let with_align = |mut v: Value| {
         if let Some(a) = align {
             v["align"] = json!(a);
@@ -1488,7 +1512,11 @@ pub fn cover(so: &Map<String, Value>, cx: &Ctx, look: &Look, section: bool) -> R
         y += eh + gap;
     }
     if let Some(t) = title {
-        let v = with_align(text_box("Title", x, y, w, th, s_title, json!(t)));
+        let mut v = with_align(text_box("Title", x, y, w, th, s_title, json!(t)));
+        if title_scale < 1.0 {
+            let pt = look.size_of(s_title, 44.0) * title_scale;
+            v["size"] = json!((pt * 2.0).round() / 2.0);
+        }
         out.push(title_element(resolve(&v, cx)?, cx, "ctrTitle")?);
         y += th;
     }
