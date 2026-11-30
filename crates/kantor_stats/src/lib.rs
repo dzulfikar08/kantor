@@ -17,6 +17,8 @@
 //!   one-sample, independent and paired t-tests; one-way ANOVA with Levene
 //!   and Tukey HSD; chi-square crosstabs with Fisher's exact test and
 //!   Cramér's V; Mann–Whitney, Wilcoxon and Kruskal–Wallis.
+//! - [`survey`][]: questionnaire import (Google Forms, Microsoft Forms):
+//!   column kinds, scales, constructs, codebook and respondent checks.
 //!
 //! docs/stats-json.md describes the spec and results JSON;
 //! docs/decisions/0009-statistics.md the choices behind them, including
@@ -44,6 +46,7 @@ pub mod normality;
 pub mod regression;
 pub mod reliability;
 mod spec;
+pub mod survey;
 mod util;
 
 use serde::Serialize;
