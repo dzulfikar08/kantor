@@ -24,7 +24,7 @@ use rand_chacha::rand_core::SeedableRng;
 use serde::Serialize;
 
 use crate::bootstrap::{Progress, Source, Tick, below, map_range, quantile};
-use crate::core::{self, Core};
+use crate::core::Core;
 use crate::dist::t_two_tailed;
 use crate::model::{Mga, Options};
 use crate::spec::Spec;
@@ -137,8 +137,7 @@ fn opt(x: f64) -> Option<f64> {
 
 /// One estimate on the rows counted `counts`.
 fn fit(src: &Source, spec: &Spec, opts: &Options, counts: &[u32]) -> Option<Core> {
-    let s = src.corr(spec.p(), counts)?;
-    core::estimate(&s, spec, opts).ok()
+    src.estimate(spec, opts, counts).map(|(_, c)| c)
 }
 
 /// Composite scores of block j with weights `w` (n × p standardized `z`).

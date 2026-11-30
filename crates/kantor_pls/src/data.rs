@@ -264,6 +264,19 @@ impl Moments {
         m
     }
 
+    /// Each variable's standard deviation (n − 1).
+    pub fn sd(&self, p: usize) -> Vec<f64> {
+        let n = self.n;
+        (0..p)
+            .map(|i| {
+                let mean = self.sum[i] / n;
+                ((self.cross[i * p + i] - n * mean * mean) / (n - 1.0))
+                    .max(0.0)
+                    .sqrt()
+            })
+            .collect()
+    }
+
     /// The correlation matrix (p × p); `None` when a variable is constant.
     pub fn correlation(&self, p: usize) -> Option<crate::linalg::Mat> {
         let n = self.n;

@@ -55,6 +55,10 @@ pub(crate) struct Spec {
     /// Chains of three or more constructs along paths (specific indirect
     /// effects).
     pub chains: Vec<Vec<usize>>,
+    /// Interaction terms: their paths are reported for the product of
+    /// the standardized scores, not standardized again (see
+    /// `core::rescale`).
+    pub rescale: Vec<bool>,
 }
 
 impl Spec {
@@ -244,6 +248,7 @@ impl Spec {
             paths,
             order,
             chains,
+            rescale: vec![false; k],
         })
     }
 

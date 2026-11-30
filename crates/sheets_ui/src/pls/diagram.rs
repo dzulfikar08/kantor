@@ -913,7 +913,7 @@ impl Diagram {
                         .model
                         .constructs
                         .iter()
-                        .any(|o| o.name != hoc && o.dimensions.iter().any(|d| *d == c.name))
+                        .any(|o| o.name != hoc && o.dimensions.contains(&c.name))
             })
             .map(|c| c.name.clone())
             .collect()

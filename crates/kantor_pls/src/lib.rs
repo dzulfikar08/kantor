@@ -288,7 +288,12 @@ fn planned(
         pipe.names.clone(),
         (0..n).map(|r| aug[r * m..(r + 1) * m].to_vec()).collect(),
     )?;
-    let spec = Spec::new(&plan.model, &aug_data)?;
+    let mut spec = Spec::new(&plan.model, &aug_data)?;
+    for it in &plan.interactions {
+        if let Some(j) = spec.names.iter().position(|n| *n == it.name) {
+            spec.rescale[j] = true;
+        }
+    }
     let mut flat = opts.clone();
     flat.missing = Missing::Listwise;
     flat.missing_value = None;
@@ -478,7 +483,13 @@ fn report(
         }
     }
 
+    // Model fit, from the standardized structural model.
+    let fit = fit::fit(&s, &spec, &core, n);
     // Structural model.
+    let mut core = core;
+    if spec.rescale.iter().any(|r| *r) {
+        core::rescale(&mut core, &s, &spec, &prep.sd);
+    }
     let f2 = core::f2(&spec, &core);
     let paths: Vec<PathResult> = spec
         .paths
@@ -552,7 +563,6 @@ fn report(
         |a, b| if a > b { h2[(a, b)] } else { f64::NAN },
     );
     let cross_loadings = table(&spec.ind_names, names, |i, j| core.sw[(i, j)]);
-    let fit = fit::fit(&s, &spec, &core, n);
 
     // Construct scores.
     let score_rows: Vec<String> = prep.kept.iter().map(|r| (r + 1).to_string()).collect();

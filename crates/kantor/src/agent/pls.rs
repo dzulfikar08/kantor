@@ -2217,6 +2217,89 @@ mod tests {
     }
 
     #[std::prelude::v1::test]
+    fn round_two_analyses_reach_the_summary_and_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = fixture();
+        // PLSpredict, IPMA, MGA and mediation on a plain model.
+        let args = json!({
+            "data": t.join("data/moderation.csv"),
+            "model": t.join("models/mga.json"),
+            "bootstrap": 100,
+            "predict": {"folds": 5, "repetitions": 2},
+            "ipma": {"target": "Y", "scale": [1, 5]},
+            "mga": {"group": "G", "permutations": 60, "bootstrap": 60},
+            "report": dir.path().join("a.docx"),
+            "workbook": dir.path().join("a.xlsx"),
+            "lang": "id",
+        });
+        let out = run_tool(&args, None).unwrap();
+        assert_eq!(out["mediation"][0]["path"], json!(["X", "M", "Y"]), "{out}");
+        assert!(out["plspredict"]["indicators"].as_array().unwrap().len() == 4);
+        assert_eq!(out["ipma"]["target"], "Y");
+        assert_eq!(out["mga"]["comparisons"][0]["a"], "1");
+        let book = Workbook::open(dir.path().join("a.xlsx")).unwrap();
+        for name in ["PLSpredict", "IPMA", "MGA", "MICOM", "Mediasi"] {
+            assert!(book.sheet_names().iter().any(|s| s == name), "{name}");
+        }
+        // Moderation and a higher-order construct, in English.
+        for (model, data) in [
+            ("moderation.json", "moderation.csv"),
+            ("hoc_embedded.json", "hoc.csv"),
+        ] {
+            let args = json!({
+                "data": t.join("data").join(data),
+                "model": t.join("models").join(model),
+                "bootstrap": 60,
+                "report": dir.path().join(format!("{model}.docx")),
+                "workbook": dir.path().join(format!("{model}.xlsx")),
+            });
+            let out = run_tool(&args, None).unwrap();
+            if model.starts_with("moderation") {
+                assert_eq!(out["moderation"][0]["to"], "Y", "{out}");
+                assert_eq!(
+                    out["moderation"][0]["simple_slopes"]
+                        .as_array()
+                        .unwrap()
+                        .len(),
+                    3
+                );
+            } else {
+                assert_eq!(
+                    out["higher_order"][0]["dimensions"]
+                        .as_array()
+                        .unwrap()
+                        .len(),
+                    3
+                );
+            }
+            assert!(
+                std::fs::metadata(dir.path().join(format!("{model}.docx")))
+                    .unwrap()
+                    .len()
+                    > 2000
+            );
+        }
+        // A text group column is read as categories.
+        let csv = dir.path().join("g.csv");
+        let text = std::fs::read_to_string(t.join("data/moderation.csv")).unwrap();
+        let mut lines = text.lines();
+        let mut out_text = format!("{}\n", lines.next().unwrap());
+        for l in lines {
+            let (head, g) = l.rsplit_once(',').unwrap();
+            out_text += &format!("{head},{}\n", if g == "1" { "Pria" } else { "Wanita" });
+        }
+        std::fs::write(&csv, out_text).unwrap();
+        let args = json!({
+            "data": csv,
+            "model": t.join("models/mga.json"),
+            "mga": {"group": "G", "permutations": 30, "bootstrap": 30, "micom": false},
+        });
+        let out = run_tool(&args, None).unwrap();
+        assert_eq!(out["mga"]["groups"][0]["label"], "Pria", "{out}");
+        assert_eq!(out["mga"]["groups"][1]["label"], "Wanita");
+    }
+
+    #[std::prelude::v1::test]
     fn english_report_formats_p_values() {
         let w = Words { id: false };
         assert_eq!(w.p(Some(0.0123)), ".012");

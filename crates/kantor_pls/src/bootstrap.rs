@@ -61,10 +61,46 @@ impl Source<'_> {
         }
     }
 
-    /// The correlation matrix of the rows counted `counts` times.
-    pub fn corr(&self, p: usize, counts: &[u32]) -> Option<Mat> {
+    /// One estimation on the rows counted `counts` times (interaction
+    /// terms' paths rescaled, see `core::rescale`); `None` when it fails.
+    pub fn estimate(&self, spec: &Spec, opts: &Options, counts: &[u32]) -> Option<(Mat, Core)> {
+        let x = self.rows(spec.p(), Some(counts))?;
+        let m = Moments::of(&x, spec.p(), Some(counts));
+        let s = m.correlation(spec.p())?;
+        let mut c = core::estimate(&s, spec, opts).ok()?;
+        if spec.rescale.iter().any(|r| *r) {
+            core::rescale(&mut c, &s, spec, &m.sd(spec.p()));
+        }
+        Some((s, c))
+    }
+}
+
+/// [`run_one`] with interaction terms' paths rescaled.
+fn run_scaled(
+    s: &Mat,
+    sd: Option<Vec<f64>>,
+    spec: &Spec,
+    opts: &Options,
+    original: &Core,
+    signs: SignChanges,
+) -> Option<Core> {
+    let mut c = run_one(s, spec, opts, original, signs)?;
+    if let Some(sd) = sd {
+        core::rescale(&mut c, s, spec, &sd);
+    }
+    Some(c)
+}
+
+impl Source<'_> {
+    /// The correlation matrix and, when the spec has interaction terms,
+    /// the standard deviations.
+    fn corr_sd(&self, spec: &Spec, counts: &[u32]) -> Option<(Mat, Option<Vec<f64>>)> {
+        let p = spec.p();
         let x = self.rows(p, Some(counts))?;
-        Moments::of(&x, p, Some(counts)).correlation(p)
+        let m = Moments::of(&x, p, Some(counts));
+        let s = m.correlation(p)?;
+        let sd = spec.rescale.iter().any(|r| *r).then(|| m.sd(p));
+        Some((s, sd))
     }
 }
 
@@ -352,8 +388,8 @@ pub(crate) fn run(
         for _ in 0..n {
             counts[below(&mut rng, n)] += 1;
         }
-        let sb = src.corr(p, &counts)?;
-        let c = run_one(&sb, spec, opts, original, signs)?;
+        let (sb, sd) = src.corr_sd(spec, &counts)?;
+        let c = run_scaled(&sb, sd, spec, opts, original, signs)?;
         let mut v = values(&keys, &sb, spec, &c);
         if v.iter()
             .zip(&keys)
@@ -390,15 +426,15 @@ pub(crate) fn run(
                 return None;
             }
             let _done = Tick(&tick);
-            let sj = match &full {
-                Some((m, x)) => m.without(x, p, i).correlation(p)?,
+            let (sj, sd) = match &full {
+                Some((m, x)) => (m.without(x, p, i).correlation(p)?, None),
                 None => {
                     let mut counts = vec![1u32; n];
                     counts[i] = 0;
-                    src.corr(p, &counts)?
+                    src.corr_sd(spec, &counts)?
                 }
             };
-            let c = run_one(&sj, spec, opts, original, SignChanges::Construct)?;
+            let c = run_scaled(&sj, sd, spec, opts, original, SignChanges::Construct)?;
             Some(values(&keys, &sj, spec, &c))
         });
         rows.into_iter().flatten().collect()
