@@ -219,7 +219,13 @@ mod tests {
     fn csv_to_workbook_then_reliability() {
         let dir = tempfile::tempdir().unwrap();
         for (file, lang) in [("gforms_id.csv", Lang::Id), ("messy_id.csv", Lang::Id)] {
-            let (grid, plan, imp) = prepare(&fixture(file), lang, None).unwrap();
+            // Confirm the reverse-coding hints backed by a negative r, as
+            // the person would.
+            let (_, mut first, _) = prepare(&fixture(file), lang, None).unwrap();
+            for c in &mut first.columns {
+                c.reverse = c.info.reverse_hint.as_ref().is_some_and(|h| h.r.is_some());
+            }
+            let (grid, plan, imp) = prepare(&fixture(file), lang, Some(first)).unwrap();
             assert!(plan.cases >= 50, "{file}");
             assert!(grid[0].len() >= 8, "{file}: {} columns", grid[0].len());
             let out = dir.path().join(file.replace(".csv", ".xlsx"));

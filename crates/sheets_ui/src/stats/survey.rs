@@ -539,7 +539,7 @@ mod tests {
             .map(|s| s["name"].as_str().unwrap())
             .collect();
         assert_eq!(names[..3], ["Jawaban", "Data", "Buku Kode"]);
-        assert_eq!(book["sheets"][1]["rows"][0][1], "X1.1");
+        assert_eq!(book["sheets"][1]["rows"][0][2], "X1.1");
         assert_eq!(free_name("Data", |n| n != "Data"), "Data 2");
         assert_eq!(csv_cell("08123"), Cell::Text("08123".into()));
         assert_eq!(csv_cell("4"), Cell::Num(4.0));
