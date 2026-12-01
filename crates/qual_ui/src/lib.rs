@@ -408,6 +408,7 @@ impl QualView {
                 self.filter = Filter {
                     coders,
                     conditions: f.conditions,
+                    sets: f.sets,
                 };
                 self.status = self.filter_status().into();
             }

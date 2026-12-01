@@ -1,12 +1,16 @@
 //! Timestamps of transcribed recordings: sync markers such as
 //! `[00:12:30]`, `(12:30)` or `00:12:30` at a line's start, as
 //! transcription tools (oTranscribe, Express Scribe, Word's Transcribe,
-//! Whisper exports) write them. The recording isn't played: a marker
-//! tells where in it a passage is, so citations and the segment list can
-//! give the time, and a click on a marker selects the passage up to the
-//! next one.
+//! Whisper exports) write them. A marker tells where in the recording a
+//! passage is, so citations and the segment list can give the time, and
+//! a click on a marker selects the passage up to the next one. Kantor
+//! doesn't play recordings itself (ADR 0021): a transcript can name its
+//! recording ([`crate::model::Source::media`]) and a marker opens it in a
+//! player that starts at a time ([`player_commands`]: VLC, mpv, IINA),
+//! else in the system's default player from the start.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -130,10 +134,141 @@ impl Project {
     }
 }
 
+/// Extensions of recordings a transcript can name.
+pub const MEDIA_EXTENSIONS: &[&str] = &[
+    "mp3", "m4a", "wav", "ogg", "oga", "opus", "flac", "aac", "wma", "amr", "mp4", "m4v", "mov",
+    "mkv", "webm", "avi", "wmv", "mpg", "mpeg", "3gp",
+];
+
+/// Whether `path` is a recording (by its extension).
+pub fn is_media(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| MEDIA_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// A player run that opens a recording at a time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerCommand {
+    pub name: &'static str,
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+/// A program on the PATH (with `.exe` on Windows).
+fn on_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|d| {
+        let f = d.join(name);
+        if f.is_file() {
+            return Some(f);
+        }
+        let exe = d.join(format!("{name}.exe"));
+        exe.is_file().then_some(exe)
+    })
+}
+
+/// Players installed here that start a recording at `seconds` (VLC,
+/// mpv, IINA), best first. Empty: open it with the system's player (from
+/// the start).
+pub fn player_commands(media: &Path, seconds: u32) -> Vec<PlayerCommand> {
+    let file = media.to_string_lossy().into_owned();
+    let mut out = Vec::new();
+    let mut known: Vec<(&'static str, PathBuf)> = Vec::new();
+    for (name, prog) in [("VLC", "vlc"), ("mpv", "mpv"), ("IINA", "iina-cli")] {
+        if let Some(p) = on_path(prog) {
+            known.push((name, p));
+        }
+    }
+    // Where installers put them when they aren't on the PATH.
+    let fixed: &[(&'static str, &str)] = &[
+        ("VLC", "/Applications/VLC.app/Contents/MacOS/VLC"),
+        ("IINA", "/Applications/IINA.app/Contents/MacOS/iina-cli"),
+        ("VLC", r"C:\Program Files\VideoLAN\VLC\vlc.exe"),
+        ("VLC", r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe"),
+        ("mpv", "/opt/homebrew/bin/mpv"),
+        ("mpv", "/usr/local/bin/mpv"),
+    ];
+    for (name, p) in fixed {
+        let p = PathBuf::from(p);
+        if p.is_file() && !known.iter().any(|(n, _)| n == name) {
+            known.push((name, p));
+        }
+    }
+    for (name, program) in known {
+        let args = match name {
+            "VLC" => vec![format!("--start-time={seconds}"), file.clone()],
+            "mpv" => vec![
+                format!("--start={seconds}"),
+                "--force-window=yes".into(),
+                file.clone(),
+            ],
+            _ => vec![file.clone(), format!("--mpv-start={seconds}")],
+        };
+        out.push(PlayerCommand {
+            name,
+            program,
+            args,
+        });
+    }
+    out
+}
+
+impl Project {
+    /// Name (or with `None`, forget) the recording a transcript was made
+    /// from.
+    pub fn set_media(&mut self, source: Id, media: Option<&Path>) -> anyhow::Result<()> {
+        if let Some(m) = media
+            && !is_media(m)
+        {
+            anyhow::bail!(
+                "{} isn't a recording Kantor knows (.mp3, .m4a, .wav, .mp4, …)",
+                m.display()
+            );
+        }
+        let Some(s) = self.sources.iter_mut().find(|s| s.id == source) else {
+            anyhow::bail!("no transcript {source}");
+        };
+        s.media = media.map(|m| m.to_string_lossy().into_owned());
+        Ok(())
+    }
+}
+
+/// Where a transcript's recording is (resolved against the project's
+/// file, as [`crate::source_file`]).
+pub fn media_file(project: &Path, source: &Source) -> Option<PathBuf> {
+    let p = Path::new(source.media.as_deref()?);
+    Some(if p.is_absolute() {
+        p.to_owned()
+    } else {
+        project.parent().unwrap_or(Path::new(".")).join(p)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::SourceKind;
+
+    #[test]
+    fn recordings_are_named_and_players_start_at_the_time() {
+        let mut p = Project::new("t", "A");
+        let id = p.add_source("W", SourceKind::Text, "[00:01:00] Halo".into());
+        assert!(p.set_media(id, Some(Path::new("Rekaman.txt"))).is_err());
+        p.set_media(id, Some(Path::new("/data/Rekaman Rara.M4A")))
+            .unwrap();
+        let src = p.source(id).unwrap();
+        assert_eq!(
+            media_file(Path::new("/x/p.kqual"), src).unwrap(),
+            PathBuf::from("/data/Rekaman Rara.M4A")
+        );
+        for c in player_commands(Path::new("/data/r.m4a"), 60) {
+            assert!(c.args.iter().any(|a| a.contains("60")), "{c:?}");
+            assert!(c.args.iter().any(|a| a == "/data/r.m4a"), "{c:?}");
+        }
+        let q = Project::from_json(&p.to_json()).unwrap();
+        assert_eq!(q.sources[0].media, p.sources[0].media);
+    }
 
     #[test]
     fn markers_are_found_and_read() {

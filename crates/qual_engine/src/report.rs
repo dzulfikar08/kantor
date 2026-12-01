@@ -21,6 +21,8 @@ pub struct ReportOptions {
     /// Whose coding and which cases the report covers (everything when
     /// empty); said in the report's first paragraph.
     pub filter: crate::filter::Filter,
+    /// Concept maps as pictures (name, PNG file), from [`map_pictures`].
+    pub maps: Vec<(String, std::path::PathBuf)>,
 }
 
 impl Default for ReportOptions {
@@ -30,8 +32,80 @@ impl Default for ReportOptions {
             quotes: 3,
             max_quote: 600,
             filter: crate::filter::Filter::default(),
+            maps: Vec::new(),
         }
     }
+}
+
+/// Write the project's concept maps as PNGs into `dir` (for
+/// [`ReportOptions::maps`]); maps without items are left out.
+pub fn map_pictures(
+    p: &Project,
+    lang: Lang,
+    dir: &std::path::Path,
+) -> Vec<(String, std::path::PathBuf)> {
+    let mut out = Vec::new();
+    for (i, m) in p.maps.iter().enumerate() {
+        if m.nodes.is_empty() {
+            continue;
+        }
+        let Some(png) = crate::map::png(p, m.id, lang, 2400) else {
+            continue;
+        };
+        let file = dir.join(format!("map-{}.png", i + 1));
+        if std::fs::write(&file, png).is_ok() {
+            out.push((m.name.clone(), file));
+        }
+    }
+    out
+}
+
+/// Run `f` with the project's concept maps written as PNGs to a scratch
+/// folder (removed afterwards).
+pub fn with_map_pictures<T>(
+    p: &Project,
+    lang: Lang,
+    f: impl FnOnce(Vec<(String, std::path::PathBuf)>) -> T,
+) -> T {
+    if p.maps.iter().all(|m| m.nodes.is_empty()) {
+        return f(Vec::new());
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let dir = std::env::temp_dir().join(format!("kantor-qual-maps-{}-{nanos}", std::process::id()));
+    let pics = if std::fs::create_dir_all(&dir).is_ok() {
+        map_pictures(p, lang, &dir)
+    } else {
+        Vec::new()
+    };
+    let out = f(pics);
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// Rows of the links table: from, relation, to, note (both ends kept by
+/// the filter).
+pub fn link_rows(p: &Project, lang: Lang) -> Vec<[String; 4]> {
+    p.links
+        .iter()
+        .filter(|l| p.has_item(l.from) && p.has_item(l.to))
+        .map(|l| {
+            let label = |i| {
+                format!(
+                    "{}: {}",
+                    Project::item_kind(i, lang),
+                    p.item_label(i, lang, 160)
+                )
+            };
+            [
+                label(l.from),
+                crate::links::relation_label(&l.relation, lang),
+                label(l.to),
+                l.note.clone(),
+            ]
+        })
+        .collect()
 }
 
 fn pick(lang: Lang, en: &'static str, id: &'static str) -> &'static str {
@@ -325,6 +399,41 @@ pub fn report_doc(project: &Project, o: &ReportOptions) -> Value {
             });
             blocks.push(json!(line));
             push_quotes(p, c, o, &mut blocks);
+        }
+    }
+    // Links between codes, segments, cases and memos.
+    let links = link_rows(p, lang);
+    if !links.is_empty() {
+        blocks.push(json!({"h2": pick(lang, "Relations and links", "Relasi dan tautan"), "numbered": false}));
+        blocks.push(json!(pick(
+            lang,
+            "Relations the analysis drew between codes, passages, participants and memos.",
+            "Relasi yang ditarik dalam analisis antara kode, kutipan, informan, dan memo."
+        )));
+        blocks.push(json!({
+            "type": "table",
+            "caption": pick(lang, "Relations and links", "Relasi dan tautan"),
+            "columns": [4, 2, 4, 3],
+            "header": [
+                pick(lang, "From", "Dari"),
+                pick(lang, "Relation", "Relasi"),
+                pick(lang, "To", "Ke"),
+                pick(lang, "Note", "Catatan"),
+            ],
+            "rows": links,
+        }));
+    }
+    // Concept maps.
+    if !o.maps.is_empty() {
+        blocks.push(json!({"h2": pick(lang, "Concept maps", "Peta konsep"), "numbered": false}));
+        for (name, file) in &o.maps {
+            blocks.push(json!({
+                "type": "picture",
+                "path": file.to_string_lossy(),
+                "width": "100%",
+                "alt": format!("{}: {name}", pick(lang, "Concept map", "Peta konsep")),
+                "caption": name,
+            }));
         }
     }
     // Intercoder agreement (two or more coders who coded).
@@ -711,6 +820,51 @@ pub fn workbook_where(project: &Project, lang: Lang, f: &crate::filter::Filter) 
             "freeze": "B2",
         }));
     }
+    // Links.
+    let links = link_rows(p, lang);
+    if !links.is_empty() {
+        let mut rows = vec![json!([
+            pick(lang, "From", "Dari"),
+            pick(lang, "Relation", "Relasi"),
+            pick(lang, "To", "Ke"),
+            pick(lang, "Note", "Catatan"),
+        ])];
+        rows.extend(links.into_iter().map(|r| json!(r)));
+        sheets.push(json!({
+            "name": sheet_name(pick(lang, "Links", "Tautan"), &mut used),
+            "rows": rows,
+            "formats": [header_format(4), {"range": "A:D", "wrap": true, "valign": "top"}],
+            "widths": {"A": 50, "B": 20, "C": 50, "D": 40},
+            "freeze": "A2",
+        }));
+    }
+    // Sets.
+    if !p.sets.is_empty() {
+        let mut rows = vec![json!([
+            pick(lang, "Set", "Himpunan"),
+            pick(lang, "Member", "Anggota"),
+            pick(lang, "Kind", "Jenis"),
+        ])];
+        for s in &p.sets {
+            for &m in &s.members {
+                rows.push(json!([
+                    s.name,
+                    p.item_label(m, lang, 80),
+                    Project::item_kind(m, lang),
+                ]));
+            }
+            if s.members.is_empty() {
+                rows.push(json!([s.name, "", ""]));
+            }
+        }
+        sheets.push(json!({
+            "name": sheet_name(pick(lang, "Sets", "Himpunan"), &mut used),
+            "rows": rows,
+            "formats": [header_format(3)],
+            "widths": {"A": 24, "B": 40, "C": 14},
+            "freeze": "A2",
+        }));
+    }
     if !f.is_empty() {
         sheets.push(json!({
             "name": sheet_name(pick(lang, "Filter", "Filter"), &mut used),
@@ -787,6 +941,64 @@ mod tests {
             sheet_name("kode x informan", &mut used),
             "kode x informan (2)"
         );
+    }
+
+    #[test]
+    fn links_sets_and_maps_in_the_report_and_workbook() {
+        use crate::links::Item;
+        let mut p = Project::new("t", "A");
+        let s = p.add_source(
+            "Rara",
+            SourceKind::Text,
+            "Sinyal sering putus.\nDosen membantu.".into(),
+        );
+        let c = p.case_named("Rara");
+        p.set_source_case(s, Some(c)).unwrap();
+        let k = p.add_code("Hambatan", None).unwrap();
+        let d = p.add_code("Dukungan", None).unwrap();
+        let a = p.apply_code(s, 0..20, k).unwrap();
+        p.apply_code(s, 21..36, d).unwrap();
+        p.add_link(
+            Item::Segment(a),
+            Item::Code(d),
+            "contradicts",
+            "dosen menolong",
+        )
+        .unwrap();
+        let set = p.add_set("Mahasiswa").unwrap();
+        p.add_to_set(set, &[Item::Case(c)]).unwrap();
+        let map = p.add_map("Model").unwrap();
+        p.map_add_related(map, Item::Code(k)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let pics = map_pictures(&p, Lang::Id, dir.path());
+        assert_eq!(pics.len(), 1);
+        assert!(std::fs::read(&pics[0].1).unwrap().starts_with(b"\x89PNG"));
+        let doc = report_doc(
+            &p,
+            &ReportOptions {
+                maps: pics,
+                ..ReportOptions::default()
+            },
+        )
+        .to_string();
+        assert!(doc.contains("Relasi dan tautan"), "{doc}");
+        assert!(
+            doc.contains("bertentangan dengan") && doc.contains("dosen menolong"),
+            "{doc}"
+        );
+        assert!(
+            doc.contains("Peta konsep") && doc.contains("map-1.png"),
+            "{doc}"
+        );
+        let book = workbook(&p, Lang::En).to_string();
+        assert!(
+            book.contains("\"Links\"") && book.contains("\"Sets\""),
+            "{book}"
+        );
+        assert!(book.contains("Mahasiswa"));
+        // A filter by set keeps only that set's coding.
+        let f = crate::Filter::parse(&p, "set = Mahasiswa").unwrap();
+        assert_eq!(p.filtered(&f).segments.len(), 2);
     }
 
     #[test]

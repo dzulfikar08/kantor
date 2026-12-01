@@ -21,6 +21,7 @@ pub struct Merged {
     pub cases_added: usize,
     pub segments_added: usize,
     pub memos_added: usize,
+    pub links_added: usize,
 }
 
 impl Project {
@@ -101,6 +102,7 @@ impl Project {
                 x.pages = s.pages.clone();
                 x.sizes = s.sizes.clone();
                 x.path = s.path.clone();
+                x.media = s.media.clone();
                 x.case = s.case.and_then(|c| cases.get(&c).copied());
                 x.turns = turns;
             }
@@ -171,6 +173,7 @@ impl Project {
             out.segments_added += 1;
         }
         // Memos.
+        let mut memos: HashMap<Id, Id> = HashMap::new();
         for m in &other.memos {
             let target = match m.target {
                 MemoTarget::Project => Some(MemoTarget::Project),
@@ -180,20 +183,66 @@ impl Project {
                 MemoTarget::Case(c) => cases.get(&c).map(|&c| MemoTarget::Case(c)),
             };
             let Some(target) = target else { continue };
-            if self
+            if let Some(same) = self
                 .memos
                 .iter()
-                .any(|x| x.target == target && x.text == m.text)
+                .find(|x| x.target == target && x.text == m.text)
             {
+                memos.insert(m.id, same.id);
                 continue;
             }
             let id = self.alloc();
+            memos.insert(m.id, id);
             let mut memo = m.clone();
             memo.id = id;
             memo.target = target;
             memo.coder = coders.get(&m.coder).copied().unwrap_or(self.coder);
             self.memos.push(memo);
             out.memos_added += 1;
+        }
+        // Links, sets (by name) and maps (by name, when new).
+        let item = |i: crate::links::Item| -> Option<crate::links::Item> {
+            use crate::links::Item;
+            Some(match i {
+                Item::Code(x) => Item::Code(*codes.get(&x)?),
+                Item::Segment(x) => Item::Segment(*segs.get(&x)?),
+                Item::Case(x) => Item::Case(*cases.get(&x)?),
+                Item::Memo(x) => Item::Memo(*memos.get(&x)?),
+                Item::Source(x) => Item::Source(*sources.get(&x)?),
+            })
+        };
+        for l in &other.links {
+            let (Some(a), Some(b)) = (item(l.from), item(l.to)) else {
+                continue;
+            };
+            let before = self.links.len();
+            let Ok(id) = self.add_link(a, b, &l.relation, &l.note) else {
+                continue;
+            };
+            if self.links.len() > before
+                && let Some(x) = self.links.iter_mut().find(|x| x.id == id)
+            {
+                x.direction = l.direction;
+                x.coder = coders.get(&l.coder).copied().unwrap_or(self.coder);
+                x.created = l.created.clone();
+                out.links_added += 1;
+            }
+        }
+        for set in &other.sets {
+            let id = self.set_named(&set.name)?;
+            let members: Vec<_> = set.members.iter().filter_map(|&m| item(m)).collect();
+            self.add_to_set(id, &members)?;
+        }
+        for map in &other.maps {
+            if self.find_map(&map.name).is_some() {
+                continue;
+            }
+            let id = self.add_map(&map.name)?;
+            for n in &map.nodes {
+                if let Some(i) = item(n.item) {
+                    self.map_add(id, i, Some([n.x, n.y]))?;
+                }
+            }
         }
         Ok(out)
     }

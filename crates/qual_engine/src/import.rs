@@ -450,13 +450,10 @@ impl Project {
     pub fn import_file(&mut self, path: &Path, speakers_as_cases: bool) -> Result<Id> {
         let read = read_source(path)?;
         let kind = read.kind.unwrap_or(SourceKind::Text);
-        if kind != SourceKind::Picture && read.text.trim().is_empty() {
-            if kind == SourceKind::Pdf {
-                bail!(
-                    "{} has no text (a scanned PDF): import its pages as pictures, or run text recognition first",
-                    path.display()
-                );
-            }
+        // A scanned PDF (no text) comes in for its pages' areas to be
+        // coded; text recognition isn't done (ADR 0021).
+        let scanned = kind == SourceKind::Pdf && !read.sizes.is_empty();
+        if kind != SourceKind::Picture && !scanned && read.text.trim().is_empty() {
             bail!("{} has no text", path.display());
         }
         let name = path
@@ -609,6 +606,72 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A PDF of `pages` blank pages (no text: as a scan without
+    /// recognised text reads).
+    pub(crate) fn blank_pdf(pages: usize) -> Vec<u8> {
+        let mut objs: Vec<String> = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {pages} >>",
+                (0..pages)
+                    .map(|i| format!("{} 0 R", 3 + i))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+        ];
+        for _ in 0..pages {
+            objs.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>".into());
+        }
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
+        }
+        let xref = out.len();
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).bytes());
+        for off in offsets {
+            out.extend(format!("{off:010} 00000 n \n").bytes());
+        }
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .bytes(),
+        );
+        out
+    }
+
+    #[test]
+    fn scanned_pdfs_come_in_for_their_areas() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("Scan.pdf");
+        std::fs::write(&f, blank_pdf(3)).unwrap();
+        let mut p = Project::new("t", "Ani");
+        let id = p.import_file(&f, false).unwrap();
+        let s = p.source(id).unwrap();
+        assert!(s.is_scanned());
+        assert!(!s.has_text());
+        assert_eq!(s.sizes.len(), 3);
+        assert_eq!(s.pages_without_text(), [0, 1, 2]);
+        let k = p.add_code("Bukti", None).unwrap();
+        let r = crate::model::Region {
+            page: 2,
+            x: 0.1,
+            y: 0.1,
+            w: 0.3,
+            h: 0.2,
+        };
+        p.apply_region(id, r, k).unwrap();
+        // A text PDF has none without text.
+        let t = dir.path().join("Teks.pdf");
+        std::fs::write(&t, kantor_pdf::testing::sample_pdf(2)).unwrap();
+        let tid = p.import_file(&t, false).unwrap();
+        assert!(p.source(tid).unwrap().pages_without_text().is_empty());
+        assert!(!p.source(tid).unwrap().is_scanned());
+    }
 
     #[test]
     fn speakers_in_an_fgd() {

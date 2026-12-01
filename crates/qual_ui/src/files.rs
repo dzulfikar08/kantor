@@ -398,15 +398,19 @@ impl QualView {
         };
         let name = format!("{} - {suffix}.docx", self.base_name(cx));
         self.pick_target(name, window, cx, move |this, path, _, cx| {
-            let doc = qual_engine::report::report_doc(
-                &this.project,
-                &qual_engine::ReportOptions {
-                    lang,
-                    filter: this.filter.clone(),
-                    ..qual_engine::ReportOptions::default()
-                },
-            );
-            this.status = match write(&doc, &path) {
+            let written = qual_engine::report::with_map_pictures(&this.project, lang, |maps| {
+                let doc = qual_engine::report::report_doc(
+                    &this.project,
+                    &qual_engine::ReportOptions {
+                        lang,
+                        filter: this.filter.clone(),
+                        maps,
+                        ..qual_engine::ReportOptions::default()
+                    },
+                );
+                write(&doc, &path)
+            });
+            this.status = match written {
                 Ok(()) => fill(
                     tr("Report written to {}", "Laporan ditulis ke {}"),
                     &[&path.display()],

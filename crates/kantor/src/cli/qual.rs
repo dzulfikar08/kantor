@@ -30,6 +30,12 @@ usage: kantor qual new PROJECT.kqual [--name NAME] [--coder NAME]
        kantor qual suggestions|accept|reject PROJECT.kqual [--ids 3,5]
        kantor qual export PROJECT.kqual -o OUT.docx|OUT.xlsx|OUT.qdpx [--filter F] [--lang id|en]
                          [--quotes N] [-f]
+       kantor qual link PROJECT.kqual [--from ITEM --to ITEM [--as RELATION] [--description NOTE]]
+                         [--ids 4,7 (remove)]
+       kantor qual memo PROJECT.kqual --text TEXT [--to ITEM] [--as TITLE] [--items ITEM,ITEM]
+       kantor qual set PROJECT.kqual [--as NAME --items ITEM,ITEM]
+       kantor qual map PROJECT.kqual [--as NAME [--items ITEM,ITEM] [-o MAP.svg|MAP.png]]
+       kantor qual import PROJECT.kqual RECORDING.m4a --transcript NAME
 
 import: transcripts (.docx, .odt, .rtf, .txt, .pdf) and pictures (.png, .jpg) are read,
 never written; a PDF's text is coded as text (cited by page), areas of its pages and of
@@ -47,6 +53,14 @@ search: every place the words are (any case, a phrase across line breaks); with 
 each hit is coded (--spread: the hit, its sentence or its paragraph).
 suggest: a code suggestion the user accepts or rejects in Kantor (accept/reject without
 --ids: all).
+ITEM: code:Theme/Code, segment:ID, case:NAME, memo:ID (or its title), transcript:NAME; a bare
+name is a code, else a case, else a transcript.
+link: a relation between two items (\"contradicts\", \"is cause of\"…; none: see also) with a
+note. memo: a memo on an item (none: the project) linked to --items. set: a named group of
+transcripts and cases (filter with \"set = NAME\"). map: a concept map; --items puts each item
+and the items related to it on it; -o writes it as SVG or PNG.
+A recording (.mp3, .m4a, .wav, .mp4…) imported with --transcript is opened at a timestamp's
+time from Kantor (in VLC, mpv or IINA when installed).
 Exit status: 0 ok, 1 failure, 2 usage error.";
 
 fn abs(s: &str) -> String {
@@ -80,7 +94,7 @@ fn parse(verb: &str, args: &[OsString]) -> Result<(Value, bool), String> {
             }
             "--name" | "--coder" | "--transcript" | "--text" | "--code" | "--parent" | "--by"
             | "--lang" | "--coders" | "--as" | "--description" | "--filter" | "--spread"
-            | "--region" | "--ids" | "--reason" | "--lines" => {
+            | "--region" | "--ids" | "--reason" | "--lines" | "--from" | "--to" | "--items" => {
                 let s = value(&mut it, a)?;
                 v[&a[2..]] = json!(s);
             }
@@ -142,6 +156,10 @@ pub fn main(args: &[OsString]) -> i32 {
         "accept",
         "reject",
         "export",
+        "link",
+        "memo",
+        "set",
+        "map",
     ];
     if !known.contains(&verb) {
         eprintln!("kantor qual: unknown command {verb}\n\n{USAGE}");
@@ -176,6 +194,27 @@ fn render(verb: &str, out: &Value, json_out: bool) -> String {
     }
     match verb {
         "list" | "matrix" => out["text"].as_str().unwrap_or("").to_owned(),
+        "link" => out["links"]
+            .as_array()
+            .map(|v| {
+                v.iter()
+                    .map(|l| {
+                        format!(
+                            "{:>4}  {} —{}→ {}{}\n",
+                            l["id"],
+                            l["from"].as_str().unwrap_or(""),
+                            l["relation"].as_str().unwrap_or(""),
+                            l["to"].as_str().unwrap_or(""),
+                            l["note"]
+                                .as_str()
+                                .filter(|n| !n.is_empty())
+                                .map(|n| format!("  ({n})"))
+                                .unwrap_or_default()
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         "segments" => out["segments"]
             .as_array()
             .map(|v| {
@@ -303,5 +342,22 @@ mod tests {
         let (v, _) = parse("search", &os(&["/p.kqual", "--text", "x", "--whole-word"])).unwrap();
         assert_eq!(v["whole_word"], true);
         assert!(parse("list", &os(&[])).is_err());
+        let (v, _) = parse(
+            "link",
+            &os(&[
+                "/p.kqual",
+                "--from",
+                "code:A",
+                "--to",
+                "case:B",
+                "--as",
+                "contradicts",
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            (v["from"].as_str(), v["to"].as_str()),
+            (Some("code:A"), Some("case:B"))
+        );
     }
 }

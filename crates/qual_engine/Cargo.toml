@@ -26,6 +26,8 @@ imagesize.workspace = true
 # REFI-QDA (.qdpx) projects: a zip of project.qde and the sources' text.
 zip.workspace = true
 roxmltree.workspace = true
+# Concept maps as PNG (SVG through resvg, already in the app).
+kantor_metafile.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

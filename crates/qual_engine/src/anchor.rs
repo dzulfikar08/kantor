@@ -311,6 +311,9 @@ impl Project {
             MemoTarget::Segment(s) => !lost.contains(&s),
             _ => true,
         });
+        if !lost.is_empty() {
+            self.prune_refs();
+        }
         let src = &mut self.sources[si];
         for t in &mut src.turns {
             t.start = map.map(t.start, Bias::Start);
