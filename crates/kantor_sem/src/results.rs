@@ -280,6 +280,32 @@ pub struct InvarianceStep {
     pub delta_df: i64,
     pub delta_p: f64,
     pub delta_cfi: f64,
+    /// With MLM or MLR: the step's scaled statistics and the scaled
+    /// difference test (lavaan's `lavTestLRT`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub robust: Option<StepRobust>,
+}
+
+/// A model's scaled statistics and its scaled difference test against
+/// another (invariance steps, nested models).
+#[derive(Clone, Debug, Serialize)]
+pub struct StepRobust {
+    /// `satorra_bentler`, `yuan_bentler` or `scaled_shifted`.
+    pub method: String,
+    pub chi2: f64,
+    pub scaling: f64,
+    pub p: f64,
+    pub cfi: f64,
+    pub tli: f64,
+    pub rmsea: f64,
+    /// The difference test: `satorra_bentler_2001` (MLM, MLR) or
+    /// `satorra_2000` (WLSMV).
+    pub test: String,
+    /// The scaled Δchi² against the compared model and its p (NaN for
+    /// the first step, or when the scaling of the difference isn't
+    /// positive).
+    pub delta_chi2: f64,
+    pub delta_p: f64,
 }
 
 /// One group of a multigroup analysis.

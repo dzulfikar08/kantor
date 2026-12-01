@@ -39,6 +39,9 @@ root <- normalizePath(file.path(script_dir, "..", ".."))
 tests <- file.path(root, "crates", "kantor_sem", "tests")
 dir.create(file.path(tests, "data"), showWarnings = FALSE)
 dir.create(file.path(tests, "goldens"), showWarnings = FALSE)
+# KANTOR_SEM_GOLDENS: write the goldens there instead (CI's sem-goldens job).
+goldens_dir <- Sys.getenv("KANTOR_SEM_GOLDENS", file.path(tests, "goldens"))
+dir.create(goldens_dir, showWarnings = FALSE, recursive = TRUE)
 
 write_data <- function(df, name) {
   write.csv(df, file.path(tests, "data", name), row.names = FALSE, quote = FALSE, na = "")
@@ -165,7 +168,7 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
   if (!is.null(shift)) out$fit$shift <- shift
   if (extra) out$amos <- amos_extra(data[, lavNames(fit, "ov")], fit)
   write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
-        file.path(tests, "goldens", paste0(name, ".json")))
+        file.path(goldens_dir, paste0(name, ".json")))
   invisible(fit)
 }
 
@@ -226,10 +229,19 @@ run_case("likert", "likert.csv", lk_model, lk_syntax, lk, extra = TRUE, likeliho
 # Multigroup (HS by school): configural, metric, scalar, strict (lavaan's
 # measurementInvariance sequence; no paths, so no structural step), with
 # lavaan's mean structure; the scalar model's latent means.
+lrt_method <- function(lrt) {
+  h <- attr(lrt, "heading")
+  for (m in c("satorra.bentler.2001", "satorra.2000")) if (grepl(m, h, fixed = TRUE)) return(m)
+  "standard"
+}
+
+# With a robust estimator each step's scaled statistics and lavTestLRT's
+# scaled difference against the step before (Satorra-Bentler 2001).
 mg_case <- function(name, data_file, model, data, ...) {
   mg <- list()
   steps <- list(configural = "", metric = "loadings", scalar = c("loadings", "intercepts"),
                 strict = c("loadings", "intercepts", "residuals"))
+  prev <- NULL
   for (step in names(steps)) {
     args <- c(list(hs_syntax, data = data, group = "school", group.equal = steps[[step]]), gn, list(...))
     fit <- do.call(cfa, args)
@@ -238,10 +250,23 @@ mg_case <- function(name, data_file, model, data, ...) {
     mg[[step]] <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
                        srmr = f[["srmr_bentler_nomean"]], params = params_of(fit),
                        groups = lavInspect(fit, "group.label"))
+    if ("chisq.scaled" %in% names(f)) {
+      rob <- list(chisq = f[["chisq.scaled"]], scaling = f[["chisq.scaling.factor"]],
+                  pvalue = f[["pvalue.scaled"]], cfi = f[["cfi.scaled"]], tli = f[["tli.scaled"]],
+                  rmsea = f[["rmsea.scaled"]])
+      if (!is.null(prev)) {
+        lrt <- lavTestLRT(prev, fit)
+        rob$delta_chisq <- lrt[2, "Chisq diff"]
+        rob$delta_p <- lrt[2, "Pr(>Chisq)"]
+        rob$method <- lrt_method(lrt)
+      }
+      mg[[step]]$robust <- rob
+    }
+    prev <- fit
   }
   write(toJSON(list(case = name, data = data_file, model = model, steps = mg),
                auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
-        file.path(tests, "goldens", paste0(name, ".json")))
+        file.path(goldens_dir, paste0(name, ".json")))
 }
 mg_case("hs_multigroup", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart", group = "school"))),
         hs, likelihood = "wishart")
@@ -294,5 +319,39 @@ run_case("likert_fiml", "likert_missing.csv", c(lk_model[c("constructs", "paths"
          lk_syntax, lkm, missing = "ml", em.h1.args = em$em.h1.args)
 run_case("likert_wlsmv", "likert.csv", c(lk_model[c("constructs", "paths")], list(sem = list(estimator = "wlsmv"))),
          lk_syntax, lk, ordered = names(lk)[1:16], estimator = "WLSMV")
+
+# Round 3 (docs/decisions/0020-cb-sem-round-3.md).
+
+# Invariance with robust estimators: scaled steps and scaled differences.
+mg_case("hs_multigroup_mlr", "hs.csv", c(hs_model, list(sem = list(estimator = "mlr", group = "school"))),
+        hs, estimator = "MLR")
+mg_case("hs_multigroup_mlm", "hs.csv", c(hs_model, list(sem = list(estimator = "mlm", likelihood = "normal", group = "school"))),
+        hs, estimator = "MLM")
+
+# Nested models: the three-factor CFA against one with each factor's
+# loadings equal (labels), MLR and FIML; lavTestLRT's scaled difference.
+nested_case <- function(name, data_file, model, other, syntax, other_syntax, data, ...) {
+  a <- do.call(cfa, c(list(syntax, data = data), gn, list(...)))
+  b <- do.call(cfa, c(list(other_syntax, data = data), gn, list(...)))
+  stopifnot(lavInspect(a, "converged"), lavInspect(b, "converged"))
+  lrt <- lavTestLRT(a, b)
+  fa <- unclass(fitMeasures(a)); fb <- unclass(fitMeasures(b))
+  out <- list(case = name, data = data_file, model = model, other = other,
+              chisq = fa[["chisq"]], df = fa[["df"]], other_chisq = fb[["chisq"]], other_df = fb[["df"]],
+              delta_chisq = lrt[2, "Chisq diff"], delta_df = lrt[2, "Df diff"], p = lrt[2, "Pr(>Chisq)"],
+              aic = fa[["aic"]], other_aic = fb[["aic"]], method = lrt_method(lrt))
+  write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+        file.path(goldens_dir, paste0(name, ".json")))
+}
+eq_model <- c(hs_model, list(labels = list("visual -> x2" = "a", "visual -> x3" = "a",
+                                           "textual -> x5" = "b", "textual -> x6" = "b",
+                                           "speed -> x8" = "c", "speed -> x9" = "c")))
+eq_syntax <- "visual =~ x1 + a*x2 + a*x3\n textual =~ x4 + b*x5 + b*x6\n speed =~ x7 + c*x8 + c*x9"
+nested_case("hs_nested_mlr", "hs_missing.csv", c(hs_model, list(sem = list(estimator = "mlr", missing = "fiml"))),
+            c(eq_model, list(sem = list(estimator = "mlr", missing = "fiml"))), hs_syntax, eq_syntax, hsm,
+            estimator = "MLR", missing = "ml", em.h1.args = em$em.h1.args)
+nested_case("hs_nested_ml", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart"))),
+            c(eq_model, list(sem = list(likelihood = "wishart"))), hs_syntax, eq_syntax, hs,
+            likelihood = "wishart")
 
 cat("lavaan", format(packageVersion("lavaan")), "\n")

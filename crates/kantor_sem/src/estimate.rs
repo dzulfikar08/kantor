@@ -556,11 +556,8 @@ pub fn estimate_with(
             );
             None
         }
-        SemEstimator::Mlm => {
-            let s_ml = boot::weighted_cov(x, p, &vec![1; nc], false);
-            robust::satorra_bentler(&spec, &st, x, nc, &s_ml)
-                .map(|r| (r.c, r.c_baseline, r.acov, "satorra_bentler"))
-        }
+        SemEstimator::Mlm => robust::satorra_bentler(&spec, &st, &[(x.as_slice(), nc)])
+            .map(|r| (r.c, r.c_baseline, r.acov, "satorra_bentler")),
         SemEstimator::Mlr if p > 40 => {
             warn.add(
                 "mlr_too_large",
@@ -579,9 +576,11 @@ pub fn estimate_with(
                 &spec,
                 &samples,
                 &fitted.theta,
-                &inp.cases,
-                (&sat, &sat_theta),
-                (&base, &base_theta),
+                &[inp.cases.as_slice()],
+                &[robust::H1 {
+                    sat: (&sat, &sat_theta),
+                    base: (&base, &base_theta),
+                }],
             )
             .map(|r| (r.c, r.c_baseline, r.acov, "yuan_bentler"))
         }
@@ -597,16 +596,7 @@ pub fn estimate_with(
         robust_fit.as_ref().map(|r| &r.2),
         0,
     );
-    if est_kind == SemEstimator::Mlr {
-        // MLR reports the robust standard errors (lavaan, Mplus).
-        for e in &mut estimates {
-            if let Some(rs) = e.robust_se {
-                e.se = rs;
-                e.cr = e.estimate / rs;
-                e.p = kantor_stats::dist::normal_two_tailed(e.cr);
-            }
-        }
-    }
+    crate::multigroup::mlr_se(&mut estimates, est_kind);
     improper(&spec, &estimates, &d, &mut warn);
 
     let mut smc = smc_of(&spec, &d);

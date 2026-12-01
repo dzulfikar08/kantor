@@ -23,6 +23,7 @@
 //!   hold parameters equal or fix them, Yuan–Bentler robust statistics
 //!   (MLR) and ordinal indicators (WLSMV).
 //! - [`check`][]: the model against the data before estimating.
+//! - [`compare`][]: two nested models by their (scaled) chi² difference.
 //!
 //! docs/decisions/0015-cb-sem.md records the choices behind it.
 
@@ -38,6 +39,7 @@ mod fit;
 mod linalg;
 mod ml;
 mod multigroup;
+mod nested;
 mod normality;
 mod results;
 mod robust;
@@ -51,10 +53,11 @@ pub use kantor_pls::{
     Code, Covariance, Data, Estimator, Finding, Identification, Level, Likelihood, Missing, Model,
     Progress, SemBootstrap, SemEstimator, SemOptions, Table,
 };
+pub use nested::{NestedTest, compare, test as nested_test};
 pub use results::{
     BootInfo, BootStat, ConstructValidity, Effects, Estimate, GroupResult, IndirectEffect,
     InvarianceStep, ModIndex, Multigroup, Normality, Outlier, ParamKind, SemResults, Smc,
-    SpecificIndirect, Validity, VarNormality,
+    SpecificIndirect, StepRobust, Validity, VarNormality,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

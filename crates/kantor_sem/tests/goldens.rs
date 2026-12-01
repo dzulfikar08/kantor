@@ -68,8 +68,12 @@ fn read_csv(name: &str) -> Data {
     data
 }
 
+/// The goldens: committed ones, or freshly made ones in
+/// `KANTOR_SEM_GOLDENS` (CI's `sem-goldens` job runs tools/sem/goldens.R).
 fn golden(name: &str) -> Value {
-    let text = std::fs::read_to_string(dir().join("goldens").join(format!("{name}.json"))).unwrap();
+    let at =
+        std::env::var_os("KANTOR_SEM_GOLDENS").map_or_else(|| dir().join("goldens"), PathBuf::from);
+    let text = std::fs::read_to_string(at.join(format!("{name}.json"))).unwrap();
     serde_json::from_str(&text).unwrap()
 }
 
@@ -649,8 +653,52 @@ fn multigroup(name: &str) {
             want["srmr"].as_f64().unwrap(),
             1e-6,
         );
+        // Robust estimators: the step's scaled statistics and the scaled
+        // difference against the step before (lavTestLRT).
+        let rob = &want["robust"];
+        assert_eq!(
+            step.robust.is_some(),
+            !rob.is_null(),
+            "{} robust",
+            step.model
+        );
+        if let Some(sr) = &step.robust {
+            for (what, got, key) in [
+                ("chisq.scaled", sr.chi2, "chisq"),
+                ("scaling", sr.scaling, "scaling"),
+                ("pvalue.scaled", sr.p, "pvalue"),
+                ("cfi.scaled", sr.cfi, "cfi"),
+                ("tli.scaled", sr.tli, "tli"),
+                ("rmsea.scaled", sr.rmsea, "rmsea"),
+            ] {
+                close(
+                    &format!("{} {what}", step.model),
+                    got,
+                    rob[key].as_f64().unwrap(),
+                    1e-6,
+                );
+            }
+            if !rob["delta_chisq"].is_null() {
+                assert_eq!(rob["method"], "satorra.bentler.2001");
+                assert_eq!(sr.test, "satorra_bentler_2001");
+                close(
+                    &format!("{} scaled delta chisq", step.model),
+                    sr.delta_chi2,
+                    rob["delta_chisq"].as_f64().unwrap(),
+                    1e-6,
+                );
+                close(
+                    &format!("{} scaled delta p", step.model),
+                    sr.delta_p,
+                    rob["delta_p"].as_f64().unwrap(),
+                    1e-5,
+                );
+            }
+        }
     }
     let fiml = r.missing == kantor_sem::Missing::Fiml;
+    let normal = r.likelihood == kantor_sem::Likelihood::Normal;
+    let mlm = r.estimator == "MLM";
     let find = |ests: &'_ [kantor_sem::Estimate], row: &Value| -> Option<kantor_sem::Estimate> {
         let (lhs, op, rhs) = (
             row["lhs"].as_str().unwrap(),
@@ -682,13 +730,10 @@ fn multigroup(name: &str) {
             // divides by N − G; Kantor uses each group's N_g − 1 as a
             // separate analysis would (a relative difference of about
             // 1e-4 here). With FIML (normal likelihood) they agree.
-            let tol = if fiml { 1e-5 } else { 5e-4 };
-            close(
-                &format!("{what} se"),
-                e.se,
-                row["se"].as_f64().unwrap(),
-                tol,
-            );
+            let tol = if fiml || normal { 1e-5 } else { 5e-4 };
+            // lavaan's MLM reports the robust S.E. as its S.E.
+            let se = if mlm { e.robust_se.unwrap() } else { e.se };
+            close(&format!("{what} se"), se, row["se"].as_f64().unwrap(), tol);
         }
     }
     // The scalar model's construct means.
@@ -713,8 +758,9 @@ fn multigroup(name: &str) {
             1e-5,
         );
         if row["free"].as_bool().unwrap() {
-            let tol = if fiml { 1e-5 } else { 5e-4 };
-            close("latent mean se", e.se, row["se"].as_f64().unwrap(), tol);
+            let tol = if fiml || normal { 1e-5 } else { 5e-4 };
+            let se = if mlm { e.robust_se.unwrap() } else { e.se };
+            close("latent mean se", se, row["se"].as_f64().unwrap(), tol);
         }
     }
 }
@@ -727,6 +773,56 @@ fn multigroup_invariance() {
 #[test]
 fn multigroup_invariance_fiml() {
     multigroup("hs_multigroup_fiml");
+}
+
+#[test]
+fn multigroup_invariance_mlr_scaled_differences() {
+    multigroup("hs_multigroup_mlr");
+}
+
+#[test]
+fn multigroup_invariance_mlm_scaled_differences() {
+    multigroup("hs_multigroup_mlm");
+}
+
+/// Two nested models (lavTestLRT): the chi² difference, scaled by
+/// Satorra & Bentler (2001) with MLR.
+fn nested(name: &str, test: &str) {
+    let g = golden(name);
+    let a: Model = serde_json::from_value(g["model"].clone()).unwrap();
+    let b: Model = serde_json::from_value(g["other"].clone()).unwrap();
+    let data = read_csv(g["data"].as_str().unwrap());
+    let opts = kantor_sem::options_of(&a);
+    let t = kantor_sem::compare(&data, &a, &b, &opts, ("A", "B")).unwrap();
+    assert_eq!(t.test, test);
+    close("chisq", t.chi2, g["chisq"].as_f64().unwrap(), 1e-7);
+    close(
+        "other chisq",
+        t.other_chi2,
+        g["other_chisq"].as_f64().unwrap(),
+        1e-7,
+    );
+    assert_eq!(t.delta_df as f64, g["delta_df"].as_f64().unwrap());
+    close(
+        "delta chisq",
+        t.delta_chi2,
+        g["delta_chisq"].as_f64().unwrap(),
+        1e-6,
+    );
+    close("p", t.p, g["p"].as_f64().unwrap(), 1e-5);
+    // Same models the other way round.
+    let u = kantor_sem::compare(&data, &b, &a, &opts, ("B", "A")).unwrap();
+    close("swapped", u.delta_chi2, t.delta_chi2, 1e-12);
+}
+
+#[test]
+fn nested_models_chi2_difference() {
+    nested("hs_nested_ml", "chi2_difference");
+}
+
+#[test]
+fn nested_models_scaled_difference_mlr_fiml() {
+    nested("hs_nested_mlr", "satorra_bentler_2001");
 }
 
 /// AMOS 26 User's Guide, Example 8 (Holzinger & Swineford's Grant-White
