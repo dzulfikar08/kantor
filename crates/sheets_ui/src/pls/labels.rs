@@ -429,6 +429,7 @@ pub enum Section {
     Predict,
     Ipma,
     Mga,
+    Fimix,
 }
 
 impl Section {
@@ -463,6 +464,9 @@ impl Section {
         if r.mga.is_some() {
             v.push(Section::Mga);
         }
+        if r.fimix.is_some() {
+            v.push(Section::Fimix);
+        }
         v
     }
 
@@ -478,6 +482,7 @@ impl Section {
             Section::Predict => "PLSpredict",
             Section::Ipma => "IPMA",
             Section::Mga => t("Multigroup"),
+            Section::Fimix => "FIMIX-PLS",
         }
     }
 }
@@ -551,6 +556,7 @@ pub fn tables(r: &Results, section: Section, f: &Fmt) -> Vec<ResultTable> {
         Section::Predict => predict(r, f),
         Section::Ipma => ipma(r, f),
         Section::Mga => mga(r, f),
+        Section::Fimix => fimix(r, f),
     }
 }
 
@@ -671,8 +677,13 @@ fn moderation(r: &Results, f: &Fmt) -> Vec<ResultTable> {
         "The predictor's effect at the moderator's mean and one standard deviation below and above it (standardized scores).",
     ));
     for it in &r.interactions {
+        let term = if it.quadratic {
+            format!("{}² → {}", it.predictor, it.to)
+        } else {
+            format!("{} × {} → {}", it.predictor, it.moderator, it.to)
+        };
         let mut row = vec![
-            Cell::text(format!("{} × {} → {}", it.predictor, it.moderator, it.to)),
+            Cell::text(term),
             Cell::num(f, it.coefficient),
             Cell::num(f, it.f2),
         ];
@@ -696,7 +707,59 @@ fn moderation(r: &Results, f: &Fmt) -> Vec<ResultTable> {
             ]);
         }
     }
-    vec![effects, slopes]
+    let mut out = vec![effects, slopes];
+    if !r.moderated_mediation.is_empty() {
+        let base = cols(&[
+            tk("Indirect path"),
+            tk("Moderator"),
+            tk("Statistic"),
+            tk("Effect"),
+        ]);
+        let head = if boot.is_some() {
+            boot_cols(f, base)
+        } else {
+            base
+        };
+        let mut mm = ResultTable::new(t("Moderated mediation"), head).note(t(
+            "Index of moderated mediation: the interaction term's path times the indirect effect's other paths (Hayes, 2015); when its interval excludes zero, the indirect effect depends on the moderator. Conditional indirect effects: at the moderator's mean and one standard deviation below and above it.",
+        ));
+        for m in &r.moderated_mediation {
+            let chain = m.path.join(" → ");
+            if m.index.is_some() {
+                let mut row = vec![
+                    Cell::text(chain.clone()),
+                    Cell::text(m.moderator.clone()),
+                    Cell::text(t("Index of moderated mediation")),
+                    Cell::num(f, m.index),
+                ];
+                if boot.is_some() {
+                    row.extend(boot_cells(f, m.index_estimate.as_ref()));
+                }
+                mm.rows.push(row);
+            }
+            for c in &m.conditional {
+                let level = if c.level == 0.0 {
+                    tf("{} at its mean", &[&m.moderator])
+                } else if c.level < 0.0 {
+                    tf("{} at −1 SD", &[&m.moderator])
+                } else {
+                    tf("{} at +1 SD", &[&m.moderator])
+                };
+                let mut row = vec![
+                    Cell::text(chain.clone()),
+                    Cell::text(m.moderator.clone()),
+                    Cell::text(level),
+                    Cell::num(f, c.effect),
+                ];
+                if boot.is_some() {
+                    row.extend(boot_cells(f, c.estimate.as_ref()));
+                }
+                mm.rows.push(row);
+            }
+        }
+        out.push(mm);
+    }
+    out
 }
 
 fn predict(r: &Results, f: &Fmt) -> Vec<ResultTable> {
@@ -741,7 +804,46 @@ fn predict(r: &Results, f: &Fmt) -> Vec<ResultTable> {
             Cell::num(f, c.mae),
         ]);
     }
-    vec![items, cons]
+    let mut out = vec![items, cons];
+    if !p.cvpat.is_empty() {
+        let mut cv = ResultTable::new(
+            "CVPAT",
+            cols(&[
+                tk("Construct"),
+                tk("PLS loss"),
+                tk("Difference vs IA"),
+                "t (IA)",
+                "p (IA)",
+                tk("Difference vs LM"),
+                "t (LM)",
+                "p (LM)",
+            ]),
+        )
+        .note(t(
+            "Cross-validated predictive ability test (Liengaard et al., 2021): the average squared prediction error (loss) of PLS against the indicator averages (IA) and a linear model (LM); difference = PLS loss − benchmark loss, two-tailed paired t test. A negative, significant difference: PLS predicts better. Flagged: PLS not significantly better.",
+        ));
+        for c in &p.cvpat {
+            let worse = |x: &kantor_pls::CvpatTest| {
+                !(x.diff.is_some_and(|d| d < 0.0) && x.p.is_some_and(|q| q < f.alpha))
+            };
+            cv.rows.push(vec![
+                Cell::text(
+                    c.construct
+                        .clone()
+                        .unwrap_or_else(|| t("Overall").to_owned()),
+                ),
+                Cell::num(f, c.pls_loss),
+                Cell::num(f, c.ia.diff).flagged(worse(&c.ia)),
+                Cell::num(f, c.ia.t),
+                Cell::num(f, c.ia.p),
+                Cell::num(f, c.lm.diff).flagged(worse(&c.lm)),
+                Cell::num(f, c.lm.t),
+                Cell::num(f, c.lm.p),
+            ]);
+        }
+        out.push(cv);
+    }
+    out
 }
 
 fn ipma(r: &Results, f: &Fmt) -> Vec<ResultTable> {
@@ -831,6 +933,67 @@ fn mga(r: &Results, f: &Fmt) -> Vec<ResultTable> {
             ]);
         }
         out.push(paths);
+        let mut others = ResultTable::new(
+            &tf("Other differences: {} vs {}", &[&c.a, &c.b]),
+            vec![
+                t("Estimate").to_owned(),
+                c.a.clone(),
+                c.b.clone(),
+                t("Difference").to_owned(),
+                t("p (permutation)").to_owned(),
+                "p (PLS-MGA)".to_owned(),
+                "p (Welch)".to_owned(),
+                t("p (parametric)").to_owned(),
+            ],
+        )
+        .note(t(
+            "R², indirect and total effects, outer loadings and weights compared with the same tests as the paths.",
+        ));
+        let chain = |p: &kantor_pls::MgaPath| {
+            let mut v = vec![p.from.clone()];
+            v.extend(p.via.iter().cloned());
+            v.push(p.to.clone());
+            v.join(" → ")
+        };
+        let labelled =
+            c.r2.iter()
+                .map(|p| (format!("R² {}", p.to), p))
+                .chain(
+                    c.total_indirect
+                        .iter()
+                        .map(|p| (tf("{} (total indirect)", &[&chain(p)]), p)),
+                )
+                .chain(
+                    c.specific_indirect
+                        .iter()
+                        .map(|p| (tf("{} (indirect)", &[&chain(p)]), p)),
+                )
+                .chain(c.total.iter().map(|p| (tf("{} (total)", &[&chain(p)]), p)))
+                .chain(
+                    c.loadings
+                        .iter()
+                        .map(|p| (tf("{} ← {} (loading)", &[&p.to, &p.from]), p)),
+                )
+                .chain(
+                    c.weights
+                        .iter()
+                        .map(|p| (tf("{} ← {} (weight)", &[&p.to, &p.from]), p)),
+                );
+        for (label, p) in labelled {
+            others.rows.push(vec![
+                Cell::text(label),
+                Cell::num(f, p.a),
+                Cell::num(f, p.b),
+                Cell::num(f, p.diff),
+                Cell::num(f, p.p_permutation),
+                Cell::num(f, p.p_henseler_two),
+                Cell::num(f, p.p_welch),
+                Cell::num(f, p.p_parametric),
+            ]);
+        }
+        if !others.rows.is_empty() {
+            out.push(others);
+        }
         if let Some(mi) = &c.micom {
             let mut step2 = ResultTable::new(
                 &tf("MICOM step 2 (compositional invariance): {} vs {}", &[&c.a, &c.b]),
@@ -883,6 +1046,80 @@ fn mga(r: &Results, f: &Fmt) -> Vec<ResultTable> {
     out
 }
 
+fn fimix(r: &Results, f: &Fmt) -> Vec<ResultTable> {
+    let Some(fx) = &r.fimix else {
+        return Vec::new();
+    };
+    let mut fit = ResultTable::new(
+        t("FIMIX-PLS: fit by number of segments"),
+        cols(&[
+            tk("Segments"),
+            "LnL",
+            "AIC",
+            "AIC3",
+            "AIC4",
+            "BIC",
+            "CAIC",
+            "HQ",
+            "MDL5",
+            "EN",
+        ]),
+    )
+    .note(&tf(
+        "{} EM starts per number of segments. Choose the number of segments where AIC3 and CAIC agree, with EN above 0.50 (Sarstedt et al., 2011); then explain the segments with observed variables (multigroup analysis). Flagged: EN below 0.50.",
+        &[&fx.starts],
+    ));
+    for sol in &fx.solutions {
+        fit.rows.push(vec![
+            Cell {
+                text: sol.segments.to_string(),
+                value: Some(sol.segments as f64),
+                flag: false,
+            },
+            Cell::num(f, sol.ln_l),
+            Cell::num(f, sol.aic),
+            Cell::num(f, sol.aic3),
+            Cell::num(f, sol.aic4),
+            Cell::num(f, sol.bic),
+            Cell::num(f, sol.caic),
+            Cell::num(f, sol.hq),
+            Cell::num(f, sol.mdl5),
+            Cell::num(f, sol.en).flagged(sol.en.is_some_and(|e| e < 0.5)),
+        ]);
+    }
+    let mut out = vec![fit];
+    for sol in fx.solutions.iter().filter(|s| s.segments > 1) {
+        let mut head = vec![String::new()];
+        head.extend((1..=sol.segments).map(|i| tf("Segment {}", &[&i])));
+        let mut table = ResultTable::new(&tf("{} segments", &[&sol.segments]), head);
+        let mut size = vec![Cell::text(t("Size"))];
+        size.extend(sol.detail.iter().map(|d| Cell::num(f, Some(d.size))));
+        table.rows.push(size);
+        if let Some(first) = sol.detail.first() {
+            for (i, p) in first.paths.iter().enumerate() {
+                let mut row = vec![Cell::text(format!("{} → {}", p.from, p.to))];
+                row.extend(
+                    sol.detail
+                        .iter()
+                        .map(|d| Cell::num(f, d.paths.get(i).and_then(|x| x.coefficient))),
+                );
+                table.rows.push(row);
+            }
+            for (i, q) in first.r2.iter().enumerate() {
+                let mut row = vec![Cell::text(format!("R² {}", q.construct))];
+                row.extend(
+                    sol.detail
+                        .iter()
+                        .map(|d| Cell::num(f, d.r2.get(i).and_then(|x| x.r2))),
+                );
+                table.rows.push(row);
+            }
+        }
+        out.push(table);
+    }
+    out
+}
+
 /// A small chart the results view draws (no GPUI here): lines and labelled
 /// points in data coordinates.
 #[derive(Clone, Debug, PartialEq)]
@@ -908,6 +1145,35 @@ pub fn plots(r: &Results, section: Section) -> Vec<Plot> {
             .interactions
             .iter()
             .map(|it| {
+                if it.quadratic {
+                    // The curve y = b_x x + b_xx x² from −2 to +2 SD.
+                    let (bx, bxx) = (
+                        it.predictor_effect.unwrap_or(0.0),
+                        it.coefficient.unwrap_or(0.0),
+                    );
+                    let pts: Vec<(f64, f64)> = (0..=40)
+                        .map(|k| {
+                            let x = -2.0 + 0.1 * f64::from(k);
+                            (x, bx * x + bxx * x * x)
+                        })
+                        .collect();
+                    let (lo, hi) = pts
+                        .iter()
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+                            (a.min(p.1), b.max(p.1))
+                        });
+                    let pad = ((hi - lo) * 0.15).max(0.1);
+                    return Plot {
+                        title: tf("Quadratic effect: {} → {}", &[&it.predictor, &it.to]),
+                        x_label: it.predictor.clone(),
+                        y_label: it.to.clone(),
+                        x: [-2.0, 2.0],
+                        y: [lo - pad, hi + pad],
+                        lines: vec![(it.to.clone(), pts)],
+                        points: Vec::new(),
+                        guides: Vec::new(),
+                    };
+                }
                 let lines: Vec<(String, Vec<(f64, f64)>)> = it
                     .slopes
                     .iter()

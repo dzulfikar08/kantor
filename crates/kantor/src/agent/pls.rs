@@ -9,8 +9,8 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, bail};
 use kantor_pls::{
-    Algorithm, Bootstrap, Estimate, Ipma, Measurement, MediationKind, Mga, Model, Options, Predict,
-    Results, SignChanges, Weighting,
+    Algorithm, Bootstrap, Estimate, Fimix, Ipma, Measurement, MediationKind, Mga, Model, Options,
+    Predict, Results, SignChanges, Weighting,
 };
 use serde_json::{Map, Value, json};
 use sheets_engine::Workbook;
@@ -111,6 +111,8 @@ pub struct Settings {
     pub predict: Option<Predict>,
     pub ipma: Option<Ipma>,
     pub mga: Option<Mga>,
+    /// FIMIX-PLS segmentation (round 3).
+    pub fimix: Option<Fimix>,
 }
 
 impl Settings {
@@ -176,6 +178,21 @@ impl Settings {
                     "`mga`: the group column, or {group, groups, permutations, bootstrap, seed, micom}",
                 )?),
             },
+            fimix: match args.get("fimix").filter(|v| !v.is_null()) {
+                None | Some(Value::Bool(false)) => None,
+                Some(Value::Bool(true)) => Some(Fimix::default()),
+                Some(Value::Number(k)) => Some(Fimix {
+                    segments: k
+                        .as_u64()
+                        .filter(|k| (1..=10).contains(k))
+                        .context("`fimix`: 1 to 10 segments")? as usize,
+                    ..Default::default()
+                }),
+                Some(v) => Some(
+                    serde_json::from_value(v.clone())
+                        .context("`fimix`: the most segments, or {segments, starts, seed}")?,
+                ),
+            },
         })
     }
 
@@ -201,6 +218,14 @@ impl Settings {
         }
         if self.mga.is_some() {
             o.mga.clone_from(&self.mga);
+        }
+        if self.fimix.is_some() {
+            o.fimix.clone_from(&self.fimix);
+        }
+        if let Some(f) = &o.fimix
+            && (f.segments > 10 || f.starts > 100)
+        {
+            bail!("FIMIX-PLS: at most 10 segments and 100 starts");
         }
         if let Some(m) = &o.mga
             && (m.permutations > 20_000 || m.bootstrap > 20_000)
@@ -519,6 +544,10 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
                 if let Some(e) = path_est(&it.name, &it.to) {
                     m.as_object_mut().unwrap().extend(est_json(e));
                 }
+                if it.quadratic {
+                    m["quadratic"] = json!(true);
+                    m["note"] = json!("quadratic term: slopes are the predictor's effect at its own level (b_x + 2 b_xx x)");
+                }
                 m
             })
             .collect();
@@ -589,9 +618,21 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
                 "constructs": p.constructs.iter().map(|c| json!({"name": c.name, "q2_predict": r4(c.q2_predict), "rmse": r4(c.rmse), "mae": r4(c.mae)})).collect::<Vec<_>>(),
                 "pls_rmse_below_lm": format!("{better} of {}", p.indicators.len()),
                 "note": "Shmueli et al. (2019): PLS below LM for all indicators = high, majority = medium, minority = low, none = no predictive power",
+                "cvpat": p.cvpat.iter().map(|c| json!({
+                    "construct": c.construct.as_deref().unwrap_or("overall"), "pls_loss": r4(c.pls_loss),
+                    "vs_ia": {"diff": r4(c.ia.diff), "t": r4(c.ia.t), "p": r4(c.ia.p)},
+                    "vs_lm": {"diff": r4(c.lm.diff), "t": r4(c.lm.t), "p": r4(c.lm.p)},
+                })).collect::<Vec<_>>(),
+                "cvpat_note": "Liengaard et al. (2021): diff = PLS loss − benchmark loss; negative and significant = PLS predicts better",
             }),
         );
+        for c in &p.cvpat {
+            if c.construct.is_none() && !(c.ia.diff.is_some_and(|d| d < 0.0) && c.ia.p.is_some_and(|q| q < 0.05)) {
+                flags.push("CVPAT: PLS does not predict significantly better than the indicator averages (overall)".into());
+            }
+        }
     }
+    round3_summary(r, flags, &mut out);
     if let Some(ip) = &r.ipma {
         out.insert(
             "ipma".into(),
@@ -636,6 +677,77 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
         );
     }
     out
+}
+
+/// The round-3 parts: moderated mediation, MGA beyond paths, FIMIX-PLS
+/// (docs/decisions/0019-pls-round-3.md).
+fn round3_summary(r: &Results, flags: &mut Vec<String>, out: &mut Map<String, Value>) {
+    if !r.moderated_mediation.is_empty() {
+        let v: Vec<Value> = r
+            .moderated_mediation
+            .iter()
+            .map(|m| {
+                let mut o = json!({
+                    "path": m.path, "moderator": m.moderator, "interactions": m.interactions,
+                    "index": r4(m.index),
+                    "conditional_indirect": m.conditional.iter().map(|c| {
+                        let mut x = json!({"moderator_sd": c.level, "effect": r4(c.effect)});
+                        if let Some(e) = &c.estimate {
+                            x.as_object_mut().unwrap().extend(est_json(e));
+                        }
+                        x
+                    }).collect::<Vec<_>>(),
+                });
+                if let Some(e) = &m.index_estimate {
+                    o["index_p"] = r4(e.p);
+                    o["index_ci"] = json!([r4(e.ci[0]), r4(e.ci[1])]);
+                }
+                o
+            })
+            .collect();
+        out.insert("moderated_mediation".into(), json!(v));
+        out.insert("moderated_mediation_note".into(), json!("Hayes (2015): the index's interval excluding 0 = moderated mediation"));
+    }
+    if let Some(m) = &r.mga {
+        // Beyond paths: only the differences the permutation test finds.
+        let mut diffs = Vec::new();
+        for c in &m.comparisons {
+            for (what, list) in [
+                ("loading", &c.loadings),
+                ("weight", &c.weights),
+                ("r2", &c.r2),
+                ("total_indirect", &c.total_indirect),
+                ("specific_indirect", &c.specific_indirect),
+                ("total", &c.total),
+            ] {
+                for x in list.iter().filter(|x| x.p_permutation.is_some_and(|p| p < 0.05)) {
+                    diffs.push(json!({"a": c.a, "b": c.b, "what": what, "from": x.from, "to": x.to, "via": x.via,
+                        "diff": r4(x.diff), "p_permutation": r4(x.p_permutation), "p_pls_mga_two_tailed": r4(x.p_henseler_two)}));
+                }
+            }
+        }
+        if let Some(o) = out.get_mut("mga").and_then(Value::as_object_mut) {
+            o.insert("other_significant_differences".into(), json!(diffs));
+            o.insert("other_note".into(), json!("loadings, weights, R², indirect and total effects compared too (all in the .xlsx/.json); listed: permutation p < .05"));
+        }
+    }
+    if let Some(f) = &r.fimix {
+        let v: Vec<Value> = f
+            .solutions
+            .iter()
+            .map(|s| json!({
+                "segments": s.segments, "ln_l": r4(s.ln_l), "aic": r4(s.aic), "aic3": r4(s.aic3), "aic4": r4(s.aic4),
+                "bic": r4(s.bic), "caic": r4(s.caic), "hq": r4(s.hq), "mdl5": r4(s.mdl5), "en": r4(s.en),
+                "sizes": s.detail.iter().map(|d| r4(Some(d.size))).collect::<Vec<_>>(),
+                "segment_paths": s.detail.iter().map(|d| d.paths.iter().map(|p| json!({"from": p.from, "to": p.to, "beta": r4(p.coefficient)})).collect::<Vec<_>>()).collect::<Vec<_>>(),
+            }))
+            .collect();
+        out.insert("fimix".into(), json!({"starts": f.starts, "solutions": v,
+            "note": "Sarstedt et al. (2011): AIC3 and CAIC pointing to the same number of segments is a good sign; EN above 0.50 separates the segments well; then explain the segments with observed variables (e.g. MGA)"}));
+        if f.solutions.len() > 1 && f.solutions[1..].iter().all(|s| s.en.is_some_and(|e| e < 0.5)) {
+            flags.push("FIMIX-PLS: EN is below 0.50 for every segmentation (segments poorly separated)".into());
+        }
+    }
 }
 
 /// Labels of the report and workbook in English or Indonesian.
@@ -1235,10 +1347,12 @@ fn structural_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
         .iter()
         .map(|it| {
             let e = boot.and_then(|b| est_pair(&b.paths, &it.name, &it.to));
-            let mut row = vec![
-                json!(format!("{} × {} → {}", it.predictor, it.moderator, it.to)),
-                json!(w.num(it.coefficient)),
-            ];
+            let term = if it.quadratic {
+                format!("{}² → {}", it.predictor, it.to)
+            } else {
+                format!("{} × {} → {}", it.predictor, it.moderator, it.to)
+            };
+            let mut row = vec![json!(term), json!(w.num(it.coefficient))];
             if boot.is_some() {
                 row.push(json!(w.num(e.and_then(|e| e.t))));
                 row.push(json!(w.p(e.and_then(|e| e.p))));
@@ -1246,10 +1360,11 @@ fn structural_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
             }
             row.push(json!(w.num(it.f2)));
             if boot.is_some() {
-                row.push(json!(if sig(e, alpha) {
-                    w.pick("Moderates", "Memoderasi")
-                } else {
-                    w.pick("Does not moderate", "Tidak memoderasi")
+                row.push(json!(match (sig(e, alpha), it.quadratic) {
+                    (true, false) => w.pick("Moderates", "Memoderasi"),
+                    (false, false) => w.pick("Does not moderate", "Tidak memoderasi"),
+                    (true, true) => w.pick("Significant", "Signifikan"),
+                    (false, true) => w.pick("Not significant", "Tidak signifikan"),
                 }));
             }
             Value::Array(row)
@@ -1269,6 +1384,36 @@ fn structural_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
         "header": header, "rows": rows,
     }));
     for (k, it) in r.interactions.iter().enumerate() {
+        if it.quadratic {
+            // The curve y = b_x x + b_xx x² from −2 to +2 SD.
+            let (bx, bxx) = (
+                it.predictor_effect.unwrap_or(0.0),
+                it.coefficient.unwrap_or(0.0),
+            );
+            let xs = [-2.0, -1.0, 0.0, 1.0, 2.0];
+            let values: Vec<Value> = xs
+                .iter()
+                .map(|x| json!(((bx * x + bxx * x * x) * 1000.0).round() / 1000.0))
+                .collect();
+            blocks.push(json!({
+                "type": "chart", "chart": "line", "id": format!("slopes_{}", k + 1),
+                "categories": xs.iter().map(|x: &f64| if *x == 0.0 { w.pick("mean", "rata-rata").to_owned() } else { format!("{}{} SD", if *x < 0.0 { "−" } else { "+" }, x.abs()) }).collect::<Vec<_>>(),
+                "series": [{"name": it.to.clone(), "values": values}],
+                "legend": "bottom",
+                "axis": {"title": it.to.clone()},
+                "caption": if w.id {
+                    format!("Efek kuadratik {} terhadap {}", it.predictor, it.to)
+                } else {
+                    format!("Quadratic effect of {} on {}", it.predictor, it.to)
+                },
+                "alt": if w.id {
+                    format!("Kurva {} terhadap {} dari −2 sampai +2 simpangan baku", it.to, it.predictor)
+                } else {
+                    format!("The curve of {} against {} from −2 to +2 standard deviations", it.to, it.predictor)
+                },
+            }));
+            continue;
+        }
         let level = |m: f64| -> String {
             if m == 0.0 {
                 w.pick("mean", "rata-rata").to_owned()
@@ -1308,8 +1453,75 @@ fn structural_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
         }));
     }
     blocks.push(json!(w.pick(
-        "*Note.* Interaction terms were formed with the two-stage approach (product of the construct scores) unless stated otherwise; the simple slopes show the predictor's effect at the moderator's mean and one standard deviation above and below (standardized scores). f² of 0.005, 0.01 and 0.025 are small, medium and large interaction effects (Kenny, 2018).",
-        "*Catatan.* Term interaksi dibentuk dengan pendekatan dua tahap (hasil kali skor konstruk) kecuali disebutkan lain; simple slope menunjukkan efek prediktor pada rata-rata moderator dan satu simpangan baku di atas dan di bawahnya (skor terstandar). f² sebesar 0,005, 0,01 dan 0,025 berarti efek interaksi kecil, sedang dan besar (Kenny, 2018)."
+        "*Note.* Interaction terms were formed with the two-stage approach (product of the construct scores) unless stated otherwise; the simple slopes show the predictor's effect at the moderator's mean and one standard deviation above and below (standardized scores). A quadratic term is the predictor's score squared; its curve shows the effect's change along the predictor. f² of 0.005, 0.01 and 0.025 are small, medium and large interaction effects (Kenny, 2018).",
+        "*Catatan.* Term interaksi dibentuk dengan pendekatan dua tahap (hasil kali skor konstruk) kecuali disebutkan lain; simple slope menunjukkan efek prediktor pada rata-rata moderator dan satu simpangan baku di atas dan di bawahnya (skor terstandar). Term kuadratik adalah kuadrat skor prediktor; kurvanya menunjukkan perubahan efek sepanjang prediktor. f² sebesar 0,005, 0,01 dan 0,025 berarti efek interaksi kecil, sedang dan besar (Kenny, 2018)."
+    )));
+    moderated_mediation_report(r, w, blocks);
+}
+
+/// The index of moderated mediation and the conditional indirect effects.
+fn moderated_mediation_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
+    if r.moderated_mediation.is_empty() {
+        return;
+    }
+    blocks.push(json!({"h2": w.pick("Moderated mediation", "Mediasi termoderasi")}));
+    let boot = r.bootstrap.is_some();
+    let level = |m: f64| -> String {
+        if m == 0.0 {
+            w.pick("mean", "rata-rata").to_owned()
+        } else if m < 0.0 {
+            "−1 SD".to_owned()
+        } else {
+            "+1 SD".to_owned()
+        }
+    };
+    let mut rows = Vec::new();
+    for m in &r.moderated_mediation {
+        let chain = m.path.join(" → ");
+        let mut row = vec![
+            json!(chain),
+            json!(m.moderator),
+            json!(w.pick("Index", "Indeks")),
+            json!(w.num(m.index)),
+        ];
+        if boot {
+            let e = m.index_estimate.as_ref();
+            row.push(json!(w.p(e.and_then(|e| e.p))));
+            row.push(json!(e.map_or_else(|| "–".to_owned(), |e| w.ci(e.ci))));
+        }
+        rows.push(Value::Array(row));
+        for c in &m.conditional {
+            let mut row = vec![
+                json!(""),
+                json!(""),
+                json!(format!("{} {}", m.moderator, level(c.level))),
+                json!(w.num(c.effect)),
+            ];
+            if boot {
+                let e = c.estimate.as_ref();
+                row.push(json!(w.p(e.and_then(|e| e.p))));
+                row.push(json!(e.map_or_else(|| "–".to_owned(), |e| w.ci(e.ci))));
+            }
+            rows.push(Value::Array(row));
+        }
+    }
+    let mut header = vec![
+        json!(w.pick("Indirect path", "Jalur tidak langsung")),
+        json!(w.pick("Moderator", "Moderator")),
+        json!(w.pick("Statistic", "Statistik")),
+        json!(w.pick("Effect", "Efek")),
+    ];
+    if boot {
+        header.extend([json!("p"), json!(w.pick("95% CI", "IK 95%"))]);
+    }
+    blocks.push(json!({
+        "type": "table", "id": "moderated_mediation",
+        "caption": w.pick("Index of moderated mediation and conditional indirect effects", "Indeks mediasi termoderasi dan efek tidak langsung bersyarat"),
+        "header": header, "rows": rows,
+    }));
+    blocks.push(json!(w.pick(
+        "*Note.* The index of moderated mediation is the interaction term's path times the other paths of the indirect effect (Hayes, 2015); when its bootstrap confidence interval excludes zero, the indirect effect depends on the moderator. Conditional indirect effects are the indirect effect at the moderator's mean and one standard deviation above and below.",
+        "*Catatan.* Indeks mediasi termoderasi adalah koefisien jalur term interaksi dikalikan jalur lain pada efek tidak langsung tersebut (Hayes, 2015); bila interval kepercayaan bootstrap-nya tidak memuat nol, efek tidak langsung bergantung pada moderator. Efek tidak langsung bersyarat adalah efek tidak langsung pada rata-rata moderator dan satu simpangan baku di atas dan di bawahnya."
     )));
 }
 
@@ -1354,6 +1566,36 @@ fn analyses_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
                 p.folds, p.repetitions, better, total
             )
         }));
+        if !p.cvpat.is_empty() {
+            let rows: Vec<Value> = p
+                .cvpat
+                .iter()
+                .map(|c| {
+                    json!([
+                        c.construct.clone().unwrap_or_else(|| w.pick("Overall", "Keseluruhan").to_owned()),
+                        w.num(c.pls_loss),
+                        w.num(c.ia.diff),
+                        w.num(c.ia.t),
+                        w.p(c.ia.p),
+                        w.num(c.lm.diff),
+                        w.num(c.lm.t),
+                        w.p(c.lm.p),
+                    ])
+                })
+                .collect();
+            blocks.push(json!({
+                "type": "table", "id": "cvpat",
+                "caption": w.pick("Cross-validated predictive ability test (CVPAT)", "Uji kemampuan prediktif tervalidasi silang (CVPAT)"),
+                "header": [w.pick("Construct", "Konstruk"), w.pick("PLS loss", "Loss PLS"),
+                           w.pick("Diff. vs IA", "Selisih vs IA"), "t", "p",
+                           w.pick("Diff. vs LM", "Selisih vs LM"), "t", "p"],
+                "rows": rows,
+            }));
+            blocks.push(json!(w.pick(
+                "*Note.* CVPAT (Liengaard et al., 2021) compares the average squared prediction error (loss) of PLS-SEM with that of the indicator averages (IA) and a linear model (LM); difference = PLS loss − benchmark loss, tested with a paired t test (two-tailed). A negative, significant difference means PLS-SEM predicts better than the benchmark.",
+                "*Catatan.* CVPAT (Liengaard dkk., 2021) membandingkan rata-rata kuadrat galat prediksi (loss) PLS-SEM dengan rata-rata indikator (IA) dan model linear (LM); selisih = loss PLS − loss benchmark, diuji dengan uji t berpasangan (dua sisi). Selisih negatif yang signifikan berarti PLS-SEM memprediksi lebih baik daripada benchmark."
+            )));
+        }
     }
     if let Some(ip) = &r.ipma {
         blocks.push(json!({"h1": w.pick("Importance-performance map analysis (IPMA)", "Analisis peta kepentingan-kinerja (IPMA)")}));
@@ -1465,6 +1707,7 @@ fn analyses_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
                     ])
                 })
                 .collect();
+            mga_more(c, w, ci, blocks);
             blocks.push(json!({
                 "type": "table", "id": format!("mga_{}", ci + 1),
                 "caption": if w.id { format!("Perbandingan koefisien jalur: {} dan {}", c.a, c.b) } else { format!("Path coefficients compared: {} and {}", c.a, c.b) },
@@ -1485,6 +1728,133 @@ fn analyses_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
             )
         }));
     }
+    fimix_report(r, w, blocks);
+}
+
+/// Group comparisons beyond paths: R², indirect and total effects, then
+/// outer loadings and weights.
+fn mga_more(c: &kantor_pls::MgaComparison, w: &Words, ci: usize, blocks: &mut Vec<Value>) {
+    let row = |label: String, p: &kantor_pls::MgaPath| {
+        json!([
+            label,
+            w.num(p.a),
+            w.num(p.b),
+            w.num(p.diff),
+            w.p(p.p_permutation),
+            w.p(p.p_henseler_two),
+            w.p(p.p_welch),
+        ])
+    };
+    let arrow = |p: &kantor_pls::MgaPath| {
+        let mut v = vec![p.from.clone()];
+        v.extend(p.via.iter().cloned());
+        v.push(p.to.clone());
+        v.join(" → ")
+    };
+    let mut rows = Vec::new();
+    for p in &c.r2 {
+        rows.push(row(format!("R² {}", p.to), p));
+    }
+    for p in &c.total_indirect {
+        rows.push(row(format!("{} ({})", arrow(p), w.pick("total indirect", "total tidak langsung")), p));
+    }
+    for p in &c.specific_indirect {
+        rows.push(row(format!("{} ({})", arrow(p), w.pick("indirect", "tidak langsung")), p));
+    }
+    for p in &c.total {
+        rows.push(row(format!("{} ({})", arrow(p), w.pick("total", "total")), p));
+    }
+    let header = |first: &str| {
+        json!([first, c.a, c.b, w.pick("Difference", "Selisih"),
+               w.pick("p (permutation)", "p (permutasi)"), "p (PLS-MGA)", "p (Welch)"])
+    };
+    if !rows.is_empty() {
+        blocks.push(json!({
+            "type": "table", "id": format!("mga_effects_{}", ci + 1),
+            "caption": if w.id { format!("Perbandingan R², efek tidak langsung dan efek total: {} dan {}", c.a, c.b) } else { format!("R², indirect and total effects compared: {} and {}", c.a, c.b) },
+            "header": header(w.pick("Estimate", "Estimasi")), "rows": rows,
+        }));
+    }
+    let rows: Vec<Value> = c
+        .loadings
+        .iter()
+        .map(|p| row(format!("{} ← {}", p.to, p.from), p))
+        .chain(c.weights.iter().map(|p| row(format!("{} ({}) ← {}", p.to, w.pick("weight", "bobot"), p.from), p)))
+        .collect();
+    if !rows.is_empty() {
+        blocks.push(json!({
+            "type": "table", "id": format!("mga_outer_{}", ci + 1),
+            "caption": if w.id { format!("Perbandingan loading dan bobot luar: {} dan {}", c.a, c.b) } else { format!("Outer loadings and weights compared: {} and {}", c.a, c.b) },
+            "header": header(w.pick("Indicator", "Indikator")), "rows": rows,
+        }));
+    }
+}
+
+/// FIMIX-PLS: fit of 1..K segments, then each segmentation's segments.
+fn fimix_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
+    let Some(f) = &r.fimix else { return };
+    blocks.push(json!({"h1": w.pick("Unobserved heterogeneity (FIMIX-PLS)", "Heterogenitas tak teramati (FIMIX-PLS)")}));
+    let rows: Vec<Value> = f
+        .solutions
+        .iter()
+        .map(|s| {
+            json!([
+                s.segments.to_string(),
+                w.num(s.ln_l),
+                w.num(s.aic),
+                w.num(s.aic3),
+                w.num(s.aic4),
+                w.num(s.bic),
+                w.num(s.caic),
+                w.num(s.hq),
+                w.num(s.mdl5),
+                w.num(s.en),
+            ])
+        })
+        .collect();
+    blocks.push(json!({
+        "type": "table", "id": "fimix_fit",
+        "caption": w.pick("FIMIX-PLS fit indices", "Indeks kecocokan FIMIX-PLS"),
+        "header": [w.pick("Segments", "Segmen"), "LnL", "AIC", "AIC3", "AIC4", "BIC", "CAIC", "HQ", "MDL5", "EN"],
+        "rows": rows,
+    }));
+    for s in f.solutions.iter().filter(|s| s.segments > 1) {
+        let mut header = vec![json!(w.pick("Path", "Jalur"))];
+        header.extend((1..=s.segments).map(|i| json!(format!("{} {i}", w.pick("Segment", "Segmen")))));
+        let mut rows = vec![{
+            let mut v = vec![json!(w.pick("Size", "Ukuran"))];
+            v.extend(s.detail.iter().map(|d| json!(w.num(Some(d.size)))));
+            Value::Array(v)
+        }];
+        if let Some(first) = s.detail.first() {
+            for (i, p) in first.paths.iter().enumerate() {
+                let mut v = vec![json!(format!("{} → {}", p.from, p.to))];
+                v.extend(s.detail.iter().map(|d| json!(w.num(d.paths.get(i).and_then(|x| x.coefficient)))));
+                rows.push(Value::Array(v));
+            }
+            for (i, q) in first.r2.iter().enumerate() {
+                let mut v = vec![json!(format!("R² {}", q.construct))];
+                v.extend(s.detail.iter().map(|d| json!(w.num(d.r2.get(i).and_then(|x| x.r2)))));
+                rows.push(Value::Array(v));
+            }
+        }
+        blocks.push(json!({
+            "type": "table", "id": format!("fimix_{}", s.segments),
+            "caption": if w.id { format!("Solusi {} segmen", s.segments) } else { format!("{}-segment solution", s.segments) },
+            "header": header, "rows": rows,
+        }));
+    }
+    blocks.push(json!(if w.id {
+        format!(
+            "*Catatan.* FIMIX-PLS (Hahn dkk., 2002) dengan {} kali start per jumlah segmen. Jumlah segmen dipilih bila AIC3 dan CAIC menunjuk ke jumlah yang sama, dengan EN di atas 0,50 (Sarstedt dkk., 2011); segmen yang ditemukan lalu dijelaskan dengan variabel teramati dan dibandingkan dengan analisis multigrup.",
+            f.starts
+        )
+    } else {
+        format!(
+            "*Note.* FIMIX-PLS (Hahn et al., 2002) with {} starts per number of segments. A number of segments is supported when AIC3 and CAIC point to it together, with EN above 0.50 (Sarstedt et al., 2011); the segments found are then explained by observed variables and compared with a multigroup analysis.",
+            f.starts
+        )
+    }));
 }
 
 fn n(x: Option<f64>) -> Value {
@@ -1908,6 +2278,139 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
             .map(s)
             .to_vec(),
             rows,
+        ));        if !p.cvpat.is_empty() {
+            let rows = p
+                .cvpat
+                .iter()
+                .map(|c| {
+                    vec![
+                        json!(c.construct.as_deref().unwrap_or("Overall")),
+                        n(c.pls_loss),
+                        n(c.ia.loss),
+                        n(c.ia.diff),
+                        n(c.ia.t),
+                        n(c.ia.p),
+                        n(c.lm.loss),
+                        n(c.lm.diff),
+                        n(c.lm.t),
+                        n(c.lm.p),
+                    ]
+                })
+                .collect();
+            sheets.push(sheet(
+                "CVPAT",
+                [
+                    "Construct",
+                    "PLS loss",
+                    "IA loss",
+                    "Diff vs IA",
+                    "t vs IA",
+                    "p vs IA",
+                    "LM loss",
+                    "Diff vs LM",
+                    "t vs LM",
+                    "p vs LM",
+                ]
+                .map(s)
+                .to_vec(),
+                rows,
+            ));
+        }
+    }
+    if !r.moderated_mediation.is_empty() {
+        let mut rows = Vec::new();
+        for m in &r.moderated_mediation {
+            let chain = m.path.join(" -> ");
+            let est = |e: Option<&Estimate>| -> Vec<Value> {
+                vec![
+                    n(e.and_then(|e| e.se)),
+                    n(e.and_then(|e| e.p)),
+                    n(e.and_then(|e| e.ci[0])),
+                    n(e.and_then(|e| e.ci[1])),
+                ]
+            };
+            let mut row = vec![json!(chain), json!(m.moderator), json!("index"), n(m.index)];
+            row.extend(est(m.index_estimate.as_ref()));
+            rows.push(row);
+            for c in &m.conditional {
+                let mut row = vec![
+                    json!(chain),
+                    json!(m.moderator),
+                    json!(format!("conditional at {:+} SD", c.level)),
+                    n(c.effect),
+                ];
+                row.extend(est(c.estimate.as_ref()));
+                rows.push(row);
+            }
+        }
+        sheets.push(sheet(
+            w.pick("Moderated mediation", "Mediasi termoderasi"),
+            [
+                "Indirect path",
+                "Moderator",
+                "Statistic",
+                "Effect",
+                "SE",
+                "p",
+                "CI lower",
+                "CI upper",
+            ]
+            .map(s)
+            .to_vec(),
+            rows,
+        ));
+    }
+    if let Some(f) = &r.fimix {
+        let mut rows = Vec::new();
+        for sol in &f.solutions {
+            rows.push(vec![
+                json!(sol.segments),
+                json!("fit"),
+                json!(""),
+                n(sol.ln_l),
+                n(sol.aic),
+                n(sol.aic3),
+                n(sol.aic4),
+                n(sol.bic),
+                n(sol.caic),
+                n(sol.hq),
+                n(sol.mdl5),
+                n(sol.en),
+            ]);
+            for (i, d) in sol.detail.iter().enumerate() {
+                rows.push(vec![
+                    json!(sol.segments),
+                    json!(format!("segment {}", i + 1)),
+                    json!("size"),
+                    n(Some(d.size)),
+                ]);
+                for p in &d.paths {
+                    rows.push(vec![
+                        json!(sol.segments),
+                        json!(format!("segment {}", i + 1)),
+                        json!(format!("{} -> {}", p.from, p.to)),
+                        n(p.coefficient),
+                    ]);
+                }
+                for q in &d.r2 {
+                    rows.push(vec![
+                        json!(sol.segments),
+                        json!(format!("segment {}", i + 1)),
+                        json!(format!("R² {}", q.construct)),
+                        n(q.r2),
+                    ]);
+                }
+            }
+        }
+        sheets.push(sheet(
+            "FIMIX",
+            [
+                "Segments", "Part", "Estimate", "Value / LnL", "AIC", "AIC3", "AIC4", "BIC",
+                "CAIC", "HQ", "MDL5", "EN",
+            ]
+            .map(s)
+            .to_vec(),
+            rows,
         ));
     }
     if let Some(ip) = &r.ipma {
@@ -1944,10 +2447,26 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
     if let Some(m) = &r.mga {
         let mut rows = Vec::new();
         for c in &m.comparisons {
-            for p in &c.paths {
+            let chain = |p: &kantor_pls::MgaPath| {
+                let mut v = vec![p.from.clone()];
+                v.extend(p.via.iter().cloned());
+                v.push(p.to.clone());
+                v.join(" -> ")
+            };
+            let labelled = c
+                .paths
+                .iter()
+                .map(|p| (chain(p), p))
+                .chain(c.r2.iter().map(|p| (format!("R² {}", p.to), p)))
+                .chain(c.total_indirect.iter().map(|p| (format!("total indirect {}", chain(p)), p)))
+                .chain(c.specific_indirect.iter().map(|p| (format!("indirect {}", chain(p)), p)))
+                .chain(c.total.iter().map(|p| (format!("total {}", chain(p)), p)))
+                .chain(c.loadings.iter().map(|p| (format!("loading {} <- {}", p.to, p.from), p)))
+                .chain(c.weights.iter().map(|p| (format!("weight {} <- {}", p.to, p.from), p)));
+            for (label, p) in labelled {
                 rows.push(vec![
                     json!(format!("{} vs {}", c.a, c.b)),
-                    json!(format!("{} -> {}", p.from, p.to)),
+                    json!(label),
                     n(p.a),
                     n(p.b),
                     n(p.diff),

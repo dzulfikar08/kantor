@@ -35,7 +35,8 @@ pub const USAGE: &str = "usage: kantor pls run --model MODEL.json --data DATA [o
     \x20          (SRMR, d_ULS, d_G, NFI); with --bootstrap, standard errors,\n\
     \x20          t and p values, confidence intervals and mediation types.\n\
     \x20          Interaction terms and higher-order constructs come from the\n\
-    \x20          model JSON; --predict, --ipma and --mga add analyses. Prints a summary;\n\
+    \x20          model JSON (a quadratic term is a construct times itself); --predict\n\
+    \x20          (with CVPAT), --ipma, --mga and --fimix add analyses. Prints a summary;\n\
     \x20          --out writes the results: .docx (an APA-style report),\n\
     \x20          .xlsx (every table, the bootstrap and construct scores) or\n\
     \x20          .json (everything). Repeat --out for several.\n\
@@ -71,6 +72,8 @@ pub const USAGE: &str = "usage: kantor pls run --model MODEL.json --data DATA [o
     \x20     --permutations N    permutations (default 1000)\n\
     \x20     --group-bootstrap N bootstrap subsamples per group (default 1000)\n\
     \x20     --no-micom          skip MICOM\n\
+    \x20     --fimix K           FIMIX-PLS segmentation: fit of 1 to K segments\n\
+    \x20     --fimix-starts N    its EM starts per number of segments (default 10)\n\
     \x20 -o, --out FILE          write results (.docx, .xlsx, .json); repeatable\n\
     \x20     --lang L            en (default) or id: the report's language\n\
     \x20     --title T           the report's title\n\
@@ -193,6 +196,16 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
                 }
             }
             "--no-micom" => o.settings.mga.get_or_insert_with(Default::default).micom = false,
+            "--fimix" | "--fimix-starts" => {
+                let v = value(&mut it, a)?;
+                let n: usize = v.parse().map_err(|_| format!("{a} {v}: give a number"))?;
+                let f = o.settings.fimix.get_or_insert_with(Default::default);
+                if a == "--fimix" {
+                    f.segments = n;
+                } else {
+                    f.starts = n;
+                }
+            }
             "-o" | "--out" | "--output" => o.out.push(PathBuf::from(value(&mut it, a)?)),
             "--lang" => o.lang = Some(value(&mut it, a)?),
             "--title" => o.title = Some(value(&mut it, a)?),
@@ -470,6 +483,35 @@ fn text_summary(r: &Results) -> String {
                 f3(i.lm_rmse)
             );
         }
+        if !p.cvpat.is_empty() {
+            s += "\nCVPAT (loss diff = PLS - benchmark)  vs IA    p       vs LM   p\n";
+            for c in &p.cvpat {
+                s += &format!(
+                    "{:<36} {:<7} {:<7} {:<7} {}\n",
+                    c.construct.as_deref().unwrap_or("overall"),
+                    f3(c.ia.diff),
+                    f3(c.ia.p),
+                    f3(c.lm.diff),
+                    f3(c.lm.p)
+                );
+            }
+        }
+    }
+    if !r.moderated_mediation.is_empty() {
+        s += "\nModerated mediation           moderator  index   p       at -1 SD  mean    +1 SD\n";
+        for m in &r.moderated_mediation {
+            let at = |k: usize| f3(m.conditional.get(k).and_then(|c| c.effect));
+            s += &format!(
+                "{:<29} {:<10} {:<7} {:<7} {:<9} {:<7} {}\n",
+                m.path.join(" -> "),
+                m.moderator,
+                f3(m.index),
+                f3(m.index_estimate.as_ref().and_then(|e| e.p)),
+                at(0),
+                at(1),
+                at(2)
+            );
+        }
     }
     if let Some(ip) = &r.ipma {
         s += &format!(
@@ -502,6 +544,19 @@ fn text_summary(r: &Results) -> String {
                     f3(p.p_welch)
                 );
             }
+            let others = c
+                .r2
+                .iter()
+                .chain(&c.total_indirect)
+                .chain(&c.specific_indirect)
+                .chain(&c.total)
+                .chain(&c.loadings)
+                .chain(&c.weights)
+                .filter(|p| p.p_permutation.is_some_and(|q| q < 0.05))
+                .count();
+            s += &format!(
+                "other estimates (R², indirect and total effects, loadings, weights) differing at p < .05: {others} (see --out)\n"
+            );
             if let Some(mi) = &c.micom {
                 for k in &mi.constructs {
                     s += &format!(
@@ -519,6 +574,25 @@ fn text_summary(r: &Results) -> String {
                     );
                 }
             }
+        }
+    }
+    if let Some(fx) = &r.fimix {
+        s += "\nFIMIX-PLS  LnL       AIC3      CAIC      BIC       EN     sizes\n";
+        for sol in &fx.solutions {
+            s += &format!(
+                "{:<10} {:<9} {:<9} {:<9} {:<9} {:<6} {}\n",
+                sol.segments,
+                f3(sol.ln_l),
+                f3(sol.aic3),
+                f3(sol.caic),
+                f3(sol.bic),
+                f3(sol.en),
+                sol.detail
+                    .iter()
+                    .map(|d| f3(Some(d.size)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
         }
     }
     let f = &r.fit.saturated;

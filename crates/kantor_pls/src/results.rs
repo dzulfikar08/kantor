@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::bootstrap::{BootstrapResults, Estimate};
+use crate::fimix::FimixResults;
 use crate::fit::Fit;
 use crate::ipma::IpmaResults;
 use crate::mga::MgaResults;
@@ -147,6 +148,8 @@ pub struct Results {
     pub ipma: Option<IpmaResults>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mga: Option<MgaResults>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fimix: Option<FimixResults>,
     pub warnings: Vec<String>,
     /// The warnings' codes, in the same order (not in the JSON).
     #[serde(skip)]

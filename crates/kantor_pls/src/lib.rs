@@ -28,6 +28,7 @@ mod check;
 mod core;
 mod data;
 mod dist;
+mod fimix;
 mod fit;
 mod ipma;
 mod linalg;
@@ -45,6 +46,7 @@ pub use bootstrap::Progress;
 pub use bootstrap::{BootstrapResults, Estimate};
 pub use check::{Finding, Level, check};
 pub use data::{Data, Missing};
+pub use fimix::{FimixResults, FimixSegment, FimixSolution};
 pub use fit::{Fit, FitMeasures};
 pub use ipma::{IpmaConstruct, IpmaIndicator, IpmaResults};
 pub use mga::{
@@ -52,7 +54,7 @@ pub use mga::{
     Micom, MicomConstruct,
 };
 pub use model::{
-    Algorithm, Bootstrap, Construct, Covariance, Estimator, HigherOrder, Identification,
+    Algorithm, Bootstrap, Construct, Covariance, Estimator, Fimix, HigherOrder, Identification,
     IndicatorSide, Interaction, InteractionMethod, Ipma, Layout, Likelihood, Measurement, Mga,
     Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemEstimator, SemOptions,
     SignChanges, WeightMode, Weighting,
@@ -199,7 +201,31 @@ pub fn estimate_with(
         Some(plan) => planned(&data, plan, opts, progress)?,
     };
     r.mediation = mediation::mediation(&r);
+    if let Some(f) = &opts.fimix {
+        let spec = match &plan {
+            None => Spec::new(model, &data)?,
+            Some(plan) => plan_spec(&plan.model, &r)?,
+        };
+        let scores: Vec<f64> = r
+            .scores
+            .values
+            .iter()
+            .flat_map(|row| row.iter().map(|v| v.unwrap_or(f64::NAN)))
+            .collect();
+        r.fimix = Some(fimix::run(&spec, &scores, f, progress)?);
+    }
     Ok(r)
+}
+
+/// The final model's structure (FIMIX needs its paths, not its data):
+/// resolved against the results' construct scores standing in for data.
+fn plan_spec(model: &Model, r: &Results) -> Result<Spec, Error> {
+    let mut m = model.clone();
+    for c in &mut m.constructs {
+        c.indicators = vec![c.name.clone()];
+    }
+    let cols = r.scores.cols.clone();
+    Spec::new(&m, &Data::new(cols, Vec::new())?)
 }
 
 /// An ordinary model.
@@ -641,6 +667,7 @@ fn report(
         predict: None,
         ipma: None,
         mga: None,
+        fimix: None,
         warnings,
         warning_codes,
         scores,

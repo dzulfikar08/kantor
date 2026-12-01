@@ -1227,6 +1227,38 @@ impl Diagram {
         Ok(name)
     }
 
+    /// A quadratic effect of `predictor` on `target` (SmartPLS 4's
+    /// "quadratic effect"): the interaction term predictor × predictor,
+    /// two-stage. Returns its name.
+    pub fn add_quadratic(&mut self, predictor: &str, target: &str) -> Result<String, EditError> {
+        for n in [predictor, target] {
+            if self.construct(n).is_none() {
+                return Err(EditError::NoConstruct(n.to_owned()));
+            }
+        }
+        if predictor == target {
+            return Err(EditError::SelfPath);
+        }
+        self.checkpoint();
+        let name = self.fresh_name(&format!("{predictor}²"));
+        let (a, b) = (self.position(predictor), self.position(target));
+        let at = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0 + 2.5 * RY + 40.0);
+        self.model.constructs.push(Construct::interaction(
+            &name,
+            predictor,
+            predictor,
+            InteractionMethod::TwoStage,
+        ));
+        self.model.paths.push(Path::new(&name, target));
+        if !self.has_path(predictor, target) {
+            self.model.paths.push(Path::new(predictor, target));
+        }
+        self.layout_mut()
+            .positions
+            .insert(name.clone(), [at.0, at.1]);
+        Ok(name)
+    }
+
     /// Two-stage or product-indicator interaction term.
     pub fn set_interaction_method(&mut self, name: &str, how: InteractionMethod) -> bool {
         match self.construct(name).and_then(|c| c.interaction.as_ref()) {
@@ -2229,6 +2261,24 @@ mod tests {
         );
         assert!(d.toggle_dimension(&h, y));
         assert_eq!(d.construct(&h).unwrap().dimensions, vec![x.clone()]);
+    }
+
+    #[std::prelude::v1::test]
+    fn quadratic_effects() {
+        let mut d = three();
+        let names: Vec<String> = d.model.constructs.iter().map(|c| c.name.clone()).collect();
+        let (x, y) = (&names[0], &names[2]);
+        let q = d.add_quadratic(x, y).unwrap();
+        assert_eq!(q, format!("{x}²"));
+        let it = d.construct(&q).unwrap().interaction.clone().unwrap();
+        assert_eq!(it.of, [x.clone(), x.clone()]);
+        assert!(d.has_path(&q, y) && d.has_path(x, y));
+        d.rename(x, "Xr").unwrap();
+        assert_eq!(
+            d.construct(&q).unwrap().interaction.as_ref().unwrap().of,
+            ["Xr".to_owned(), "Xr".to_owned()]
+        );
+        assert!(d.add_quadratic(y, y).is_err());
     }
 
     #[std::prelude::v1::test]

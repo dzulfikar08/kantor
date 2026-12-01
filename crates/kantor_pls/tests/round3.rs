@@ -557,3 +557,85 @@ fn check_accepts_quadratic_terms() {
         "{f:?}"
     );
 }
+
+#[test]
+fn fimix_matches_the_reference_em() {
+    let g = golden();
+    let opts = Options {
+        fimix: Some(kantor_pls::Fimix {
+            segments: 3,
+            starts: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let r = run("segments.csv", "segments.json", &opts);
+    let f = r.fimix.as_ref().unwrap();
+    assert_eq!(f.solutions.len(), 3);
+    let mut c = Check::new("fimix");
+    for s in &f.solutions {
+        let want = &g["fimix"][s.segments.to_string()];
+        assert!(s.converged, "{} segments", s.segments);
+        for (k, m) in [
+            ("ln_l", s.ln_l),
+            ("aic", s.aic),
+            ("aic3", s.aic3),
+            ("aic4", s.aic4),
+            ("bic", s.bic),
+            ("caic", s.caic),
+            ("hq", s.hq),
+            ("mdl5", s.mdl5),
+            ("en", s.en),
+        ] {
+            c.near(
+                &format!("{} segments {k}", s.segments),
+                m,
+                want[k].as_f64(),
+                1e-5,
+            );
+        }
+        let list = |v: &Value| -> Vec<f64> {
+            match v {
+                Value::Array(a) => a.iter().map(|x| x.as_f64().unwrap()).collect(),
+                x => vec![x.as_f64().unwrap()],
+            }
+        };
+        let (size, a, b, r2) = (
+            list(&want["size"]),
+            list(&want["a"]),
+            list(&want["b"]),
+            list(&want["r2"]),
+        );
+        for (i, seg) in s.detail.iter().enumerate() {
+            let what = format!("{} segments, segment {}", s.segments, i + 1);
+            c.near(&format!("{what} size"), Some(seg.size), Some(size[i]), 1e-5);
+            let path = |f: &str| {
+                seg.paths
+                    .iter()
+                    .find(|p| p.from == f && p.to == "Y")
+                    .and_then(|p| p.coefficient)
+            };
+            c.near(&format!("{what} A -> Y"), path("A"), Some(a[i]), 1e-5);
+            c.near(&format!("{what} B -> Y"), path("B"), Some(b[i]), 1e-5);
+            c.near(&format!("{what} R²"), seg.r2[0].r2, Some(r2[i]), 1e-5);
+        }
+    }
+    c.done();
+    // With random starts too: seeded, and never worse than the first.
+    let more = Options {
+        fimix: Some(kantor_pls::Fimix {
+            segments: 3,
+            starts: 5,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let m = run("segments.csv", "segments.json", &more).fimix.unwrap();
+    for (x, y) in m.solutions.iter().zip(&f.solutions) {
+        assert!(x.ln_l.unwrap() >= y.ln_l.unwrap() - 1e-9);
+    }
+    assert_eq!(
+        m,
+        run("segments.csv", "segments.json", &more).fimix.unwrap()
+    );
+}

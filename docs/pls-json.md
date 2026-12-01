@@ -14,7 +14,7 @@ kantor pls run   --model model.json --data survey.xlsx --sheet Data --range A1:X
                  --bootstrap 5000 --seed 7 --out report.docx --out results.xlsx --lang id
 kantor pls run   --model model.json --data survey.csv --json      # the summary as JSON
 kantor pls run   --model model.json --data survey.xlsx --bootstrap 5000 \
-                 --predict --ipma LOY --ipma-scale 1,5 --mga gender --out report.docx
+                 --predict --ipma LOY --ipma-scale 1,5 --mga gender --fimix 3 --out report.docx
 kantor pls schema > pls-json.schema.json
 ```
 
@@ -80,6 +80,7 @@ out) or **mean replacement** (`missing: "mean"`, SmartPLS's default).
 | `predict` | none | PLSpredict: `{folds: 10, repetitions: 10, seed: 1, approach: "earliest"}` (`folds: 0`: leave one out; `approach: "direct"`: direct antecedents) |
 | `ipma` | none | `{target: "LOY", scale: [1, 5]}`: importance-performance map for the target (scale: the answer scale; each indicator's observed range when absent) |
 | `mga` | none | `{group: "gender", groups: [], permutations: 1000, bootstrap: 1000, seed: 1, micom: true}`: multigroup analysis by a data column (numbers, or text read as categories) |
+| `fimix` | none | `{segments: 4, starts: 10, seed: 1, max_iterations: 5000, stop: 1e-10}`: FIMIX-PLS for 1 to `segments` segments |
 
 `layout` (optional) is what the Sheets PLS-SEM editor keeps beside the
 model: `name`, `positions` (construct → `[x, y]`, the ellipse's centre),
@@ -120,6 +121,20 @@ added when missing (a warning says so). The results add `interactions`
 moderator's mean and ±1 SD). As in SmartPLS and seminr, the interaction
 term's path is for the product of the standardized scores as it is (not
 standardized again).
+
+A **quadratic effect** (SmartPLS 4's "quadratic effect") is an interaction
+term of a construct with itself, `"of": ["X", "X"]`: two-stage, the square
+of X's score; product indicators, each product of two of X's standardized
+indicators once. Its `interactions` entry has `quadratic: true`, and the
+slopes are X's effect at its own level (−1 SD, mean, +1 SD:
+b_x + 2 b_xx · x).
+
+When an interaction term moderates a path of an indirect effect (W in
+`X × W → M` on `X → M → Y`), the results add `moderated_mediation`: the
+chain, the moderator, the **index of moderated mediation** (Hayes 2015:
+the interaction term's path times the chain's other paths, when one path
+is moderated) and the **conditional indirect effects** at the moderator's
+mean and ±1 SD, each with its bootstrap estimate after a bootstrap.
 
 ### Higher-order constructs
 
@@ -176,15 +191,37 @@ subsample runs stage one again.
   percentile interval excludes zero.
 - **PLSpredict**: per endogenous indicator Q²predict, RMSE and MAE of PLS
   and of the LM benchmark (out of sample, k-fold with repetitions), and per
-  endogenous construct Q²predict, RMSE and MAE of its scores.
+  endogenous construct Q²predict, RMSE and MAE of its scores; and **CVPAT**
+  (Liengaard et al. 2021): each case's squared error averaged over the
+  indicators, PLS against the indicator averages (IA) and the LM, overall
+  and per construct (`loss`, `diff` = PLS − benchmark, `t`, two-tailed `p`,
+  `p_one_tailed`). With interaction terms or two-stage higher-order
+  constructs, stage one is estimated again on each training sample and the
+  holdout cases' products and dimension scores are made with it; derived
+  indicators, the dimensions of repeated-indicator higher-order constructs
+  and formative repeated-indicator higher-order constructs aren't
+  predicted.
 - **IPMA**: per construct with a total effect on the target its importance
   (unstandardized total effect) and performance (0-100), the same per
-  indicator, and the target's performance.
-- **MGA**: the model per group (paths, R²); per pair of groups each path's
-  difference with p values of the permutation test, PLS-MGA (one- and
+  indicator, and the target's performance. Interaction terms are left out;
+  a two-stage higher-order construct's indicators are its dimensions'
+  0-100 performance scores (stage one's weights, unstandardized and
+  normalized).
+- **MGA**: the model per group (paths, R², `outer` loadings and weights,
+  `total_indirect`, `specific_indirect`, `total` effects); per pair of
+  groups the difference of each path, and in `loadings`, `weights`, `r2`,
+  `total_indirect`, `specific_indirect` (`via`: the constructs between)
+  and `total`, with p values of the permutation test, PLS-MGA (one- and
   two-tailed), the parametric and the Welch-Satterthwaite tests; MICOM
   steps 1-3 (c with its 5% quantile, mean and log-variance differences with
   permutation intervals).
+- **FIMIX-PLS** (Hahn et al. 2002; Sarstedt et al. 2011): the structural
+  model as a finite mixture of regressions on the construct scores, by EM
+  from `starts` starts (the first puts case i in segment i mod K, the
+  others are random) for 1 to `segments` segments; per solution `ln_l`,
+  `aic`, `aic3`, `aic4`, `bic`, `caic`, `hq`, `mdl5`, `en` (normed
+  entropy), and per segment its `size`, `cases` (highest posterior),
+  `paths` and `r2`.
 
 ## Output
 
@@ -198,7 +235,10 @@ summary). `--out` (repeatable) writes:
   indirect effects and model fit, each with an APA note giving the usual
   thresholds; with the round-2 analyses also higher-order dimensions (and
   stage one), mediation types, moderating effects with a simple slope
-  chart, PLSpredict, IPMA with its map, MICOM and group comparisons. Built with the docs JSON builder ([docs-json.md](docs-json.md)),
+  chart, PLSpredict, IPMA with its map, MICOM and group comparisons; with
+  round 3 also quadratic effects (a curve chart), moderated mediation,
+  CVPAT, group comparisons of R², effects, loadings and weights, and
+  FIMIX-PLS. Built with the docs JSON builder ([docs-json.md](docs-json.md)),
   so it is an ordinary editable Word file.
 - `.xlsx`: a sheet per table (constructs, outer model, paths, HTMT, HTMT2,
   Fornell–Larcker, correlations, cross-loadings, effects, model fit), every
@@ -250,7 +290,8 @@ verdicts.
 `paths`, `loadings`, `weights`, `r2`, `f2`, `total_indirect`,
 `specific_indirect`, `total`, `htmt`, each with `original`, `mean`, `se`,
 `t`, `p`, `p_one_tailed`, `ci`, `ci_bca`); when present `interactions`,
-`higher_order`, `mediation`, `stage1`, `predict`, `ipma`, `mga`;
+`higher_order`, `mediation`, `moderated_mediation`, `stage1`, `predict`,
+`ipma`, `mga`, `fimix`;
 `warnings`; `scores` (construct scores, standardized, one row per case
 estimated).
 
@@ -293,6 +334,15 @@ Checked against seminr 2.6.0, cSEM 0.7.1 and SmartPLS 4 (the goldens of
   SmartPLS; PLSpredict's default is SmartPLS's earliest antecedents
   (seminr's is direct); MICOM pools the data before standardizing (cSEM
   standardizes each group first).
+- **Round 3** (decision [0019](decisions/0019-pls-round-3.md)) agrees with
+  seminr and cSEM to 1e-6 on the quadratic term (seminr's
+  `quadratic_term()`), moderated mediation's index and conditional effects,
+  IPMA with higher-order constructs and an interaction term (cSEM on the
+  rescaled data), the groups' loadings, weights and effects, and CVPAT on
+  leave-one-out predictions; leave-one-out PLSpredict with interaction terms
+  and higher-order constructs agrees with seminr run on every training
+  sample (no package offers it); FIMIX-PLS agrees with the same EM written
+  in R from the same start.
 - **Bootstrap** draws different random numbers from SmartPLS or seminr, so
   standard errors and intervals agree only within resampling error. Sign
   changes default to none (SmartPLS 4's default); `construct` and

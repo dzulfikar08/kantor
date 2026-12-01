@@ -314,6 +314,49 @@ for (g in c(1, 2)) {
 }
 out$mga <- list(groups = groups)
 
+# FIMIX-PLS (segments.csv): EM on seminr's construct scores from the start
+# Kantor's first start uses (case i in segment i mod K), to convergence.
+seg_data <- data_of("segments.csv")
+seg_fit <- fit_pls(seg_data, list(A = multi_items("A_", 1:3), B = multi_items("B_", 1:3), Y = multi_items("Y_", 1:3)),
+                   list(c("A", "Y"), c("B", "Y")))
+S <- seg_fit$construct_scores
+fimix_em <- function(K) {
+  n <- nrow(S); y <- S[, "Y"]; X <- S[, c("A", "B")]
+  P <- matrix(0, n, K); P[cbind(seq_len(n), (seq_len(n) - 1) %% K + 1)] <- 1
+  last <- -Inf
+  for (it in 1:5000) {
+    rho <- colSums(P) / n
+    b <- matrix(0, 2, K); psi <- numeric(K)
+    for (s in 1:K) {
+      w <- P[, s]
+      b[, s] <- solve(t(X) %*% (w * X), t(X) %*% (w * y))
+      psi[s] <- max(sum(w * (y - X %*% b[, s])^2) / sum(w), 1e-10)
+    }
+    lf <- sapply(1:K, function(s) log(rho[s]) - 0.5 * (log(2 * pi) + log(psi[s])) - (y - X %*% b[, s])^2 / (2 * psi[s]))
+    lf <- matrix(lf, n, K)
+    top <- apply(lf, 1, max)
+    sums <- rowSums(exp(lf - top))
+    lnl <- sum(top + log(sums))
+    P <- exp(lf - top) / sums
+    if (abs(lnl - last) < 1e-10) break
+    last <- lnl
+  }
+  np <- (K - 1) + K * (2 + 1)
+  dev <- -2 * lnl
+  ent <- -sum(ifelse(P > 0, P * log(P), 0))
+  size <- colSums(P) / n
+  ord <- order(-size)
+  r2 <- sapply(1:K, function(s) {
+    w <- P[, s]; my <- sum(w * y) / sum(w)
+    1 - psi[s] / (sum(w * (y - my)^2) / sum(w))
+  })
+  list(ln_l = lnl, aic = dev + 2 * np, aic3 = dev + 3 * np, aic4 = dev + 4 * np, bic = dev + log(n) * np,
+       caic = dev + (log(n) + 1) * np, hq = dev + 2 * log(log(n)) * np, mdl5 = dev + 5 * log(n) * np,
+       en = if (K > 1) 1 - ent / (n * log(K)) else NA, size = size[ord],
+       a = b[1, ord], b = b[2, ord], r2 = r2[ord])
+}
+out$fimix <- lapply(setNames(1:3, as.character(1:3)), fimix_em)
+
 write(toJSON(out, auto_unbox = TRUE, digits = NA, pretty = TRUE, null = "null", na = "null"),
       file.path(tests, "goldens", "round3.json"))
 message("wrote ", file.path(tests, "goldens", "round3.json"))

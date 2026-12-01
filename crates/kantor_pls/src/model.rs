@@ -630,6 +630,36 @@ pub struct Options {
     /// Multigroup analysis (and MICOM); `None`: not run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mga: Option<Mga>,
+    /// FIMIX-PLS segmentation; `None`: not run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fimix: Option<Fimix>,
+}
+
+/// FIMIX-PLS settings (Hahn et al. 2002; Sarstedt et al. 2011).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Fimix {
+    /// Solutions for 1 up to this many segments (at most 10).
+    pub segments: usize,
+    /// EM runs per number of segments (the first splits the cases in
+    /// turn, the others start at random); the best is kept.
+    pub starts: usize,
+    pub seed: u64,
+    pub max_iterations: usize,
+    /// Stop when the log-likelihood changes by less than this.
+    pub stop: f64,
+}
+
+impl Default for Fimix {
+    fn default() -> Self {
+        Self {
+            segments: 4,
+            starts: 10,
+            seed: 1,
+            max_iterations: 5000,
+            stop: 1e-10,
+        }
+    }
 }
 
 /// Which constructs predict an endogenous construct in PLSpredict.
@@ -726,6 +756,7 @@ impl Default for Options {
             predict: None,
             ipma: None,
             mga: None,
+            fimix: None,
         }
     }
 }

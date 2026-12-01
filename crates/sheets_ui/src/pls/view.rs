@@ -3240,6 +3240,33 @@ impl PlsView {
                     }
                     side = side.child(list);
                 }
+                // A quadratic effect of the path's source on its target.
+                let source_ok = self
+                    .diagram
+                    .construct(a)
+                    .is_some_and(|c| c.interaction.is_none() && !c.indicators.is_empty());
+                if source_ok {
+                    let v = view.clone();
+                    let (a2, b2) = (a.clone(), b.clone());
+                    side = side.child(
+                        Button::new("pls-quadratic")
+                            .xsmall()
+                            .ghost()
+                            .icon(Lucide::Plus)
+                            .label(tf("Quadratic effect of {}", &[a]))
+                            .on_click(move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    match this.diagram.add_quadratic(&a2, &b2) {
+                                        Ok(name) => {
+                                            this.selection = Some(Hit::Construct(name));
+                                            this.changed(cx);
+                                        }
+                                        Err(e) => this.edit_error(e, cx),
+                                    }
+                                });
+                            }),
+                    );
+                }
             }
             Some(Hit::Indicator(i)) => {
                 let del = view.clone();
@@ -3335,6 +3362,7 @@ impl PlsView {
         // The settings.
         let o = self.diagram.options();
         let boot = o.bootstrap.clone().unwrap_or_default();
+        let segs = o.fimix.as_ref().map(|f| f.segments);
         let one_tailed = self.diagram.one_tailed();
         // The significance levels with the locale's decimal separator.
         let comma = self.fmt().comma;
@@ -3491,6 +3519,35 @@ impl PlsView {
                     .text_color(t_.fg_dim)
                     .child(t(
                         "A column of the data such as gender: numbers or text. Runs MICOM, the permutation test and PLS-MGA (1,000 each).",
+                    )),
+            )
+            .child(row("FIMIX-PLS"))
+            .child(
+                h_flex()
+                    .gap(SPACE_2)
+                    .flex_wrap()
+                    .child(opt("pls-fimix-off", t("Off"), o.fimix.is_none(), |o| {
+                        o.fimix = None;
+                    }))
+                    .child(opt("pls-fimix-2", "1–2", segs == Some(2), |o| {
+                        o.fimix.get_or_insert_with(Default::default).segments = 2;
+                    }))
+                    .child(opt("pls-fimix-3", "1–3", segs == Some(3), |o| {
+                        o.fimix.get_or_insert_with(Default::default).segments = 3;
+                    }))
+                    .child(opt("pls-fimix-4", "1–4", segs == Some(4), |o| {
+                        o.fimix.get_or_insert_with(Default::default).segments = 4;
+                    }))
+                    .child(opt("pls-fimix-5", "1–5", segs == Some(5), |o| {
+                        o.fimix.get_or_insert_with(Default::default).segments = 5;
+                    })),
+            )
+            .child(
+                div()
+                    .text_size(FONT_CAPTION)
+                    .text_color(t_.fg_dim)
+                    .child(t(
+                        "Segments to look for in the data (unobserved heterogeneity), 10 EM starts each.",
                     )),
             )
     }
@@ -4049,15 +4106,22 @@ impl PlsView {
                     });
                 })
             };
+            let quadratic = it.of[0] == it.of[1];
             return side
-                .child(kantor_ui::components::section_label(t("Interaction term"), cx))
+                .child(kantor_ui::components::section_label(
+                    if quadratic {
+                        t("Quadratic effect")
+                    } else {
+                        t("Interaction term")
+                    },
+                    cx,
+                ))
                 .child(Input::new(&self.rename_input).small())
-                .child(div().text_size(FONT_BODY).child(format!(
-                    "{} × {} → {}",
-                    it.of[0],
-                    it.of[1],
-                    targets.join(", ")
-                )))
+                .child(div().text_size(FONT_BODY).child(if quadratic {
+                    format!("{}² → {}", it.of[0], targets.join(", "))
+                } else {
+                    format!("{} × {} → {}", it.of[0], it.of[1], targets.join(", "))
+                }))
                 .child(
                     div()
                         .text_size(FONT_SMALL)

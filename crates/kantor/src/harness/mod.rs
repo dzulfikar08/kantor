@@ -1303,7 +1303,7 @@ impl Tools for DocTools {
                 "PLS-SEM (as SmartPLS): estimate a model of constructs measured by survey items on a data file and get reliability, validity, path coefficients, R², effects, model fit and, with bootstrap, t and p values; flags values outside the usual thresholds. Optionally writes an APA-style .docx report (lang en or id) and a results .xlsx. `check: true` only checks the model against the data.",
                 params(
                     json!({
-                        "model": json!({"type": ["object", "string"], "description": "{constructs: [{name, indicators: [column names], type: reflective|composite}], paths: [[from, to], ...]}, or a JSON file holding it. Moderation: a construct {name, interaction: {of: [X, M]}} with a path to Y; higher-order: {name, dimensions: [A, B], higher_order: repeated_indicators|two_stage|disjoint_two_stage}"}),
+                        "model": json!({"type": ["object", "string"], "description": "{constructs: [{name, indicators: [column names], type: reflective|composite}], paths: [[from, to], ...]}, or a JSON file holding it. Moderation: a construct {name, interaction: {of: [X, M]}} with a path to Y; higher-order: {name, dimensions: [A, B], higher_order: repeated_indicators|two_stage|disjoint_two_stage}; quadratic: interaction of [X, X]"}),
                         "data": s("The data file (.xlsx, .csv…): column names in the first row"),
                         "sheet": s("The data's sheet (default: the first)"),
                         "range": s("Cells to read, e.g. A1:K300 (default: the used area)"),
@@ -1314,9 +1314,10 @@ impl Tools for DocTools {
                         "seed": i("Bootstrap seed (default 1)"),
                         "missing": json!({"type": "string", "enum": ["listwise", "mean", "fiml"], "description": "fiml: cb_sem's full information maximum likelihood"}),
                         "missing_value": json!({"type": "number", "description": "A number meaning missing, e.g. -99"}),
-                        "predict": json!({"type": ["boolean", "object"], "description": "PLSpredict: true, or {folds, repetitions, approach: earliest|direct}"}),
+                        "predict": json!({"type": ["boolean", "object"], "description": "PLSpredict + CVPAT: true, or {folds, repetitions, approach: earliest|direct}"}),
                         "ipma": json!({"type": ["string", "object"], "description": "IPMA for this target construct, or {target, scale: [1, 5]}"}),
                         "mga": json!({"type": ["string", "object"], "description": "Multigroup analysis with MICOM by this group column, or {group, groups, permutations, bootstrap}"}),
+                        "fimix": json!({"type": ["integer", "object"], "description": "FIMIX-PLS for 1..K segments, or {segments, starts}"}),
                         "report": s("A .docx report to write"),
                         "workbook": s("A .xlsx of all results to write"),
                         "lang": json!({"type": "string", "enum": ["en", "id"]}),

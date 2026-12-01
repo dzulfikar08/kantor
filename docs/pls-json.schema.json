@@ -117,7 +117,7 @@
           "enum": ["repeated_indicators", "two_stage", "embedded_two_stage", "disjoint_two_stage"]
         },
         "interaction": {
-          "description": "An interaction term (moderation), with no indicators of its own: of = [predictor, moderator]; its paths go to the moderated constructs.",
+          "description": "An interaction term (moderation), with no indicators of its own: of = [predictor, moderator]; its paths go to the moderated constructs. [X, X] is a quadratic term.",
           "type": "object",
           "required": ["of"],
           "additionalProperties": false,
@@ -212,6 +212,18 @@
             "bootstrap": {"type": "integer", "minimum": 0, "default": 1000},
             "seed": {"type": "integer", "minimum": 0, "default": 1},
             "micom": {"type": "boolean", "default": true}
+          }
+        },
+        "fimix": {
+          "description": "FIMIX-PLS segmentation: fit of 1 to `segments` segments.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "segments": {"type": "integer", "minimum": 1, "maximum": 10, "default": 4},
+            "starts": {"type": "integer", "minimum": 1, "default": 10},
+            "seed": {"type": "integer", "minimum": 0, "default": 1},
+            "max_iterations": {"type": "integer", "minimum": 1, "default": 5000},
+            "stop": {"type": "number", "exclusiveMinimum": 0, "default": 1e-10}
           }
         }
       }
