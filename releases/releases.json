@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.38.0",
+      "date": "2026-12-01",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Qualitative coding fills its gaps: filter the transcript, segments, tables and report by coder and by case attributes (gender = P, semester >= 8); search every transcript and code all hits as the words, their sentence or paragraph in one step; see the transcript's bold, italic and headings; code PDFs (cited by page) and areas of PDF pages and pictures; review code suggestions from Paparan AI before they are applied; and compare coders with Krippendorff's alpha and segment-level agreement next to Cohen's kappa. Timestamps such as [00:12:30] in transcripts become clickable and appear in citations.",
+          "id": "Pengodean kualitatif kini lebih lengkap: saring transkrip, segmen, tabel, dan laporan menurut pengode dan atribut kasus (gender = P, semester >= 8); cari di semua transkrip lalu beri kode pada semua hasil sekaligus sebagai kata, kalimat, atau paragrafnya; lihat huruf tebal, miring, dan judul transkrip; beri kode pada PDF (dikutip per halaman) serta area halaman PDF dan gambar; tinjau saran kode dari Paparan AI sebelum diterapkan; dan bandingkan pengode dengan alfa Krippendorff serta kesepakatan per segmen di samping kappa Cohen. Penanda waktu seperti [00:12:30] di transkrip dapat diklik dan muncul di kutipan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "CB-SEM handles missing answers by full information maximum likelihood (FIML), estimates means and intercepts, and tests scalar and strict invariance across groups with construct mean differences. Parameter labels hold parameters equal or fix them, an indicator can load on two constructs, and robust MLR and ordinal WLSMV (polychoric correlations for Likert answers) estimators join ML.",
+          "id": "CB-SEM kini menangani jawaban yang hilang dengan full information maximum likelihood (FIML), mengestimasi rerata dan intersep, serta menguji invariansi skalar dan ketat antarkelompok beserta selisih rerata konstruk. Label parameter membuat parameter sama atau menetapkan nilainya, satu indikator dapat memuat ke dua konstruk, dan tersedia estimator MLR yang robust serta WLSMV untuk jawaban ordinal (korelasi polikorik untuk jawaban Likert) selain ML."
+        }
+      ]
+    },
+    {
       "version": "0.37.0",
       "date": "2026-11-30",
       "notes": [

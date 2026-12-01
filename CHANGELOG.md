@@ -14,6 +14,13 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-01
+
+### Added
+
+- **Kantor:** Qualitative coding fills its gaps: filter the transcript, segments, tables and report by coder and by case attributes (gender = P, semester >= 8); search every transcript and code all hits as the words, their sentence or paragraph in one step; see the transcript's bold, italic and headings; code PDFs (cited by page) and areas of PDF pages and pictures; review code suggestions from Paparan AI before they are applied; and compare coders with Krippendorff's alpha and segment-level agreement next to Cohen's kappa. Timestamps such as [00:12:30] in transcripts become clickable and appear in citations.
+- **Sheets:** CB-SEM handles missing answers by full information maximum likelihood (FIML), estimates means and intercepts, and tests scalar and strict invariance across groups with construct mean differences. Parameter labels hold parameters equal or fix them, an indicator can load on two constructs, and robust MLR and ordinal WLSMV (polychoric correlations for Likert answers) estimators join ML.
+
 ## [0.37.0] - 2026-11-30
 
 ### Added
@@ -2870,7 +2877,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/dzulfikar08/kantor/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/dzulfikar08/kantor/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dzulfikar08/kantor/compare/v0.34.0...v0.35.0

@@ -262,8 +262,8 @@ export const en = {
       "Interview transcripts coded in the Qualitative app: coding stripes in the margin, codes grouped into themes, each quote with its line number.",
     qualH3: "Qualitative coding, as NVivo does it",
     qual: [
-      ["Code the transcripts", "Import interviews, FGDs (each speaker becomes a case) or the open answers of a questionnaire, select text and give it a code. Coloured stripes show what is coded where, and codes group into categories and themes."],
-      ["The tables for chapter 4", "Every quote of a code with its informant and line, codes by participant, co-occurrence and word frequencies, and a thematic analysis report in Indonesian or English (.docx) with the quotes in place."],
+      ["Code the transcripts", "Import interviews, FGDs (each speaker becomes a case), open questionnaire answers, PDFs or pictures, select text or an area and give it a code, or search and code every hit. Coloured stripes show what is coded where, and codes group into categories and themes."],
+      ["The tables for chapter 4", "Every quote of a code with its informant and line, codes by participant, co-occurrence and word frequencies (filtered by coder or case attributes if you like), and a thematic analysis report in Indonesian or English (.docx) with the quotes in place."],
       ["Works with NVivo and ATLAS.ti", "Projects open in and come from NVivo, ATLAS.ti and MAXQDA as REFI-QDA (.qdpx) files. Merge a second coder's copy and compare the two with Cohen's kappa, Krippendorff's alpha and segment agreement."],
     ],
     defShot: "defense",
@@ -640,8 +640,8 @@ export const id = {
       "Transkrip wawancara yang diberi kode di aplikasi Kualitatif: garis kode di margin, kode dikelompokkan menjadi tema, setiap kutipan dengan nomor barisnya.",
     qualH3: "Pengodean kualitatif, seperti NVivo",
     qual: [
-      ["Beri kode transkrip", "Impor wawancara, FGD (setiap pembicara menjadi satu kasus), atau jawaban terbuka kuesioner, pilih teks lalu beri kode. Garis berwarna menunjukkan bagian mana diberi kode apa, dan kode dikelompokkan ke dalam kategori dan tema."],
-      ["Tabel untuk Bab 4", "Semua kutipan sebuah kode beserta informan dan barisnya, matriks kode per informan, ko-okurensi, frekuensi kata, dan laporan analisis tematik dalam bahasa Indonesia atau Inggris (.docx) lengkap dengan kutipannya."],
+      ["Beri kode transkrip", "Impor wawancara, FGD (setiap pembicara menjadi satu kasus), jawaban terbuka kuesioner, PDF, atau gambar, pilih teks atau area lalu beri kode, atau cari dan beri kode pada semua hasil. Garis berwarna menunjukkan bagian mana diberi kode apa, dan kode dikelompokkan ke dalam kategori dan tema."],
+      ["Tabel untuk Bab 4", "Semua kutipan sebuah kode beserta informan dan barisnya, matriks kode per informan, ko-okurensi, frekuensi kata (bisa disaring per pengode atau atribut kasus), dan laporan analisis tematik dalam bahasa Indonesia atau Inggris (.docx) lengkap dengan kutipannya."],
       ["Bisa bertukar dengan NVivo dan ATLAS.ti", "Proyek dapat dibuka di dan diambil dari NVivo, ATLAS.ti, dan MAXQDA sebagai berkas REFI-QDA (.qdpx). Gabungkan salinan pengode kedua dan bandingkan keduanya dengan kappa Cohen, alfa Krippendorff, dan kesepakatan segmen."],
     ],
     defShot: "defense-id",
