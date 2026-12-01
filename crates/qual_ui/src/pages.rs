@@ -445,7 +445,7 @@ impl QualView {
                         .with_size(ICON_SM)
                         .text_color(t.fg_muted),
                 )
-                .child(div().flex_1().child(if src.is_scanned() {
+                .child(div().flex_1().min_w_0().child(if src.is_scanned() {
                     tr(
                         "A scanned PDF: it has no text, so code areas of its pages. Kantor doesn’t recognise text in scans; a PDF with recognised text (from the scanner’s or Acrobat’s OCR) can be coded as text.",
                         "PDF hasil pindai: tidak ada teksnya, jadi beri kode pada area halamannya. Kantor tidak mengenali teks pada hasil pindai; PDF yang teksnya sudah dikenali (OCR pemindai atau Acrobat) dapat dikode sebagai teks.",

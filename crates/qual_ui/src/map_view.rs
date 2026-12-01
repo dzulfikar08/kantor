@@ -728,34 +728,6 @@ impl QualView {
                         };
                         ts.shape_line(SharedString::from(text.to_owned()), size, &[run], None)
                     };
-                    for (mid, text) in labels {
-                        let line = shape(
-                            &text,
-                            px(10.5 * zoom.clamp(0.7, 1.3)),
-                            fg,
-                            FontWeight::NORMAL,
-                        );
-                        let c = at(mid);
-                        let w = line.width + px(10.);
-                        let h = px(16. * zoom.clamp(0.7, 1.3));
-                        let r = Bounds::new(point(c.x - w / 2., c.y - h / 2.), size(w, h));
-                        window.paint_quad(quad(
-                            r,
-                            h / 2.,
-                            label_bg,
-                            px(1.),
-                            border,
-                            BorderStyle::default(),
-                        ));
-                        let _ = line.paint(
-                            point(r.origin.x + px(5.), r.origin.y),
-                            h,
-                            TextAlign::Left,
-                            None,
-                            window,
-                            cx,
-                        );
-                    }
                     // Boxes.
                     for b in &layout.boxes {
                         let (fill_hex, stroke_hex, radius) = node_look(b);
@@ -813,6 +785,35 @@ impl QualView {
                                 cx,
                             );
                         }
+                    }
+                    // Line labels over the boxes.
+                    for (mid, text) in labels {
+                        let line = shape(
+                            &text,
+                            px(10.5 * zoom.clamp(0.7, 1.3)),
+                            fg,
+                            FontWeight::NORMAL,
+                        );
+                        let c = at(mid);
+                        let w = line.width + px(10.);
+                        let h = px(16. * zoom.clamp(0.7, 1.3));
+                        let r = Bounds::new(point(c.x - w / 2., c.y - h / 2.), size(w, h));
+                        window.paint_quad(quad(
+                            r,
+                            h / 2.,
+                            label_bg,
+                            px(1.),
+                            border,
+                            BorderStyle::default(),
+                        ));
+                        let _ = line.paint(
+                            point(r.origin.x + px(5.), r.origin.y),
+                            h,
+                            TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
                     }
                 });
             },

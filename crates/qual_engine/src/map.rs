@@ -121,7 +121,7 @@ pub struct Layout {
 /// Characters per line and lines of a box's label.
 const LINE_CHARS: usize = 26;
 /// Average width of a character of the 12 px label font.
-pub const CHAR_W: f32 = 6.6;
+pub const CHAR_W: f32 = 7.2;
 pub const LINE_H: f32 = 16.0;
 /// Height of the kind caption above the label.
 pub const CAPTION_H: f32 = 14.0;
@@ -496,8 +496,14 @@ impl Project {
                             Direction::None,
                         );
                     }
-                    // Code × case counts.
-                    let tree = self.subtree(c);
+                    // Code × case counts: the code's own segments and
+                    // those of sub-codes that aren't on the map (their
+                    // own lines count them).
+                    let tree: Vec<Id> = self
+                        .subtree(c)
+                        .into_iter()
+                        .filter(|&k| k == c || !at.contains_key(&Item::Code(k)))
+                        .collect();
                     for other in &m.nodes {
                         if let Item::Case(k) = other.item {
                             let count = self
@@ -754,7 +760,6 @@ pub fn svg(p: &Project, map: Id, lang: Lang) -> String {
             ));
         }
     }
-    s.push_str(&labels);
     for b in &l.boxes {
         let (fill, stroke, r) = node_look(b);
         s.push_str(&format!(
@@ -787,6 +792,9 @@ pub fn svg(p: &Project, map: Id, lang: Lang) -> String {
             ));
         }
     }
+    // Line labels over everything, so a short line between two close
+    // boxes still shows its relation.
+    s.push_str(&labels);
     s.push_str("</svg>\n");
     s
 }
