@@ -36,6 +36,7 @@ mod check;
 mod estimate;
 mod fiml;
 mod fit;
+mod interaction;
 mod linalg;
 mod ml;
 mod multigroup;
@@ -50,6 +51,7 @@ mod wlsmv_mg;
 
 pub use check::check;
 pub use fit::{Fit, Robust};
+pub use interaction::product_name;
 pub use kantor_pls::{
     Code, Covariance, Data, Estimator, Finding, Identification, Level, Likelihood, Missing, Model,
     Progress, SemBootstrap, SemEstimator, SemOptions, Table,

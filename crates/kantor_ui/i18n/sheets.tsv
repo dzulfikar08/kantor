@@ -2044,7 +2044,6 @@ Configural	Konfigural
 Metric (equal loadings)	Metrik (loading sama)
 Structural (equal loadings and paths)	Struktural (loading dan jalur sama)
 Group {} (N = {})	Kelompok {} (N = {})
-{} is an interaction term: CB-SEM doesn't estimate those here (use PLS-SEM)	{} adalah suku interaksi: CB-SEM di sini tidak mengestimasinya (gunakan PLS-SEM)
 {} is formative: CB-SEM estimates reflective constructs only	{} formatif: CB-SEM hanya mengestimasi konstruk reflektif
 {} has no indicators	{} tidak punya indikator
 The indicator {} is not a column of the data	Indikator {} bukan kolom data
@@ -2176,3 +2175,7 @@ Ordinal indicators get thresholds and polychoric (with continuous ones polyseria
 Answers (WLSMV)	Jawaban (WLSMV)
 Ordinal	Ordinal
 Continuous	Kontinu
+Ordinal indicators (WLSMV): metric holds loadings and thresholds equal. Each model is compared with the one named by Satorra's (2000) scaled-shifted difference, with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).	Indikator ordinal (WLSMV): model metrik menyamakan loading dan threshold. Setiap model dibandingkan dengan model yang disebut melalui selisih scaled-shifted Satorra (2000), dengan χ² terskala serta CFI dan RMSEA robust. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002).
+Metric (equal loadings and thresholds)	Metrik (loading dan threshold sama)
+A latent interaction measured by double-mean-centred product indicators (matched pairs when both constructs have as many indicators)	Interaksi laten yang diukur dengan indikator produk yang dipusatkan dua kali (pasangan sepadan bila kedua konstruk memiliki jumlah indikator yang sama)
+CB-SEM measures it by double-mean-centred products of the two constructs' indicators (Lin et al., 2010): matched pairs when both have as many indicators, else every pair with the errors of products that share an indicator correlated.	CB-SEM mengukurnya dengan produk indikator kedua konstruk yang dipusatkan dua kali (Lin dkk., 2010): pasangan sepadan bila jumlah indikatornya sama, selain itu semua pasangan dengan error produk yang memakai indikator yang sama dikorelasikan.

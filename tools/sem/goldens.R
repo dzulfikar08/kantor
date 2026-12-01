@@ -434,6 +434,42 @@ write(toJSON(list(case = "likert_wlsmv_multigroup", data = "likert_groups.csv",
                   steps = wl), auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
       file.path(goldens_dir, "likert_wlsmv_multigroup.json"))
 
+# Latent interactions by double-mean-centred product indicators (Lin et
+# al. 2010): Quality × Trust on Satisfaction, matched pairs (4 × 4), and
+# every pair (4 × 3) with the errors of products sharing an item
+# correlated. Products are named QU1.x.TR1 here and QU1×TR1 in Kantor.
+dmc <- function(a, b) { p <- (a - mean(a)) * (b - mean(b)); p - mean(p) }
+inter_case <- function(name, trust, matched) {
+  d <- lk
+  pairs <- if (matched) cbind(paste0("QU", 1:4), trust) else
+    as.matrix(expand.grid(paste0("QU", 1:4), trust, stringsAsFactors = FALSE))
+  prods <- paste0(pairs[, 1], ".x.", pairs[, 2])
+  for (k in seq_len(nrow(pairs))) d[[prods[k]]] <- dmc(d[[pairs[k, 1]]], d[[pairs[k, 2]]])
+  cov_lines <- character(0)
+  if (!matched) for (i in seq_len(nrow(pairs) - 1)) for (j in (i + 1):nrow(pairs))
+    if (pairs[i, 1] == pairs[j, 1] || pairs[i, 2] == pairs[j, 2])
+      cov_lines <- c(cov_lines, paste(prods[i], "~~", prods[j]))
+  syntax <- paste0("Quality =~ QU1 + QU2 + QU3 + QU4\n Trust =~ ", paste(trust, collapse = " + "),
+                   "\n Satisfaction =~ SA1 + SA2 + SA3 + SA4\n Loyalty =~ LO1 + LO2 + LO3 + LO4\n QxT =~ ",
+                   paste(prods, collapse = " + "),
+                   "\n Satisfaction ~ Quality + Trust + QxT\n Loyalty ~ Satisfaction + Quality\n",
+                   paste(cov_lines, collapse = "\n"))
+  model <- list(constructs = list(
+    list(name = "Quality", indicators = paste0("QU", 1:4)),
+    list(name = "Trust", indicators = trust),
+    list(name = "Satisfaction", indicators = paste0("SA", 1:4)),
+    list(name = "Loyalty", indicators = paste0("LO", 1:4)),
+    list(name = "QxT", interaction = list(of = c("Quality", "Trust"), method = "product_indicator"))),
+    paths = list(c("Quality", "Satisfaction"), c("Trust", "Satisfaction"), c("QxT", "Satisfaction"),
+                 c("Satisfaction", "Loyalty"), c("Quality", "Loyalty")),
+    sem = list(likelihood = "wishart"))
+  run_case(name, "likert.csv", model, syntax, d, likelihood = "wishart")
+  f <- file.path(goldens_dir, paste0(name, ".json"))
+  writeLines(gsub(".x.", "\u00d7", readLines(f, warn = FALSE), fixed = TRUE), f, useBytes = TRUE)
+}
+inter_case("likert_interaction", paste0("TR", 1:4), TRUE)
+inter_case("likert_interaction_all_pairs", paste0("TR", 1:3), FALSE)
+
 # The bootstrap with FIML (lavaan resamples every case and refits by
 # FIML): its standard errors, for a loose comparison (other random
 # numbers).

@@ -505,6 +505,10 @@ pub fn estimate_with(
     opts: &SemOptions,
     progress: Option<&Progress>,
 ) -> Result<SemResults, Error> {
+    // Interaction terms: product indicators added to the data and model.
+    if let Some((d, m)) = crate::interaction::expand(data, model, opts)? {
+        return estimate_with(&d, &m, opts, progress);
+    }
     if let Some(col) = &opts.group {
         return crate::multigroup::estimate(data, model, opts, col, progress);
     }

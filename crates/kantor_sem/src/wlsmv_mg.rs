@@ -106,13 +106,12 @@ fn build(
     Ok(Step { spec, tau, scale })
 }
 
+/// Per group: the model's statistics, the matrices and the thresholds.
+type ModelRows = (Vec<Vec<f64>>, Vec<Mats>, Vec<Vec<f64>>);
+
 /// The model's statistics per group at `theta`, in each group's row
 /// order; also the matrices (ordinal error variances filled in).
-fn model_rows(
-    step: &Step,
-    groups: &[GroupMoments],
-    theta: &[f64],
-) -> Option<(Vec<Vec<f64>>, Vec<Mats>, Vec<Vec<f64>>)> {
+fn model_rows(step: &Step, groups: &[GroupMoments], theta: &[f64]) -> Option<ModelRows> {
     let spec = &step.spec;
     let p = spec.p();
     let qs = spec.q();

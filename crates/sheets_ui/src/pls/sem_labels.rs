@@ -810,6 +810,12 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         return Vec::new();
     };
     let scaled = mg.scaled();
+    // WLSMV's steps are compared by Satorra's (2000) scaled-shifted
+    // difference, MLM's and MLR's by Satorra & Bentler's (2001).
+    let s2000 = mg
+        .steps
+        .iter()
+        .any(|s| s.robust.as_ref().is_some_and(|r| r.test == "satorra_2000"));
     let mut table = ResultTable::new(
         &tf("Measurement invariance across {}", &[&mg.column]),
         heads(&[
@@ -819,19 +825,28 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
             "df",
             if scaled { t("Robust CFI") } else { "CFI" },
             if scaled { t("Robust RMSEA") } else { "RMSEA" },
-            if scaled { "Δχ² (S-B)" } else { "Δχ²" },
+            if s2000 {
+                "Δχ² (S 2000)"
+            } else if scaled {
+                "Δχ² (S-B)"
+            } else {
+                "Δχ²"
+            },
             "Δdf",
             "p",
             "ΔCFI",
         ]),
     )
-    .note(if scaled {
+    .note(if s2000 {
+        t("Ordinal indicators (WLSMV): metric holds loadings and thresholds equal. Each model is compared with the one named by Satorra's (2000) scaled-shifted difference, with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    } else if scaled {
         t("Each model is compared with the one named by the scaled difference of Satorra & Bentler (2001), with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
     } else {
         t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
     });
     let step_name = |m: &str| match m {
         "configural" => t("Configural"),
+        "metric" if s2000 => t("Metric (equal loadings and thresholds)"),
         "metric" => t("Metric (equal loadings)"),
         "scalar" => t("Scalar (and equal intercepts)"),
         "strict" => t("Strict (and equal error variances)"),
@@ -943,10 +958,6 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
     let n = |k: usize| a.get(k).map(String::as_str).unwrap_or("");
     match (code, a.len()) {
         ("no_constructs", 0) => t("The model has no constructs").to_owned(),
-        ("sem_unsupported_construct", 1) => tf(
-            "{} is an interaction term: CB-SEM doesn't estimate those here (use PLS-SEM)",
-            &[&n(0)],
-        ),
         ("hoc_dimensions", 1) => tf(
             "{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own",
             &[&n(0)],

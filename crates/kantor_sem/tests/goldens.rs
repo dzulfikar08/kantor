@@ -631,6 +631,20 @@ fn likert_second_order_fiml_mlr() {
     full_with("likert_second_order_mlr", Robust::Mlr, true);
 }
 
+/// Latent interactions by double-mean-centred product indicators:
+/// matched pairs, and every pair with correlated errors.
+#[test]
+fn likert_interaction_product_indicators() {
+    let r = full_with("likert_interaction", Robust::None, false);
+    let path = r
+        .estimates
+        .iter()
+        .find(|e| e.kind == ParamKind::Path && e.from == "QxT")
+        .expect("the interaction's path");
+    assert!(path.free && path.se > 0.0);
+    full_with("likert_interaction_all_pairs", Robust::None, false);
+}
+
 #[test]
 fn hs_fiml() {
     let r = full_with("hs_fiml", Robust::None, true);

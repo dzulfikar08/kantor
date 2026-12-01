@@ -3066,6 +3066,66 @@ impl PlsView {
                             let _ = del.update(cx, |this, cx| this.delete_selection(cx));
                         }),
                 );
+                // A latent interaction on this path (product indicators).
+                let source_is_term = self
+                    .diagram
+                    .construct(a)
+                    .is_some_and(|c| c.interaction.is_some());
+                let moderators: Vec<String> = self
+                    .diagram
+                    .model
+                    .constructs
+                    .iter()
+                    .filter(|c| {
+                        c.name != *a
+                            && c.name != *b
+                            && c.interaction.is_none()
+                            && !c.indicators.is_empty()
+                    })
+                    .map(|c| c.name.clone())
+                    .collect();
+                if !source_is_term && !moderators.is_empty() {
+                    side = side
+                        .child(kantor_ui::components::section_label(t("Moderation"), cx))
+                        .child(
+                            div()
+                                .text_size(FONT_CAPTION)
+                                .text_color(t_.fg_dim)
+                                .child(tf("Which construct moderates {} → {}?", &[a, b])),
+                        );
+                    let mut list = h_flex().gap(SPACE_1).flex_wrap();
+                    for (k, m) in moderators.into_iter().enumerate() {
+                        let v = view.clone();
+                        let (a, b, m2) = (a.clone(), b.clone(), m.clone());
+                        list = list.child(
+                            Button::new(("sem-moderator", k))
+                                .xsmall()
+                                .ghost()
+                                .label(m)
+                                .on_click(move |_, _, cx| {
+                                    let _ = v.update(cx, |this, cx| {
+                                        match this.diagram.add_interaction(&a, &b, &m2) {
+                                            Ok(name) => {
+                                                this.diagram.set_interaction_method(
+                                                    &name,
+                                                    InteractionMethod::ProductIndicator,
+                                                );
+                                                this.selection = Some(Hit::Construct(name));
+                                                this.changed(cx);
+                                            }
+                                            Err(e) => this.edit_error(e, cx),
+                                        }
+                                    });
+                                }),
+                        );
+                    }
+                    side = side.child(list).child(
+                        div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(t_.fg_dim)
+                            .child(t("A latent interaction measured by double-mean-centred product indicators (matched pairs when both constructs have as many indicators)")),
+                    );
+                }
             }
             None if sem => {
                 let tips = [
@@ -4184,6 +4244,21 @@ impl PlsView {
                     });
                 })
             };
+            if self.diagram.is_sem() {
+                return side
+                    .child(kantor_ui::components::section_label(t("Interaction term"), cx))
+                    .child(Input::new(&self.rename_input).small())
+                    .child(div().text_size(FONT_BODY).child(format!(
+                        "{} × {} → {}",
+                        it.of[0],
+                        it.of[1],
+                        targets.join(", ")
+                    )))
+                    .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(t(
+                        "CB-SEM measures it by double-mean-centred products of the two constructs' indicators (Lin et al., 2010): matched pairs when both have as many indicators, else every pair with the errors of products that share an indicator correlated.",
+                    )))
+                    .child(delete);
+            }
             return side
                 .child(kantor_ui::components::section_label(t("Interaction term"), cx))
                 .child(Input::new(&self.rename_input).small())

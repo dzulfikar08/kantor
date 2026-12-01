@@ -502,8 +502,12 @@ fn text_summary(r: &SemResults) -> String {
     );
     if let Some(mg) = &r.multigroup {
         s += &format!("\nInvariance across {}\n", mg.column);
-        if mg.scaled() {
-            s += "(scaled chi², robust CFI and RMSEA; Δchi² scaled as Satorra-Bentler 2001)\n";
+        if let Some(rb) = mg.steps.iter().find_map(|s| s.robust.as_ref()) {
+            s += if rb.test == "satorra_2000" {
+                "(scaled-shifted chi², robust CFI and RMSEA; Δchi² scaled-shifted as Satorra 2000; metric = equal loadings and thresholds)\n"
+            } else {
+                "(scaled chi², robust CFI and RMSEA; Δchi² scaled as Satorra-Bentler 2001)\n"
+            };
         }
         for st in &mg.steps {
             let sh = mg.shown(st);

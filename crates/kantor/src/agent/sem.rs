@@ -735,6 +735,30 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             );
         }
     }
+    // Latent interactions: constructs measured by product indicators.
+    let terms: Vec<&str> = r
+        .constructs
+        .iter()
+        .filter(|c| {
+            r.estimates
+                .iter()
+                .any(|e| e.kind == ParamKind::Loading && e.from == **c && e.to.contains('×'))
+        })
+        .map(String::as_str)
+        .collect();
+    if !terms.is_empty() {
+        setup += &if w.id {
+            format!(
+                " Interaksi laten {} diukur dengan indikator produk yang dipusatkan dua kali (double-mean-centred; Lin dkk., 2010): pasangan sepadan bila kedua konstruk memiliki jumlah indikator yang sama, selain itu semua pasangan dengan error produk yang memakai indikator yang sama dikorelasikan.",
+                terms.join(", ")
+            )
+        } else {
+            format!(
+                " The latent interaction {} is measured by double-mean-centred product indicators (Lin et al., 2010): matched pairs when both constructs have as many indicators, else every pair with the errors of products sharing an indicator correlated.",
+                terms.join(", ")
+            )
+        };
+    }
     blocks.push(json!({"h1": w.pick("Estimation", "Estimasi")}));
     blocks.push(json!(setup));
 
@@ -1259,6 +1283,10 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
     }
     if let Some(mg) = &r.multigroup {
         blocks.push(json!({"h1": w.pick("Measurement invariance", "Uji invariansi pengukuran")}));
+        let s2000 = mg
+            .steps
+            .iter()
+            .any(|s| s.robust.as_ref().is_some_and(|r| r.test == "satorra_2000"));
         let rows: Vec<Value> = mg
             .steps
             .iter()
@@ -1266,6 +1294,10 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
                 let sh = mg.shown(s);
                 let name = match s.model.as_str() {
                     "configural" => w.pick("Configural", "Konfigural"),
+                    "metric" if s2000 => w.pick(
+                        "Metric (equal loadings and thresholds)",
+                        "Metrik (loading dan threshold sama)",
+                    ),
                     "metric" => w.pick("Metric (equal loadings)", "Metrik (loading sama)"),
                     "scalar" => w.pick(
                         "Scalar (and equal intercepts)",
@@ -1298,7 +1330,7 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             "type": "table", "id": "invariance",
             "caption": if w.id { format!("Invariansi menurut {}", mg.column) } else { format!("Invariance across {}", mg.column) },
             "header": if mg.scaled() {
-                json!(["Model", w.pick("χ² (scaled)", "χ² (terskala)"), "df", w.pick("Robust CFI", "CFI robust"), w.pick("Robust RMSEA", "RMSEA robust"), "Δχ² (S-B)", "Δdf", "p", "ΔCFI"])
+                json!(["Model", w.pick("χ² (scaled)", "χ² (terskala)"), "df", w.pick("Robust CFI", "CFI robust"), w.pick("Robust RMSEA", "RMSEA robust"), "Δχ² (scaled)", "Δdf", "p", "ΔCFI"])
             } else {
                 json!(["Model", "χ²", "df", "CFI", "RMSEA", "Δχ²", "Δdf", "p", "ΔCFI"])
             },
@@ -1308,7 +1340,12 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             "*Note.* Each model is compared with the one before it. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).",
             "*Catatan.* Setiap model dibandingkan dengan model sebelumnya. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002)."
         )));
-        if mg.scaled() {
+        if s2000 {
+            blocks.push(json!(w.pick(
+                "*Note.* Ordinal indicators (WLSMV, delta parameterization): the metric model holds loadings and thresholds equal, freeing the later groups' scale factors. Each model's χ², CFI and RMSEA are the scaled-shifted ones, and Δχ² is Satorra's (2000) scaled-shifted difference, as lavaan's lavTestLRT.",
+                "*Catatan.* Indikator ordinal (WLSMV, parameterisasi delta): model metrik menyamakan loading dan threshold, dengan faktor skala kelompok berikutnya dibebaskan. χ², CFI dan RMSEA setiap model adalah nilai scaled-shifted, dan Δχ² adalah selisih scaled-shifted Satorra (2000), seperti lavTestLRT lavaan."
+            )));
+        } else if mg.scaled() {
             blocks.push(json!(w.pick(
                 "*Note.* With a robust estimator each model's χ², CFI and RMSEA are the scaled ones, and Δχ² is the scaled difference of Satorra and Bentler (2001), not the difference of the scaled χ² values.",
                 "*Catatan.* Dengan estimator robust, χ², CFI dan RMSEA setiap model adalah nilai terskala, dan Δχ² adalah selisih terskala Satorra dan Bentler (2001), bukan selisih nilai χ² terskala."
