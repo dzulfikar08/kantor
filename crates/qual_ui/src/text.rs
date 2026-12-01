@@ -222,6 +222,11 @@ impl QualView {
                         &[&qual_engine::time::format(st.seconds)],
                     )
                     .into();
+                    // With a recording: play it from there.
+                    let sid = src.id;
+                    if self.project.source(sid).is_some_and(|s| s.media.is_some()) {
+                        self.play_at(sid, st.seconds, cx);
+                    }
                 } else {
                     self.selection = None;
                     self.anchor = Some(at);

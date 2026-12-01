@@ -3,7 +3,8 @@
 //! cases (attribute conditions such as `gender = P`, `semester >= 8`).
 //!
 //! A filter keeps the segments of the chosen coders whose case meets
-//! every condition, and the cases that meet them; everything else
+//! every condition (and whose transcript or case is in one of the chosen
+//! sets), and the cases that meet them; everything else
 //! (codes, transcripts, memos) stays. [`Project::filtered`] gives such a
 //! copy, so every table, retrieval and the report work on it unchanged.
 
@@ -116,11 +117,29 @@ pub struct Filter {
     /// Every condition must hold for a case.
     #[serde(default)]
     pub conditions: Vec<Condition>,
+    /// Sets ([`crate::links::Set`]): text of a transcript or case in any
+    /// of them passes; empty: every set.
+    #[serde(default)]
+    pub sets: Vec<Id>,
 }
 
 impl Filter {
     pub fn is_empty(&self) -> bool {
-        self.coders.is_empty() && self.conditions.is_empty()
+        self.coders.is_empty() && self.conditions.is_empty() && self.sets.is_empty()
+    }
+
+    /// Whether text of `source` said by `case` passes the sets and the
+    /// case conditions.
+    pub fn place_passes(&self, p: &Project, source: Id, case: Option<Id>) -> bool {
+        self.case_id_passes(p, case)
+            && (self.sets.is_empty() || self.sets.iter().any(|&s| p.in_set(s, source, case)))
+    }
+
+    /// Whether a case is kept: it meets the conditions and is in one of
+    /// the sets (as a member or speaking in a member transcript).
+    pub fn case_kept(&self, p: &Project, case: &Case) -> bool {
+        self.case_matches(case)
+            && (self.sets.is_empty() || self.sets.iter().any(|&s| p.case_in_set(s, case.id)))
     }
 
     /// Whether a case meets every condition.
@@ -138,9 +157,10 @@ impl Filter {
             .is_some_and(|c| self.case_matches(c))
     }
 
-    /// Parse `coder = Ani|Budi; gender = P; semester >= 8`: conditions
-    /// separated by `;` (or new lines), `coder` (or `pengode`) naming
-    /// coders, everything else a case attribute.
+    /// Parse `coder = Ani|Budi; set = Guru; gender = P; semester >= 8`:
+    /// conditions separated by `;` (or new lines), `coder` (or
+    /// `pengode`) naming coders, `set` (or `himpunan`) sets, everything
+    /// else a case attribute.
     pub fn parse(p: &Project, text: &str) -> Result<Filter> {
         let mut f = Filter::default();
         for part in text.split([';', '\n']) {
@@ -152,6 +172,30 @@ impl Filter {
             let key = fold(&c.attribute);
             let is_coder = (key == "coder" || key == "pengode" || key == "coders")
                 && !p.attributes.iter().any(|a| fold(a) == key);
+            let is_set = matches!(key.as_str(), "set" | "sets" | "himpunan")
+                && !p.attributes.iter().any(|a| fold(a) == key);
+            if is_set {
+                if c.op != Op::Eq {
+                    bail!("sets are chosen with =, e.g. set = Guru|Siswa");
+                }
+                for name in c.value.split('|') {
+                    let Some(id) = p.find_set(name) else {
+                        bail!(
+                            "no set \"{}\" (sets: {})",
+                            name.trim(),
+                            p.sets
+                                .iter()
+                                .map(|x| x.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                    };
+                    if !f.sets.contains(&id) {
+                        f.sets.push(id);
+                    }
+                }
+                continue;
+            }
             if is_coder {
                 if c.op != Op::Eq {
                     bail!("coders are chosen with =, e.g. coder = Ani|Budi");
@@ -204,6 +248,14 @@ impl Filter {
         if !self.coders.is_empty() {
             let names: Vec<&str> = self.coders.iter().map(|&c| p.coder_name(c)).collect();
             parts.push(format!("coder = {}", names.join("|")));
+        }
+        if !self.sets.is_empty() {
+            let names: Vec<&str> = self
+                .sets
+                .iter()
+                .filter_map(|&s| p.set(s).map(|x| x.name.as_str()))
+                .collect();
+            parts.push(format!("set = {}", names.join("|")));
         }
         parts.extend(self.conditions.iter().map(Condition::text));
         parts.join("; ")
@@ -263,7 +315,7 @@ impl Project {
             .segments
             .iter()
             .filter(|s| f.coders.is_empty() || f.coders.contains(&s.coder))
-            .filter(|s| f.case_id_passes(self, self.case_of(s)))
+            .filter(|s| f.place_passes(self, s.source, self.case_of(s)))
             .map(|s| s.id)
             .collect();
         p.segments.retain(|s| keep.contains(&s.id));
@@ -271,9 +323,10 @@ impl Project {
             crate::model::MemoTarget::Segment(s) => keep.contains(&s),
             _ => true,
         });
-        if !f.conditions.is_empty() {
-            p.cases.retain(|c| f.case_matches(c));
+        if !f.conditions.is_empty() || !f.sets.is_empty() {
+            p.cases.retain(|c| f.case_kept(self, c));
         }
+        p.prune_refs();
         p
     }
 
@@ -284,7 +337,7 @@ impl Project {
             return Vec::new();
         };
         let len = src.text.len();
-        if f.conditions.is_empty() {
+        if f.conditions.is_empty() && f.sets.is_empty() {
             return std::iter::once(0..len).collect();
         }
         // Turns: a case per stretch; else the source's case.
@@ -296,7 +349,7 @@ impl Project {
         let mut out: Vec<Range<usize>> = Vec::new();
         for (i, &(start, case)) in spans.iter().enumerate() {
             let end = spans.get(i + 1).map_or(len, |s| s.0);
-            if start < end && f.case_id_passes(self, case) {
+            if start < end && f.place_passes(self, source, case) {
                 match out.last_mut() {
                     Some(last) if last.end == start => last.end = end,
                     _ => out.push(start..end),
@@ -370,5 +423,34 @@ mod tests {
         assert_eq!(spans.len(), 1);
         assert!(p.sources[0].text[spans[0].clone()].contains("lelah"));
         assert!(!p.sources[0].text[spans[0].clone()].contains("senang"));
+    }
+
+    #[test]
+    fn sets_filter_transcripts_and_cases() {
+        let mut p = project();
+        let s = p.sources[0].id;
+        let bimo = p.find_case("Bimo").unwrap();
+        let other = p.add_source("Guru", SourceKind::Text, "Guru: Saya lelah juga.".into());
+        let k = p.find_code("Perasaan").unwrap();
+        p.apply_code(other, 6..17, k).unwrap();
+        let set = p.add_set("Siswa").unwrap();
+        p.add_to_set(set, &[crate::links::Item::Source(s)]).unwrap();
+        let f = Filter::parse(&p, "set = siswa").unwrap();
+        assert_eq!(f.sets, [set]);
+        assert_eq!(f.text(&p), "set = Siswa");
+        // The FGD's segments (both coders'), not the teacher's.
+        assert_eq!(p.filtered(&f).segments.len(), 3);
+        // A set of one case: only Bimo's text.
+        let only = p.add_set("Bimo saja").unwrap();
+        p.add_to_set(only, &[crate::links::Item::Case(bimo)])
+            .unwrap();
+        let g = Filter::parse(&p, "set = Bimo saja").unwrap();
+        let q = p.filtered(&g);
+        assert_eq!(q.segments.len(), 2);
+        assert_eq!(q.cases.len(), 1);
+        let spans = p.passing_text(s, &g);
+        assert!(p.sources[0].text[spans[0].clone()].contains("senang"));
+        assert!(Filter::parse(&p, "set = Dosen").is_err());
+        assert!(Filter::parse(&p, "set != Siswa").is_err());
     }
 }

@@ -1,6 +1,6 @@
 # 0016: Qualitative coding in a project file beside the transcripts
 
-- **Status:** accepted (2026-11-30). Built on `qualitative-coding`; gaps closed on `qualitative-2` (2026-11-30, see [Round 2](#round-2-closing-the-gaps)).
+- **Status:** accepted (2026-11-30). Built on `qualitative-coding`; gaps closed on `qualitative-2` (2026-11-30, see [Round 2](#round-2-closing-the-gaps)) and on `qualitative-3` ([0021](0021-qualitative-round-3.md): links, sets, concept maps, scans, recordings).
 - **Decides:** where Kantor keeps qualitative coding (codes on transcripts), what the app shows, and what it writes for a thesis.
 
 ## Context

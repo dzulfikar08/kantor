@@ -17,7 +17,11 @@
 //!   the tables, retrieval and report count.
 //! - [`search`]: text search and coding every hit (auto-coding).
 //! - [`suggest`]: code suggestions (Paparan AI) waiting to be accepted.
-//! - [`time`]: timestamps of transcribed recordings.
+//! - [`time`]: timestamps of transcribed recordings, and the
+//!   recording opened at a time.
+//! - [`links`]: links between items (relations, see-also and memo links)
+//!   and sets of transcripts and cases.
+//! - [`map`]: concept maps, drawn as the app shows them and as SVG/PNG.
 //! - [`qdpx`]: REFI-QDA (.qdpx) export and import.
 //! - [`report`]: build JSON for the report (.docx) and workbook (.xlsx).
 
@@ -25,6 +29,8 @@ pub mod agree;
 pub mod anchor;
 pub mod filter;
 pub mod import;
+pub mod links;
+pub mod map;
 pub mod model;
 pub mod qdpx;
 pub mod query;
@@ -39,6 +45,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 
 pub use filter::Filter;
+pub use links::{Direction, Item, Link, Set};
+pub use map::Map;
 pub use model::{
     Case, Changed, Code, Coder, Id, Mark, Memo, MemoTarget, PALETTE, Project, Region, Segment,
     Source, SourceKind, Turn,
@@ -76,15 +84,19 @@ pub fn load(path: &Path, coder: &str) -> Result<Project> {
 pub fn save(p: &Project, path: &Path) -> Result<()> {
     let mut p = p.clone();
     if let Some(dir) = path.parent() {
-        for s in &mut p.sources {
-            if let Some(src) = &s.path {
+        let rel = |f: &mut Option<String>| {
+            if let Some(src) = f.as_deref() {
                 let abs = Path::new(src);
                 if abs.is_absolute()
                     && let Ok(rel) = abs.strip_prefix(dir)
                 {
-                    s.path = Some(rel.to_string_lossy().replace('\\', "/"));
+                    *f = Some(rel.to_string_lossy().replace('\\', "/"));
                 }
             }
+        };
+        for s in &mut p.sources {
+            rel(&mut s.path);
+            rel(&mut s.media);
         }
     }
     kantor_core::fsx::write_atomic(path, &p.to_json())

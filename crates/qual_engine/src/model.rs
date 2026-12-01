@@ -60,6 +60,15 @@ pub struct Project {
     /// they code nothing until accepted ([`crate::suggest`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suggestions: Vec<crate::suggest::Suggestion>,
+    /// Links between items (relations, see-also links, memo links).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<crate::links::Link>,
+    /// Named groups of transcripts and cases (filters).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<crate::links::Set>,
+    /// Concept maps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<crate::map::Map>,
     #[serde(default)]
     pub next_id: Id,
 }
@@ -104,6 +113,11 @@ pub struct Source {
     /// beside it (else absolute).
     #[serde(default)]
     pub path: Option<String>,
+    /// The recording the transcript was made from (audio or video),
+    /// relative to the project file as `path`: its timestamps open it at
+    /// their time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<String>,
     /// SHA-like fingerprint of the text at import ([`fingerprint`]), to
     /// see that the file changed.
     #[serde(default)]
@@ -316,9 +330,33 @@ impl Source {
         Some(self.pages.partition_point(|&p| p <= at).max(1))
     }
 
-    /// Whether the source has text to code (a picture has none).
+    /// Whether the source has text to code (a picture or a scanned PDF
+    /// has none).
     pub fn has_text(&self) -> bool {
-        self.kind != SourceKind::Picture
+        self.kind != SourceKind::Picture && !self.is_scanned()
+    }
+
+    /// A PDF without any text: scanned pages (only areas can be coded).
+    pub fn is_scanned(&self) -> bool {
+        self.kind == SourceKind::Pdf && self.text.trim().is_empty()
+    }
+
+    /// The 0-based pages of a PDF that have no text (scanned pages).
+    pub fn pages_without_text(&self) -> Vec<usize> {
+        if self.kind != SourceKind::Pdf {
+            return Vec::new();
+        }
+        let len = self.text.len();
+        (0..self.sizes.len().max(self.pages.len()))
+            .filter(|&i| {
+                let start = self.pages.get(i).copied().unwrap_or(len).min(len);
+                let end = self.pages.get(i + 1).copied().unwrap_or(len).min(len);
+                self.text
+                    [floor_boundary(&self.text, start)..floor_boundary(&self.text, end.max(start))]
+                    .trim()
+                    .is_empty()
+            })
+            .collect()
     }
 
     /// Whether areas of it can be coded.
@@ -405,6 +443,9 @@ impl Project {
             segments: Vec::new(),
             memos: Vec::new(),
             suggestions: Vec::new(),
+            links: Vec::new(),
+            sets: Vec::new(),
+            maps: Vec::new(),
             next_id: 1,
         };
         p.coder = p.add_coder(coder);
@@ -446,6 +487,9 @@ impl Project {
             .chain(self.segments.iter().map(|s| s.id))
             .chain(self.memos.iter().map(|m| m.id))
             .chain(self.suggestions.iter().map(|m| m.id))
+            .chain(self.links.iter().map(|m| m.id))
+            .chain(self.sets.iter().map(|m| m.id))
+            .chain(self.maps.iter().map(|m| m.id))
             .max()
             .unwrap_or(0);
         self.next_id = self.next_id.max(max + 1);
@@ -516,6 +560,7 @@ impl Project {
             }
             s.pages.retain(|&p| p <= len);
         }
+        self.prune_refs();
     }
 
     pub fn alloc(&mut self) -> Id {
@@ -745,6 +790,7 @@ impl Project {
             fingerprint: fingerprint(&text),
             text: text.into(),
             path: None,
+            media: None,
             case: None,
             turns: Vec::new(),
             added: now(),
@@ -802,6 +848,7 @@ impl Project {
         });
         self.suggestions.retain(|g| g.source != id);
         self.sources.retain(|s| s.id != id);
+        self.prune_refs();
     }
 
     /// The case named `name`, made if there is none.
@@ -850,6 +897,7 @@ impl Project {
             }
         }
         self.memos.retain(|m| m.target != MemoTarget::Case(id));
+        self.prune_refs();
     }
 
     /// Set (or, with an empty value, clear) a case attribute; a new
@@ -1015,6 +1063,7 @@ impl Project {
             _ => true,
         });
         self.codes.retain(|c| !tree.contains(&c.id));
+        self.prune_refs();
         Ok(())
     }
 
@@ -1059,6 +1108,10 @@ impl Project {
             }
         }
         self.codes.retain(|c| c.id != from);
+        self.retarget(
+            crate::links::Item::Code(from),
+            crate::links::Item::Code(into),
+        );
         self.coalesce_code(into);
         Ok(())
     }
@@ -1241,6 +1294,14 @@ impl Project {
                     m.target = MemoTarget::Segment(survivor);
                 }
             }
+            for &i in &ids {
+                if i != survivor {
+                    self.retarget(
+                        crate::links::Item::Segment(i),
+                        crate::links::Item::Segment(survivor),
+                    );
+                }
+            }
             self.segments
                 .retain(|s| s.id == survivor || !ids.contains(&s.id));
             if let Some(s) = self.segments.iter_mut().find(|s| s.id == survivor) {
@@ -1310,6 +1371,9 @@ impl Project {
             s.end = end;
             self.segments.push(s);
         }
+        if !gone.is_empty() {
+            self.prune_refs();
+        }
         ch
     }
 
@@ -1320,6 +1384,7 @@ impl Project {
         }
         self.segments.retain(|s| s.id != id);
         self.memos.retain(|m| m.target != MemoTarget::Segment(id));
+        self.prune_refs();
         Ok(())
     }
 
@@ -1383,6 +1448,7 @@ impl Project {
 
     pub fn remove_memo(&mut self, id: Id) {
         self.memos.retain(|m| m.id != id);
+        self.prune_refs();
     }
 
     /// Memos about `target`, oldest first.

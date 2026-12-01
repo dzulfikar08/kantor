@@ -146,6 +146,11 @@ icon_assets!(
         // Sheets: Analyze (statistics) and its Output tab
         ChartNoAxesCombined,
         ScrollText,
+        // Qualitative: scanned PDFs, concept maps, sets, recordings
+        ScanText,
+        Network,
+        Layers,
+        Play,
     ]
 );
 

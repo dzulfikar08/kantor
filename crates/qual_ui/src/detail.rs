@@ -12,7 +12,7 @@ use gpui_kit::*;
 use kantor_ui::components::section_label;
 use kantor_ui::i18n::{fill, tr};
 use kantor_ui::{metrics::*, tokens};
-use qual_engine::{Id, MemoTarget, PALETTE};
+use qual_engine::{Id, Item, MemoTarget, PALETTE};
 
 use crate::{Field, PickMode, QualView, Tab};
 
@@ -238,7 +238,7 @@ impl QualView {
     ) -> AnyElement {
         // A code chosen by a command that had no window (a new code from
         // the picker): its fields now.
-        let case_view = self.tab == Tab::Cases && self.case.is_some();
+        let case_view = matches!(self.tab, Tab::Cases | Tab::Map) && self.case.is_some();
         if !case_view
             && self.segment.is_none()
             && let Some(code) = self.code
@@ -247,9 +247,11 @@ impl QualView {
             self.select_code_fields(window, cx);
         }
         let t = tokens(cx);
-        let body = if let Some(seg) = self.segment.and_then(|s| self.project.segment(s)).cloned() {
+        let body = if self.set.is_some() && self.segment.is_none() && self.code.is_none() {
+            self.render_set_detail(cx)
+        } else if let Some(seg) = self.segment.and_then(|s| self.project.segment(s)).cloned() {
             self.render_segment_detail(seg.id, cx)
-        } else if self.tab == Tab::Cases && self.case.is_some() {
+        } else if case_view {
             self.render_case_detail(cx)
         } else if self.code.is_some() {
             self.render_code_detail(cx)
@@ -293,6 +295,12 @@ impl QualView {
             Ok(segs)
         });
         let Some(segs) = done else { return };
+        let (accepted, rejected) = if accept {
+            (ids.clone(), Vec::new())
+        } else {
+            (Vec::new(), ids.clone())
+        };
+        cx.emit(crate::QualEvent::Reviewed { accepted, rejected });
         // The last segment coded is the one in focus.
         if let Some(&seg) = segs.last() {
             self.segment = Some(seg);
@@ -447,10 +455,76 @@ impl QualView {
         )
     }
 
+    /// The items a memo is linked to (besides the one it is on).
+    fn memo_links(&self, memo: Id, cx: &mut Context<Self>) -> Option<Div> {
+        let links = self.project.links_of(Item::Memo(memo));
+        if links.is_empty() {
+            return None;
+        }
+        let t = tokens(cx);
+        let lang = crate::report_lang();
+        let mut row = h_flex().gap(SPACE_2).flex_wrap();
+        for l in links {
+            let other = if l.from == Item::Memo(memo) {
+                l.to
+            } else {
+                l.from
+            };
+            let lid = l.id;
+            row = row.child(
+                h_flex()
+                    .id(("qual-memo-linked", lid as usize))
+                    .px(SPACE_2)
+                    .h(px(20.))
+                    .gap(SPACE_1)
+                    .rounded(RADIUS_SM)
+                    .bg(t.surface)
+                    .border_1()
+                    .border_color(t.border)
+                    .text_size(FONT_CAPTION)
+                    .text_color(t.fg_muted)
+                    .cursor_pointer()
+                    .max_w(px(240.))
+                    .child(
+                        gpui_kit::component::Icon::new(Lucide::Link)
+                            .with_size(px(10.))
+                            .text_color(t.fg_dim),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .child(self.project.item_label(other, lang, 40)),
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.go_to_item(other, window, cx)),
+                    ),
+            );
+        }
+        Some(row)
+    }
+
     fn memo_list(&self, target: MemoTarget, cx: &mut Context<Self>) -> Div {
         let t = tokens(cx);
         let mut col = v_flex().gap(SPACE_3);
-        for m in self.project.memos_on(target) {
+        // Memos on the item, then memos linked to it.
+        let item = match target {
+            MemoTarget::Code(i) => Some(Item::Code(i)),
+            MemoTarget::Segment(i) => Some(Item::Segment(i)),
+            MemoTarget::Case(i) => Some(Item::Case(i)),
+            MemoTarget::Source(i) => Some(Item::Source(i)),
+            MemoTarget::Project => None,
+        };
+        let linked: Vec<&qual_engine::Memo> = item
+            .map(|i| {
+                self.project
+                    .memos_about(i)
+                    .into_iter()
+                    .filter_map(|m| self.project.memo(m))
+                    .filter(|m| m.target != target)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for m in self.project.memos_on(target).into_iter().chain(linked) {
             let id = m.id;
             let when = m.modified.get(..10).unwrap_or("").to_owned();
             let who = self.project.coder_name(m.coder).to_owned();
@@ -470,11 +544,25 @@ impl QualView {
                         )
                     })
                     .child(div().text_size(FONT_SMALL).child(m.text.clone()))
+                    .children(self.memo_links(id, cx))
                     .child(
                         h_flex()
                             .text_size(FONT_CAPTION)
                             .text_color(t.fg_dim)
                             .child(div().flex_1().child(format!("{who} · {when}")))
+                            .child(
+                                Button::new(("qual-memo-link", id as usize))
+                                    .icon(Lucide::Link)
+                                    .xsmall()
+                                    .ghost()
+                                    .tooltip(tr(
+                                        "Link the memo to a code, segment, case or transcript",
+                                        "Tautkan memo ke kode, segmen, kasus, atau transkrip",
+                                    ))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_picker(PickMode::Link(Item::Memo(id)), window, cx)
+                                    })),
+                            )
                             .child(
                                 Button::new(("qual-memo-del", id as usize))
                                     .icon(Lucide::Trash)
@@ -618,6 +706,9 @@ impl QualView {
                             .on_click(cx.listener(|this, _, window, cx| this.copy_doc(window, cx))),
                     ),
             )
+            .children(self.play_button(&q, cx))
+            .child(section_label(tr("Links", "Tautan"), cx))
+            .child(self.links_list(Item::Segment(seg), cx))
             .child(section_label(tr("Memos", "Memo"), cx))
             .child(self.memo_list(MemoTarget::Segment(seg), cx))
             .into_any_element()
@@ -761,6 +852,8 @@ impl QualView {
                             })),
                     ),
             )
+            .child(section_label(tr("Links", "Tautan"), cx))
+            .child(self.links_list(Item::Code(id), cx))
             .child(section_label(tr("Memos", "Memo"), cx))
             .child(self.memo_list(MemoTarget::Code(id), cx))
             .into_any_element()
@@ -840,6 +933,10 @@ impl QualView {
                         this.case = None;
                     })),
             )
+            .child(section_label(tr("Sets", "Himpunan"), cx))
+            .child(self.set_membership(Item::Case(id), cx))
+            .child(section_label(tr("Links", "Tautan"), cx))
+            .child(self.links_list(Item::Case(id), cx))
             .child(section_label(tr("Memos", "Memo"), cx))
             .child(self.memo_list(MemoTarget::Case(id), cx))
             .into_any_element()

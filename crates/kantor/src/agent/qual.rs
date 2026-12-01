@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use qual_engine::{By, Filter, Lang, Matrix, Project, Region, ReportOptions, Spread};
+use qual_engine::{By, Filter, Item, Lang, Matrix, Project, Region, ReportOptions, Spread};
 use serde_json::{Value, json};
 
 use super::{opt_bool, opt_str, path_arg, req_str};
@@ -228,6 +228,28 @@ fn ids(args: &Value) -> Result<Vec<u32>> {
     }
 }
 
+/// `items`: item names (`code:Name`, `case:Name`, `segment:12`…).
+fn items(p: &Project, args: &Value) -> Result<Vec<Item>> {
+    match args.get("items") {
+        Some(Value::Array(v)) => v
+            .iter()
+            .map(|x| p.parse_item(x.as_str().context("`items` are names like code:Name")?))
+            .collect(),
+        Some(Value::String(s)) => s.split(',').map(|x| p.parse_item(x)).collect(),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn links_json(p: &Project, l: Lang) -> Vec<Value> {
+    p.links
+        .iter()
+        .map(|x| {
+            json!({"id": x.id, "from": p.item_label(x.from, l, 80), "relation": qual_engine::links::relation_label(&x.relation, l),
+                "to": p.item_label(x.to, l, 80), "note": x.note})
+        })
+        .collect()
+}
+
 /// The MCP tool `qual_run` (and the CLI's verbs).
 pub fn run_tool(args: &Value) -> Result<Value> {
     let action = req_str(args, "action")?;
@@ -262,6 +284,14 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             let speakers = opt_bool(args, "speakers")? == Some(true);
             let mut added = Vec::new();
             for f in &files {
+                if qual_engine::time::is_media(f) {
+                    let src = transcript(&p, args).context(
+                        "a recording (.mp3, .m4a, .mp4…) goes with a `transcript`: its timestamps open it",
+                    )?;
+                    p.set_media(src, Some(f))?;
+                    added.push(f.display().to_string());
+                    continue;
+                }
                 if survey {
                     let grid = sheets_ui::stats::survey::read_file(f)?;
                     for id in p.import_survey(&grid, lang(args)?)? {
@@ -399,6 +429,114 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                 .collect();
             Ok(json!({"suggestions": list}))
         }
+        "link" => {
+            let mut p = load(&project, args)?;
+            let l = lang(args)?;
+            let removed = ids(args)?;
+            for id in &removed {
+                p.remove_link(*id)?;
+            }
+            let mut made = None;
+            if let (Some(a), Some(b)) = (opt_str(args, "from")?, opt_str(args, "to")?) {
+                let (a, b) = (p.parse_item(a)?, p.parse_item(b)?);
+                made = Some(p.add_link(
+                    a,
+                    b,
+                    opt_str(args, "as")?.unwrap_or(""),
+                    opt_str(args, "description")?.unwrap_or(""),
+                )?);
+            }
+            if made.is_some() || !removed.is_empty() {
+                save(&p, &project)?;
+            }
+            Ok(json!({"link": made, "links": links_json(&p, l)}))
+        }
+        "memo" => {
+            let mut p = load(&project, args)?;
+            let text = req_str(args, "text")?;
+            let title = opt_str(args, "as")?.unwrap_or("");
+            let target = match opt_str(args, "to")? {
+                Some(t) => Some(p.parse_item(t)?),
+                None => None,
+            };
+            let on = match target {
+                None => qual_engine::MemoTarget::Project,
+                Some(Item::Code(i)) => qual_engine::MemoTarget::Code(i),
+                Some(Item::Segment(i)) => qual_engine::MemoTarget::Segment(i),
+                Some(Item::Case(i)) => qual_engine::MemoTarget::Case(i),
+                Some(Item::Source(i)) => qual_engine::MemoTarget::Source(i),
+                Some(Item::Memo(_)) => {
+                    bail!("a memo is written on a code, segment, case or transcript")
+                }
+            };
+            let id = p.add_memo(on, title, text);
+            // More items it is about: linked.
+            for i in items(&p, args)? {
+                p.add_link(Item::Memo(id), i, "", "")?;
+            }
+            save(&p, &project)?;
+            Ok(json!({"memo": id}))
+        }
+        "set" => {
+            let mut p = load(&project, args)?;
+            if let Some(name) = opt_str(args, "as")? {
+                let add = items(&p, args)?;
+                let id = p.set_named(name)?;
+                p.add_to_set(id, &add)?;
+                save(&p, &project)?;
+            }
+            let l = lang(args)?;
+            let sets: Vec<Value> = p
+                .sets
+                .iter()
+                .map(|s| {
+                    json!({"name": s.name, "members": s.members.iter().map(|&m| p.item_label(m, l, 60)).collect::<Vec<_>>()})
+                })
+                .collect();
+            Ok(json!({"sets": sets, "note": "Filter by a set with filter \"set = Name\"."}))
+        }
+        "map" => {
+            let mut p = load(&project, args)?;
+            let l = lang(args)?;
+            let mut out = json!({});
+            if let Some(name) = opt_str(args, "as")? {
+                let id = match p.find_map(name) {
+                    Some(id) => id,
+                    None => p.add_map(name)?,
+                };
+                let add = items(&p, args)?;
+                let mut n = 0;
+                for i in add {
+                    n += p.map_add_related(id, i)?;
+                }
+                save(&p, &project)?;
+                out["added"] = json!(n);
+                if let Some(o) = opt_str(args, "output")? {
+                    let o = path_arg(o)?;
+                    check_out(&o, args)?;
+                    let bytes = match o
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(str::to_ascii_lowercase)
+                        .as_deref()
+                    {
+                        Some("svg") => qual_engine::map::svg(&p, id, l).into_bytes(),
+                        Some("png") => qual_engine::map::png(&p, id, l, 4000)
+                            .context("the map couldn't be drawn")?,
+                        _ => bail!("export a map to .svg or .png"),
+                    };
+                    crate::cli::slides::write_file(&o, &bytes)?;
+                    out["path"] = json!(o.display().to_string());
+                }
+            }
+            out["maps"] = json!(
+                p.maps
+                    .iter()
+                    .map(|m| json!({"name": m.name, "items": m.nodes.iter().map(|n| p.item_label(n.item, l, 60)).collect::<Vec<_>>()}))
+                    .collect::<Vec<_>>()
+            );
+            Ok(out)
+        }
         "describe" => {
             let mut p = load(&project, args)?;
             let code = code_id(&p, req_str(args, "code")?)?;
@@ -437,6 +575,9 @@ pub fn run_tool(args: &Value) -> Result<Value> {
                 "name": p.name, "codes": codes, "transcripts": sources,
                 "cases": p.cases.iter().map(|c| json!({"name": c.name, "attributes": c.attrs})).collect::<Vec<_>>(),
                 "coders": p.coders.iter().map(|c| c.name.clone()).collect::<Vec<_>>(),
+                "links": links_json(&p, lang(args)?),
+                "sets": p.sets.iter().map(|s| s.name.clone()).collect::<Vec<_>>(),
+                "maps": p.maps.iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
                 "text": codebook_text(&p),
             }))
         }
@@ -535,16 +676,19 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             match ext.as_str() {
                 "docx" => {
                     let quotes = super::opt_count(args, "quotes", 1)?.unwrap_or(3) as usize;
-                    let doc = qual_engine::report::report_doc(
-                        &p,
-                        &ReportOptions {
-                            lang: l,
-                            quotes,
-                            filter: f,
-                            ..ReportOptions::default()
-                        },
-                    );
-                    write_docx_for_ui(&doc, &out)?;
+                    qual_engine::report::with_map_pictures(&p, l, |maps| {
+                        let doc = qual_engine::report::report_doc(
+                            &p,
+                            &ReportOptions {
+                                lang: l,
+                                quotes,
+                                filter: f,
+                                maps,
+                                ..ReportOptions::default()
+                            },
+                        );
+                        write_docx_for_ui(&doc, &out)
+                    })?;
                 }
                 "xlsx" => write_xlsx_for_ui(&qual_engine::report::workbook_where(&p, l, &f), &out)?,
                 "qdpx" => crate::cli::slides::write_file(
@@ -558,7 +702,7 @@ pub fn run_tool(args: &Value) -> Result<Value> {
             Ok(json!({"path": out.display().to_string()}))
         }
         other => bail!(
-            "action {other}: give new, import, read, code, search, describe, list, segments, matrix, words, merge, agreement, suggest, suggestions, accept, reject or export"
+            "action {other}: give new, import, read, code, search, describe, list, segments, matrix, words, merge, agreement, suggest, suggestions, accept, reject, link, memo, set, map or export"
         ),
     }
 }
@@ -761,5 +905,96 @@ mod tests {
         assert_eq!(skipped.skipped_sources, 0);
         assert_eq!(back.sources[2].kind, qual_engine::SourceKind::Pdf);
         assert!(back.segments.iter().any(|s| s.region.is_some()));
+    }
+
+    #[std::prelude::v1::test]
+    fn links_memos_sets_maps_and_recordings() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("Riset.kqual");
+        let p = project.display().to_string();
+        let a = dir.path().join("Rara.txt");
+        std::fs::write(
+            &a,
+            "[00:00:10] Rara: Sinyal sering putus.\n[00:00:30] Rara: Dosen membantu.",
+        )
+        .unwrap();
+        let b = dir.path().join("Bimo.txt");
+        std::fs::write(&b, "Bimo: Tugas menumpuk.").unwrap();
+        run_tool(&json!({"action": "new", "project": p, "coder": "Tomi"})).unwrap();
+        let files = [a.display().to_string(), b.display().to_string()];
+        run_tool(&json!({"action": "import", "project": p, "files": files})).unwrap();
+        for (t, text, code) in [
+            ("Rara", "Sinyal sering putus", "Hambatan"),
+            ("Rara", "Dosen membantu", "Dukungan"),
+            ("Bimo", "Tugas menumpuk", "Hambatan"),
+        ] {
+            run_tool(&json!({"action": "code", "project": p, "transcript": t, "text": text, "code": code}))
+                .unwrap();
+        }
+        let l = run_tool(
+            &json!({"action": "link", "project": p, "from": "code:Dukungan",
+            "to": "code:Hambatan", "as": "contradicts", "description": "dua sisi"}),
+        )
+        .unwrap();
+        assert_eq!(l["links"][0]["relation"], "bertentangan dengan");
+        assert!(
+            run_tool(&json!({"action": "link", "project": p, "from": "code:Nope", "to": "Rara"}))
+                .is_err()
+        );
+        run_tool(
+            &json!({"action": "memo", "project": p, "text": "Jaringan kampus lemah",
+            "to": "code:Hambatan", "as": "Ide", "items": ["case:Rara"]}),
+        )
+        .unwrap();
+        let s = run_tool(
+            &json!({"action": "set", "project": p, "as": "Semester akhir", "items": ["case:Rara"]}),
+        )
+        .unwrap();
+        assert_eq!(s["sets"][0]["members"][0], "Rara");
+        let m =
+            run_tool(&json!({"action": "matrix", "project": p, "filter": "set = Semester akhir"}))
+                .unwrap();
+        assert_eq!(m["columns"], json!(["Rara"]));
+        let svg = dir.path().join("peta.svg").display().to_string();
+        let map = run_tool(&json!({"action": "map", "project": p, "as": "Model", "items": ["code:Hambatan"], "output": svg}))
+            .unwrap();
+        assert!(map["added"].as_u64().unwrap() >= 3, "{map}");
+        assert!(std::fs::read_to_string(&svg).unwrap().contains("Hambatan"));
+        let png = dir.path().join("peta.png").display().to_string();
+        run_tool(&json!({"action": "map", "project": p, "as": "Model", "output": png})).unwrap();
+        assert!(std::fs::read(&png).unwrap().starts_with(b"\x89PNG"));
+        // A recording goes with its transcript.
+        let rec = dir.path().join("Rara.m4a");
+        std::fs::write(&rec, b"not really audio").unwrap();
+        assert!(
+            run_tool(
+                &json!({"action": "import", "project": p, "files": [rec.display().to_string()]})
+            )
+            .is_err()
+        );
+        run_tool(&json!({"action": "import", "project": p, "files": [rec.display().to_string()], "transcript": "Rara"}))
+            .unwrap();
+        let q = qual_engine::load(&project, "Tomi").unwrap();
+        assert_eq!(q.sources[0].media.as_deref(), Some("Rara.m4a"));
+        assert_eq!(q.sources.len(), 2);
+        // The report has the relations and the map; the .qdpx keeps them.
+        let out = dir.path().join("r.docx");
+        run_tool(&json!({"action": "export", "project": p, "output": out.display().to_string(), "lang": "en"})).unwrap();
+        let doc = docs_engine::Document::open(&out).unwrap();
+        let text: Vec<&str> = doc.paragraphs().iter().map(|p| p.text.as_str()).collect();
+        assert!(
+            text.iter().any(|t| t.contains("Relations and links")),
+            "{text:?}"
+        );
+        assert!(text.iter().any(|t| t.contains("Concept maps")), "{text:?}");
+        let x = dir.path().join("x.qdpx");
+        run_tool(&json!({"action": "export", "project": p, "output": x.display().to_string()}))
+            .unwrap();
+        let (back, _) = qual_engine::qdpx::import(&std::fs::read(&x).unwrap(), "Tomi").unwrap();
+        assert_eq!(back.links.len(), q.links.len());
+        assert_eq!(back.sets.len(), 1);
+        assert_eq!(back.maps.len(), 1);
+        let list = run_tool(&json!({"action": "list", "project": p})).unwrap();
+        assert_eq!(list["maps"], json!(["Model"]));
     }
 }

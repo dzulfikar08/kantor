@@ -842,10 +842,10 @@ const SPECS: &[Spec] = &[
     (
         "qual_run",
         "Qualitative coding project",
-        "Qualitative coding of a .kqual `project`. action: new; import `files` (transcripts, .pdf, .png/.jpg; `speakers`: FGD; `survey`: open answers); read a `transcript` (`lines` 10-40); code an exact `text` (or `region` [page,x,y,w,h]) of a `transcript` as `code` (`parent`); search `text` (`whole_word`; with `code`: code all hits, `spread` hit|sentence|paragraph); describe; list; segments; matrix `by`; words; merge `other`; agreement; suggest `suggestions` [{transcript,text,code,reason}] (user accepts in app); suggestions; accept/reject `ids`; export `output` .docx/.xlsx/.qdpx. `filter`: \"coder = A|B; gender = P; semester >= 8\".",
+        "Qualitative coding of a .kqual `project`. action: new; import `files` (transcripts, .pdf, .png/.jpg, a recording + `transcript`; `speakers`: FGD; `survey`: open answers); read a `transcript` (`lines` 10-40); code an exact `text` (or `region` [page,x,y,w,h]) of a `transcript` as `code` (`parent`); search `text` (`whole_word`; with `code`: code all hits, `spread` hit|sentence|paragraph); describe; list; segments; matrix `by`; words; merge `other`; agreement; suggest `suggestions` [{transcript,text,code,reason}] (user accepts in app); suggestions; accept/reject `ids`; export `output` .docx/.xlsx/.qdpx; link `from` `to` (code:X, segment:N, case:X, memo:N, transcript:X) `as` relation, `description` note, `ids` remove; memo `text` on `to`; set `as` `items`; map `as` `items` (+related), `output` .svg/.png. `filter`: \"coder = A|B; set = S; gender = P\".",
         || {
             json!({
-                "action": {"type": "string", "enum": ["new", "import", "read", "code", "search", "describe", "list", "segments", "matrix", "words", "merge", "agreement", "suggest", "suggestions", "accept", "reject", "export"]},
+                "action": {"type": "string", "enum": ["new", "import", "read", "code", "search", "describe", "list", "segments", "matrix", "words", "merge", "agreement", "suggest", "suggestions", "accept", "reject", "export", "link", "memo", "set", "map"]},
                 "project": {"type": "string"},
                 "files": {"type": "array", "items": {"type": "string"}},
                 "speakers": {"type": "boolean"},
@@ -861,6 +861,9 @@ const SPECS: &[Spec] = &[
                 "filter": {"type": "string"},
                 "suggestions": {"type": "array"},
                 "ids": {"type": "array"},
+                "from": {"type": "string"},
+                "to": {"type": "string"},
+                "items": {"type": "array"},
                 "description": {"type": "string"},
                 "by": {"type": "string"},
                 "top": {"type": "integer"},
