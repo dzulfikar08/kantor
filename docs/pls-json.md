@@ -303,9 +303,14 @@ Checked against seminr 2.6.0, cSEM 0.7.1 and SmartPLS 4 (the goldens of
 
 The same model JSON runs covariance-based SEM by maximum likelihood, what
 AMOS and LISREL do ([decision 0015](decisions/0015-cb-sem.md); engine
-`kantor_sem`). Constructs must be reflective; interaction terms and
-higher-order constructs are PLS-only. Four fields are CB-SEM's own (PLS
-ignores them):
+`kantor_sem`; round 3 in [decision 0020](decisions/0020-cb-sem-round-3.md)).
+Constructs must be reflective. A construct with `dimensions` (and no
+indicators) is a second-order factor: its dimensions load on it, the
+first loading fixed at 1. An `interaction` construct (`{"of": [X, M]}`)
+is a latent interaction measured by double-mean-centred product
+indicators (`X1×M1`…: matched pairs when X and M have as many
+indicators, else every pair with the errors of products sharing an
+indicator correlated). Four fields are CB-SEM's own (PLS ignores them):
 
 ```json
 {
@@ -360,7 +365,15 @@ kantor sem run   --model model.json --data survey.xlsx --group gender
 kantor sem run   --model model.json --data survey.xlsx --missing fiml --estimator mlr
 kantor sem run   --model model.json --data likert.xlsx --estimator wlsmv
 kantor sem run   --model model.json --data survey.xlsx --label "Quality -> QU2=a" --label "Quality -> QU3=a"
+kantor sem run   --model model.json --data survey.xlsx --estimator mlr --compare restricted.json
+kantor sem run   --model model.json --data likert.xlsx --estimator wlsmv --ordinal QU1,QU2,QU3 --group gender
 ```
+
+`--compare` (MCP `compare`) tests a nested model against this one: the
+chi² difference, scaled as Satorra & Bentler (2001) with MLM or MLR (the
+summary's `nested`). With WLSMV, `sem.ordinal` (or `--ordinal`) lists the
+ordinal indicators when some are continuous (polyserial and Pearson
+correlations); an empty list means every indicator.
 
 What is estimated (AMOS's output, with its names):
 
@@ -392,7 +405,8 @@ What is estimated (AMOS's output, with its names):
   standardized), every specific indirect effect along a chain of paths.
 - **Modification indices** for correlated errors, cross-loadings, paths
   and construct covariances, with the expected parameter change, from the
-  threshold; **standardized residual covariances** (residual / its
+  threshold (with FIML from the answer patterns' expected information, as
+  lavaan; none with WLSMV); **standardized residual covariances** (residual / its
   normal-theory S.E.).
 - **Normality**: AMOS's assessment of normality (min, max, skew and
   kurtosis with critical ratios, Mardia's multivariate kurtosis and its
@@ -402,7 +416,9 @@ What is estimated (AMOS's output, with its names):
   and indirect effect refitted on N resamples (seeded ChaCha streams, all
   cores): bootstrap S.E., percentile and bias-corrected intervals and the
   bias-corrected two-tailed p (AMOS); a mediation type for each indirect
-  effect from the bias-corrected intervals (Zhao, Lynch & Chen 2010).
+  effect from the bias-corrected intervals (Zhao, Lynch & Chen 2010). With
+  FIML every case is resampled and refitted by FIML (as lavaan); not with
+  WLSMV.
 - **Multigroup** (`--group`, with a mean structure): configural, metric
   (equal loadings), scalar (and equal intercepts; construct means free
   but in the first group) and strict (and equal error variances) models,
@@ -410,13 +426,19 @@ What is estimated (AMOS's output, with its names):
   sequence), and structural (equal loadings and paths) against metric;
   each step's chi², df, CFI, TLI, RMSEA, SRMR and Δchi², Δdf, p, ΔCFI; the
   configural model's estimates per group and the scalar model's construct
-  means (differences from the first group).
+  means (differences from the first group). With MLM or MLR each step is
+  scaled too (`robust` per step) and compared by Satorra & Bentler's (2001)
+  scaled difference; with WLSMV (ordinal indicators, delta
+  parameterization) metric holds loadings and thresholds equal (the later
+  groups' scale factors free), each step is scaled-shifted and compared by
+  Satorra's (2000) difference, as lavaan's `lavTestLRT`.
 
 The summary (`--json`, `pls_run` with `estimator: "cb_sem"`) holds
 `fit` (with `checks`), `loadings`, `paths`, `covariances`, `r2`,
 `validity`, `htmt`, `indirect`, `specific_indirect`,
 `modification_indices` (the 15 largest), `normality`,
 `outliers_p1_below_001`, `bootstrap`, `multigroup` (with
-`latent_means`), `equal_parameters`, `intercepts`, `estimator`,
+`latent_means` and each step's `scaled`), `second_order_loadings`,
+`nested`, `equal_parameters`, `intercepts`, `estimator`,
 `missing`, `missing_cases`, `warnings` and `rule_of_thumb_flags`. The full results (`.json`) are `SemResults`
 serialised.
