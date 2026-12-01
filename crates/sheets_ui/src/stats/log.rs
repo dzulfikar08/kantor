@@ -39,6 +39,18 @@ pub enum Kind {
     Wilcoxon,
     KruskalWallis,
     Crosstab,
+    /// Binary logistic regression.
+    Logistic,
+    /// Exploratory factor analysis.
+    Factor,
+    /// Two-way (factorial) ANOVA.
+    FactorialAnova,
+    /// Repeated-measures ANOVA.
+    RepeatedAnova,
+    /// PROCESS model 4.
+    Mediation,
+    /// PROCESS model 1.
+    Moderation,
 }
 
 /// The menu's groups (as SPSS's Analyze menu).
@@ -51,15 +63,19 @@ pub enum Group {
     CompareMeans,
     Nonparametric,
     Crosstabs,
+    GeneralLinearModel,
+    DimensionReduction,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] = [
+    pub const ALL: [Group; 9] = [
         Group::Descriptive,
         Group::Scale,
         Group::Correlate,
         Group::Regression,
         Group::CompareMeans,
+        Group::GeneralLinearModel,
+        Group::DimensionReduction,
         Group::Nonparametric,
         Group::Crosstabs,
     ];
@@ -75,12 +91,14 @@ impl Group {
             Group::CompareMeans => tk("Compare Means"),
             Group::Nonparametric => tk("Nonparametric Tests"),
             Group::Crosstabs => tk("Crosstabs"),
+            Group::GeneralLinearModel => tk("General Linear Model"),
+            Group::DimensionReduction => tk("Dimension Reduction"),
         }
     }
 }
 
 impl Kind {
-    pub const ALL: [Kind; 16] = [
+    pub const ALL: [Kind; 22] = [
         Kind::Descriptives,
         Kind::Frequencies,
         Kind::Normality,
@@ -97,6 +115,12 @@ impl Kind {
         Kind::Wilcoxon,
         Kind::KruskalWallis,
         Kind::Crosstab,
+        Kind::Logistic,
+        Kind::Mediation,
+        Kind::Moderation,
+        Kind::FactorialAnova,
+        Kind::RepeatedAnova,
+        Kind::Factor,
     ];
 
     pub fn group(self) -> Group {
@@ -104,7 +128,13 @@ impl Kind {
             Kind::Descriptives | Kind::Frequencies | Kind::Normality => Group::Descriptive,
             Kind::Validity | Kind::Reliability => Group::Scale,
             Kind::Correlation => Group::Correlate,
-            Kind::Regression | Kind::ClassicalAssumptions => Group::Regression,
+            Kind::Regression
+            | Kind::ClassicalAssumptions
+            | Kind::Logistic
+            | Kind::Mediation
+            | Kind::Moderation => Group::Regression,
+            Kind::FactorialAnova | Kind::RepeatedAnova => Group::GeneralLinearModel,
+            Kind::Factor => Group::DimensionReduction,
             Kind::OneSampleT | Kind::IndependentT | Kind::PairedT | Kind::Anova => {
                 Group::CompareMeans
             }
@@ -134,6 +164,12 @@ impl Kind {
             Kind::Wilcoxon => tk("Wilcoxon Signed-Rank Test"),
             Kind::KruskalWallis => tk("Kruskal-Wallis Test"),
             Kind::Crosstab => tk("Crosstabs (Chi-Square)"),
+            Kind::Logistic => tk("Binary Logistic Regression"),
+            Kind::Factor => tk("Factor Analysis"),
+            Kind::FactorialAnova => tk("Two-Way ANOVA"),
+            Kind::RepeatedAnova => tk("Repeated Measures ANOVA"),
+            Kind::Mediation => tk("Mediation (PROCESS Model 4)"),
+            Kind::Moderation => tk("Moderation (PROCESS Model 1)"),
         }
     }
 
@@ -177,6 +213,24 @@ impl Kind {
             Kind::Crosstab => {
                 tk("Sheets · crosstabulation of two categorical variables with chi-square tests")
             }
+            Kind::Logistic => tk(
+                "Sheets · a yes/no outcome: omnibus test, Nagelkerke R², Hosmer-Lemeshow, classification table, Wald and Exp(B)",
+            ),
+            Kind::Factor => tk(
+                "Sheets · KMO and Bartlett, communalities, variance explained, scree plot, rotated loadings (varimax, promax, oblimin)",
+            ),
+            Kind::FactorialAnova => tk(
+                "Sheets · two factors' main effects and interaction (Type III), partial eta squared, Levene, Tukey, profile plot",
+            ),
+            Kind::RepeatedAnova => tk(
+                "Sheets · the same respondents measured three or more times: Mauchly, Greenhouse-Geisser, Bonferroni pairs",
+            ),
+            Kind::Mediation => tk(
+                "Sheets · X → M → Y: direct, indirect and total effects with bootstrap confidence intervals",
+            ),
+            Kind::Moderation => tk(
+                "Sheets · W changes the effect of X on Y: interaction, effects at −1 SD, mean, +1 SD, Johnson-Neyman",
+            ),
         }
     }
 
@@ -235,6 +289,47 @@ impl Kind {
             Kind::Crosstab => Analysis::Crosstab {
                 row: String::new(),
                 column: String::new(),
+            },
+            Kind::Logistic => Analysis::Logistic {
+                dependent: String::new(),
+                independents: vec![],
+                cut: None,
+            },
+            Kind::Factor => Analysis::Factor {
+                variables: vec![],
+                extraction: Default::default(),
+                rotation: Default::default(),
+                factors: None,
+                iterations: None,
+                convergence: None,
+                kappa: None,
+                delta: None,
+                suppress: None,
+                sort: true,
+            },
+            Kind::FactorialAnova => Analysis::FactorialAnova {
+                dependent: String::new(),
+                factors: vec![],
+                tukey: true,
+            },
+            Kind::RepeatedAnova => Analysis::RepeatedAnova {
+                levels: vec![],
+                factor: String::new(),
+            },
+            Kind::Mediation => Analysis::Mediation {
+                x: String::new(),
+                mediators: vec![],
+                y: String::new(),
+                covariates: vec![],
+                bootstrap: 5000,
+                seed: 20_261_201,
+            },
+            Kind::Moderation => Analysis::Moderation {
+                x: String::new(),
+                w: String::new(),
+                y: String::new(),
+                covariates: vec![],
+                center: false,
             },
         }
     }
@@ -387,6 +482,46 @@ pub fn columns_of(a: &Analysis) -> Vec<String> {
         Analysis::Crosstab { row, column } => {
             add(row);
             add(column);
+        }
+        Analysis::Logistic {
+            dependent,
+            independents,
+            ..
+        } => {
+            add(dependent);
+            independents.iter().for_each(|v| add(v));
+        }
+        Analysis::Factor { variables, .. } => variables.iter().for_each(|v| add(v)),
+        Analysis::FactorialAnova {
+            dependent, factors, ..
+        } => {
+            add(dependent);
+            factors.iter().for_each(|v| add(v));
+        }
+        Analysis::RepeatedAnova { levels, .. } => levels.iter().for_each(|v| add(v)),
+        Analysis::Mediation {
+            x,
+            mediators,
+            y,
+            covariates,
+            ..
+        } => {
+            add(x);
+            mediators.iter().for_each(|v| add(v));
+            add(y);
+            covariates.iter().for_each(|v| add(v));
+        }
+        Analysis::Moderation {
+            x,
+            w,
+            y,
+            covariates,
+            ..
+        } => {
+            add(x);
+            add(w);
+            add(y);
+            covariates.iter().for_each(|v| add(v));
         }
     }
     out

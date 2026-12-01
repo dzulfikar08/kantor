@@ -263,7 +263,12 @@ struct Data {
     n: usize,
 }
 
-fn read(ctx: &Context, table: &Table, names: &[String], notes: &mut Vec<Note>) -> Result<Data, Error> {
+fn read(
+    ctx: &Context,
+    table: &Table,
+    names: &[String],
+    notes: &mut Vec<Note>,
+) -> Result<Data, Error> {
     let cols = read_numeric(ctx, table, names, notes)?;
     let refs: Vec<&[f64]> = cols.iter().map(|c| c.values.as_slice()).collect();
     let rows = complete_rows(&refs);
@@ -302,7 +307,11 @@ pub fn mediation(
     if n < k + covariates.len() + 4 {
         return Err(Error::new(
             codes::TOO_FEW_CASES,
-            &["mediation", &n.to_string(), &(k + covariates.len() + 4).to_string()],
+            &[
+                "mediation",
+                &n.to_string(),
+                &(k + covariates.len() + 4).to_string(),
+            ],
         ));
     }
     let alpha = ctx.alpha;
@@ -332,7 +341,12 @@ pub fn mediation(
     }
     let fy = fit(&d.names[yi], &d.cols[yi], &y_cols(&d.cols), alpha)?;
     let b: Vec<(f64, f64)> = (0..k)
-        .map(|j| (fy.model.coefficients[2 + j].coeff, fy.model.coefficients[2 + j].se))
+        .map(|j| {
+            (
+                fy.model.coefficients[2 + j].coeff,
+                fy.model.coefficients[2 + j].se,
+            )
+        })
         .collect();
     let direct_effect = effect_of(&fy.model.coefficients[1]);
     models.push(fy.model);
@@ -348,7 +362,11 @@ pub fn mediation(
     while boots[0].len() < reps && tries < reps * 2 + 100 {
         tries += 1;
         let idx: Vec<usize> = (0..n).map(|_| rng.below(n)).collect();
-        let data: Vec<Vec<f64>> = d.cols.iter().map(|c| idx.iter().map(|&i| c[i]).collect()).collect();
+        let data: Vec<Vec<f64>> = d
+            .cols
+            .iter()
+            .map(|c| idx.iter().map(|&i| c[i]).collect())
+            .collect();
         let mut ab = Vec::with_capacity(k);
         let mut ok = true;
         for j in 1..=k {
@@ -446,7 +464,11 @@ pub fn moderation(
     if n < covariates.len() + 5 {
         return Err(Error::new(
             codes::TOO_FEW_CASES,
-            &["moderation", &n.to_string(), &(covariates.len() + 5).to_string()],
+            &[
+                "moderation",
+                &n.to_string(),
+                &(covariates.len() + 5).to_string(),
+            ],
         ));
     }
     if center {
@@ -471,11 +493,8 @@ pub fn moderation(
     ];
     cols.extend(covs.iter().cloned());
     let full = fit(&d.names[2], &d.cols[2], &cols, alpha)?;
-    let reduced_cols: Vec<(String, Vec<f64>)> = cols
-        .iter()
-        .filter(|(n, _)| n != "Int_1")
-        .cloned()
-        .collect();
+    let reduced_cols: Vec<(String, Vec<f64>)> =
+        cols.iter().filter(|(n, _)| n != "Int_1").cloned().collect();
     let reduced = fit(&d.names[2], &d.cols[2], &reduced_cols, alpha)?;
     let df2 = full.model.df2;
     let r2c = full.model.r_square - reduced.model.r_square;
@@ -510,7 +529,11 @@ pub fn moderation(
     let mut distinct = wv.clone();
     distinct.sort_by(f64::total_cmp);
     distinct.dedup();
-    let (w_values, conditional, johnson_neyman): (&'static str, Vec<Conditional>, Option<JohnsonNeyman>) = if distinct.len() == 2 {
+    let (w_values, conditional, johnson_neyman): (
+        &'static str,
+        Vec<Conditional>,
+        Option<JohnsonNeyman>,
+    ) = if distinct.len() == 2 {
         ("values", distinct.iter().map(|&v| at(v)).collect(), None)
     } else {
         let (m, s) = (mean(&wv), sd(&wv));
@@ -547,14 +570,7 @@ pub fn moderation(
         ws.extend(roots.iter().copied());
         ws.sort_by(f64::total_cmp);
         let table = ws.into_iter().map(at).collect();
-        (
-            "sd",
-            cond,
-            Some(JohnsonNeyman {
-                points,
-                table,
-            }),
-        )
+        ("sd", cond, Some(JohnsonNeyman { points, table }))
     };
     Ok(ModerationResult {
         x: d.names[0].clone(),

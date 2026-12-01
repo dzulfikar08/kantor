@@ -627,7 +627,7 @@ logistic <- function(d, a, case) {
   dat <- cbind(m[, ind, drop = FALSE], .y = y)
   fit <- glm(reformulate(ind, ".y"), family = binomial, data = dat,
              control = glm.control(epsilon = 1e-14, maxit = 100))
-  null <- glm(.y ~ 1, family = binomial, data = dat)
+  null <- glm(.y ~ 1, family = binomial, data = dat, control = glm.control(epsilon = 1e-14, maxit = 100))
   cut <- if (is.null(a$cut)) 0.5 else a$cut
   classify <- function(p) {
     tab <- matrix(0, 2, 2)
@@ -638,7 +638,8 @@ logistic <- function(d, a, case) {
   }
   ybar <- mean(y)
   score <- lapply(ind, function(v) {
-    r <- anova(null, glm(reformulate(v, ".y"), family = binomial, data = dat), test = "Rao")
+    r <- anova(null, glm(reformulate(v, ".y"), family = binomial, data = dat,
+                         control = glm.control(epsilon = 1e-14, maxit = 100)), test = "Rao")
     list(variable = v, score = r$Rao[2], df = 1, sig = r[2, "Pr(>Chi)"])
   })
   ro <- anova(null, fit, test = "Rao")
@@ -863,15 +864,24 @@ repeated_an <- function(d, a, case) {
   werr <- lapply(1:4, function(i) list(correction = lab[i], ss = sse, df = dd * (n - 1) * eps[i],
     ms = sse / (dd * (n - 1) * eps[i])))
   # One within factor: the multivariate tests are Hotelling's T-squared
-  # test of the contrasts' means (the intercept of Z ~ 1).
-  fz <- lm(Z ~ 1)
-  tests <- c("Pillai", "Wilks", "Hotelling-Lawley", "Roy")
+  # test of the contrasts' means (the intercept of Z ~ 1); with two levels
+  # it is the paired t test squared.
   names_spss <- c("Pillai's Trace", "Wilks' Lambda", "Hotelling's Trace", "Roy's Largest Root")
-  multi <- lapply(1:4, function(i) {
-    st <- anova(fz, test = tests[i])
-    list(test = names_spss[i], value = st[1, 2], f = st[1, 3], df1 = st[1, 4], df2 = st[1, 5], sig = st[1, 6],
-         partial_eta_squared = anova(fz, test = "Pillai")[1, 2])
-  })
+  zbar <- colMeans(Z); Sz <- cov(Z)
+  T2 <- n * drop(t(zbar) %*% solve(Sz) %*% zbar); lam <- T2 / (n - 1)
+  Fm <- (n - dd) / (dd * (n - 1)) * T2
+  vals <- c(lam / (1 + lam), 1 / (1 + lam), lam, lam)
+  multi <- lapply(1:4, function(i) list(test = names_spss[i], value = vals[i], f = Fm, df1 = dd, df2 = n - dd,
+                                        sig = pf(Fm, dd, n - dd, lower.tail = FALSE), partial_eta_squared = vals[1]))
+  if (dd >= 2) {
+    fz <- lm(Z ~ 1)
+    for (i in 1:4) {
+      st <- anova(fz, test = c("Pillai", "Wilks", "Hotelling-Lawley", "Roy")[i])
+      stopifnot(abs(st[1, 2] - vals[i]) < 1e-10, abs(st[1, 3] - Fm) < 1e-8 * Fm)
+    }
+  } else {
+    stopifnot(abs(Fm - t.test(Y[, 1], Y[, 2], paired = TRUE)$statistic^2) < 1e-8 * Fm)
+  }
   zb <- colMeans(Z)
   orders <- c("Linear", "Quadratic", "Cubic")
   contrasts <- lapply(1:dd, function(j) {

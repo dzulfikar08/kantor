@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::correlation::{Method, Missing};
-use crate::factor::{Extraction, Rotation};
 use crate::data::Cell;
+use crate::factor::{Extraction, Rotation};
 use crate::likert::Recode;
 use crate::reliability::Criterion;
 

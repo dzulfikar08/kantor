@@ -15,9 +15,189 @@ use gpui_kit::*;
 use kantor_ui::i18n::{t, tf};
 use kantor_ui::{metrics::*, tokens};
 
-use super::render::{Flag, OutTable, Rendered, widths};
+use super::render::{Chart, Flag, OutTable, Rendered, widths};
 use super::report::clean_title;
 use crate::SheetsView;
+
+/// Round tick values covering `lo..hi` (about five).
+pub(crate) fn nice_ticks(lo: f64, hi: f64) -> Vec<f64> {
+    let (lo, hi) = if (hi - lo).abs() < 1e-12 {
+        (lo - 1.0, hi + 1.0)
+    } else {
+        (lo, hi)
+    };
+    let raw = (hi - lo) / 5.0;
+    let mag = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 2.5, 5.0, 10.0]
+        .into_iter()
+        .map(|m| m * mag)
+        .find(|s| *s >= raw)
+        .unwrap_or(10.0 * mag);
+    let start = (lo / step).floor() * step;
+    let mut ticks = Vec::new();
+    let mut v = start;
+    while v < hi + step * 0.999 && ticks.len() < 20 {
+        ticks.push(if v.abs() < step * 1e-9 { 0.0 } else { v });
+        v += step;
+    }
+    ticks
+}
+
+/// A line chart: the plot painted on a canvas, its labels as text.
+fn render_chart(chart: &Chart, cx: &mut Context<SheetsView>) -> Div {
+    let t_ = tokens(cx);
+    let (w, h) = (520f32, 240f32);
+    let finite: Vec<f64> = chart
+        .series
+        .iter()
+        .flat_map(|(_, v)| v.iter().copied())
+        .filter(|v| v.is_finite())
+        .collect();
+    let lo = finite.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = finite.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let (lo, hi) = if lo.is_finite() { (lo, hi) } else { (0.0, 1.0) };
+    let ticks = nice_ticks(lo, hi);
+    let (y0, y1) = (ticks[0], ticks[ticks.len() - 1]);
+    let palette = [t_.accent, t_.warning, t_.success, t_.danger, t_.fg_muted];
+    let series: Vec<(Hsla, Vec<f64>)> = chart
+        .series
+        .iter()
+        .enumerate()
+        .map(|(i, (_, v))| (palette[i % palette.len()], v.clone()))
+        .collect();
+    let n = chart.categories.len().max(1);
+    let grid = t_.border;
+    let axis = t_.border_strong;
+    let bg = t_.bg;
+    let tick_values = ticks.clone();
+    let plot = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let x_at = |i: usize| bounds.left() + bounds.size.width * ((i as f32 + 0.5) / n as f32);
+            let y_at =
+                |v: f64| bounds.bottom() - bounds.size.height * (((v - y0) / (y1 - y0)) as f32);
+            for &tv in &tick_values {
+                let mut pb = PathBuilder::stroke(px(1.));
+                pb.move_to(point(bounds.left(), y_at(tv)));
+                pb.line_to(point(bounds.right(), y_at(tv)));
+                if let Ok(path) = pb.build() {
+                    window.paint_path(path, if tv == y0 { axis } else { grid });
+                }
+            }
+            for (color, vals) in &series {
+                let mut pb = PathBuilder::stroke(px(2.));
+                let mut pen = false;
+                for (i, v) in vals.iter().enumerate() {
+                    if !v.is_finite() {
+                        pen = false;
+                        continue;
+                    }
+                    let p = point(x_at(i), y_at(*v));
+                    if pen {
+                        pb.line_to(p);
+                    } else {
+                        pb.move_to(p);
+                        pen = true;
+                    }
+                }
+                if let Ok(path) = pb.build() {
+                    window.paint_path(path, *color);
+                }
+                if vals.len() <= 40 {
+                    for (i, v) in vals.iter().enumerate() {
+                        if v.is_finite() {
+                            let c = point(x_at(i), y_at(*v));
+                            let r = px(3.5);
+                            window.paint_quad(quad(
+                                Bounds::new(point(c.x - r, c.y - r), size(r * 2., r * 2.)),
+                                r,
+                                *color,
+                                px(1.5),
+                                bg,
+                                BorderStyle::default(),
+                            ));
+                        }
+                    }
+                }
+            }
+        },
+    )
+    .w(px(w))
+    .h(px(h));
+    let label = |s: String| {
+        div()
+            .text_size(FONT_CAPTION)
+            .text_color(t_.fg_muted)
+            .whitespace_nowrap()
+            .child(s)
+    };
+    let digits = if (y1 - y0) / (ticks.len().max(2) - 1) as f64 >= 1.0 {
+        0
+    } else {
+        2
+    };
+    let fmt = super::fmt::Fmt::ui();
+    let y_labels = v_flex()
+        .h(px(h + 14.))
+        .mt(px(-7.))
+        .justify_between()
+        .items_end()
+        .children(ticks.iter().rev().map(|v| label(fmt.plain(*v, digits))));
+    let every = n.div_ceil(12);
+    let x_labels = h_flex()
+        .w(px(w))
+        .children(chart.categories.iter().enumerate().map(|(i, c)| {
+            div()
+                .w(px(w / n as f32))
+                .flex()
+                .justify_center()
+                .child(label(if i % every == 0 {
+                    c.clone()
+                } else {
+                    String::new()
+                }))
+        }));
+    let legend = (chart.series.len() > 1).then(|| {
+        h_flex()
+            .gap(SPACE_5)
+            .flex_wrap()
+            .children(chart.series.iter().enumerate().map(|(i, (name, _))| {
+                h_flex()
+                    .gap(SPACE_2)
+                    .child(
+                        div()
+                            .w(px(14.))
+                            .h(px(3.))
+                            .rounded(px(1.5))
+                            .bg(palette[i % palette.len()]),
+                    )
+                    .child(label(name.clone()))
+            }))
+    });
+    v_flex()
+        .gap(SPACE_2)
+        .child(
+            div()
+                .text_size(FONT_BODY)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(t_.fg)
+                .child(chart.title.clone()),
+        )
+        .child(
+            h_flex()
+                .items_start()
+                .gap(SPACE_2)
+                .child(y_labels)
+                .child(v_flex().gap(SPACE_1).child(plot).child(x_labels)),
+        )
+        .child(
+            h_flex()
+                .w(px(w + 80.))
+                .justify_center()
+                .child(label(format!("{} · {}", chart.x_title, chart.y_title))),
+        )
+        .children(legend)
+}
 
 impl SheetsView {
     /// The Output tab in the sheet tab bar (when there is output).
@@ -258,6 +438,9 @@ impl SheetsView {
         }
         for (k, table) in r.tables.iter().enumerate() {
             col = col.child(self.render_out_table(i, k, table, cx));
+        }
+        for c in &r.charts {
+            col = col.child(render_chart(c, cx));
         }
         if !r.findings.is_empty() {
             let mut list = v_flex()

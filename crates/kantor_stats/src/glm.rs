@@ -106,7 +106,14 @@ fn terms(k: usize) -> Vec<Vec<usize>> {
     t
 }
 
-fn row(source: impl Into<String>, ss: f64, df: usize, mse: f64, df_e: usize, sse: f64) -> EffectRow {
+fn row(
+    source: impl Into<String>,
+    ss: f64,
+    df: usize,
+    mse: f64,
+    df_e: usize,
+    sse: f64,
+) -> EffectRow {
     let ms = ss / df as f64;
     let f = ms / mse;
     EffectRow {
@@ -141,7 +148,10 @@ pub fn factorial(
         .collect::<Result<_, _>>()?;
     let rows: Vec<usize> = (0..table.rows())
         .filter(|&i| {
-            ycol.values[i].is_finite() && groups.iter().all(|g| matches!(g.of_row.get(i), Some(Some(_))))
+            ycol.values[i].is_finite()
+                && groups
+                    .iter()
+                    .all(|g| matches!(g.of_row.get(i), Some(Some(_))))
         })
         .collect();
     // Levels that have cases.
@@ -152,7 +162,10 @@ pub fn factorial(
         used.sort_unstable();
         used.dedup();
         if used.len() < 2 {
-            return Err(Error::new(codes::MIN_GROUPS, &[&g.name, &used.len().to_string()]));
+            return Err(Error::new(
+                codes::MIN_GROUPS,
+                &[&g.name, &used.len().to_string()],
+            ));
         }
         levels.push(used);
     }
@@ -191,7 +204,12 @@ pub fn factorial(
         ));
     }
     let labels: Vec<Vec<String>> = (0..k)
-        .map(|f| levels[f].iter().map(|&l| groups[f].labels[l].clone()).collect())
+        .map(|f| {
+            levels[f]
+                .iter()
+                .map(|&l| groups[f].labels[l].clone())
+                .collect()
+        })
         .collect();
     let names: Vec<String> = groups.iter().map(|g| g.name.clone()).collect();
 
@@ -213,7 +231,11 @@ pub fn factorial(
             cols = next;
         }
         x.extend(cols);
-        let label = t.iter().map(|&f| names[f].as_str()).collect::<Vec<_>>().join(" * ");
+        let label = t
+            .iter()
+            .map(|&f| names[f].as_str())
+            .collect::<Vec<_>>()
+            .join(" * ");
         spans.push((label, start..x.len()));
     }
     let full = least_squares(&x, &y).ok_or_else(|| Error::new(codes::EMPTY_CELL, &[]))?;
@@ -512,7 +534,9 @@ pub fn repeated(
     let names: Vec<String> = cols.iter().map(|c| c.name.clone()).collect();
     let means: Vec<f64> = y.iter().map(|c| mean(c)).collect();
     let gm = mean(&means);
-    let subj: Vec<f64> = (0..n).map(|i| (0..k).map(|j| y[j][i]).sum::<f64>() / k as f64).collect();
+    let subj: Vec<f64> = (0..n)
+        .map(|i| (0..k).map(|j| y[j][i]).sum::<f64>() / k as f64)
+        .collect();
     let descriptives = (0..k)
         .map(|j| LevelStats {
             level: names[j].clone(),
@@ -534,13 +558,19 @@ pub fn repeated(
     let c = poly_contrasts(k);
     let z: Vec<Vec<f64>> = c
         .iter()
-        .map(|cv| (0..n).map(|i| (0..k).map(|j| cv[j] * y[j][i]).sum()).collect())
+        .map(|cv| {
+            (0..n)
+                .map(|i| (0..k).map(|j| cv[j] * y[j][i]).sum())
+                .collect()
+        })
         .collect();
     let zbar: Vec<f64> = z.iter().map(|v| mean(v)).collect();
     let mut s = vec![0.0; d * d];
     for a in 0..d {
         for b in 0..d {
-            s[a * d + b] = (0..n).map(|i| (z[a][i] - zbar[a]) * (z[b][i] - zbar[b])).sum();
+            s[a * d + b] = (0..n)
+                .map(|i| (z[a][i] - zbar[a]) * (z[b][i] - zbar[b]))
+                .sum();
         }
     }
     let tr: f64 = (0..d).map(|a| s[a * d + a]).sum();
@@ -558,8 +588,9 @@ pub fn repeated(
         let rho = 1.0 - (2.0 * m * m + m + 2.0) / (6.0 * m * df_r);
         let chi = -rho * df_r * w.ln();
         let f = d * (d + 1) / 2 - 1;
-        let w2 = (m + 2.0) * (m - 1.0) * (m - 2.0) * (2.0 * m.powi(3) + 6.0 * m * m + 3.0 * m + 2.0)
-            / (288.0 * m * m * df_r * df_r * rho * rho);
+        let w2 =
+            (m + 2.0) * (m - 1.0) * (m - 2.0) * (2.0 * m.powi(3) + 6.0 * m * m + 3.0 * m + 2.0)
+                / (288.0 * m * m * df_r * df_r * rho * rho);
         let ff = f as f64;
         let sig = (1.0 - (chi2_cdf(chi, ff) + w2 * (chi2_cdf(chi, ff + 4.0) - chi2_cdf(chi, ff))))
             .max(0.0);
@@ -640,7 +671,11 @@ pub fn repeated(
         let inv = invert(&cov, d)?;
         let t2 = nf
             * (0..d)
-                .map(|a| (0..d).map(|b| zbar[a] * inv[a * d + b] * zbar[b]).sum::<f64>())
+                .map(|a| {
+                    (0..d)
+                        .map(|b| zbar[a] * inv[a * d + b] * zbar[b])
+                        .sum::<f64>()
+                })
                 .sum::<f64>();
         let lam = t2 / df_r;
         let fm = (nf - dfl) / (dfl * df_r) * t2;

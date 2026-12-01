@@ -1682,8 +1682,6 @@ Multicollinearity: {} has Tolerance {} and VIF {} past the limits (0.10 and 10):
 Heteroscedasticity Test (Glejser): Coefficients	Uji Heteroskedastisitas (Glejser): Coefficients
 Heteroscedasticity: {} has Sig. {} > {}, so there is no heteroscedasticity	Heteroskedastisitas: {} memiliki Sig. {} > {} sehingga tidak terjadi heteroskedastisitas
 Heteroscedasticity: {} has Sig. {} < {}: heteroscedasticity	Heteroskedastisitas: {} memiliki Sig. {} < {} sehingga terjadi heteroskedastisitas
-Autocorrelation: Durbin-Watson {} lies between 1.5 and 2.5, so there is no autocorrelation (rule of thumb; the exact test compares it with dU of the Durbin-Watson table for n = {} and k = {}: dU < DW < 4 − dU)	Autokorelasi: Durbin-Watson {} berada di antara 1,5 dan 2,5 sehingga tidak terjadi autokorelasi (rule of thumb; uji pastinya membandingkan dengan dU tabel Durbin-Watson untuk n = {} dan k = {}: dU < DW < 4 − dU)
-Autocorrelation: Durbin-Watson {} lies outside 1.5 to 2.5, so there may be autocorrelation (compare it with the Durbin-Watson table for n = {} and k = {})	Autokorelasi: Durbin-Watson {} berada di luar 1,5 sampai 2,5 sehingga mungkin terjadi autokorelasi (bandingkan dengan tabel Durbin-Watson untuk n = {} dan k = {})
 Regression equation: {}	Persamaan regresi: {}
 F test: F = {}, Sig. {} < {}: {} together have a significant effect on {}	Uji F: F = {}, Sig. {} < {} sehingga {} secara simultan berpengaruh signifikan terhadap {}
 F test: F = {}, Sig. {} > {}: {} together have no significant effect on {}	Uji F: F = {}, Sig. {} > {} sehingga {} secara simultan tidak berpengaruh signifikan terhadap {}
@@ -2153,3 +2151,186 @@ FIML	FIML
 FIML uses every answer a respondent gave (full information maximum likelihood, as AMOS).	FIML memakai setiap jawaban yang diberikan responden (full information maximum likelihood, seperti AMOS).
 A column such as gender: configural, metric, scalar, strict and structural invariance are compared.	Kolom seperti jenis kelamin: invariansi konfigural, metrik, skalar, ketat dan struktural dibandingkan.
 Also loads on (cross-loading)	Juga memuat ke (cross-loading)
+# Statistics round 2 (ADR 0018)
+Autocorrelation Test: Durbin-Watson	Uji Autokorelasi: Durbin-Watson
+dL and dU: the Durbin-Watson table's bounds at the {} level (one-sided) for n cases and k independent variables.	dL dan dU: batas tabel Durbin-Watson pada taraf {} (satu sisi) untuk n kasus dan k variabel independen.
+Sig.: exact probability of a Durbin-Watson statistic this low without autocorrelation (Imhof's method).	Sig.: probabilitas pasti statistik Durbin-Watson serendah ini tanpa autokorelasi (metode Imhof).
+Sig.: probability of a Durbin-Watson statistic this low without autocorrelation (normal approximation, 100 cases or more).	Sig.: probabilitas statistik Durbin-Watson serendah ini tanpa autokorelasi (pendekatan normal, 100 kasus atau lebih).
+Autocorrelation: Durbin-Watson {} is below dL = {} (dU = {}, 4 − dU = {}, 4 − dL = {}): positive autocorrelation (exact Sig. {})	Autokorelasi: Durbin-Watson {} di bawah dL = {} (dU = {}, 4 − dU = {}, 4 − dL = {}): terjadi autokorelasi positif (Sig. pasti {})
+Autocorrelation: Durbin-Watson {} is above 4 − dL (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}): negative autocorrelation (exact Sig. {})	Autokorelasi: Durbin-Watson {} di atas 4 − dL (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}): terjadi autokorelasi negatif (Sig. pasti {})
+Autocorrelation: Durbin-Watson {} lies between dU and 4 − dU (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}), so there is no autocorrelation (exact Sig. {})	Autokorelasi: Durbin-Watson {} berada di antara dU dan 4 − dU (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}) sehingga tidak terjadi autokorelasi (Sig. pasti {})
+Autocorrelation: Durbin-Watson {} falls in the table's inconclusive zone (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); its exact Sig. {} is above the significance level, so there is no autocorrelation	Autokorelasi: Durbin-Watson {} berada di daerah ragu-ragu tabel (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); Sig. pastinya {} di atas taraf signifikansi sehingga tidak terjadi autokorelasi
+Autocorrelation: Durbin-Watson {} falls in the table's inconclusive zone (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); its exact Sig. {} is below the significance level: autocorrelation	Autokorelasi: Durbin-Watson {} berada di daerah ragu-ragu tabel (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); Sig. pastinya {} di bawah taraf signifikansi: terjadi autokorelasi
+Factor Analysis	Analisis Faktor
+Binary Logistic Regression Analysis	Analisis Regresi Logistik Biner
+Mediation and Moderation Analysis	Analisis Mediasi dan Moderasi
+Factor analysis checks whether the items group into the expected constructs: the data are adequate when KMO is at least 0.5 and Bartlett's test is significant, and an item belongs to the factor it loads highest on (a loading of 0.5 or more).	Analisis faktor memeriksa apakah item mengelompok ke konstruk yang diharapkan: data layak bila KMO minimal 0,5 dan uji Bartlett signifikan, dan sebuah item masuk ke faktor dengan loading tertingginya (loading 0,5 atau lebih).
+Binary logistic regression tests the effect of the independent variables on a yes/no outcome: the omnibus test (together), the Wald test (each variable), Nagelkerke R Square and the Hosmer and Lemeshow goodness-of-fit test.	Regresi logistik biner menguji pengaruh variabel independen terhadap hasil ya/tidak: uji omnibus (simultan), uji Wald (parsial), Nagelkerke R Square dan uji kelayakan model Hosmer and Lemeshow.
+Mediation and moderation are tested with regression models in the style of Hayes' PROCESS: an indirect effect is significant when its bootstrap confidence interval excludes zero, and a moderation when the interaction term is significant.	Mediasi dan moderasi diuji dengan model regresi gaya PROCESS dari Hayes: efek tidak langsung signifikan bila interval kepercayaan bootstrap-nya tidak memuat nol, dan moderasi signifikan bila suku interaksinya signifikan.
+Covariates	Kovariat
+Fixed Factor(s)	Faktor Tetap
+Within-Subjects Variables (in order)	Variabel Within-Subjects (berurutan)
+X (Independent)	X (Independen)
+Mediator(s) M	Mediator M
+Moderator W	Moderator W
+Y (Outcome)	Y (Dependen)
+Covariate(s)	Kovariat
+Move the dependent variable (a yes/no outcome) into Dependent	Pindahkan variabel dependen (hasil ya/tidak) ke Dependent
+Move at least one predictor into Covariates	Pindahkan minimal satu prediktor ke Covariates
+The cut value is a number between 0 and 1, such as 0.5	Nilai cut adalah angka antara 0 dan 1, misalnya 0,5
+Move at least three variables into Variables	Pindahkan minimal tiga variabel ke Variables
+The number of factors is a whole number up to the number of variables (or blank: eigenvalues over 1)	Jumlah faktor adalah bilangan bulat hingga jumlah variabel (atau kosong: eigenvalue di atas 1)
+Hide loadings below a number between 0 and 1, such as 0.3	Sembunyikan loading di bawah angka antara 0 dan 1, misalnya 0,3
+Move the dependent variable into Dependent	Pindahkan variabel dependen ke Dependent
+Move two (or three) grouping variables into Fixed Factor(s)	Pindahkan dua (atau tiga) variabel pengelompok ke Fixed Factor(s)
+Move the measurements (two or more columns, in order) into Within-Subjects Variables	Pindahkan pengukuran (dua kolom atau lebih, berurutan) ke Within-Subjects Variables
+Move the independent variable into X	Pindahkan variabel independen ke X
+Move the outcome variable into Y	Pindahkan variabel dependen ke Y
+Move at least one mediator into Mediator(s) M	Pindahkan minimal satu mediator ke Mediator M
+Bootstrap samples are a whole number from 100 to 50000, such as 5000	Jumlah sampel bootstrap adalah bilangan bulat dari 100 sampai 50000, misalnya 5000
+Move the moderator into Moderator W	Pindahkan moderator ke Moderator W
+eigenvalue > 1	eigenvalue > 1
+e.g. time	mis. waktu
+Classification cutoff	Batas klasifikasi
+Extraction	Ekstraksi
+Principal components	Principal components
+Principal axis factoring	Principal axis factoring
+Rotation	Rotasi
+Number of factors	Jumlah faktor
+Hide loadings below	Sembunyikan loading di bawah
+Sorted by size	Urutkan menurut besarnya
+Within-subjects factor name	Nama faktor within-subjects
+Mean-centre X and W before the product	Pusatkan X dan W pada rata-rata sebelum perkalian
+General Linear Model	General Linear Model
+Dimension Reduction	Reduksi Dimensi
+Binary Logistic Regression	Regresi Logistik Biner
+Two-Way ANOVA	ANOVA Dua Arah
+Repeated Measures ANOVA	ANOVA Pengukuran Berulang
+Mediation (PROCESS Model 4)	Mediasi (PROCESS Model 4)
+Moderation (PROCESS Model 1)	Moderasi (PROCESS Model 1)
+Sheets · a yes/no outcome: omnibus test, Nagelkerke R², Hosmer-Lemeshow, classification table, Wald and Exp(B)	Sheets · hasil ya/tidak: uji omnibus, Nagelkerke R², Hosmer-Lemeshow, tabel klasifikasi, Wald dan Exp(B)
+Sheets · KMO and Bartlett, communalities, variance explained, scree plot, rotated loadings (varimax, promax, oblimin)	Sheets · KMO dan Bartlett, komunalitas, varians yang dijelaskan, scree plot, loading terotasi (varimax, promax, oblimin)
+Sheets · two factors' main effects and interaction (Type III), partial eta squared, Levene, Tukey, profile plot	Sheets · efek utama dan interaksi dua faktor (Type III), partial eta squared, Levene, Tukey, profile plot
+Sheets · the same respondents measured three or more times: Mauchly, Greenhouse-Geisser, Bonferroni pairs	Sheets · responden yang sama diukur tiga kali atau lebih: Mauchly, Greenhouse-Geisser, pasangan Bonferroni
+Sheets · X → M → Y: direct, indirect and total effects with bootstrap confidence intervals	Sheets · X → M → Y: efek langsung, tidak langsung dan total dengan interval kepercayaan bootstrap
+Sheets · W changes the effect of X on Y: interaction, effects at −1 SD, mean, +1 SD, Johnson-Neyman	Sheets · W mengubah pengaruh X terhadap Y: interaksi, efek pada −1 SD, rata-rata, +1 SD, Johnson-Neyman
+Case Processing Summary	Case Processing Summary (Ringkasan Kasus)
+Dependent Variable Encoding	Dependent Variable Encoding (Pengodean Variabel Dependen)
+The cut value is {}	Nilai cut adalah {}
+Block 0: Classification Table	Block 0: Classification Table (Tabel Klasifikasi)
+Block 0: Variables in the Equation	Block 0: Variables in the Equation
+Block 0: Variables not in the Equation	Block 0: Variables not in the Equation
+Omnibus Tests of Model Coefficients	Omnibus Tests of Model Coefficients (Uji Simultan)
+a. Estimation terminated at iteration number {}.	a. Estimasi berhenti pada iterasi ke-{}.
+Hosmer and Lemeshow Test	Hosmer and Lemeshow Test (Uji Kelayakan Model)
+Contingency Table for Hosmer and Lemeshow Test	Contingency Table for Hosmer and Lemeshow Test
+Classification Table	Classification Table (Tabel Klasifikasi)
+Variables in the Equation	Variables in the Equation (Uji Wald)
+a. Variable(s) entered on step 1: {}.	a. Variabel yang dimasukkan pada langkah 1: {}.
+Omnibus test: chi-square = {}, Sig. {} < {}: {} together have a significant effect on {}	Uji omnibus: chi-square = {}, Sig. {} < {}: {} secara simultan berpengaruh signifikan terhadap {}
+Omnibus test: chi-square = {}, Sig. {} > {}: {} together have no significant effect on {}	Uji omnibus: chi-square = {}, Sig. {} > {}: {} secara simultan tidak berpengaruh signifikan terhadap {}
+Hosmer and Lemeshow: Sig. {} > {}, so the model fits the data	Hosmer and Lemeshow: Sig. {} > {} sehingga model layak (sesuai dengan data)
+Hosmer and Lemeshow: Sig. {} < {}, so the model does not fit the data well	Hosmer and Lemeshow: Sig. {} < {} sehingga model kurang sesuai dengan data
+Nagelkerke R Square = {}: {} explain {}% of the variation of {} (Cox & Snell R Square {})	Nagelkerke R Square = {}: {} menjelaskan {}% variasi {} (Cox & Snell R Square {})
+The model classifies {}% of the cases correctly (the constant alone: {}%)	Model mengklasifikasikan {}% kasus dengan benar (konstanta saja: {}%)
+{}: Wald = {}, Sig. {} < {}: a significant effect on {}; Exp(B) = {}, so each one-unit increase multiplies the odds of {} = {} by {}	{}: Wald = {}, Sig. {} < {}: berpengaruh signifikan terhadap {}; Exp(B) = {}, artinya setiap kenaikan satu satuan mengalikan peluang (odds) {} = {} sebesar {}
+{}: Wald = {}, Sig. {} > {}: no significant effect on {}	{}: Wald = {}, Sig. {} > {}: tidak berpengaruh signifikan terhadap {}
+Component	Komponen
+Extraction Method: Principal Component Analysis.	Metode Ekstraksi: Principal Component Analysis.
+Extraction Method: Principal Axis Factoring.	Metode Ekstraksi: Principal Axis Factoring.
+Rotation Method: Varimax with Kaiser Normalization.	Metode Rotasi: Varimax dengan Normalisasi Kaiser.
+Rotation Method: Promax with Kaiser Normalization.	Metode Rotasi: Promax dengan Normalisasi Kaiser.
+Rotation Method: Oblimin with Kaiser Normalization.	Metode Rotasi: Oblimin dengan Normalisasi Kaiser.
+KMO and Bartlett's Test	KMO and Bartlett's Test (Uji Kelayakan Data)
+Measures of Sampling Adequacy (MSA)	Measures of Sampling Adequacy (MSA)
+MSA: the anti-image correlation matrix's diagonal; below 0.5 the item doesn't fit the factor analysis.	MSA: diagonal matriks korelasi anti-image; di bawah 0,5 item tidak layak dianalisis faktor.
+Total Variance Explained	Total Variance Explained (Varians yang Dijelaskan)
+a. When components are correlated, sums of squared loadings cannot be added to obtain a total variance.	a. Bila komponen berkorelasi, jumlah kuadrat loading tidak dapat dijumlahkan untuk memperoleh varians total.
+Scree Plot	Scree Plot
+Eigenvalue	Eigenvalue
+{} components extracted.	{} komponen diekstraksi.
+{} factors extracted. {} iterations required.	{} faktor diekstraksi. Diperlukan {} iterasi.
+Loadings below {} are not shown.	Loading di bawah {} tidak ditampilkan.
+Component Matrix	Component Matrix (Matriks Komponen)
+Factor Matrix	Factor Matrix (Matriks Faktor)
+Pattern Matrix	Pattern Matrix
+Structure Matrix	Structure Matrix
+Component Correlation Matrix	Component Correlation Matrix (Korelasi Antarkomponen)
+Factor Correlation Matrix	Factor Correlation Matrix (Korelasi Antarfaktor)
+Rotated Component Matrix	Rotated Component Matrix (Matriks Komponen Terotasi)
+Rotated Factor Matrix	Rotated Factor Matrix (Matriks Faktor Terotasi)
+KMO = {} ≥ 0.5: the sample is adequate for factor analysis	KMO = {} ≥ 0,5: sampel layak untuk analisis faktor
+KMO = {} < 0.5: the sample isn't adequate for factor analysis	KMO = {} < 0,5: sampel tidak layak untuk analisis faktor
+Bartlett's test of sphericity: Sig. {} < {}, so the variables are correlated enough to be factored	Uji Bartlett: Sig. {} < {} sehingga antarvariabel cukup berkorelasi untuk dianalisis faktor
+Bartlett's test of sphericity: Sig. {} > {}, so the variables aren't correlated enough to be factored	Uji Bartlett: Sig. {} > {} sehingga antarvariabel tidak cukup berkorelasi untuk dianalisis faktor
+MSA below 0.5: {} (consider leaving these items out and running the analysis again)	MSA di bawah 0,5: {} (pertimbangkan untuk mengeluarkan item ini lalu mengulang analisis)
+{} factor(s) extracted, together explaining {}% of the variance	{} faktor terbentuk, bersama-sama menjelaskan {}% varians
+Highest loading below 0.5: {}	Loading tertinggi di bawah 0,5: {}
+Cross-loading (0.4 or more on two factors): {}	Cross-loading (0,4 atau lebih pada dua faktor): {}
+Between-Subjects Factors	Between-Subjects Factors
+Levene's Test of Equality of Error Variances	Levene's Test of Equality of Error Variances (Uji Homogenitas)
+Tests of Between-Subjects Effects	Tests of Between-Subjects Effects
+a. R Squared = {} (Adjusted R Squared = {})	a. R Squared = {} (Adjusted R Squared = {})
+Multiple Comparisons: {} (Tukey HSD)	Perbandingan Berganda: {} (Tukey HSD)
+Based on observed means. The error term is Mean Square(Error).	Berdasarkan rata-rata pengamatan. Suku galat adalah Mean Square(Error).
+Estimated Marginal Means of {}	Estimated Marginal Means {}
+Estimated Marginal Means	Estimated Marginal Means
+Levene: Sig. {} > {}, so the error variances are equal across the groups	Levene: Sig. {} > {} sehingga varians galat antarkelompok sama (homogen)
+Levene: Sig. {} < {}, so the error variances differ across the groups	Levene: Sig. {} < {} sehingga varians galat antarkelompok berbeda (tidak homogen)
+{} has a significant effect on {} (F = {}, Sig. {} < {}, partial eta squared {})	{} berpengaruh signifikan terhadap {} (F = {}, Sig. {} < {}, partial eta squared {})
+{} has no significant effect on {} (F = {}, Sig. {} > {}, partial eta squared {})	{} tidak berpengaruh signifikan terhadap {} (F = {}, Sig. {} > {}, partial eta squared {})
+The interaction {} has a significant effect on {} (F = {}, Sig. {} < {}, partial eta squared {})	Interaksi {} berpengaruh signifikan terhadap {} (F = {}, Sig. {} < {}, partial eta squared {})
+The interaction {} has no significant effect on {} (F = {}, Sig. {} > {}, partial eta squared {})	Interaksi {} tidak berpengaruh signifikan terhadap {} (F = {}, Sig. {} > {}, partial eta squared {})
+R Squared = {}: the model explains {}% of the variance of {}	R Squared = {}: model menjelaskan {}% varians {}
+Within-Subjects Factors	Within-Subjects Factors
+Multivariate Tests	Multivariate Tests
+a. Design: Intercept. Within Subjects Design: {}	a. Desain: Intercept. Desain Within Subjects: {}
+b. Exact statistic	b. Statistik eksak
+Mauchly's Test of Sphericity	Mauchly's Test of Sphericity (Uji Sferisitas)
+Tests the null hypothesis that the error covariance matrix of the orthonormalized transformed dependent variables is proportional to an identity matrix.	Menguji hipotesis nol bahwa matriks kovarians galat variabel dependen yang ditransformasi ortonormal sebanding dengan matriks identitas.
+b. May be used to adjust the degrees of freedom for the averaged tests of significance. Corrected tests are displayed in the Tests of Within-Subjects Effects table.	b. Dapat dipakai untuk menyesuaikan derajat bebas uji signifikansi rata-rata. Uji yang dikoreksi ada di tabel Tests of Within-Subjects Effects.
+Tests of Within-Subjects Effects	Tests of Within-Subjects Effects
+Tests of Within-Subjects Contrasts	Tests of Within-Subjects Contrasts
+Pairwise Comparisons	Pairwise Comparisons (Perbandingan Berpasangan)
+b. Adjustment for multiple comparisons: Bonferroni.	b. Penyesuaian untuk perbandingan berganda: Bonferroni.
+Two levels: sphericity always holds, so read the Sphericity Assumed row	Dua level: sferisitas selalu terpenuhi, jadi baca baris Sphericity Assumed
+Mauchly's test: Sig. {} > {}, so sphericity is assumed: read the Sphericity Assumed row	Uji Mauchly: Sig. {} > {} sehingga sferisitas terpenuhi: baca baris Sphericity Assumed
+Mauchly's test: Sig. {} < {}, so sphericity is violated: read the Greenhouse-Geisser row (epsilon {} < 0.75)	Uji Mauchly: Sig. {} < {} sehingga sferisitas tidak terpenuhi: baca baris Greenhouse-Geisser (epsilon {} < 0,75)
+Mauchly's test: Sig. {} < {}, so sphericity is violated: read the Huynh-Feldt row (Greenhouse-Geisser epsilon {} ≥ 0.75)	Uji Mauchly: Sig. {} < {} sehingga sferisitas tidak terpenuhi: baca baris Huynh-Feldt (epsilon Greenhouse-Geisser {} ≥ 0,75)
+The means differ significantly across {} (F = {}, df = {}, Sig. {} < {}, partial eta squared {})	Rata-rata berbeda signifikan antar-{} (F = {}, df = {}, Sig. {} < {}, partial eta squared {})
+The means do not differ significantly across {} (F = {}, df = {}, Sig. {} > {}, partial eta squared {})	Rata-rata tidak berbeda signifikan antar-{} (F = {}, df = {}, Sig. {} > {}, partial eta squared {})
+Pairs that differ significantly (Bonferroni): {}	Pasangan yang berbeda signifikan (Bonferroni): {}
+There is a difference in the means across {}	Terdapat perbedaan rata-rata antar-{}
+PROCESS Model 4: Mediation	PROCESS Model 4: Mediasi
+Sample size	Ukuran sampel
+Outcome: {}	Outcome: {}
+Total effect model: {}	Model efek total: {}
+Total, direct and indirect effects of {} on {}	Efek total, langsung dan tidak langsung {} terhadap {}
+Total effect	Efek total
+Indirect effect(s) of {} on {}	Efek tidak langsung {} terhadap {}
+Percentile bootstrap confidence intervals ({}%), {} bootstrap samples (seed {}).	Interval kepercayaan bootstrap persentil ({}%), {} sampel bootstrap (seed {}).
+Normal theory test for indirect effect (Sobel)	Uji teori normal untuk efek tidak langsung (Sobel)
+Path a ({} → {}): {} (p {}); path b ({} → {}): {} (p {})	Jalur a ({} → {}): {} (p {}); jalur b ({} → {}): {} (p {})
+The indirect effect of {} on {} through {} is {} ({}% bootstrap CI {} to {}), which excludes zero: {} mediates the effect	Efek tidak langsung {} terhadap {} melalui {} sebesar {} (CI bootstrap {}% {} sampai {}) tidak memuat nol: {} memediasi pengaruh tersebut
+The indirect effect of {} on {} through {} is {} ({}% bootstrap CI {} to {}), which includes zero: no mediation through {}	Efek tidak langsung {} terhadap {} melalui {} sebesar {} (CI bootstrap {}% {} sampai {}) memuat nol: tidak ada mediasi melalui {}
+{} mediates the effect of {} on {}	{} memediasi pengaruh {} terhadap {}
+The direct effect is significant too (p {} < {}): partial mediation	Efek langsung juga signifikan (p {} < {}): mediasi parsial
+The direct effect is not significant (p {} > {}): full mediation	Efek langsung tidak signifikan (p {} > {}): mediasi penuh
+Only the direct effect is significant (p {} < {}): no mediation	Hanya efek langsung yang signifikan (p {} < {}): tidak ada mediasi
+The direct effect is not significant either (p {} > {})	Efek langsung juga tidak signifikan (p {} > {})
+PROCESS Model 1: Moderation	PROCESS Model 1: Moderasi
+Product terms key: Int_1 : {} x {}	Kunci suku perkalian: Int_1 : {} x {}
+{} and {} were mean-centred before the product.	{} dan {} dipusatkan pada rata-rata sebelum dikalikan.
+Test(s) of highest order unconditional interaction(s)	Uji interaksi (R² change)
+Conditional effects of the focal predictor at values of the moderator(s)	Efek bersyarat prediktor fokal pada nilai moderator
+Values of the moderator are the mean and plus/minus one SD from the mean.	Nilai moderator adalah rata-rata dan plus/minus satu SD dari rata-rata.
+Moderator value(s) defining Johnson-Neyman significance region(s)	Nilai moderator yang membatasi daerah signifikansi Johnson-Neyman
+There are no statistical significance transition points within the observed range of the moderator.	Tidak ada titik peralihan signifikansi dalam rentang moderator yang teramati.
+Conditional effect of focal predictor at values of the moderator	Efek bersyarat prediktor fokal pada nilai-nilai moderator
+Effect of {} on {} at values of {}	Efek {} terhadap {} pada nilai {}
+{} moderates the effect of {} on {}: the interaction adds R² {} (F = {}, p {} < {})	{} memoderasi pengaruh {} terhadap {}: interaksi menambah R² {} (F = {}, p {} < {})
+{} does not moderate the effect of {} on {}: the interaction adds R² {} (F = {}, p {} > {})	{} tidak memoderasi pengaruh {} terhadap {}: interaksi menambah R² {} (F = {}, p {} > {})
+At {} = {}, the effect of {} is {} (p {}{})	Pada {} = {}, efek {} sebesar {} (p {}{})
+, significant	, signifikan
+Johnson-Neyman: the effect of {} changes significance at {} = {} ({}% of the cases below, {}% above)	Johnson-Neyman: signifikansi efek {} berubah pada {} = {} ({}% kasus di bawahnya, {}% di atasnya)
+{} moderates the effect of {} on {}	{} memoderasi pengaruh {} terhadap {}

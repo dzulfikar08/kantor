@@ -260,7 +260,10 @@ pub fn logistic(
         .map(|&i| f64::from(keys[i].as_deref() == Some(values[1].as_str())))
         .collect();
     let x: Vec<Vec<f64>> = std::iter::once(vec![1.0; n])
-        .chain(cols.iter().map(|c| rows.iter().map(|&i| c.values[i]).collect()))
+        .chain(
+            cols.iter()
+                .map(|c| rows.iter().map(|&i| c.values[i]).collect()),
+        )
         .collect();
     let names: Vec<String> = cols.iter().map(|c| c.name.clone()).collect();
     for (j, c) in x.iter().enumerate().skip(1) {

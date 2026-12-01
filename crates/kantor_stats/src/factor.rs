@@ -165,7 +165,11 @@ fn col_sum(l: &M, j: usize) -> f64 {
 /// Loadings from eigenvalues and vectors: Ω Γ^½ (first `m`).
 fn loadings_of(vals: &[f64], vecs: &[Vec<f64>], p: usize, m: usize) -> M {
     (0..p)
-        .map(|i| (0..m).map(|j| vecs[j][i] * vals[j].max(0.0).sqrt()).collect())
+        .map(|i| {
+            (0..m)
+                .map(|j| vecs[j][i] * vals[j].max(0.0).sqrt())
+                .collect()
+        })
         .collect()
 }
 
@@ -318,7 +322,10 @@ fn promax(v: &M, kappa: f64) -> Option<(M, Vec<f64>)> {
     // Q = L D, D = diag(L'L)^(−½).
     let mut q = l.clone();
     for j in 0..m {
-        let d = (0..m).map(|i| l[i * m + j] * l[i * m + j]).sum::<f64>().sqrt();
+        let d = (0..m)
+            .map(|i| l[i * m + j] * l[i * m + j])
+            .sum::<f64>()
+            .sqrt();
         for i in 0..m {
             q[i * m + j] /= d;
         }
@@ -360,7 +367,10 @@ fn oblimin(l: &M, delta: f64) -> Option<(M, Vec<f64>)> {
     let pn = p as f64;
     // Q(L) = ¼ Σ L² ∘ (I − δ/p 11') L² N, N = 11' − I; ∂Q/∂L = L ∘ X.
     let crit = |lm: &M| -> (f64, M) {
-        let l2: M = lm.iter().map(|r| r.iter().map(|v| v * v).collect()).collect();
+        let l2: M = lm
+            .iter()
+            .map(|r| r.iter().map(|v| v * v).collect())
+            .collect();
         let col: Vec<f64> = (0..m).map(|j| l2.iter().map(|r| r[j]).sum()).collect();
         let mut f = 0.0;
         let mut g = vec![vec![0.0; m]; p];
@@ -418,7 +428,10 @@ fn oblimin(l: &M, delta: f64) -> Option<(M, Vec<f64>)> {
         for _ in 0..=10 {
             let mut x: Vec<f64> = t.iter().zip(&gp).map(|(a, b)| a - al * b).collect();
             for j in 0..m {
-                let nrm = (0..m).map(|i| x[i * m + j] * x[i * m + j]).sum::<f64>().sqrt();
+                let nrm = (0..m)
+                    .map(|i| x[i * m + j] * x[i * m + j])
+                    .sum::<f64>()
+                    .sqrt();
                 for i in 0..m {
                     x[i * m + j] /= nrm;
                 }
@@ -575,7 +588,10 @@ pub fn factor(
                 }
                 let (v, w) = sym_eigen(&rr, p);
                 l = loadings_of(&v, &w, p, m);
-                let hn: Vec<f64> = l.iter().map(|row| row.iter().map(|x| x * x).sum()).collect();
+                let hn: Vec<f64> = l
+                    .iter()
+                    .map(|row| row.iter().map(|x| x * x).sum())
+                    .collect();
                 let change = hn
                     .iter()
                     .zip(&h)

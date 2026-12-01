@@ -363,10 +363,74 @@ impl TextTable {
     }
 }
 
-fn tables_of(r: &AnalysisResult) -> Vec<TextTable> {
+/// Tables of the round-2 analyses (ADR 0018), from the Output tab's
+/// renderer in English.
+fn rendered_tables(
+    r: &AnalysisResult,
+    analysis: Option<&kantor_stats::Analysis>,
+    alpha: Option<f64>,
+) -> Vec<TextTable> {
+    use AnalysisResult as R;
+    use kantor_ui::i18n::Lang;
+    use sheets_ui::stats::{fmt::Fmt, log, render};
+    let kind = match r {
+        R::Logistic(_) => log::Kind::Logistic,
+        R::Factor(_) => log::Kind::Factor,
+        R::FactorialAnova(_) => log::Kind::FactorialAnova,
+        R::RepeatedAnova(_) => log::Kind::RepeatedAnova,
+        R::Mediation(_) => log::Kind::Mediation,
+        R::Moderation(_) => log::Kind::Moderation,
+        _ => return Vec::new(),
+    };
+    let run = log::Run {
+        id: 0,
+        kind,
+        analysis: analysis.cloned().unwrap_or_else(|| kind.empty()),
+        alpha,
+        missing_values: Vec::new(),
+        columns: Vec::new(),
+        source: String::new(),
+        show: log::Show::default(),
+        time: 0,
+    };
+    let out = render::render(&run, &Ok(r.clone()), &Fmt::new(Lang::En, false));
+    let mut tables: Vec<TextTable> = out
+        .tables
+        .iter()
+        .map(|o| TextTable {
+            title: o.title.clone(),
+            header: o.header_grid().pop().unwrap_or_default(),
+            rows: o
+                .rows
+                .iter()
+                .map(|r| r.iter().map(|c| c.text.clone()).collect())
+                .collect(),
+            footnotes: o.footnotes.clone(),
+        })
+        .collect();
+    if let Some(last) = tables.last_mut() {
+        last.footnotes
+            .extend(out.findings.iter().map(|f| format!("- {}", f.text)));
+    }
+    tables
+}
+
+fn tables_of(
+    r: &AnalysisResult,
+    analysis: Option<&kantor_stats::Analysis>,
+    alpha: Option<f64>,
+) -> Vec<TextTable> {
     use AnalysisResult as R;
     let mut t = Vec::new();
     match r {
+        R::Logistic(_)
+        | R::Factor(_)
+        | R::FactorialAnova(_)
+        | R::RepeatedAnova(_)
+        | R::Mediation(_)
+        | R::Moderation(_) => {
+            t = rendered_tables(r, analysis, alpha);
+        }
         R::Descriptives(d) => {
             let mut x = TextTable::new(
                 "Descriptive Statistics",
@@ -606,6 +670,18 @@ fn tables_of(r: &AnalysisResult) -> Vec<TextTable> {
                 spss_num(g.summary.se_estimate, 5),
                 n3(g.summary.durbin_watson),
             ]);
+            let dw = &g.durbin_watson_test;
+            s.footnotes.push(format!(
+                "Durbin-Watson test (n = {}, k = {}): dL = {}, dU = {}, 4 - dU = {}, 4 - dL = {}; Sig. ({}) = {}",
+                dw.n,
+                dw.k.saturating_sub(1),
+                n3(dw.lower),
+                n3(dw.upper),
+                n3(4.0 - dw.upper),
+                n3(4.0 - dw.lower),
+                dw.method,
+                n3(dw.sig)
+            ));
             t.push(s);
             let a = &g.anova;
             let mut x = TextTable::new(
@@ -1030,8 +1106,9 @@ fn tables_of(r: &AnalysisResult) -> Vec<TextTable> {
     t
 }
 
-/// The results as plain-text tables in SPSS's layout.
-pub fn text_report(out: &Output) -> String {
+/// The results as plain-text tables in SPSS's layout (`spec`: the spec
+/// that made them, for the significance level and display options).
+pub fn text_report(out: &Output, spec: &Spec) -> String {
     let mut s = String::new();
     for rep in &out.recode {
         for c in &rep.columns {
@@ -1049,10 +1126,10 @@ pub fn text_report(out: &Output) -> String {
     if !out.recode.is_empty() {
         s.push('\n');
     }
-    for e in &out.results {
+    for (i, e) in out.results.iter().enumerate() {
         match e {
             Entry::Done(r) => {
-                for t in tables_of(r) {
+                for t in tables_of(r, spec.analyses.get(i), spec.alpha) {
                     t.render(&mut s);
                 }
             }
@@ -1236,7 +1313,7 @@ mod tests {
         assert_eq!(results[2]["error"]["code"], "unknown_column");
         let spec = spec_from(&args).unwrap();
         let table = inline_table(&args["data"]).unwrap();
-        let text = text_report(&kantor_stats::run(&table, &spec).unwrap());
+        let text = text_report(&kantor_stats::run(&table, &spec).unwrap(), &spec);
         assert!(text.contains("Model Summary"));
         assert!(text.contains("Equal variances assumed"));
         assert!(text.contains("there is no column called nope"));

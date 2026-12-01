@@ -170,7 +170,13 @@
             "crosstab",
             "mann_whitney",
             "wilcoxon",
-            "kruskal_wallis"
+            "kruskal_wallis",
+            "logistic",
+            "factor",
+            "factorial_anova",
+            "repeated_anova",
+            "mediation",
+            "moderation"
           ]
         },
         "variables": {
@@ -264,7 +270,8 @@
           "type": "string"
         },
         "factor": {
-          "type": "string"
+          "type": "string",
+          "description": "anova: the grouping column (same as group); repeated_anova: the within-subjects factor's name (default factor1)."
         },
         "groups": {
           "type": "array",
@@ -287,6 +294,135 @@
         },
         "column": {
           "type": "string"
+        },
+        "cut": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "default": 0.5,
+          "description": "logistic: the classification cut value."
+        },
+        "extraction": {
+          "enum": [
+            "pc",
+            "paf"
+          ],
+          "default": "pc",
+          "description": "factor: principal components or principal axis factoring."
+        },
+        "rotation": {
+          "enum": [
+            "none",
+            "varimax",
+            "promax",
+            "oblimin"
+          ],
+          "default": "varimax",
+          "description": "factor: Kaiser-normalized rotation (promax kappa 4, direct oblimin delta 0)."
+        },
+        "factors": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 3
+            }
+          ],
+          "description": "factor: a fixed number of factors (default: eigenvalues over 1); factorial_anova: the two or three factor columns."
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 25,
+          "description": "factor: principal axis factoring's maximum iterations."
+        },
+        "convergence": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 0.001,
+          "description": "factor: stop when no communality changes by this much."
+        },
+        "kappa": {
+          "type": "number",
+          "minimum": 1,
+          "default": 4,
+          "description": "factor: promax's power."
+        },
+        "delta": {
+          "type": "number",
+          "maximum": 0.8,
+          "default": 0,
+          "description": "factor: direct oblimin's delta."
+        },
+        "suppress": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "factor: show loadings below this absolute value blank (display only)."
+        },
+        "sort": {
+          "type": "boolean",
+          "default": true,
+          "description": "factor: sort the loadings by size (display only)."
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "description": "repeated_anova: one column per measurement, in order."
+        },
+        "x": {
+          "type": "string",
+          "description": "mediation, moderation: the independent variable."
+        },
+        "y": {
+          "type": "string",
+          "description": "mediation, moderation: the outcome."
+        },
+        "w": {
+          "type": "string",
+          "description": "moderation: the moderator."
+        },
+        "mediators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "mediation: one or more parallel mediators."
+        },
+        "covariates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "mediation, moderation: control variables in every model."
+        },
+        "bootstrap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "default": 5000,
+          "description": "mediation: bootstrap samples for the indirect effects' intervals."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "mediation: the bootstrap's seed (fixed default, so a run repeats)."
+        },
+        "center": {
+          "type": "boolean",
+          "default": false,
+          "description": "moderation: mean-centre x and w before the product."
         }
       },
       "allOf": [
@@ -501,6 +637,95 @@
             "required": [
               "variables",
               "group"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "logistic"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "dependent"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "factor"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variables"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "factorial_anova"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "dependent",
+              "factors"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "repeated_anova"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "levels"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "mediation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "x",
+              "mediators",
+              "y"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "analysis": {
+                "const": "moderation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "x",
+              "w",
+              "y"
             ]
           }
         }

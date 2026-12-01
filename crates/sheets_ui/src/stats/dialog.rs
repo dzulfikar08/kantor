@@ -21,6 +21,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_stats::correlation::{Method, Missing};
+use kantor_stats::factor::{Extraction, Rotation};
 use kantor_stats::reliability::Criterion;
 use kantor_stats::{Analysis, Cell};
 use kantor_ui::i18n::{t, t_dyn, tf, tk};
@@ -45,6 +46,18 @@ pub enum Role {
     Row,
     Column,
     Pairs,
+    /// Logistic regression's predictors.
+    Covariates,
+    FixedFactors,
+    /// Repeated measures: one column per measurement, in order.
+    WithinLevels,
+    /// PROCESS: the focal predictor, mediators, moderator and outcome.
+    X,
+    Mediators,
+    Moderator,
+    Outcome,
+    /// PROCESS's control variables.
+    Controls,
 }
 
 impl Role {
@@ -62,6 +75,14 @@ impl Role {
             Role::Row => tk("Row"),
             Role::Column => tk("Column"),
             Role::Pairs => tk("Paired Variables"),
+            Role::Covariates => tk("Covariates"),
+            Role::FixedFactors => tk("Fixed Factor(s)"),
+            Role::WithinLevels => tk("Within-Subjects Variables (in order)"),
+            Role::X => tk("X (Independent)"),
+            Role::Mediators => tk("Mediator(s) M"),
+            Role::Moderator => tk("Moderator W"),
+            Role::Outcome => tk("Y (Outcome)"),
+            Role::Controls => tk("Covariate(s)"),
         }
     }
 
@@ -69,7 +90,14 @@ impl Role {
     pub fn single(self) -> bool {
         matches!(
             self,
-            Role::Dependent | Role::Factor | Role::Grouping | Role::Row | Role::Column
+            Role::Dependent
+                | Role::Factor
+                | Role::Grouping
+                | Role::Row
+                | Role::Column
+                | Role::X
+                | Role::Moderator
+                | Role::Outcome
         )
     }
 }
@@ -88,6 +116,12 @@ pub fn roles(kind: Kind) -> &'static [Role] {
         Kind::Anova => &[Role::DependentList, Role::Factor],
         Kind::PairedT | Kind::Wilcoxon => &[Role::Pairs],
         Kind::Crosstab => &[Role::Row, Role::Column],
+        Kind::Logistic => &[Role::Dependent, Role::Covariates],
+        Kind::Factor => &[Role::Variables],
+        Kind::FactorialAnova => &[Role::Dependent, Role::FixedFactors],
+        Kind::RepeatedAnova => &[Role::WithinLevels],
+        Kind::Mediation => &[Role::X, Role::Mediators, Role::Outcome, Role::Controls],
+        Kind::Moderation => &[Role::X, Role::Moderator, Role::Outcome, Role::Controls],
     }
 }
 
@@ -120,6 +154,21 @@ pub struct DialogState {
     pub listwise: bool,
     pub tukey: bool,
     pub show: Show,
+    /// Logistic regression's classification cut value.
+    pub cut: String,
+    /// Factor analysis: principal axis factoring (else components), the
+    /// rotation, a fixed number of factors (blank: eigenvalues over 1),
+    /// loadings to blank out, sorted by size.
+    pub paf: bool,
+    pub rotation: Rotation,
+    pub factors: String,
+    pub suppress: String,
+    pub sort: bool,
+    /// Repeated measures: the factor's name.
+    pub name: String,
+    /// Mediation: bootstrap samples; moderation: mean-centre X and W.
+    pub boot: String,
+    pub center: bool,
     /// The data's constructs `(name, items)`, offered as one-click item
     /// lists in Validity and Reliability.
     pub constructs: Vec<(String, Vec<String>)>,
@@ -153,6 +202,15 @@ impl DialogState {
             listwise: false,
             tukey: true,
             show: Show::default(),
+            cut: "0.5".into(),
+            paf: false,
+            rotation: Rotation::Varimax,
+            factors: String::new(),
+            suppress: "0.3".into(),
+            sort: true,
+            name: String::new(),
+            boot: "5000".into(),
+            center: false,
             constructs: Vec::new(),
         };
         if let Some(m) = memory {
@@ -238,6 +296,26 @@ impl DialogState {
         self.spearman = flag("spearman", false);
         self.listwise = flag("listwise", false);
         self.tukey = flag("tukey", true);
+        for (k, field) in [
+            ("cut", &mut self.cut),
+            ("factors", &mut self.factors),
+            ("suppress", &mut self.suppress),
+            ("name", &mut self.name),
+            ("boot", &mut self.boot),
+        ] {
+            if let Some(v) = m.options.get(k) {
+                *field = v.clone();
+            }
+        }
+        self.paf = flag("paf", false);
+        self.sort = flag("sort", true);
+        self.center = flag("center", false);
+        self.rotation = match get("rotation").as_deref() {
+            Some("none") => Rotation::None,
+            Some("promax") => Rotation::Promax,
+            Some("oblimin") => Rotation::Oblimin,
+            _ => Rotation::Varimax,
+        };
         self.show = Show {
             normality: flag("normality", true),
             vif: flag("vif", true),
@@ -263,6 +341,24 @@ impl DialogState {
         options.insert("vif".to_owned(), b(self.show.vif));
         options.insert("glejser".to_owned(), b(self.show.glejser));
         options.insert("durbin_watson".to_owned(), b(self.show.durbin_watson));
+        options.insert("cut".to_owned(), self.cut.clone());
+        options.insert("factors".to_owned(), self.factors.clone());
+        options.insert("suppress".to_owned(), self.suppress.clone());
+        options.insert("name".to_owned(), self.name.clone());
+        options.insert("boot".to_owned(), self.boot.clone());
+        options.insert("paf".to_owned(), b(self.paf));
+        options.insert("sort".to_owned(), b(self.sort));
+        options.insert("center".to_owned(), b(self.center));
+        options.insert(
+            "rotation".to_owned(),
+            match self.rotation {
+                Rotation::None => "none",
+                Rotation::Varimax => "varimax",
+                Rotation::Promax => "promax",
+                Rotation::Oblimin => "oblimin",
+            }
+            .to_owned(),
+        );
         Memory {
             boxes: self.targets.iter().map(|t| t.items.clone()).collect(),
             pairs: self.pairs.clone(),
@@ -652,6 +748,146 @@ impl DialogState {
                     .ok_or(tk("Move a variable into Row and one into Column"))?;
                 Analysis::Crosstab { row, column }
             }
+            Kind::Logistic => {
+                let dependent = self.one(Role::Dependent).ok_or(tk(
+                    "Move the dependent variable (a yes/no outcome) into Dependent",
+                ))?;
+                let independents = vars(Role::Covariates);
+                need(
+                    &independents,
+                    tk("Move at least one predictor into Covariates"),
+                )?;
+                let cut = match self.cut.trim() {
+                    "" => None,
+                    c => Some(
+                        card::parse_number(c)
+                            .filter(|c| *c > 0.0 && *c < 1.0)
+                            .ok_or(tk("The cut value is a number between 0 and 1, such as 0.5"))?,
+                    ),
+                };
+                Analysis::Logistic {
+                    dependent,
+                    independents,
+                    cut,
+                }
+            }
+            Kind::Factor => {
+                let v = vars(Role::Variables);
+                if v.len() < 3 {
+                    return Err(tk("Move at least three variables into Variables"));
+                }
+                let factors = match self.factors.trim() {
+                    "" => None,
+                    n => Some(
+                        n.parse::<usize>()
+                            .ok()
+                            .filter(|n| *n >= 1 && *n <= v.len())
+                            .ok_or(tk(
+                                "The number of factors is a whole number up to the number of variables (or blank: eigenvalues over 1)",
+                            ))?,
+                    ),
+                };
+                let suppress = match self.suppress.trim() {
+                    "" => None,
+                    x => Some(
+                        card::parse_number(x)
+                            .filter(|x| (0.0..1.0).contains(x))
+                            .ok_or(tk(
+                                "Hide loadings below a number between 0 and 1, such as 0.3",
+                            ))?,
+                    ),
+                };
+                Analysis::Factor {
+                    variables: v,
+                    extraction: if self.paf {
+                        Extraction::Paf
+                    } else {
+                        Extraction::Pc
+                    },
+                    rotation: self.rotation,
+                    factors,
+                    iterations: None,
+                    convergence: None,
+                    kappa: None,
+                    delta: None,
+                    suppress,
+                    sort: self.sort,
+                }
+            }
+            Kind::FactorialAnova => {
+                let dependent = self
+                    .one(Role::Dependent)
+                    .ok_or(tk("Move the dependent variable into Dependent"))?;
+                let factors = vars(Role::FixedFactors);
+                if !(2..=3).contains(&factors.len()) {
+                    return Err(tk(
+                        "Move two (or three) grouping variables into Fixed Factor(s)",
+                    ));
+                }
+                Analysis::FactorialAnova {
+                    dependent,
+                    factors,
+                    tukey: self.tukey,
+                }
+            }
+            Kind::RepeatedAnova => {
+                let levels = vars(Role::WithinLevels);
+                if levels.len() < 2 {
+                    return Err(tk(
+                        "Move the measurements (two or more columns, in order) into Within-Subjects Variables",
+                    ));
+                }
+                Analysis::RepeatedAnova {
+                    levels,
+                    factor: self.name.trim().to_owned(),
+                }
+            }
+            Kind::Mediation | Kind::Moderation => {
+                let x = self
+                    .one(Role::X)
+                    .ok_or(tk("Move the independent variable into X"))?;
+                let y = self
+                    .one(Role::Outcome)
+                    .ok_or(tk("Move the outcome variable into Y"))?;
+                let covariates = vars(Role::Controls);
+                if self.kind == Kind::Mediation {
+                    let mediators = vars(Role::Mediators);
+                    need(
+                        &mediators,
+                        tk("Move at least one mediator into Mediator(s) M"),
+                    )?;
+                    let bootstrap = match self.boot.trim() {
+                        "" => 5000,
+                        b => b
+                            .replace(['.', ','], "")
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|b| (100..=50_000).contains(b))
+                            .ok_or(tk(
+                                "Bootstrap samples are a whole number from 100 to 50000, such as 5000",
+                            ))?,
+                    };
+                    Analysis::Mediation {
+                        x,
+                        mediators,
+                        y,
+                        covariates,
+                        bootstrap,
+                        seed: 20_261_201,
+                    }
+                } else {
+                    let w = self
+                        .one(Role::Moderator)
+                        .ok_or(tk("Move the moderator into Moderator W"))?;
+                    Analysis::Moderation {
+                        x,
+                        w,
+                        y,
+                        covariates,
+                        center: self.center,
+                    }
+                }
+            }
         })
     }
 }
@@ -694,6 +930,11 @@ pub(crate) struct AnalysisDialog {
     test_value: Entity<InputState>,
     group1: Entity<InputState>,
     group2: Entity<InputState>,
+    cut: Entity<InputState>,
+    factors: Entity<InputState>,
+    suppress: Entity<InputState>,
+    name: Entity<InputState>,
+    boot: Entity<InputState>,
     pub(crate) error: Option<&'static str>,
 }
 
@@ -724,6 +965,11 @@ impl AnalysisDialog {
         let test_value = input(&state.test_value, "3", window, cx);
         let group1 = input(&state.group1, t("Group 1"), window, cx);
         let group2 = input(&state.group2, t("Group 2"), window, cx);
+        let cut = input(&state.cut, "0.5", window, cx);
+        let factors = input(&state.factors, t("eigenvalue > 1"), window, cx);
+        let suppress = input(&state.suppress, "0.3", window, cx);
+        let name = input(&state.name, t("e.g. time"), window, cx);
+        let boot = input(&state.boot, "5000", window, cx);
         Self {
             state,
             data,
@@ -732,6 +978,11 @@ impl AnalysisDialog {
             test_value,
             group1,
             group2,
+            cut,
+            factors,
+            suppress,
+            name,
+            boot,
             error: None,
         }
     }
@@ -743,6 +994,11 @@ impl AnalysisDialog {
         self.state.test_value = self.test_value.read(cx).value().to_string();
         self.state.group1 = self.group1.read(cx).value().to_string();
         self.state.group2 = self.group2.read(cx).value().to_string();
+        self.state.cut = self.cut.read(cx).value().to_string();
+        self.state.factors = self.factors.read(cx).value().to_string();
+        self.state.suppress = self.suppress.read(cx).value().to_string();
+        self.state.name = self.name.read(cx).value().to_string();
+        self.state.boot = self.boot.read(cx).value().to_string();
     }
 
     /// Fill Group 1 and Group 2 from the grouping column when they're
@@ -784,6 +1040,11 @@ impl AnalysisDialog {
             (&self.test_value, fresh.test_value.clone()),
             (&self.group1, String::new()),
             (&self.group2, String::new()),
+            (&self.cut, fresh.cut.clone()),
+            (&self.factors, fresh.factors.clone()),
+            (&self.suppress, fresh.suppress.clone()),
+            (&self.name, fresh.name.clone()),
+            (&self.boot, fresh.boot.clone()),
         ] {
             input.update(cx, |s, cx| s.set_value(value, window, cx));
         }
@@ -1081,12 +1342,99 @@ impl SheetsView {
                     cx,
                 ));
             }
-            Kind::Anova => {
+            Kind::Anova | Kind::FactorialAnova => {
                 col = col.child(check(
                     "stats-tukey",
                     tk("Post hoc: Tukey HSD"),
                     s.tukey,
                     |s| s.tukey = !s.tukey,
+                ));
+            }
+            Kind::Logistic => {
+                col = col.child(card::row(
+                    t("Classification cutoff"),
+                    div().w(px(90.)).child(Input::new(&d.cut).small()),
+                    cx,
+                ));
+            }
+            Kind::Factor => {
+                col = col
+                    .child(card::row(
+                        t("Extraction"),
+                        card::choices(
+                            "stats-extraction",
+                            &[
+                                (false, t("Principal components")),
+                                (true, t("Principal axis factoring")),
+                            ],
+                            s.paf,
+                            &view,
+                            |this, v| {
+                                if let Some(d) = this.stats.dialog.as_mut() {
+                                    d.state.paf = v;
+                                }
+                            },
+                        ),
+                        cx,
+                    ))
+                    .child(card::row(
+                        t("Rotation"),
+                        card::choices(
+                            "stats-rotation",
+                            &[
+                                (Rotation::None, t("None")),
+                                (Rotation::Varimax, "Varimax"),
+                                (Rotation::Promax, "Promax"),
+                                (Rotation::Oblimin, "Direct Oblimin"),
+                            ],
+                            s.rotation,
+                            &view,
+                            |this, v| {
+                                if let Some(d) = this.stats.dialog.as_mut() {
+                                    d.state.rotation = v;
+                                }
+                            },
+                        ),
+                        cx,
+                    ))
+                    .child(card::row(
+                        t("Number of factors"),
+                        h_flex()
+                            .gap(SPACE_5)
+                            .child(div().w(px(130.)).child(Input::new(&d.factors).small()))
+                            .child(
+                                div()
+                                    .text_size(FONT_SMALL)
+                                    .text_color(t_.fg_muted)
+                                    .child(t("Hide loadings below")),
+                            )
+                            .child(div().w(px(70.)).child(Input::new(&d.suppress).small()))
+                            .child(check("stats-sort", tk("Sorted by size"), s.sort, |s| {
+                                s.sort = !s.sort
+                            })),
+                        cx,
+                    ));
+            }
+            Kind::RepeatedAnova => {
+                col = col.child(card::row(
+                    t("Within-subjects factor name"),
+                    div().w(px(160.)).child(Input::new(&d.name).small()),
+                    cx,
+                ));
+            }
+            Kind::Mediation => {
+                col = col.child(card::row(
+                    t("Bootstrap samples"),
+                    div().w(px(110.)).child(Input::new(&d.boot).small()),
+                    cx,
+                ));
+            }
+            Kind::Moderation => {
+                col = col.child(check(
+                    "stats-center",
+                    tk("Mean-centre X and W before the product"),
+                    s.center,
+                    |s| s.center = !s.center,
                 ));
             }
             _ => {}
@@ -1343,6 +1691,65 @@ mod tests {
         assert!(matches!(
             c.to_analysis().unwrap(),
             Analysis::Regression { glejser: true, .. }
+        ));
+    }
+
+    #[std::prelude::v1::test]
+    fn round_two_dialogs() {
+        // Mediation: a double click fills X, then the mediators.
+        let mut m = dialog(Kind::Mediation);
+        m.auto_move(idx(&m, "X1"));
+        m.auto_move(idx(&m, "X2"));
+        assert_eq!(
+            m.to_analysis().unwrap_err(),
+            "Move the outcome variable into Y"
+        );
+        m.put(2, &["Y".into()]);
+        m.boot = "1.000".into();
+        let a = m.to_analysis().unwrap();
+        assert!(matches!(
+            a,
+            Analysis::Mediation { ref mediators, bootstrap: 1000, .. } if mediators == &["X2"]
+        ));
+        // Factor analysis keeps its options across dialogs.
+        let mut f = dialog(Kind::Factor);
+        f.put(0, &["X1".into(), "X2".into(), "Y".into()]);
+        f.paf = true;
+        f.rotation = Rotation::Oblimin;
+        f.factors = "2".into();
+        f.suppress = "0,4".into();
+        let a = f.to_analysis().unwrap();
+        assert!(matches!(
+            a,
+            Analysis::Factor {
+                extraction: Extraction::Paf,
+                rotation: Rotation::Oblimin,
+                factors: Some(2),
+                suppress: Some(x),
+                ..
+            } if (x - 0.4).abs() < 1e-12
+        ));
+        let again = DialogState::new(Kind::Factor, columns(&sample()), Some(&f.memory()));
+        assert_eq!(again.rotation, Rotation::Oblimin);
+        assert!(again.paf);
+        f.factors = "9".into();
+        assert!(f.to_analysis().is_err());
+        // Two-way ANOVA needs two factors; logistic a cut between 0 and 1.
+        let mut t = dialog(Kind::FactorialAnova);
+        t.put(0, &["Y".into()]);
+        t.put(1, &["gender".into()]);
+        assert!(t.to_analysis().is_err());
+        t.put(1, &["X1".into()]);
+        assert!(t.to_analysis().is_ok());
+        let mut l = dialog(Kind::Logistic);
+        l.put(0, &["gender".into()]);
+        l.put(1, &["X1".into()]);
+        l.cut = "1.5".into();
+        assert!(l.to_analysis().is_err());
+        l.cut = "0.4".into();
+        assert!(matches!(
+            l.to_analysis().unwrap(),
+            Analysis::Logistic { cut: Some(_), .. }
         ));
     }
 
