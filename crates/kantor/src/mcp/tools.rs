@@ -822,7 +822,7 @@ const SPECS: &[Spec] = &[
     (
         "stats_run",
         "Run statistics",
-        "SPSS-style statistics (docs/stats-json.md) on `data`, a file path or {names, rows}: `analyses` [{analysis: validity|reliability|descriptives|regression|independent_t|anova|crosstab|mann_whitney|…, …}]; `recode` turns Likert text into numbers, `scores` adds totals.",
+        "SPSS-style statistics (docs/stats-json.md) on `data`, a file path or {names, rows}: `analyses` [{analysis: validity|reliability|descriptives|regression|independent_t|anova|crosstab|mann_whitney|logistic|factor|factorial_anova|repeated_anova|mediation|moderation|…, …}]; `recode` turns Likert text into numbers, `scores` adds totals.",
         || {
             json!({
                 "data": {"type": ["string", "object"]},

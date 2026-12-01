@@ -74,7 +74,8 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     in once per row of a workbook or CSV file (mail merge; add --help).\n\
     `kantor pls` runs PLS-SEM (as SmartPLS does) on survey data (kantor pls --help).\n\
     `kantor stats` runs SPSS-style statistics (validity, reliability, regression,\n\
-    t-tests, ANOVA, chi-square, nonparametric tests) on survey data (kantor stats --help).\n\
+    t-tests, ANOVA, chi-square, nonparametric tests, logistic regression, factor analysis,\n\
+    PROCESS mediation and moderation) on survey data (kantor stats --help).\n\
     `kantor qual` codes interview and FGD transcripts and exports the codebook, matrices\n\
     and a thematic analysis report (kantor qual --help).\n\
     `kantor agent run` lets a model make decks, documents and workbooks in one folder\n\

@@ -89,10 +89,10 @@ jobs:
         with:
           r-version: '4.5.3'
           use-public-rspm: true
-      - name: R packages (car 3.1-5, nortest 1.0-4, lmtest 0.9-40, psych 2.6.9, jsonlite 2.0.0)
+      - name: R packages (car 3.1-5, nortest 1.0-4, lmtest 0.9-40, psych 2.6.9, GPArotation 2026.8-2, jsonlite 2.0.0)
         run: |
-          Rscript -e 'install.packages(c("jsonlite", "car", "nortest", "lmtest", "psych"), repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-20")'
-          Rscript -e 'for (p in c("jsonlite", "car", "nortest", "lmtest", "psych")) cat(p, format(packageVersion(p)), "\n")'
+          Rscript -e 'install.packages(c("jsonlite", "car", "nortest", "lmtest", "psych", "GPArotation"), repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-20")'
+          Rscript -e 'for (p in c("jsonlite", "car", "nortest", "lmtest", "psych", "GPArotation")) cat(p, format(packageVersion(p)), "\n")'
       - name: goldens from R
         run: KANTOR_STATS_GOLDENS=$RUNNER_TEMP/stats-goldens Rscript tools/stats/goldens.R
       - uses: dtolnay/rust-toolchain@stable

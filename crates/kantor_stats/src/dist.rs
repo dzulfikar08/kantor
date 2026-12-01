@@ -498,7 +498,7 @@ const GL_W: [f64; 8] = [
 ];
 
 /// ∫ f over [a, b] split into `parts` pieces, 16-point Gauss–Legendre each.
-fn integrate(f: &mut impl FnMut(f64) -> f64, a: f64, b: f64, parts: usize) -> f64 {
+pub(crate) fn integrate(f: &mut impl FnMut(f64) -> f64, a: f64, b: f64, parts: usize) -> f64 {
     let h = (b - a) / parts as f64;
     let mut total = 0.0;
     for i in 0..parts {

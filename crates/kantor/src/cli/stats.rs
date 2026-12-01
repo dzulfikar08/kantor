@@ -33,9 +33,13 @@ pub const USAGE: &str = "usage: kantor stats run --spec SPEC.json [--data DATA] 
     regression (with Durbin-Watson, VIF, residual normality, Glejser and\n\
     Breusch-Pagan), one_sample_t, independent_t, paired_t, anova (with\n\
     Levene and Tukey HSD), crosstab (chi-square, Fisher), mann_whitney,\n\
-    wilcoxon and kruskal_wallis. Its `recode` turns Likert answers (Sangat\n\
-    Setuju ... Sangat Tidak Setuju, SS/S/N/TS/STS) into numbers and its\n\
-    `scores` add totals.\n\
+    wilcoxon, kruskal_wallis, logistic (binary logistic regression),\n\
+    factor (KMO, Bartlett, PCA or principal axis, varimax/promax/oblimin),\n\
+    factorial_anova (two-way, Type III), repeated_anova (Mauchly,\n\
+    Greenhouse-Geisser), mediation and moderation (PROCESS models 4 and 1).\n\
+    Durbin-Watson comes with its dL/dU bounds and exact p. Its `recode`\n\
+    turns Likert answers (Sangat Setuju ... Sangat Tidak Setuju,\n\
+    SS/S/N/TS/STS) into numbers and its `scores` add totals.\n\
     \n\
     \x20 run            run the analyses; prints SPSS-style tables (or --json)\n\
     \x20 import-survey  a Google Forms or Microsoft Forms export (.csv, .xlsx) to\n\
@@ -274,7 +278,7 @@ fn run(opts: &Opts, spec_path: &str) -> Result<i32> {
                 out.cases
             );
         }
-        print!("{}", stats::text_report(&out));
+        print!("{}", stats::text_report(&out, &spec));
     }
     Ok(i32::from(out.failures() > 0))
 }

@@ -11,18 +11,21 @@ use serde_json::{Value, json};
 
 use super::fmt::Fmt;
 use super::log::Kind;
-use super::render::{Flag, OutTable, Rendered};
+use super::render::{Chart, Flag, OutTable, Rendered};
 
 /// A run's place in the report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Section {
     Validity,
     Reliability,
+    Factor,
     Respondents,
     Descriptives,
     Normality,
     Assumptions,
     Regression,
+    Logistic,
+    Process,
     Correlation,
     Differences,
     Crosstabs,
@@ -46,6 +49,10 @@ fn section(kind: Kind) -> Section {
         | Kind::Wilcoxon
         | Kind::KruskalWallis => Section::Differences,
         Kind::Crosstab => Section::Crosstabs,
+        Kind::Factor => Section::Factor,
+        Kind::Logistic => Section::Logistic,
+        Kind::Mediation | Kind::Moderation => Section::Process,
+        Kind::FactorialAnova | Kind::RepeatedAnova => Section::Differences,
     }
 }
 
@@ -62,6 +69,9 @@ impl Section {
             Section::Correlation => f.t("Correlation Analysis"),
             Section::Differences => f.t("Difference Tests"),
             Section::Crosstabs => f.t("Crosstabs (Chi-Square)"),
+            Section::Factor => f.t("Factor Analysis"),
+            Section::Logistic => f.t("Binary Logistic Regression Analysis"),
+            Section::Process => f.t("Mediation and Moderation Analysis"),
         }
     }
 
@@ -87,6 +97,15 @@ impl Section {
             Section::Correlation => f.t("The correlations between the variables are as follows."),
             Section::Differences => f.t("The difference tests give the following results."),
             Section::Crosstabs => f.t("The association between the categorical variables is tested with chi-square."),
+            Section::Factor => f.t(
+                "Factor analysis checks whether the items group into the expected constructs: the data are adequate when KMO is at least 0.5 and Bartlett's test is significant, and an item belongs to the factor it loads highest on (a loading of 0.5 or more).",
+            ),
+            Section::Logistic => f.t(
+                "Binary logistic regression tests the effect of the independent variables on a yes/no outcome: the omnibus test (together), the Wald test (each variable), Nagelkerke R Square and the Hosmer and Lemeshow goodness-of-fit test.",
+            ),
+            Section::Process => f.t(
+                "Mediation and moderation are tested with regression models in the style of Hayes' PROCESS: an indirect effect is significant when its bootstrap confidence interval excludes zero, and a moderation when the interaction term is significant.",
+            ),
         }
     }
 }
@@ -351,7 +370,7 @@ pub fn report_doc(runs: &[(Kind, Rendered)], f: &Fmt, title: Option<&str>) -> Va
             blocks.push(json!(format!("{}: {e}", r.title)));
             continue;
         }
-        if s == Section::Differences {
+        if matches!(s, Section::Differences | Section::Process) {
             blocks.push(json!({"h3": r.title}));
         }
         for t in &r.tables {
@@ -363,6 +382,9 @@ pub fn report_doc(runs: &[(Kind, Rendered)], f: &Fmt, title: Option<&str>) -> Va
                     t.footnotes.join(" ")
                 )));
             }
+        }
+        for c in &r.charts {
+            blocks.push(chart_block(c));
         }
         if !r.findings.is_empty() {
             blocks.push(
@@ -424,6 +446,24 @@ pub fn report_doc(runs: &[(Kind, Rendered)], f: &Fmt, title: Option<&str>) -> Va
         "properties": {"title": title},
         "numbered_headings": false,
         "blocks": blocks,
+    })
+}
+
+/// A plot as a docs JSON line chart (a real chart with its data).
+fn chart_block(c: &Chart) -> Value {
+    json!({
+        "type": "chart",
+        "chart": "line",
+        "categories": c.categories,
+        "series": c.series.iter().map(|(name, values)| json!({
+            "name": name,
+            "values": values.iter().map(|v| if v.is_finite() { json!(v) } else { Value::Null }).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "axis": {"title": c.y_title},
+        "category_axis": {"title": c.x_title},
+        "legend": if c.series.len() > 1 { "bottom" } else { "none" },
+        "caption": c.title,
+        "alt": c.title,
     })
 }
 

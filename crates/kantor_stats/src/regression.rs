@@ -41,6 +41,8 @@ pub struct RegressionResult {
     pub residual_normality: Option<ResidualNormality>,
     pub glejser: Option<Glejser>,
     pub breusch_pagan: Option<BreuschPagan>,
+    /// Durbin–Watson's significance and its dL / dU bounds.
+    pub durbin_watson_test: crate::durbin::DurbinWatsonTest,
     /// Per case (when asked): row in the data (0-based), predicted value,
     /// unstandardized and standardized residual.
     pub residuals: Option<Vec<CaseResidual>>,
@@ -423,6 +425,9 @@ pub fn regression(
     } else {
         None
     };
+    let mut dw_cols = vec![vec![1.0; n]];
+    dw_cols.extend(fit.included.iter().map(|&j| x[j].clone()));
+    let durbin_watson_test = crate::durbin::test(&dw_cols, summary.durbin_watson, ctx.alpha);
     let residuals = opts.residuals.then(|| {
         rows.iter()
             .enumerate()
@@ -446,6 +451,7 @@ pub fn regression(
         residual_normality,
         glejser,
         breusch_pagan,
+        durbin_watson_test,
         residuals,
         notes,
     })

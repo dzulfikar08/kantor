@@ -1,0 +1,366 @@
+{
+  "case": "logistic",
+  "sources": {
+    "R": "4.5.3",
+    "car": "3.1.5",
+    "nortest": "1.0.4",
+    "lmtest": "0.9.40",
+    "psych": "2.6.9",
+    "GPArotation": "2026.8.2"
+  },
+  "cases": 200,
+  "results": [
+    {
+      "analysis": "logistic",
+      "dependent": "buy",
+      "predictors": ["income", "age", "member"],
+      "n": 197,
+      "missing": 3,
+      "encoding": ["Tidak", "Ya"],
+      "block0": {
+        "minus2ll": 252.594501005927,
+        "classification": {
+          "cut": 0.5,
+          "counts": [
+            [0, 67],
+            [0, 130]
+          ],
+          "percent_correct": [0, 100],
+          "overall": 65.989847715736
+        },
+        "constant": {
+          "term": "Constant",
+          "b": 0.662841831064616,
+          "se": 0.150391757841432,
+          "exp_b": 1.94029850746269
+        },
+        "score": [
+          {
+            "variable": "income",
+            "score": 22.3567277870807,
+            "df": 1,
+            "sig": 2.26418467952519e-06
+          },
+          {
+            "variable": "age",
+            "score": 7.75050647733619,
+            "df": 1,
+            "sig": 0.00536974797919773
+          },
+          {
+            "variable": "member",
+            "score": 1.40861585736479,
+            "df": 1,
+            "sig": 0.235286304726236
+          }
+        ],
+        "overall_score": {
+          "score": 31.9396986237467,
+          "df": 3,
+          "sig": 5.38886909677909e-07
+        }
+      },
+      "omnibus": {
+        "chi_square": 34.0866841175351,
+        "df": 3,
+        "sig": 1.89943915189706e-07
+      },
+      "summary": {
+        "minus2ll": 218.507816888391,
+        "cox_snell": 0.158886654475635,
+        "nagelkerke": 0.21988941959067
+      },
+      "hosmer_lemeshow": {
+        "chi_square": 4.87039974562353,
+        "df": 8,
+        "sig": 0.771333962669964,
+        "groups": [
+          {
+            "n": 20,
+            "observed0": 14,
+            "expected0": 14.378581482595,
+            "observed1": 6,
+            "expected1": 5.621418517405
+          },
+          {
+            "n": 20,
+            "observed0": 10,
+            "expected0": 11.1803127931267,
+            "observed1": 10,
+            "expected1": 8.81968720687326
+          },
+          {
+            "n": 20,
+            "observed0": 9,
+            "expected0": 9.30699954444711,
+            "observed1": 11,
+            "expected1": 10.6930004555529
+          },
+          {
+            "n": 19,
+            "observed0": 11,
+            "expected0": 7.55999275217534,
+            "observed1": 8,
+            "expected1": 11.4400072478247
+          },
+          {
+            "n": 20,
+            "observed0": 6,
+            "expected0": 7.0012527959882,
+            "observed1": 14,
+            "expected1": 12.9987472040118
+          },
+          {
+            "n": 20,
+            "observed0": 5,
+            "expected0": 5.64643449317215,
+            "observed1": 15,
+            "expected1": 14.3535655068279
+          },
+          {
+            "n": 19,
+            "observed0": 5,
+            "expected0": 4.20712955620644,
+            "observed1": 14,
+            "expected1": 14.7928704437936
+          },
+          {
+            "n": 20,
+            "observed0": 4,
+            "expected0": 3.46179271442364,
+            "observed1": 16,
+            "expected1": 16.5382072855764
+          },
+          {
+            "n": 20,
+            "observed0": 1,
+            "expected0": 2.66690520853068,
+            "observed1": 19,
+            "expected1": 17.3330947914693
+          },
+          {
+            "n": 19,
+            "observed0": 2,
+            "expected0": 1.59059865933471,
+            "observed1": 17,
+            "expected1": 17.4094013406653
+          }
+        ]
+      },
+      "classification": {
+        "cut": 0.5,
+        "counts": [
+          [24, 43],
+          [19, 111]
+        ],
+        "percent_correct": [35.8208955223881, 85.3846153846154],
+        "overall": 68.5279187817259
+      },
+      "coefficients": [
+        {
+          "term": "income",
+          "b": 0.983722373607111,
+          "se": 0.216523022306092,
+          "wald": 20.6412948252939,
+          "df": 1,
+          "sig": 5.53884495662681e-06,
+          "exp_b": 2.67439282588712,
+          "ci_lower": 1.74952626935575,
+          "ci_upper": 4.08817924739722
+        },
+        {
+          "term": "age",
+          "b": 0.0875724696960406,
+          "se": 0.029370807511529,
+          "wald": 8.89003398906818,
+          "df": 1,
+          "sig": 0.00286731394681814,
+          "exp_b": 1.09152136379822,
+          "ci_lower": 1.03046148416257,
+          "ci_upper": 1.15619933975132
+        },
+        {
+          "term": "member",
+          "b": 0.457344989703273,
+          "se": 0.335332493894224,
+          "wald": 1.86010120322842,
+          "df": 1,
+          "sig": 0.172613120414801,
+          "exp_b": 1.5798738304476,
+          "ci_lower": 0.818817034508441,
+          "ci_upper": 3.04830165341099
+        },
+        {
+          "term": "Constant",
+          "b": -5.51127588052517,
+          "se": 1.23104053817942,
+          "wald": 20.0428554127908,
+          "df": 1,
+          "sig": 7.57259179031797e-06,
+          "exp_b": 0.00404094832547972,
+          "ci_lower": null,
+          "ci_upper": null
+        }
+      ]
+    },
+    {
+      "analysis": "logistic",
+      "dependent": "buy",
+      "predictors": ["income"],
+      "n": 197,
+      "missing": 3,
+      "encoding": ["Tidak", "Ya"],
+      "block0": {
+        "minus2ll": 252.594501005927,
+        "classification": {
+          "cut": 0.4,
+          "counts": [
+            [0, 67],
+            [0, 130]
+          ],
+          "percent_correct": [0, 100],
+          "overall": 65.989847715736
+        },
+        "constant": {
+          "term": "Constant",
+          "b": 0.662841831064616,
+          "se": 0.150391757841432,
+          "exp_b": 1.94029850746269
+        },
+        "score": [
+          {
+            "variable": "income",
+            "score": 22.3567277870807,
+            "df": 1,
+            "sig": 2.26418467952519e-06
+          }
+        ],
+        "overall_score": {
+          "score": 22.3567277870807,
+          "df": 1,
+          "sig": 2.26418467952519e-06
+        }
+      },
+      "omnibus": {
+        "chi_square": 23.1407524628032,
+        "df": 1,
+        "sig": 1.50565558043083e-06
+      },
+      "summary": {
+        "minus2ll": 229.453748543123,
+        "cox_snell": 0.110829033373231,
+        "nagelkerke": 0.153380608979792
+      },
+      "hosmer_lemeshow": {
+        "chi_square": 7.94228615619704,
+        "df": 8,
+        "sig": 0.439128042019582,
+        "groups": [
+          {
+            "n": 20,
+            "observed0": 15,
+            "expected0": 12.9026844281044,
+            "observed1": 5,
+            "expected1": 7.09731557189557
+          },
+          {
+            "n": 21,
+            "observed0": 7,
+            "expected0": 11.073934940592,
+            "observed1": 14,
+            "expected1": 9.92606505940799
+          },
+          {
+            "n": 21,
+            "observed0": 8,
+            "expected0": 9.46188323436443,
+            "observed1": 13,
+            "expected1": 11.5381167656356
+          },
+          {
+            "n": 17,
+            "observed0": 7,
+            "expected0": 6.68352763107895,
+            "observed1": 10,
+            "expected1": 10.3164723689211
+          },
+          {
+            "n": 21,
+            "observed0": 10,
+            "expected0": 6.91920767872561,
+            "observed1": 11,
+            "expected1": 14.0807923212744
+          },
+          {
+            "n": 20,
+            "observed0": 7,
+            "expected0": 5.64600453968747,
+            "observed1": 13,
+            "expected1": 14.3539954603125
+          },
+          {
+            "n": 18,
+            "observed0": 5,
+            "expected0": 4.37610369780947,
+            "observed1": 13,
+            "expected1": 13.6238963021905
+          },
+          {
+            "n": 20,
+            "observed0": 4,
+            "expected0": 4.23241796865759,
+            "observed1": 16,
+            "expected1": 15.7675820313424
+          },
+          {
+            "n": 20,
+            "observed0": 2,
+            "expected0": 3.40516893289692,
+            "observed1": 18,
+            "expected1": 16.5948310671031
+          },
+          {
+            "n": 19,
+            "observed0": 2,
+            "expected0": 2.2990669480831,
+            "observed1": 17,
+            "expected1": 16.7009330519169
+          }
+        ]
+      },
+      "classification": {
+        "cut": 0.4,
+        "counts": [
+          [9, 58],
+          [4, 126]
+        ],
+        "percent_correct": [13.4328358208955, 96.9230769230769],
+        "overall": 68.5279187817259
+      },
+      "coefficients": [
+        {
+          "term": "income",
+          "b": 0.92400715942713,
+          "se": 0.206027044650468,
+          "wald": 20.1141741885886,
+          "df": 1,
+          "sig": 7.29540052884953e-06,
+          "exp_b": 2.51936568976221,
+          "ci_lower": 1.68236673366947,
+          "ci_upper": 3.77278232606687
+        },
+        {
+          "term": "Constant",
+          "b": -2.57007847874534,
+          "se": 0.723492753797749,
+          "wald": 12.6189842521658,
+          "df": 1,
+          "sig": 0.000381848769841869,
+          "exp_b": 0.0765295392460148,
+          "ci_lower": null,
+          "ci_upper": null
+        }
+      ]
+    }
+  ]
+}

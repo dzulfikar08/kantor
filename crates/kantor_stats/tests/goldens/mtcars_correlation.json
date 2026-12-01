@@ -5,7 +5,8 @@
     "car": "3.1.5",
     "nortest": "1.0.4",
     "lmtest": "0.9.40",
-    "psych": "2.6.9"
+    "psych": "2.6.9",
+    "GPArotation": "2026.8.2"
   },
   "cases": 32,
   "results": [

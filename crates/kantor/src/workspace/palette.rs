@@ -1385,6 +1385,78 @@ pub(super) const COMMANDS: &[Command] = &[
         },
     },
     Command {
+        title: tk("Binary Logistic Regression…"),
+        detail: tk(
+            "Sheets · a yes/no outcome: omnibus test, Nagelkerke R², Hosmer-Lemeshow, classification table, Wald and Exp(B)",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Logistic, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Factor Analysis…"),
+        detail: tk(
+            "Sheets · KMO and Bartlett, communalities, variance explained, scree plot, rotated loadings (varimax, promax, oblimin)",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Factor, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Two-Way ANOVA…"),
+        detail: tk(
+            "Sheets · two factors' main effects and interaction (Type III), partial eta squared, Levene, Tukey, profile plot",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::FactorialAnova, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Repeated Measures ANOVA…"),
+        detail: tk(
+            "Sheets · the same respondents measured three or more times: Mauchly, Greenhouse-Geisser, Bonferroni pairs",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::RepeatedAnova, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Mediation (PROCESS Model 4)…"),
+        detail: tk(
+            "Sheets · X → M → Y: direct, indirect and total effects with bootstrap confidence intervals",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Mediation, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Moderation (PROCESS Model 1)…"),
+        detail: tk(
+            "Sheets · W changes the effect of X on Y: interaction, effects at −1 SD, mean, +1 SD, Johnson-Neyman",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.stats_dialog_doc(sheets_ui::stats::log::Kind::Moderation, w, cx)
+            })
+        },
+    },
+    Command {
         title: tk("Show Output"),
         detail: tk("Sheets · the workbook's statistics output, as SPSS's Output Viewer"),
         keys: "",

@@ -41,6 +41,9 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 kantor_stats.workspace = true
 kantor_numfmt.workspace = true
 serde.workspace = true
+# Copy table puts HTML on the clipboard beside the text, so Word and
+# Google Docs paste a real table (GPUI's clipboard writes text only).
+arboard = { version = "3.4", default-features = false, features = ["wayland-data-control"] }
 
 [lints]
 workspace = true

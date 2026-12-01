@@ -14,6 +14,8 @@ use kantor_stats::{AnalysisResult, Note, codes};
 use super::fmt::Fmt;
 use super::log::{Kind, Outcome, Run, Show};
 
+mod more;
+
 /// A cell's mark against the usual thresholds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Flag {
@@ -224,6 +226,84 @@ impl OutTable {
     }
 }
 
+impl OutTable {
+    /// The table as HTML (title, a real table with spanning heads and
+    /// APA-style rules, footnotes): what Word, Google Docs and LibreOffice
+    /// paste as a table.
+    pub fn html(&self) -> String {
+        let esc = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;")
+        };
+        let n = self.cols();
+        let font = "font-family:Calibri,Arial,sans-serif;font-size:10pt";
+        let mut out = format!(
+            "<p style=\"{font};font-weight:bold;margin:0 0 4pt 0\">{}</p>\n",
+            esc(&self.title)
+        );
+        out.push_str(&format!(
+            "<table style=\"border-collapse:collapse;{font};border-top:1px solid #000;border-bottom:1px solid #000\">\n"
+        ));
+        let last = self.header.len().saturating_sub(1);
+        for (r, row) in self.header.iter().enumerate() {
+            out.push_str("<tr>");
+            let mut j = 0;
+            for head in row {
+                let span = head.span.max(1);
+                let rule = if r == last || (span > 1 && !head.text.is_empty()) {
+                    "border-bottom:1px solid #000;"
+                } else {
+                    ""
+                };
+                let align = if span == 1 && j < self.stub {
+                    "left"
+                } else {
+                    "center"
+                };
+                out.push_str(&format!(
+                    "<th colspan=\"{span}\" style=\"{rule}text-align:{align};padding:2pt 6pt;font-weight:bold\">{}</th>",
+                    esc(&head.text)
+                ));
+                j += span;
+            }
+            if j < n {
+                out.push_str(&format!(
+                    "<th colspan=\"{}\" style=\"{}\"></th>",
+                    n - j,
+                    if r == last {
+                        "border-bottom:1px solid #000"
+                    } else {
+                        ""
+                    }
+                ));
+            }
+            out.push_str("</tr>\n");
+        }
+        for row in &self.rows {
+            out.push_str("<tr>");
+            for j in 0..n {
+                let text = row.get(j).map_or("", |c| c.text.as_str());
+                let align = if self.words(j) { "left" } else { "right" };
+                out.push_str(&format!(
+                    "<td style=\"text-align:{align};padding:1pt 6pt;white-space:nowrap\">{}</td>",
+                    esc(text)
+                ));
+            }
+            out.push_str("</tr>\n");
+        }
+        out.push_str("</table>\n");
+        for f in &self.footnotes {
+            out.push_str(&format!(
+                "<p style=\"{font};font-size:9pt;margin:2pt 0 0 0\">{}</p>\n",
+                esc(f)
+            ));
+        }
+        out
+    }
+}
+
 /// Roughly how wide `s` is at the tables' font size.
 pub fn text_w(s: &str) -> f32 {
     s.chars().count() as f32 * 7.2
@@ -316,11 +396,24 @@ pub struct Hypothesis {
     pub accepted: bool,
 }
 
+/// A line chart (scree plot, profile plot): categories along the x axis,
+/// one line per series.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chart {
+    pub title: String,
+    pub x_title: String,
+    pub y_title: String,
+    pub categories: Vec<String>,
+    pub series: Vec<(String, Vec<f64>)>,
+}
+
 /// One run as the output shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendered {
     pub title: String,
     pub tables: Vec<OutTable>,
+    /// Plots, shown after the tables.
+    pub charts: Vec<Chart>,
     pub findings: Vec<Finding>,
     pub hypotheses: Vec<Hypothesis>,
     /// The engine's warnings, in the output's language.
@@ -339,6 +432,7 @@ pub fn render(run: &Run, outcome: &Outcome, f: &Fmt) -> Rendered {
     let mut out = Rendered {
         title: f.t(run.kind.label()).to_owned(),
         tables: Vec::new(),
+        charts: Vec::new(),
         findings: Vec::new(),
         hypotheses: Vec::new(),
         notes: Vec::new(),
@@ -369,6 +463,12 @@ pub fn render(run: &Run, outcome: &Outcome, f: &Fmt) -> Rendered {
         R::MannWhitney(d) => mann_whitney(d, f, alpha, &mut out),
         R::Wilcoxon(d) => wilcoxon(d, f, alpha, &mut out),
         R::KruskalWallis(d) => kruskal(d, f, alpha, &mut out),
+        R::Logistic(d) => more::logistic(d, f, alpha, &mut out),
+        R::Factor(d) => more::factor(d, &run.analysis, f, alpha, &mut out),
+        R::FactorialAnova(d) => more::factorial(d, f, alpha, &mut out),
+        R::RepeatedAnova(d) => more::repeated(d, f, alpha, &mut out),
+        R::Mediation(d) => more::mediation(d, f, alpha, &mut out),
+        R::Moderation(d) => more::moderation(d, f, alpha, &mut out),
     }
     out.notes = r.notes().iter().map(|n| message(n, f)).collect();
     out
@@ -872,8 +972,9 @@ fn regression(
             Cell::num(f, g.summary.se_estimate, 5),
         ];
         if show.durbin_watson {
-            let dw = g.summary.durbin_watson;
-            row.push(Cell::num(f, dw, 3).bad(!(1.5..=2.5).contains(&dw)));
+            let t = &g.durbin_watson_test;
+            let dw = t.d;
+            row.push(Cell::num(f, dw, 3).bad(dw < t.lower || dw > 4.0 - t.lower));
         }
         s.row(row);
         s.footnotes.push(predictors_note(f, preds, "a"));
@@ -1168,18 +1269,78 @@ fn regression(
         out.tables.push(s);
     }
 
-    // Autocorrelation: Durbin–Watson.
+    // Autocorrelation: Durbin–Watson against the dL / dU bounds and its
+    // exact significance.
     if show.durbin_watson {
-        let dw = g.summary.durbin_watson;
-        let args: [&dyn std::fmt::Display; 3] = [&f.plain(dw, 3), &g.n, &preds.len()];
-        out.findings.push(if (1.5..=2.5).contains(&dw) {
+        let t = &g.durbin_watson_test;
+        let dw = t.d;
+        let (dl, du) = (t.lower, t.upper);
+        let mut x = OutTable::new(f.t("Autocorrelation Test: Durbin-Watson"), 0);
+        x.header = vec![heads(&[
+            "n",
+            "k",
+            "Durbin-Watson",
+            "dL",
+            "dU",
+            "4 - dU",
+            "4 - dL",
+            "Sig.",
+        ])];
+        let positive = dw < dl;
+        let negative = dw > 4.0 - dl;
+        x.row(vec![
+            Cell::int(t.n),
+            Cell::int(t.k.saturating_sub(1)),
+            Cell::num(f, dw, 3).bad(positive || negative),
+            Cell::num(f, dl, 3),
+            Cell::num(f, du, 3),
+            Cell::num(f, 4.0 - du, 3),
+            Cell::num(f, 4.0 - dl, 3),
+            Cell::num(f, t.sig, 3).bad(t.sig < alpha),
+        ]);
+        x.footnotes.push(f.tf(
+            "dL and dU: the Durbin-Watson table's bounds at the {} level (one-sided) for n cases and k independent variables.",
+            &[&level],
+        ));
+        x.footnotes.push(if t.method == "exact" {
+            f.t("Sig.: exact probability of a Durbin-Watson statistic this low without autocorrelation (Imhof's method).")
+                .to_owned()
+        } else {
+            f.t("Sig.: probability of a Durbin-Watson statistic this low without autocorrelation (normal approximation, 100 cases or more).")
+                .to_owned()
+        });
+        out.tables.push(x);
+        let args: [&dyn std::fmt::Display; 6] = [
+            &f.plain(dw, 3),
+            &f.plain(dl, 3),
+            &f.plain(du, 3),
+            &f.plain(4.0 - du, 3),
+            &f.plain(4.0 - dl, 3),
+            &f.plain(t.sig, 3),
+        ];
+        out.findings.push(if positive {
+            poor(f.tf(
+                "Autocorrelation: Durbin-Watson {} is below dL = {} (dU = {}, 4 − dU = {}, 4 − dL = {}): positive autocorrelation (exact Sig. {})",
+                &args,
+            ))
+        } else if negative {
+            poor(f.tf(
+                "Autocorrelation: Durbin-Watson {} is above 4 − dL (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}): negative autocorrelation (exact Sig. {})",
+                &args,
+            ))
+        } else if dw > du && dw < 4.0 - du {
             good(f.tf(
-                "Autocorrelation: Durbin-Watson {} lies between 1.5 and 2.5, so there is no autocorrelation (rule of thumb; the exact test compares it with dU of the Durbin-Watson table for n = {} and k = {}: dU < DW < 4 − dU)",
+                "Autocorrelation: Durbin-Watson {} lies between dU and 4 − dU (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}), so there is no autocorrelation (exact Sig. {})",
+                &args,
+            ))
+        } else if t.sig >= alpha {
+            good(f.tf(
+                "Autocorrelation: Durbin-Watson {} falls in the table's inconclusive zone (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); its exact Sig. {} is above the significance level, so there is no autocorrelation",
                 &args,
             ))
         } else {
             poor(f.tf(
-                "Autocorrelation: Durbin-Watson {} lies outside 1.5 to 2.5, so there may be autocorrelation (compare it with the Durbin-Watson table for n = {} and k = {})",
+                "Autocorrelation: Durbin-Watson {} falls in the table's inconclusive zone (dL = {}, dU = {}, 4 − dU = {}, 4 − dL = {}); its exact Sig. {} is below the significance level: autocorrelation",
                 &args,
             ))
         });
@@ -2378,8 +2539,24 @@ mod tests {
         };
         let r = render(&run, &out, &Fmt::new(Lang::En, false));
         let titles: Vec<&str> = r.tables.iter().map(|t| t.title.as_str()).collect();
-        assert_eq!(titles.len(), 4, "{titles:?}");
+        assert_eq!(titles.len(), 5, "{titles:?}");
         assert!(!titles.iter().any(|t| t.starts_with("ANOVA")));
+        assert_eq!(titles[4], "Autocorrelation Test: Durbin-Watson");
+        let dw = &r.tables[4];
+        assert_eq!(dw.header[0].len(), 8);
+        // n = 40 cases, k = 2 predictors; the bounds from the table.
+        assert_eq!(dw.rows[0][0].text, "40");
+        assert_eq!(dw.rows[0][1].text, "2");
+        assert!(
+            dw.rows[0][3]
+                .value
+                .is_some_and(|l| (l - 1.391).abs() < 0.002)
+        );
+        assert!(
+            dw.rows[0][4]
+                .value
+                .is_some_and(|u| (u - 1.600).abs() < 0.002)
+        );
         for p in [
             "Normality:",
             "Multicollinearity:",
@@ -2491,6 +2668,80 @@ mod tests {
                     column: "X1".into(),
                 },
             ),
+            (
+                Kind::Logistic,
+                Analysis::Logistic {
+                    dependent: "gender".into(),
+                    independents: vec!["X1".into(), "X2".into()],
+                    cut: None,
+                },
+            ),
+            (
+                Kind::Factor,
+                Analysis::Factor {
+                    variables: vec!["X1".into(), "X2".into(), "Y".into()],
+                    extraction: kantor_stats::factor::Extraction::Paf,
+                    rotation: kantor_stats::factor::Rotation::Promax,
+                    factors: Some(2),
+                    iterations: None,
+                    convergence: None,
+                    kappa: None,
+                    delta: None,
+                    suppress: Some(0.3),
+                    sort: true,
+                },
+            ),
+            (
+                Kind::Factor,
+                Analysis::Factor {
+                    variables: vec!["X1".into(), "X2".into(), "Y".into()],
+                    extraction: Default::default(),
+                    rotation: Default::default(),
+                    factors: Some(2),
+                    iterations: None,
+                    convergence: None,
+                    kappa: None,
+                    delta: None,
+                    suppress: None,
+                    sort: false,
+                },
+            ),
+            (
+                Kind::FactorialAnova,
+                Analysis::FactorialAnova {
+                    dependent: "Y".into(),
+                    factors: vec!["X1".into(), "gender".into()],
+                    tukey: true,
+                },
+            ),
+            (
+                Kind::RepeatedAnova,
+                Analysis::RepeatedAnova {
+                    levels: vec!["X1".into(), "X2".into(), "Y".into()],
+                    factor: "time".into(),
+                },
+            ),
+            (
+                Kind::Mediation,
+                Analysis::Mediation {
+                    x: "X1".into(),
+                    mediators: vec!["X2".into()],
+                    y: "Y".into(),
+                    covariates: vec![],
+                    bootstrap: 200,
+                    seed: 1,
+                },
+            ),
+            (
+                Kind::Moderation,
+                Analysis::Moderation {
+                    x: "X1".into(),
+                    w: "X2".into(),
+                    y: "Y".into(),
+                    covariates: vec![],
+                    center: true,
+                },
+            ),
         ];
         for (kind, a) in analyses {
             let (run, out) = run_one(kind, a);
@@ -2516,6 +2767,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[std::prelude::v1::test]
+    fn plots_and_html_tables() {
+        let (run, out) = run_one(
+            Kind::FactorialAnova,
+            Analysis::FactorialAnova {
+                dependent: "Y".into(),
+                factors: vec!["X1".into(), "gender".into()],
+                tukey: true,
+            },
+        );
+        let r = render(&run, &out, &Fmt::new(Lang::En, false));
+        assert_eq!(r.charts.len(), 1);
+        let c = &r.charts[0];
+        assert_eq!(c.categories.len(), 5);
+        assert_eq!(c.series.len(), 2);
+        assert!(
+            r.tables
+                .iter()
+                .any(|t| t.title.starts_with("Multiple Comparisons: X1"))
+        );
+        let html = r.tables[0].html();
+        assert!(html.contains("<table") && html.contains("</table>"));
+        assert_eq!(
+            html.matches("<tr>").count(),
+            r.tables[0].header.len() + r.tables[0].rows.len()
+        );
+        let mut t = OutTable::new("A <b> & c", 1);
+        t.header = vec![vec![h(""), span("Both", 2)], heads(&["", "x", "y"])];
+        t.row(vec![Cell::text("row"), Cell::text("1"), Cell::text("2")]);
+        let html = t.html();
+        assert!(html.contains("A &lt;b&gt; &amp; c"));
+        assert!(html.contains("colspan=\"2\""));
     }
 
     #[std::prelude::v1::test]

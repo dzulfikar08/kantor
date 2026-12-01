@@ -5,8 +5,12 @@ data in a workbook, a CSV file or inline data, without a window, and reports
 them with SPSS's table and field names: descriptives and frequencies, item
 validity and reliability, correlations, normality tests, multiple linear
 regression with the classical assumption tests, t-tests, one-way ANOVA,
-chi-square crosstabs and rank tests. The engine is the `kantor_stats` crate
-(no UI, no file access; see [decision 0009](decisions/0009-statistics.md)).
+chi-square crosstabs and rank tests, and (round 2) binary logistic
+regression, exploratory factor analysis, two-way and repeated-measures
+ANOVA, and mediation and moderation in the style of Hayes' PROCESS. The
+engine is the `kantor_stats` crate (no UI, no file access; see decisions
+[0009](decisions/0009-statistics.md) and
+[0018](decisions/0018-statistics-round-2.md)).
 
 ```sh
 kantor stats run --spec spec.json --data survey.xlsx              # SPSS-style tables
@@ -142,6 +146,17 @@ two-sided unless a field says otherwise.
 | `mann_whitney` | `variables`, `group`, `groups` | `tests[]`: ranks, u, w, z, sig, exact_sig |
 | `wilcoxon` | `pairs` | `tests[]`: negative, positive (n, mean_rank, sum_of_ranks), ties, total, z, sig, based_on |
 | `kruskal_wallis` | `variables`, `group` | `tests[]`: ranks, h, df, sig |
+| `logistic` | `dependent` (two values), `independents` (alias `predictors`), `cut` (default 0.5) | n, missing, encoding (the values coded 0 and 1), block0 (minus2ll, classification, constant, `score[]`, overall_score), omnibus (chi_square, df, sig), summary (minus2ll, cox_snell, nagelkerke, iterations), hosmer_lemeshow (chi_square, df, sig, `groups[]`), classification (cut, counts[observed][predicted], percent_correct, overall), `coefficients[]` (term, b, se, wald, df, sig, exp_b, ci_lower, ci_upper; the constant last) |
+| `factor` | `variables`, `extraction` (`pc`, `paf`), `rotation` (`none`, `varimax` default, `promax`, `oblimin`), `factors` (default: eigenvalues over 1), `iterations` (25), `convergence` (0.001), `kappa` (4), `delta` (0), `suppress`, `sort` (display) | n, kmo, msa, bartlett (chi_square, df, sig), determinant, `communalities[]` (initial, extraction), `initial[]` / `extracted[]` / `rotated_ss[]` (total, percent, cumulative), factors, iterations, loadings (one row per variable), rotated (or the pattern matrix), structure, factor_correlations, sorted (the order "sorted by size") |
+| `factorial_anova` | `dependent`, `factors` (two or three columns), `tukey` (default true) | levels, n, `descriptives[]` (levels, mean, sd, n; `Total` rows), levene, levene_median, `effects[]` (source, ss, df, ms, f, sig, partial_eta_squared: Corrected Model, Intercept, A, B, A * B, Error, Total, Corrected Total), r_square, adjusted_r_square, `post_hoc[]` (factor, rows as `tukey`), profile (cell means: first factor × second) |
+| `repeated_anova` | `levels` (columns, in order), `factor` (its name) | n, `descriptives[]`, `multivariate[]` (test, value, f, df1, df2, sig, partial_eta_squared), mauchly (w, chi_square, df, sig, greenhouse_geisser, huynh_feldt, lower_bound), `within[]` / `within_error[]` (correction, ss, df, ms, f, sig, partial_eta_squared), `contrasts[]` (Linear, Quadratic, …), intercept, between_error, `pairwise[]` (level_i, level_j, mean_difference, se, sig, ci_lower, ci_upper; Bonferroni) |
+| `mediation` | `x`, `mediators` (one or more, parallel), `y`, `covariates`, `bootstrap` (5000), `seed` | n, `models[]` (each mediator's, then Y's: outcome, r, r_square, mse, f, df1, df2, p, `coefficients[]` term, coeff, se, t, p, llci, ulci), total_model, total_effect, direct_effect, `indirect[]` (mediator or TOTAL, effect, boot_se, boot_llci, boot_ulci), `sobel[]` |
+| `moderation` | `x`, `w`, `y`, `covariates`, `center` (default false) | n, model (terms constant, x, w, Int_1, covariates), interaction (r2_change, f, df1, df2, p), w_values (`sd` or `values`), `conditional[]` (w, effect, se, t, p, llci, ulci), johnson_neyman (`points[]`: value, percent_below, percent_above; `table[]`) |
+
+`regression` also returns `durbin_watson_test`: d, sig (P(D ≤ d), against
+positive autocorrelation), method (`exact` below 100 cases, else `normal`),
+lower and upper (the Durbin–Watson table's dL and dU at `alpha`, one-sided),
+k (coefficients with the constant) and n.
 
 Missing values are handled as SPSS does by default: per variable in
 descriptives, frequencies and t-tests; pairwise in correlations (unless
@@ -203,6 +218,48 @@ default), and over the dependent and predictors in a regression.
   differences are ties and left out; Z uses the smaller rank sum
   (`based_on`), corrected for ties.
 - **Kruskal–Wallis**: H corrected for ties, chi-square with k − 1 df.
+- **Durbin–Watson**: dL and dU are the critical values of the bounding
+  statistics (Savin & White's tables, computed with Imhof's integral, so
+  any n, k and alpha); `sig` is exact (Imhof, from the eigenvalues of
+  M·A·M) below 100 cases and the normal approximation with D's exact mean
+  and variance from 100 on, as `lmtest::dwtest`.
+- **Logistic regression** (SPSS LOGISTIC REGRESSION, Enter): Newton–Raphson
+  to convergence; the dependent's lower value (numbers ascending, then text
+  alphabetically) is coded 0. Block 0's score tests are Rao's score
+  statistics. Exp(B)'s interval is exp(B ± z·SE). Hosmer–Lemeshow: cases
+  sorted by predicted probability, ties kept together, a group closed when
+  it reaches the next tenth of the cases (SPSS's "deciles of risk"),
+  chi-square with g − 2 df. The classification predicts 1 above `cut`.
+- **Factor analysis** (SPSS FACTOR, listwise): KMO and each variable's MSA
+  from the anti-image correlations; Bartlett's χ² = −(n − 1 − (2p + 5)/6)
+  ln|R|. Principal axis factoring starts from squared multiple
+  correlations and stops when no communality changes by `convergence` or
+  more (SPSS's .001, 25 iterations). Unrotated factors are reflected so
+  their loadings sum positive. Varimax (Kaiser normalization) rotates
+  pairs of factors to full convergence, then reflects and orders the
+  factors by their sums of squared loadings, as SPSS. Promax is SPSS's
+  (row-normalized varimax target raised to `kappa`); direct oblimin
+  minimizes the oblimin criterion with `delta` (gradient projection), and
+  oblique factors are reflected to positive sums. Oblique rotation sums of
+  squared loadings are the structure matrix's.
+- **Two-way ANOVA** (SPSS UNIANOVA): Type III sums of squares by effect
+  coding (every cell needs cases); partial eta² = SS / (SS + SS error);
+  Levene across the cells; Tukey HSD on a factor's observed means with the
+  model's error mean square (SPSS's Post Hoc Tests).
+- **Repeated measures** (SPSS GLM, one within-subjects factor): Mauchly's W
+  of the orthonormal polynomial contrasts with SPSS's chi-square
+  approximation (R's `mauchly.test` omits its ω₂ term, a difference in the
+  fourth decimal); Greenhouse–Geisser, Huynh–Feldt (1976, capped at 1) and
+  lower-bound epsilons; the multivariate tests are Hotelling's T² (one
+  factor: all four give the same F); pairwise comparisons are paired t
+  tests with Bonferroni-adjusted Sig. and intervals.
+- **PROCESS models 4 and 1**: OLS with t-based intervals; indirect effects
+  aⱼbⱼ with percentile bootstrap intervals (cases resampled with a seeded
+  generator, so a run repeats; the bounds are the ⌈Bα/2⌉-th and
+  (⌊B(1 − α/2)⌋ + 1)-th sorted estimates) and Sobel's test; moderation's
+  conditional effects at W's mean ± 1 SD (or its two values) and the
+  Johnson–Neyman points where X's effect is just significant, with a table
+  over W's range.
 
 ### Codes
 
@@ -215,15 +272,20 @@ Indonesian; `message` is the English text. `unknown_column` [column],
 `negative_alpha`, `sw_range` [column, n], `expected_below_5` [cells,
 percent, minimum], `unmapped_answer` [column, answer, count], `all_ties`
 [first, second], `single_case_group` [group], `invalid_spec` [detail],
-`no_residual_df` [cases, predictors], `reverse_without_range` [column].
+`no_residual_df` [cases, predictors], `reverse_without_range` [column],
+`two_values` [column, found], `not_converged` [what], `separation`,
+`not_positive_definite`, `extraction_iterations` [iterations], `heywood`,
+`one_factor`, `empty_cell`.
 
 ## Validation
 
 `crates/kantor_stats/tests/goldens.rs` compares every result with R
-(`tools/stats/goldens.R`: stats, car, nortest, lmtest, psych) on mtcars,
-ToothGrowth, sleep and a synthetic 160-respondent questionnaire with text
-answers, a reversed item and missing values, to 10⁻⁶ (Tukey intervals to
-10⁻⁴). `tests/spss_refs.rs` checks SPSS's own printed output for the UCLA
+(`tools/stats/goldens.R`: stats, car, nortest, lmtest, psych, GPArotation)
+on mtcars, ToothGrowth, sleep, a synthetic 160-respondent questionnaire
+with text answers, a reversed item and missing values, and synthetic data
+for logistic regression, factor analysis, repeated measures and PROCESS,
+to 10⁻⁶ (Tukey intervals to 10⁻⁴, Durbin–Watson's exact p to 10⁻⁵;
+bootstrap intervals aren't compared). `tests/spss_refs.rs` checks SPSS's own printed output for the UCLA
 hsb2 examples (t-tests, Mann–Whitney, chi-square with Fisher, ANOVA,
 Kruskal–Wallis, Wilcoxon, multiple regression, correlations) to the last
 printed digit. CI regenerates the goldens with R and runs both.

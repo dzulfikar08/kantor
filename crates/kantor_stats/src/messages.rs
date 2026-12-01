@@ -44,6 +44,22 @@ pub mod codes {
     pub const NO_RESIDUAL_DF: &str = "no_residual_df";
     /// An item reversed without a known scale range. [column]
     pub const REVERSE_WITHOUT_RANGE: &str = "reverse_without_range";
+    /// The dependent of a logistic regression needs exactly two values. [column, found]
+    pub const TWO_VALUES: &str = "two_values";
+    /// An iterative estimate didn't converge. [what]
+    pub const NOT_CONVERGED: &str = "not_converged";
+    /// Every predicted probability is 0 or 1 (complete separation). []
+    pub const SEPARATION: &str = "separation";
+    /// The correlation matrix isn't positive definite (KMO and SMC not computed). []
+    pub const NOT_POSITIVE_DEFINITE: &str = "not_positive_definite";
+    /// Principal axis factoring didn't converge in the iterations allowed. [iterations]
+    pub const EXTRACTION_ITERATIONS: &str = "extraction_iterations";
+    /// A communality above 1 (Heywood case). []
+    pub const HEYWOOD: &str = "heywood";
+    /// Only one factor was extracted, so it can't be rotated. []
+    pub const ONE_FACTOR: &str = "one_factor";
+    /// A combination of factor levels has no cases. []
+    pub const EMPTY_CELL: &str = "empty_cell";
 }
 
 /// The English text of a message.
@@ -107,6 +123,24 @@ pub fn english(code: &str, args: &[String]) -> String {
             "{}: can't reverse-code without the scale's range (give `range`)",
             a(0)
         ),
+        codes::TWO_VALUES => format!(
+            "{} has {} value(s); logistic regression needs a dependent with exactly two (such as 0/1 or yes/no)",
+            a(0),
+            a(1)
+        ),
+        codes::NOT_CONVERGED => format!(
+            "{}: the estimates did not converge; the results may not be reliable",
+            a(0)
+        ),
+        codes::SEPARATION => "every predicted probability is 0 or 1: a predictor separates the two groups completely, so the coefficients aren't reliable".to_owned(),
+        codes::NOT_POSITIVE_DEFINITE => "the correlation matrix is not positive definite (a variable is a linear combination of others): KMO can't be computed".to_owned(),
+        codes::EXTRACTION_ITERATIONS => format!(
+            "principal axis factoring did not converge in {} iterations; the loadings shown are from the last one",
+            a(0)
+        ),
+        codes::HEYWOOD => "a communality is above 1 (a Heywood case): fewer factors or principal components may suit the data better".to_owned(),
+        codes::ONE_FACTOR => "only one factor was extracted, so the solution can't be rotated".to_owned(),
+        codes::EMPTY_CELL => "a combination of the factors' levels has no cases; every cell needs at least one".to_owned(),
         other => format!("{other} {}", args.join(" ")),
     }
 }

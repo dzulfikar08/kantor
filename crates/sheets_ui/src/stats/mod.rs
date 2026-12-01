@@ -193,6 +193,25 @@ pub(crate) fn analyze_menu(
         }))
 }
 
+/// Put `html` (with `text` as the plain alternative) on the system
+/// clipboard, so a table pastes into Word as a table. The clipboard handle
+/// stays open for the app's life: on X11 the copied data is served from it.
+fn copy_html(html: &str, text: &str) -> bool {
+    thread_local! {
+        static CLIPBOARD: std::cell::RefCell<Option<arboard::Clipboard>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let doc = format!("<html><head><meta charset=\"utf-8\"></head><body>{html}</body></html>");
+    CLIPBOARD.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.is_none() {
+            *c = arboard::Clipboard::new().ok();
+        }
+        c.as_mut()
+            .is_some_and(|cb| cb.set_html(doc.as_str(), Some(text)).is_ok())
+    })
+}
+
 /// The Analyze button (the toolbar's and the Output tab's).
 pub(crate) fn analyze_button(
     id: &'static str,
@@ -348,6 +367,8 @@ impl SheetsView {
             Kind::KruskalWallis => Some(Kind::Anova),
             Kind::PairedT => Some(Kind::Wilcoxon),
             Kind::Wilcoxon => Some(Kind::PairedT),
+            Kind::Mediation => Some(Kind::Moderation),
+            Kind::Moderation => Some(Kind::Mediation),
             _ => None,
         };
         let memory = self.stats.log.as_ref().and_then(|l| {
@@ -487,7 +508,10 @@ impl SheetsView {
             return;
         };
         let title = report::clean_title(&table.title);
-        cx.write_to_clipboard(ClipboardItem::new_string(table.tsv()));
+        let text = table.tsv();
+        if !copy_html(&table.html(), &text) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
         self.stats_say(tf("Copied “{}”", &[&title]), false, cx);
     }
 
