@@ -6,7 +6,7 @@
 use crate::Error;
 use crate::linalg::Mat;
 use crate::model::{Algorithm, Measurement, Options, Weighting};
-use crate::spec::Spec;
+use crate::spec::{ModMed, Spec};
 
 /// What one estimation gives (the full sample, a bootstrap subsample or a
 /// jackknife sample).
@@ -349,6 +349,47 @@ pub(crate) fn specific_indirect(spec: &Spec, beta: &Mat) -> Vec<f64> {
         .iter()
         .map(|c| c.windows(2).map(|w| beta[(w[0], w[1])]).product())
         .collect()
+}
+
+/// The indirect effect along a moderated chain with the moderator at
+/// `level` standard deviations (a conditional indirect effect; for a
+/// quadratic term, the instantaneous one at that level of the predictor):
+/// each moderated path b becomes b + f · b_int · level. `beta` has the
+/// interaction terms' paths rescaled (`rescale`).
+pub(crate) fn conditional_indirect(spec: &Spec, beta: &Mat, mm: &ModMed, level: f64) -> f64 {
+    spec.chains[mm.chain]
+        .windows(2)
+        .enumerate()
+        .map(|(e, w)| {
+            let mut b = beta[(w[0], w[1])];
+            for &(pos, term, f) in &mm.edges {
+                if pos == e {
+                    b += f * beta[(term, w[1])] * level;
+                }
+            }
+            b
+        })
+        .product()
+}
+
+/// Hayes's (2015) index of moderated mediation: the interaction term's
+/// path times the chain's other paths (NaN when it isn't defined).
+pub(crate) fn modmed_index(spec: &Spec, beta: &Mat, mm: &ModMed) -> f64 {
+    if !mm.has_index() {
+        return f64::NAN;
+    }
+    let (pos, term, _) = mm.edges[0];
+    spec.chains[mm.chain]
+        .windows(2)
+        .enumerate()
+        .map(|(e, w)| {
+            if e == pos {
+                beta[(term, w[1])]
+            } else {
+                beta[(w[0], w[1])]
+            }
+        })
+        .product()
 }
 
 /// HTMT (Henseler, Ringle & Sarstedt 2015) with absolute correlations as

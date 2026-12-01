@@ -201,13 +201,6 @@ impl Plan {
                     ),
                 ));
             }
-            if x == m {
-                return Err(problem(
-                    "interaction_same",
-                    &[&c.name],
-                    format!("interaction term {} needs two different constructs", c.name),
-                ));
-            }
             for part in [x, m] {
                 let Some(pc) = by_name.get(part.as_str()) else {
                     return Err(problem(
@@ -438,8 +431,13 @@ impl Plan {
                     }
                     InteractionMethod::ProductIndicator => {
                         let mut v = Vec::new();
-                        for a in &by_name[it.x.as_str()].indicators {
-                            for b in &by_name[it.m.as_str()].indicators {
+                        let xs = &by_name[it.x.as_str()].indicators;
+                        for (ia, a) in xs.iter().enumerate() {
+                            for (ib, b) in by_name[it.m.as_str()].indicators.iter().enumerate() {
+                                // A quadratic term: each pair once.
+                                if it.x == it.m && ib < ia {
+                                    continue;
+                                }
                                 let col = fresh(&format!("{a}*{b}"));
                                 derived.push((
                                     col.clone(),
@@ -621,6 +619,11 @@ impl Pipeline {
         })
     }
 
+    /// Raw column `i` of row `r`, centred on the full sample's mean.
+    pub fn raw_value(&self, r: usize, i: usize) -> f64 {
+        self.raw[r * self.q + i]
+    }
+
     /// The augmented columns (n × names.len(), row-major, each centred on
     /// its weighted mean) with row r counted `counts[r]` times (`None`:
     /// once): stage one estimated again on those rows.
@@ -738,6 +741,98 @@ impl Pipeline {
         }
         Some(out)
     }
+}
+
+/// What PLSpredict predicts in the final model: not the derived
+/// indicators (products, stage-one scores), not the dimensions of a
+/// repeated-indicators higher-order construct, nor a formative one (its
+/// repeated indicators are its antecedents' own).
+pub(crate) fn predict_scope(plan: &Plan, spec: &Spec) -> crate::predict::Scope {
+    let items = spec
+        .ind_names
+        .iter()
+        .map(|i| !plan.derived.iter().any(|(n, _)| n == i))
+        .collect();
+    let targets = spec
+        .names
+        .iter()
+        .map(|name| {
+            !plan.hocs.iter().any(|h| {
+                !h.method.two_stage()
+                    && (h.dimensions.iter().any(|d| d == name)
+                        || (h.name == *name && h.measurement == Measurement::Composite))
+            })
+        })
+        .collect();
+    crate::predict::Scope { targets, items }
+}
+
+/// The final model's indicators rescaled to 0–100 for IPMA (n × p): data
+/// columns from `raw100` (n × q, `raw_names`' order); a dimension's
+/// stage-one score as its 0–100 performance score (stage one's weights
+/// divided by the rescaled indicators' standard deviations, normalized);
+/// products NaN (interaction terms are left out of IPMA).
+pub(crate) fn ipma_columns(
+    plan: &Plan,
+    spec: &Spec,
+    raw_names: &[String],
+    raw100: &[f64],
+    stage1: Option<&crate::Results>,
+) -> Result<Vec<f64>, crate::Error> {
+    let q = raw_names.len();
+    let n = raw100.len() / q.max(1);
+    let p = spec.p();
+    let col_of = |name: &str| -> Result<usize, crate::Error> {
+        let norm = name.trim().to_lowercase();
+        raw_names
+            .iter()
+            .position(|c| c == name)
+            .or_else(|| {
+                raw_names
+                    .iter()
+                    .position(|c| c.trim().to_lowercase() == norm)
+            })
+            .ok_or_else(|| crate::Error::Model(format!("{name} is not a column of the data")))
+    };
+    let sd = |c: usize| {
+        let m = (0..n).map(|r| raw100[r * q + c]).sum::<f64>() / n as f64;
+        let v = (0..n).map(|r| (raw100[r * q + c] - m).powi(2)).sum::<f64>() / (n as f64 - 1.0);
+        v.sqrt()
+    };
+    let mut out = vec![f64::NAN; n * p];
+    for (i, name) in spec.ind_names.iter().enumerate() {
+        let name = name.as_str();
+        let col: Vec<f64> = match plan.derived.iter().find(|(d, _)| d == name) {
+            Some((_, Derive::Product(..))) => continue,
+            Some((_, Derive::Score(dim))) => {
+                let s1 = stage1.ok_or_else(|| {
+                    crate::Error::Estimation(format!("{dim} has no stage-one estimate"))
+                })?;
+                let mut parts = Vec::new();
+                for o in s1.outer.iter().filter(|o| o.construct == *dim) {
+                    let c = col_of(&o.indicator)?;
+                    parts.push((c, o.weight.unwrap_or(f64::NAN) / sd(c)));
+                }
+                let sum: f64 = parts.iter().map(|x| x.1).sum();
+                (0..n)
+                    .map(|r| {
+                        parts
+                            .iter()
+                            .map(|&(c, u)| u / sum * raw100[r * q + c])
+                            .sum()
+                    })
+                    .collect()
+            }
+            None => {
+                let c = col_of(name)?;
+                (0..n).map(|r| raw100[r * q + c]).collect()
+            }
+        };
+        for (r, v) in col.into_iter().enumerate() {
+            out[r * p + i] = v;
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

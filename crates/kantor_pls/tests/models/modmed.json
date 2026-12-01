@@ -1,0 +1,68 @@
+{
+ "constructs": [
+  {
+   "name": "X",
+   "indicators": [
+    "X_1",
+    "X_2",
+    "X_3"
+   ]
+  },
+  {
+   "name": "W",
+   "indicators": [
+    "W_1",
+    "W_2",
+    "W_3"
+   ]
+  },
+  {
+   "name": "ME",
+   "indicators": [
+    "ME_1",
+    "ME_2",
+    "ME_3"
+   ]
+  },
+  {
+   "name": "Y",
+   "indicators": [
+    "Y_1",
+    "Y_2",
+    "Y_3"
+   ]
+  },
+  {
+   "name": "X x W",
+   "interaction": {
+    "of": [
+     "X",
+     "W"
+    ],
+    "method": "two_stage"
+   }
+  }
+ ],
+ "paths": [
+  [
+   "X",
+   "ME"
+  ],
+  [
+   "W",
+   "ME"
+  ],
+  [
+   "X x W",
+   "ME"
+  ],
+  [
+   "ME",
+   "Y"
+  ],
+  [
+   "X",
+   "Y"
+  ]
+ ]
+}

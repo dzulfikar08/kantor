@@ -116,7 +116,14 @@ pub(crate) enum Key {
     Total(usize, usize),
     Specific(usize),
     Htmt(usize, usize),
+    /// Index of moderated mediation of `spec.modmed[i]`.
+    ModIndex(usize),
+    /// Conditional indirect effect of `spec.modmed[i]` at `LEVELS[l]`.
+    CondIndirect(usize, usize),
 }
+
+/// The moderator's levels (standard deviations) of conditional effects.
+pub(crate) const LEVELS: [f64; 3] = [-1.0, 0.0, 1.0];
 
 pub(crate) fn keys(spec: &Spec) -> Vec<Key> {
     let k = spec.k();
@@ -141,6 +148,12 @@ pub(crate) fn keys(spec: &Spec) -> Vec<Key> {
         }
     }
     v.extend((0..spec.chains.len()).map(Key::Specific));
+    for (i, mm) in spec.modmed.iter().enumerate() {
+        if mm.has_index() {
+            v.push(Key::ModIndex(i));
+        }
+        v.extend((0..LEVELS.len()).map(|l| Key::CondIndirect(i, l)));
+    }
     for i in 0..k {
         for j in i + 1..k {
             if spec.measurement[i] == Measurement::Reflective
@@ -172,6 +185,10 @@ pub(crate) fn values(keys: &[Key], s: &Mat, spec: &Spec, c: &Core) -> Vec<f64> {
             Key::Total(f, t) => total[(f, t)],
             Key::Specific(i) => specific[i],
             Key::Htmt(i, j) => htmt.as_ref().map_or(f64::NAN, |m| m[(i, j)]),
+            Key::ModIndex(i) => core::modmed_index(spec, &c.beta, &spec.modmed[i]),
+            Key::CondIndirect(i, l) => {
+                core::conditional_indirect(spec, &c.beta, &spec.modmed[i], LEVELS[l])
+            }
         })
         .collect()
 }
@@ -316,6 +333,10 @@ pub struct Estimate {
     /// percentile): HTMT is below the threshold when this is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upper_one_sided: Option<f64>,
+    /// The moderator's level (standard deviations) of a conditional
+    /// indirect effect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -338,6 +359,10 @@ pub struct BootstrapResults {
     pub specific_indirect: Vec<Estimate>,
     pub total: Vec<Estimate>,
     pub htmt: Vec<Estimate>,
+    /// Moderated mediation: indexes (no `level`) and conditional indirect
+    /// effects (`level`), `path` the chain, `construct` the moderator.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moderated_mediation: Vec<Estimate>,
 }
 
 fn opt(x: f64) -> Option<f64> {
@@ -563,6 +588,20 @@ pub(crate) fn run(
                 e.to = name(j);
                 e.upper_one_sided = opt(quantile(&vals, 1.0 - alpha));
                 out.htmt.push(e);
+            }
+            Key::ModIndex(i) | Key::CondIndirect(i, _) => {
+                let mm = &spec.modmed[i];
+                e.path = Some(
+                    spec.chains[mm.chain]
+                        .iter()
+                        .map(|&j| spec.names[j].clone())
+                        .collect(),
+                );
+                e.construct = name(mm.moderator);
+                if let Key::CondIndirect(_, l) = *key {
+                    e.level = Some(LEVELS[l]);
+                }
+                out.moderated_mediation.push(e);
             }
         }
     }

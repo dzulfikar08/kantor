@@ -10,7 +10,13 @@
 //! antecedents' scores used (Danks 2021), and the indicators predicted with
 //! the training loadings. With repetitions, each case's predictions are
 //! averaged over the repetitions (as seminr does) before the errors are
-//! summarised. Leave-one-out (folds = 0 or the number of cases) has no
+//! summarised. CVPAT (Liengaard et al. 2021) compares each case's average
+//! squared error over the indicators with the benchmarks' by a paired t
+//! test. Models with interaction terms or two-stage higher-order constructs
+//! run stage one again on every training sample ([`Source`]), and holdout
+//! cases get their derived columns from the training sample's stage one;
+//! derived indicators (products, stage-one scores) and the dimensions of
+//! higher-order constructs aren't predicted. Leave-one-out (folds = 0 or the number of cases) has no
 //! randomness, so it matches seminr exactly.
 
 use rand_chacha::ChaCha8Rng;
@@ -18,9 +24,10 @@ use rand_chacha::rand_core::SeedableRng;
 use serde::Serialize;
 
 use crate::Error;
-use crate::bootstrap::{Progress, Tick, below, map_range};
+use crate::bootstrap::{Progress, Source, Tick, below, map_range};
 use crate::core;
 use crate::data::Moments;
+use crate::dist::t_two_tailed;
 use crate::linalg::Mat;
 use crate::model::{Algorithm, Options, Predict, PredictApproach};
 use crate::spec::Spec;
@@ -49,6 +56,33 @@ pub struct PredictConstruct {
     pub mae: Option<f64>,
 }
 
+/// One CVPAT comparison (Liengaard et al. 2021): PLS's average loss
+/// against a benchmark's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct CvpatTest {
+    /// The benchmark's average loss (squared prediction error).
+    pub loss: Option<f64>,
+    /// Average loss difference, PLS − benchmark (below 0: PLS predicts
+    /// better).
+    pub diff: Option<f64>,
+    pub t: Option<f64>,
+    /// Two-tailed p value (t test, cases − 1 degrees of freedom).
+    pub p: Option<f64>,
+    /// One-tailed p value for PLS's loss being lower.
+    pub p_one_tailed: Option<f64>,
+}
+
+/// CVPAT of one endogenous construct's indicators, or of all of them
+/// (`construct` none): against indicator averages (IA) and the linear
+/// model (LM).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Cvpat {
+    pub construct: Option<String>,
+    pub pls_loss: Option<f64>,
+    pub ia: CvpatTest,
+    pub lm: CvpatTest,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct PredictResults {
     /// Folds used (the number of cases for leave-one-out).
@@ -60,6 +94,9 @@ pub struct PredictResults {
     pub constructs: Vec<PredictConstruct>,
     /// Training samples that couldn't be estimated (their cases left out).
     pub failed: usize,
+    /// CVPAT, overall first, then per construct.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cvpat: Vec<Cvpat>,
 }
 
 fn opt(x: f64) -> Option<f64> {
@@ -90,16 +127,48 @@ fn moments(x: &[f64], p: usize, mask: &[u32]) -> (Vec<f64>, Mat) {
     (mean, cov)
 }
 
+/// What is predicted: endogenous constructs (`targets`) and their
+/// indicators (`items`); everything endogenous when absent.
+pub(crate) struct Scope {
+    pub targets: Vec<bool>,
+    pub items: Vec<bool>,
+}
+
+fn cvpat_test(pls: &[f64], bench: &[f64]) -> CvpatTest {
+    let n = pls.len() as f64;
+    if pls.is_empty() {
+        return CvpatTest::default();
+    }
+    let d: Vec<f64> = pls.iter().zip(bench).map(|(a, b)| a - b).collect();
+    let mean = d.iter().sum::<f64>() / n;
+    let var = d.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0);
+    let t = mean / (var / n).sqrt();
+    let p = t_two_tailed(t, n - 1.0);
+    CvpatTest {
+        loss: opt(bench.iter().sum::<f64>() / n),
+        diff: opt(mean),
+        t: opt(t),
+        p: opt(p),
+        p_one_tailed: opt(if t < 0.0 { p / 2.0 } else { 1.0 - p / 2.0 }),
+    }
+}
+
 pub(crate) fn run(
     spec: &Spec,
-    x: &[f64],
+    src: &Source,
+    scope: Option<&Scope>,
     set: &Predict,
     opts: &Options,
     progress: Option<&Progress>,
 ) -> Result<PredictResults, Error> {
     let (p, k) = (spec.p(), spec.k());
-    let n = x.len() / p.max(1);
-    let endo: Vec<usize> = (0..k).filter(|&j| !spec.preds[j].is_empty()).collect();
+    let n = src.n(p);
+    let x_full = src
+        .rows(p, None)
+        .ok_or_else(|| Error::Estimation("the model's data could not be prepared".into()))?;
+    let x: &[f64] = &x_full;
+    let target = |j: usize| !spec.preds[j].is_empty() && scope.is_none_or(|s| s.targets[j]);
+    let endo: Vec<usize> = (0..k).filter(|&j| target(j)).collect();
     if endo.is_empty() {
         return Err(Error::Model(
             "PLSpredict needs at least one endogenous construct".into(),
@@ -107,7 +176,7 @@ pub(crate) fn run(
     }
     let exo: Vec<usize> = (0..k).filter(|&j| spec.preds[j].is_empty()).collect();
     let items: Vec<usize> = (0..p)
-        .filter(|&i| !spec.preds[spec.ind_block[i]].is_empty())
+        .filter(|&i| target(spec.ind_block[i]) && scope.is_none_or(|s| s.items[i]))
         .collect();
     let loo = set.folds == 0 || set.folds >= n;
     let folds = if loo { n } else { set.folds.max(2) };
@@ -136,7 +205,8 @@ pub(crate) fn run(
         }
     }
 
-    // The predictors of each endogenous construct's LM benchmark.
+    // The predictors of each endogenous construct's LM benchmark (each
+    // data column once: repeated indicators share one).
     let lm_preds: Vec<Vec<usize>> = endo
         .iter()
         .map(|&j| {
@@ -144,8 +214,14 @@ pub(crate) fn run(
                 PredictApproach::Earliest => exo.clone(),
                 PredictApproach::Direct => spec.preds[j].clone(),
             };
+            let mut cols: Vec<usize> = Vec::new();
             (0..p)
                 .filter(|&i| from.contains(&spec.ind_block[i]))
+                .filter(|&i| {
+                    let fresh = !cols.contains(&spec.ind_cols[i]);
+                    cols.push(spec.ind_cols[i]);
+                    fresh
+                })
                 .collect()
         })
         .collect();
@@ -179,7 +255,12 @@ pub(crate) fn run(
         for &r in &test {
             mask[r] = 0;
         }
-        let (mean, cov) = moments(x, p, &mask);
+        // The training sample's columns (derived ones from its own stage
+        // one); data columns differ from the full sample's by a constant.
+        let xf = src.rows(p, Some(&mask))?;
+        let xf: &[f64] = &xf;
+        let off: Vec<f64> = (0..p).map(|i| x[i] - xf[i]).collect();
+        let (mean, cov) = moments(xf, p, &mask);
         let sd: Vec<f64> = (0..p).map(|i| cov[(i, i)].sqrt()).collect();
         if sd.iter().any(|s| !(s.is_finite() && *s > 0.0)) {
             return None;
@@ -222,7 +303,7 @@ pub(crate) fn run(
             eta_naive,
         };
         for &r in &test {
-            let z: Vec<f64> = (0..p).map(|i| (x[r * p + i] - mean[i]) / sd[i]).collect();
+            let z: Vec<f64> = (0..p).map(|i| (xf[r * p + i] - mean[i]) / sd[i]).collect();
             let mut score = vec![0.0; k];
             for i in 0..p {
                 score[spec.ind_block[i]] += c.w[i] * z[i];
@@ -242,10 +323,11 @@ pub(crate) fn run(
             out.pls.push(
                 items
                     .iter()
-                    .map(|&i| mean[i] + sd[i] * c.loadings[i] * eta[spec.ind_block[i]])
+                    .map(|&i| off[i] + mean[i] + sd[i] * c.loadings[i] * eta[spec.ind_block[i]])
                     .collect(),
             );
-            out.naive.push(items.iter().map(|&i| mean[i]).collect());
+            out.naive
+                .push(items.iter().map(|&i| off[i] + mean[i]).collect());
             out.lm.push(
                 items
                     .iter()
@@ -254,11 +336,12 @@ pub(crate) fn run(
                         let e = endo.iter().position(|&c| c == j).unwrap_or(0);
                         let Some(b) = &lm[e] else { return f64::NAN };
                         let col = spec.blocks[j].iter().position(|&y| y == i).unwrap_or(0);
-                        mean[i]
+                        off[i]
+                            + mean[i]
                             + lm_preds[e]
                                 .iter()
                                 .enumerate()
-                                .map(|(t, &v)| b[(t, col)] * (x[r * p + v] - mean[v]))
+                                .map(|(t, &v)| b[(t, col)] * (xf[r * p + v] - mean[v]))
                                 .sum::<f64>()
                     })
                     .collect(),
@@ -296,6 +379,16 @@ pub(crate) fn run(
     }
     let rows: Vec<usize> = (0..n).filter(|&r| count[r] > 0.0).collect();
     let m = rows.len() as f64;
+    // Each case's squared errors (PLS, IA, LM) per predicted indicator.
+    let sq = |r: usize, a: usize| -> [f64; 3] {
+        let y = x[items[a] + r * p];
+        let c = count[r];
+        [
+            (y - pls[r * ni + a] / c).powi(2),
+            (y - naive[r * ni + a] / c).powi(2),
+            (y - lm[r * ni + a] / c).powi(2),
+        ]
+    };
     let indicators = items
         .iter()
         .enumerate()
@@ -346,6 +439,42 @@ pub(crate) fn run(
             }
         })
         .collect();
+    // CVPAT: each case's loss averaged over the indicators (all, then each
+    // construct's).
+    let mut groups: Vec<(Option<String>, Vec<usize>)> = vec![(None, (0..ni).collect())];
+    for &j in &endo {
+        let own: Vec<usize> = (0..ni).filter(|&a| spec.ind_block[items[a]] == j).collect();
+        if !own.is_empty() {
+            groups.push((Some(spec.names[j].clone()), own));
+        }
+    }
+    let cvpat = if ni == 0 {
+        Vec::new()
+    } else {
+        groups
+            .into_iter()
+            .map(|(construct, own)| {
+                let mut loss = [Vec::new(), Vec::new(), Vec::new()];
+                for &r in &rows {
+                    let mut acc = [0.0; 3];
+                    for &a in &own {
+                        for (s, e) in acc.iter_mut().zip(sq(r, a)) {
+                            *s += e;
+                        }
+                    }
+                    for (l, s) in loss.iter_mut().zip(acc) {
+                        l.push(s / own.len() as f64);
+                    }
+                }
+                Cvpat {
+                    construct,
+                    pls_loss: opt(loss[0].iter().sum::<f64>() / loss[0].len().max(1) as f64),
+                    ia: cvpat_test(&loss[0], &loss[1]),
+                    lm: cvpat_test(&loss[0], &loss[2]),
+                }
+            })
+            .collect()
+    };
     Ok(PredictResults {
         folds,
         repetitions: reps,
@@ -354,5 +483,6 @@ pub(crate) fn run(
         indicators,
         constructs,
         failed,
+        cvpat,
     })
 }

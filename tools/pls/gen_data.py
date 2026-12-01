@@ -26,6 +26,12 @@ Datasets:
   hoc          a higher-order construct H of three dimensions A, B, C,
                X -> H -> Y; n = 250, 1-7 (round 2: higher-order
                constructs, IPMA, PLSpredict).
+  modmed       X -> ME -> Y with X -> Y; W moderates X -> ME (ME = 0.4 X +
+               0.15 W + 0.25 X*W + noise) and Y has a quadratic effect of
+               X; n = 300, 1-5 (round 3: moderated mediation, quadratic
+               effects).
+  segments     A, B -> Y in two hidden segments (60/40) with opposite
+               effects of B; n = 400, 1-7 (round 3: FIMIX-PLS).
 """
 
 import math
@@ -197,6 +203,42 @@ def hoc():
     write("hoc", rows)
 
 
+def modmed():
+    rng = random.Random(41203)
+    rows = []
+    for _ in range(300):
+        x = rng.gauss(0, 1)
+        w = 0.2 * x + math.sqrt(1 - 0.04) * rng.gauss(0, 1)
+        me = 0.4 * x + 0.15 * w + 0.25 * x * w + 0.8 * rng.gauss(0, 1)
+        y = 0.5 * me + 0.15 * x - 0.15 * (x * x - 1) + 0.75 * rng.gauss(0, 1)
+        row = {}
+        items("X", [0.82, 0.78, 0.74], x, 1, 5, rng, row)
+        items("W", [0.8, 0.77, 0.72], w, 1, 5, rng, row)
+        items("ME", [0.83, 0.79, 0.75], me / 1.1, 1, 5, rng, row)
+        items("Y", [0.85, 0.8, 0.76], y / 1.1, 1, 5, rng, row)
+        rows.append(row)
+    write("modmed", rows)
+
+
+def segments():
+    rng = random.Random(77001)
+    rows = []
+    for k in range(400):
+        seg = 1 if rng.random() < 0.6 else 2
+        a = rng.gauss(0, 1)
+        b = 0.3 * a + math.sqrt(1 - 0.09) * rng.gauss(0, 1)
+        if seg == 1:
+            y = 0.5 * a + 0.4 * b + 0.6 * rng.gauss(0, 1)
+        else:
+            y = 0.2 * a - 0.5 * b + 0.6 * rng.gauss(0, 1)
+        row = {}
+        items("A", [0.84, 0.8, 0.77], a, 1, 7, rng, row)
+        items("B", [0.82, 0.79, 0.75], b, 1, 7, rng, row)
+        items("Y", [0.86, 0.82, 0.78], y, 1, 7, rng, row)
+        rows.append(row)
+    write("segments", rows)
+
+
 if __name__ == "__main__":
     ecsi()
     corp()
@@ -204,3 +246,5 @@ if __name__ == "__main__":
     many()
     moderation()
     hoc()
+    modmed()
+    segments()

@@ -488,9 +488,9 @@ fn check_reads_round_two_models() {
     assert!(f.iter().any(|f| f.check == "ipma_target"));
     // A malformed interaction term.
     let mut bad = model("moderation.json");
-    bad.constructs[3].interaction.as_mut().unwrap().of[1] = "X".into();
+    bad.constructs[3].interaction.as_mut().unwrap().of[1] = "Nope".into();
     let f = check(&data("moderation.csv"), &bad, &Options::default());
-    assert_eq!(f[0].check, "interaction_same");
+    assert_eq!(f[0].check, "interaction_unknown");
 }
 
 #[test]

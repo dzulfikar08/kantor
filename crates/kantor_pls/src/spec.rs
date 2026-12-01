@@ -59,6 +59,38 @@ pub(crate) struct Spec {
     /// the standardized scores, not standardized again (see
     /// `core::rescale`).
     pub rescale: Vec<bool>,
+    /// Interaction terms: which path they moderate (`x` → their targets,
+    /// moderated by `m`; `x == m` for a quadratic term).
+    pub moderated: Vec<Moderated>,
+    /// Chains (specific indirect effects) with a moderated path: moderated
+    /// mediation.
+    pub modmed: Vec<ModMed>,
+}
+
+/// An interaction term `term` = `x` × `m` (indices into the constructs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Moderated {
+    pub term: usize,
+    pub x: usize,
+    pub m: usize,
+}
+
+/// A chain of `Spec::chains` with paths moderated by `moderator`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ModMed {
+    pub chain: usize,
+    pub moderator: usize,
+    /// (the path's position in the chain, the interaction term, its
+    /// factor: 1, or 2 for a quadratic term whose derivative is taken).
+    pub edges: Vec<(usize, usize, f64)>,
+}
+
+impl ModMed {
+    /// The index of moderated mediation (Hayes 2015) exists when one path
+    /// of the chain is moderated, linearly.
+    pub fn has_index(&self) -> bool {
+        self.edges.len() == 1 && self.edges[0].2 == 1.0
+    }
 }
 
 impl Spec {
@@ -249,7 +281,42 @@ impl Spec {
             order,
             chains,
             rescale: vec![false; k],
+            moderated: Vec::new(),
+            modmed: Vec::new(),
         })
+    }
+
+    /// Mark interaction terms (paths rescaled, moderated mediation found).
+    pub fn set_moderated(&mut self, list: Vec<Moderated>) {
+        for m in &list {
+            self.rescale[m.term] = true;
+        }
+        let mut modmed = Vec::new();
+        for (ci, chain) in self.chains.iter().enumerate() {
+            if list.iter().any(|m| chain.contains(&m.term)) {
+                continue;
+            }
+            let mut by_mod: Vec<ModMed> = Vec::new();
+            for (e, w) in chain.windows(2).enumerate() {
+                for m in &list {
+                    if m.x != w[0] || !self.paths.contains(&(m.term, w[1])) {
+                        continue;
+                    }
+                    let f = if m.x == m.m { 2.0 } else { 1.0 };
+                    match by_mod.iter_mut().find(|b| b.moderator == m.m) {
+                        Some(b) => b.edges.push((e, m.term, f)),
+                        None => by_mod.push(ModMed {
+                            chain: ci,
+                            moderator: m.m,
+                            edges: vec![(e, m.term, f)],
+                        }),
+                    }
+                }
+            }
+            modmed.extend(by_mod);
+        }
+        self.moderated = list;
+        self.modmed = modmed;
     }
 
     /// Whether `from` reaches `to` along paths of two or more steps.

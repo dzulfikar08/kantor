@@ -48,7 +48,8 @@ pub use data::{Data, Missing};
 pub use fit::{Fit, FitMeasures};
 pub use ipma::{IpmaConstruct, IpmaIndicator, IpmaResults};
 pub use mga::{
-    GroupPath, GroupR2, MgaComparison, MgaGroup, MgaPath, MgaResults, Micom, MicomConstruct,
+    GroupOuter, GroupPath, GroupR2, GroupSpecific, MgaComparison, MgaGroup, MgaPath, MgaResults,
+    Micom, MicomConstruct,
 };
 pub use model::{
     Algorithm, Bootstrap, Construct, Covariance, Estimator, HigherOrder, Identification,
@@ -56,10 +57,11 @@ pub use model::{
     Model, Options, Path, Predict, PredictApproach, SemBootstrap, SemEstimator, SemOptions,
     SignChanges, WeightMode, Weighting,
 };
-pub use predict::{PredictConstruct, PredictIndicator, PredictResults};
+pub use predict::{Cvpat, CvpatTest, PredictConstruct, PredictIndicator, PredictResults};
 pub use results::{
-    ConstructResult, Effect, Effects, HigherOrderResult, HocDimension, InteractionResult,
-    Mediation, MediationKind, OuterResult, PathResult, Results, SimpleSlope, SpecificEffect, Table,
+    ConditionalIndirect, ConstructResult, Effect, Effects, HigherOrderResult, HocDimension,
+    InteractionResult, Mediation, MediationKind, ModeratedMediation, OuterResult, PathResult,
+    Results, SimpleSlope, SpecificEffect, Table,
 };
 
 use bootstrap::Source;
@@ -214,10 +216,12 @@ fn plain(
     r.rows = data.rows();
     r.dropped = data.rows() - r.n;
     if let Some(p) = &opts.predict {
-        r.predict = Some(predict::run(&spec, &prep.x, p, opts, progress)?);
+        r.predict = Some(predict::run(&spec, &src, None, p, opts, progress)?);
     }
     if let Some(i) = &opts.ipma {
-        let (ipma, warn) = ipma::run(&spec, &prep.x, &prep.mean, i, &r)?;
+        let (n, p) = (prep.kept.len(), spec.p());
+        let resc = ipma::rescale(n, p, |r, c| prep.x[r * p + c] + prep.mean[c], i.scale)?;
+        let (ipma, warn) = ipma::run(&spec, &resc, i, &r, &vec![false; spec.k()])?;
         if let Some(w) = warn {
             r.warnings.push(w.1);
             r.warning_codes.push(w.0);
@@ -290,11 +294,19 @@ fn planned(
         (0..n).map(|r| aug[r * m..(r + 1) * m].to_vec()).collect(),
     )?;
     let mut spec = Spec::new(&plan.model, &aug_data)?;
-    for it in &plan.interactions {
-        if let Some(j) = spec.names.iter().position(|n| *n == it.name) {
-            spec.rescale[j] = true;
-        }
-    }
+    let at = |name: &str| spec.names.iter().position(|n| n == name);
+    let moderated: Vec<spec::Moderated> = plan
+        .interactions
+        .iter()
+        .filter_map(|it| {
+            Some(spec::Moderated {
+                term: at(&it.name)?,
+                x: at(&it.x)?,
+                m: at(&it.m)?,
+            })
+        })
+        .collect();
+    spec.set_moderated(moderated);
     let mut flat = opts.clone();
     flat.missing = Missing::Listwise;
     flat.missing_value = None;
@@ -331,17 +343,23 @@ fn planned(
         s1.scores.rows = r.scores.rows.clone();
         r.stage1 = Some(Box::new(s1));
     }
-    if opts.predict.is_some() {
-        r.warnings.push(
-            "PLSpredict was not run: it has no published method for interaction terms or higher-order constructs".into(),
-        );
-        r.warning_codes.push(Code::new("predict_unsupported", &[]));
+    if let Some(p) = &opts.predict {
+        let scope = plan::predict_scope(plan, &spec);
+        r.predict = Some(predict::run(&spec, &src, Some(&scope), p, opts, progress)?);
     }
-    if opts.ipma.is_some() {
-        r.warnings.push(
-            "IPMA was not run: it needs a linear model without interaction terms or higher-order constructs".into(),
-        );
-        r.warning_codes.push(Code::new("ipma_unsupported", &[]));
+    if let Some(i) = &opts.ipma {
+        let raw_val = |r: usize, c: usize| pipe.raw_value(r, c) + mean[c];
+        let raw100 = ipma::rescale(n, q, raw_val, i.scale)?;
+        let resc = plan::ipma_columns(plan, &spec, &raw_names, &raw100, r.stage1.as_deref())?;
+        let skip: Vec<bool> = (0..spec.k())
+            .map(|j| spec.moderated.iter().any(|m| m.term == j))
+            .collect();
+        let (ipma, warn) = ipma::run(&spec, &resc, i, &r, &skip)?;
+        if let Some(w) = warn {
+            r.warnings.push(w.1);
+            r.warning_codes.push(w.0);
+        }
+        r.ipma = Some(ipma);
     }
     if let Some(mg) = &opts.mga {
         r.mga = Some(mga::run(data, &spec, &src, &kept, mg, opts, progress)?);
@@ -594,6 +612,7 @@ fn report(
         ));
     }
 
+    let moderated_mediation = mediation::moderated_mediation(&spec, &core.beta, bootstrap.as_ref());
     Ok(Results {
         algorithm: opts.algorithm,
         weighting: opts.weighting,
@@ -617,6 +636,7 @@ fn report(
         interactions: Vec::new(),
         higher_order: Vec::new(),
         mediation: Vec::new(),
+        moderated_mediation,
         stage1: None,
         predict: None,
         ipma: None,

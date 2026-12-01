@@ -1,5 +1,6 @@
 //! Multigroup analysis: the model estimated in each group of a grouping
-//! column, path differences tested by permutation (Chin & Dibbern 2010),
+//! column, differences of paths, outer loadings and weights, R², indirect
+//! and total effects tested by permutation (Chin & Dibbern 2010),
 //! Henseler's PLS-MGA (Henseler et al. 2009, from each group's bootstrap),
 //! the parametric test (Keil et al. 2000) and the Welch–Satterthwaite test,
 //! as SmartPLS 4 reports them; and MICOM steps 1 to 3 (Henseler, Ringle &
@@ -23,7 +24,7 @@ use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use serde::Serialize;
 
-use crate::bootstrap::{Progress, Source, Tick, below, map_range, quantile};
+use crate::bootstrap::{Key, Progress, Source, Tick, below, keys, map_range, quantile, values};
 use crate::core::Core;
 use crate::dist::t_two_tailed;
 use crate::model::{Mga, Options};
@@ -43,6 +44,20 @@ pub struct GroupPath {
     pub coefficient: Option<f64>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct GroupOuter {
+    pub construct: String,
+    pub indicator: String,
+    pub loading: Option<f64>,
+    pub weight: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct GroupSpecific {
+    pub path: Vec<String>,
+    pub effect: Option<f64>,
+}
+
 /// One group's estimate.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct MgaGroup {
@@ -51,13 +66,22 @@ pub struct MgaGroup {
     pub n: usize,
     pub paths: Vec<GroupPath>,
     pub r2: Vec<GroupR2>,
+    pub outer: Vec<GroupOuter>,
+    pub total_indirect: Vec<GroupPath>,
+    pub specific_indirect: Vec<GroupSpecific>,
+    pub total: Vec<GroupPath>,
 }
 
-/// One path compared between groups a and b.
+/// One estimate compared between groups a and b: a path or effect
+/// `from` → `to` (`via` the constructs between, for a specific indirect
+/// effect), an outer loading or weight (`from` the construct, `to` the
+/// indicator), or an R² (`from` = `to` the construct).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct MgaPath {
     pub from: String,
     pub to: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<String>,
     pub a: Option<f64>,
     pub b: Option<f64>,
     /// a − b.
@@ -110,6 +134,12 @@ pub struct MgaComparison {
     pub a: String,
     pub b: String,
     pub paths: Vec<MgaPath>,
+    pub loadings: Vec<MgaPath>,
+    pub weights: Vec<MgaPath>,
+    pub r2: Vec<MgaPath>,
+    pub total_indirect: Vec<MgaPath>,
+    pub specific_indirect: Vec<MgaPath>,
+    pub total: Vec<MgaPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub micom: Option<Micom>,
 }
@@ -135,9 +165,19 @@ fn opt(x: f64) -> Option<f64> {
     x.is_finite().then_some(x)
 }
 
-/// One estimate on the rows counted `counts`.
-fn fit(src: &Source, spec: &Spec, opts: &Options, counts: &[u32]) -> Option<Core> {
-    src.estimate(spec, opts, counts).map(|(_, c)| c)
+/// One estimate on the rows counted `counts`, with the compared
+/// statistics (`keys`' order).
+fn fit(
+    src: &Source,
+    spec: &Spec,
+    opts: &Options,
+    counts: &[u32],
+    keys: &[Key],
+) -> Option<(Core, Vec<f64>)> {
+    src.estimate(spec, opts, counts).map(|(s, c)| {
+        let v = values(keys, &s, spec, &c);
+        (c, v)
+    })
 }
 
 /// Composite scores of block j with weights `w` (n × p standardized `z`).
@@ -238,6 +278,25 @@ pub(crate) fn run(
         }
         m
     };
+    // What the groups are compared on: paths, outer loadings and weights,
+    // R², indirect and total effects.
+    let keys: Vec<Key> = keys(spec)
+        .into_iter()
+        .filter(|k| {
+            matches!(
+                k,
+                Key::Path(..)
+                    | Key::Loading(_)
+                    | Key::Weight(_)
+                    | Key::R2(_)
+                    | Key::TotalIndirect(..)
+                    | Key::Specific(_)
+                    | Key::Total(..)
+            )
+        })
+        .collect();
+    let keys = &keys;
+    let name = |j: usize| spec.names[j].clone();
     let mut groups = Vec::new();
     let mut fits = Vec::new();
     for &v in &values {
@@ -249,9 +308,33 @@ pub(crate) fn run(
                 rows.len()
             )));
         }
-        let c = fit(src, spec, &o, &mask_of(&rows)).ok_or_else(|| {
+        let (c, vals) = fit(src, spec, &o, &mask_of(&rows), keys).ok_or_else(|| {
             Error::Estimation(format!("the model could not be estimated in group {label}"))
         })?;
+        let mut total_indirect = Vec::new();
+        let mut specific_indirect = Vec::new();
+        let mut total = Vec::new();
+        for (key, &v) in keys.iter().zip(&vals) {
+            match *key {
+                Key::TotalIndirect(f, t) | Key::Total(f, t) => {
+                    let e = GroupPath {
+                        from: name(f),
+                        to: name(t),
+                        coefficient: opt(v),
+                    };
+                    if matches!(key, Key::Total(..)) {
+                        total.push(e);
+                    } else {
+                        total_indirect.push(e);
+                    }
+                }
+                Key::Specific(i) => specific_indirect.push(GroupSpecific {
+                    path: spec.chains[i].iter().map(|&j| name(j)).collect(),
+                    effect: opt(v),
+                }),
+                _ => {}
+            }
+        }
         groups.push(MgaGroup {
             label,
             value: v,
@@ -272,8 +355,19 @@ pub(crate) fn run(
                     r2: opt(c.r2[j]),
                 })
                 .collect(),
+            outer: (0..p)
+                .map(|i| GroupOuter {
+                    construct: name(spec.ind_block[i]),
+                    indicator: spec.ind_names[i].clone(),
+                    loading: opt(c.loadings[i]),
+                    weight: opt(c.w[i]),
+                })
+                .collect(),
+            total_indirect,
+            specific_indirect,
+            total,
         });
-        fits.push((rows, c));
+        fits.push((rows, c, vals));
     }
 
     let pairs: Vec<(usize, usize)> = (0..values.len())
@@ -293,8 +387,8 @@ pub(crate) fn run(
     let k = spec.k();
     let mut comparisons = Vec::new();
     for (pi, &(ga, gb)) in pairs.iter().enumerate() {
-        let (rows_a, ca) = &fits[ga];
-        let (rows_b, cb) = &fits[gb];
+        let (rows_a, ca, va) = &fits[ga];
+        let (rows_b, cb, vb) = &fits[gb];
         let (na, nb) = (rows_a.len(), rows_b.len());
         let pooled: Vec<usize> = rows_a.iter().chain(rows_b).copied().collect();
         let pool_mask = mask_of(&pooled);
@@ -324,7 +418,7 @@ pub(crate) fn run(
         let c_orig = c_of(&ca.w, &cb.w);
         // Step 3's scores: the pooled estimate's weights.
         let pooled_fit = if set.micom {
-            fit(src, spec, &o, &pool_mask)
+            src.estimate(spec, &o, &pool_mask).map(|(_, c)| c)
         } else {
             None
         };
@@ -365,13 +459,9 @@ pub(crate) fn run(
             let order = shuffled(seed, ((pi as u64) << 40) | t as u64, pooled.len());
             let ra: Vec<usize> = order[..na].iter().map(|&q| pooled[q]).collect();
             let rb: Vec<usize> = order[na..].iter().map(|&q| pooled[q]).collect();
-            let fa = fit(src, spec, &o, &mask_of(&ra))?;
-            let fb = fit(src, spec, &o, &mask_of(&rb))?;
-            let diffs = spec
-                .paths
-                .iter()
-                .map(|&(f, to)| fa.beta[(f, to)] - fb.beta[(f, to)])
-                .collect();
+            let (fa, xa) = fit(src, spec, &o, &mask_of(&ra), keys)?;
+            let (fb, xb) = fit(src, spec, &o, &mask_of(&rb), keys)?;
+            let diffs = xa.iter().zip(&xb).map(|(a, b)| a - b).collect();
             Some((diffs, c_of(&fa.w, &fb.w), step3(&order)))
         });
         if stopped() {
@@ -392,8 +482,7 @@ pub(crate) fn run(
                 for _ in 0..rows.len() {
                     counts[rows[below(&mut rng, rows.len())]] += 1;
                 }
-                let c = fit(src, spec, &o, &counts)?;
-                Some(spec.paths.iter().map(|&(f, t)| c.beta[(f, t)]).collect())
+                fit(src, spec, &o, &counts, keys).map(|(_, v)| v)
             });
             runs.into_iter().flatten().collect()
         };
@@ -403,65 +492,95 @@ pub(crate) fn run(
             return Err(Error::Cancelled);
         }
 
-        let paths = spec
-            .paths
-            .iter()
-            .enumerate()
-            .map(|(e, &(f, t))| {
-                let (a, b) = (ca.beta[(f, t)], cb.beta[(f, t)]);
-                let diff = a - b;
-                let dist: Vec<f64> = perm_ok.iter().map(|r| r.0[e]).collect();
-                let p_perm = (dist.iter().filter(|d| d.abs() >= diff.abs()).count() as f64 + 1.0)
-                    / (dist.len() as f64 + 1.0);
-                // PLS-MGA: the bootstrap distributions centred on the
-                // estimates; p = share of pairs with b* ≥ a* (ties ½).
-                let centred = |v: &[Vec<f64>], orig: f64| -> Vec<f64> {
-                    let m = v.iter().map(|x| x[e]).sum::<f64>() / v.len().max(1) as f64;
-                    let mut out: Vec<f64> = v.iter().map(|x| x[e] - m + orig).collect();
-                    out.sort_by(f64::total_cmp);
-                    out
-                };
-                let sa = centred(&boot_a, a);
-                let sb = centred(&boot_b, b);
-                let mut acc = 0.0;
-                for &va in &sa {
-                    let above = sb.len() - sb.partition_point(|&y| y <= va);
-                    let equal = sb.partition_point(|&y| y <= va) - sb.partition_point(|&y| y < va);
-                    acc += above as f64 + 0.5 * equal as f64;
+        let mut cmp = MgaComparison {
+            a: groups[ga].label.clone(),
+            b: groups[gb].label.clone(),
+            ..Default::default()
+        };
+        for (e, key) in keys.iter().enumerate() {
+            let (a, b) = (va[e], vb[e]);
+            let diff = a - b;
+            let dist: Vec<f64> = perm_ok.iter().map(|r| r.0[e]).collect();
+            let p_perm = (dist.iter().filter(|d| d.abs() >= diff.abs()).count() as f64 + 1.0)
+                / (dist.len() as f64 + 1.0);
+            // PLS-MGA: the bootstrap distributions centred on the
+            // estimates; p = share of pairs with b* ≥ a* (ties ½).
+            let centred = |v: &[Vec<f64>], orig: f64| -> Vec<f64> {
+                let m = v.iter().map(|x| x[e]).sum::<f64>() / v.len().max(1) as f64;
+                let mut out: Vec<f64> = v.iter().map(|x| x[e] - m + orig).collect();
+                out.sort_by(f64::total_cmp);
+                out
+            };
+            let sa = centred(&boot_a, a);
+            let sb = centred(&boot_b, b);
+            let mut acc = 0.0;
+            for &x in &sa {
+                let above = sb.len() - sb.partition_point(|&y| y <= x);
+                let equal = sb.partition_point(|&y| y <= x) - sb.partition_point(|&y| y < x);
+                acc += above as f64 + 0.5 * equal as f64;
+            }
+            let p_h = acc / (sa.len() * sb.len()).max(1) as f64;
+            let se = |v: &[f64]| {
+                let (_, var) = mean_var(v);
+                var.sqrt()
+            };
+            let (sea, seb) = (se(&sa), se(&sb));
+            let (fa, fb) = (na as f64, nb as f64);
+            let pooled_se = ((fa - 1.0).powi(2) / (fa + fb - 2.0) * sea * sea
+                + (fb - 1.0).powi(2) / (fa + fb - 2.0) * seb * seb)
+                .sqrt()
+                * (1.0 / fa + 1.0 / fb).sqrt();
+            let p_par = t_two_tailed(diff / pooled_se, fa + fb - 2.0);
+            let wa = (fa - 1.0) / fa * sea * sea;
+            let wb = (fb - 1.0) / fb * seb * seb;
+            let df = (wa + wb).powi(2)
+                / ((fa - 1.0) / (fa * fa) * sea.powi(4) + (fb - 1.0) / (fb * fb) * seb.powi(4))
+                - 2.0;
+            let p_welch = t_two_tailed(diff / (wa + wb).sqrt(), df);
+            let (from, to, via) = match *key {
+                Key::Path(f, t) | Key::TotalIndirect(f, t) | Key::Total(f, t) => {
+                    (name(f), name(t), Vec::new())
                 }
-                let p_h = acc / (sa.len() * sb.len()).max(1) as f64;
-                let se = |v: &[f64]| {
-                    let (_, var) = mean_var(v);
-                    var.sqrt()
-                };
-                let (sea, seb) = (se(&sa), se(&sb));
-                let (fa, fb) = (na as f64, nb as f64);
-                let pooled_se = ((fa - 1.0).powi(2) / (fa + fb - 2.0) * sea * sea
-                    + (fb - 1.0).powi(2) / (fa + fb - 2.0) * seb * seb)
-                    .sqrt()
-                    * (1.0 / fa + 1.0 / fb).sqrt();
-                let p_par = t_two_tailed(diff / pooled_se, fa + fb - 2.0);
-                let wa = (fa - 1.0) / fa * sea * sea;
-                let wb = (fb - 1.0) / fb * seb * seb;
-                let df = (wa + wb).powi(2)
-                    / ((fa - 1.0) / (fa * fa) * sea.powi(4) + (fb - 1.0) / (fb * fb) * seb.powi(4))
-                    - 2.0;
-                let p_welch = t_two_tailed(diff / (wa + wb).sqrt(), df);
-                MgaPath {
-                    from: spec.names[f].clone(),
-                    to: spec.names[t].clone(),
-                    a: opt(a),
-                    b: opt(b),
-                    diff: opt(diff),
-                    p_permutation: (!dist.is_empty()).then_some(p_perm),
-                    p_henseler: (!sa.is_empty() && !sb.is_empty()).then_some(p_h),
-                    p_henseler_two: (!sa.is_empty() && !sb.is_empty())
-                        .then_some(2.0 * p_h.min(1.0 - p_h)),
-                    p_parametric: opt(p_par),
-                    p_welch: opt(p_welch),
+                Key::Loading(i) | Key::Weight(i) => (
+                    name(spec.ind_block[i]),
+                    spec.ind_names[i].clone(),
+                    Vec::new(),
+                ),
+                Key::R2(j) => (name(j), name(j), Vec::new()),
+                Key::Specific(i) => {
+                    let c = &spec.chains[i];
+                    (
+                        name(c[0]),
+                        name(c[c.len() - 1]),
+                        c[1..c.len() - 1].iter().map(|&j| name(j)).collect(),
+                    )
                 }
-            })
-            .collect();
+                _ => continue,
+            };
+            let row = MgaPath {
+                from,
+                to,
+                via,
+                a: opt(a),
+                b: opt(b),
+                diff: opt(diff),
+                p_permutation: (!dist.is_empty()).then_some(p_perm),
+                p_henseler: (!sa.is_empty() && !sb.is_empty()).then_some(p_h),
+                p_henseler_two: (!sa.is_empty() && !sb.is_empty())
+                    .then_some(2.0 * p_h.min(1.0 - p_h)),
+                p_parametric: opt(p_par),
+                p_welch: opt(p_welch),
+            };
+            match key {
+                Key::Path(..) => cmp.paths.push(row),
+                Key::Loading(_) => cmp.loadings.push(row),
+                Key::Weight(_) => cmp.weights.push(row),
+                Key::R2(_) => cmp.r2.push(row),
+                Key::TotalIndirect(..) => cmp.total_indirect.push(row),
+                Key::Specific(_) => cmp.specific_indirect.push(row),
+                _ => cmp.total.push(row),
+            }
+        }
 
         let micom = set.micom.then(|| {
             let constructs = (0..k)
@@ -522,12 +641,8 @@ pub(crate) fn run(
                 constructs,
             }
         });
-        comparisons.push(MgaComparison {
-            a: groups[ga].label.clone(),
-            b: groups[gb].label.clone(),
-            paths,
-            micom,
-        });
+        cmp.micom = micom;
+        comparisons.push(cmp);
     }
     Ok(MgaResults {
         group: data.names()[gcol].clone(),

@@ -133,6 +133,10 @@ pub struct Results {
     /// the type of mediation (after a bootstrap).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mediation: Vec<Mediation>,
+    /// Indirect effects along a moderated path: the index of moderated
+    /// mediation and conditional indirect effects.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moderated_mediation: Vec<ModeratedMediation>,
     /// Stage one of a two-stage higher-order model (the dimensions'
     /// measurement quality is judged there).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -186,6 +190,34 @@ pub struct Mediation {
     pub kind: MediationKind,
 }
 
+/// An indirect effect at one level of its moderator.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ConditionalIndirect {
+    /// The moderator's level in standard deviations (−1, 0, +1).
+    pub level: f64,
+    pub effect: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<Estimate>,
+}
+
+/// A specific indirect effect with a path moderated by `moderator`
+/// (Hayes 2015; SmartPLS's conditional indirect effects).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModeratedMediation {
+    /// The chain, first to last.
+    pub path: Vec<String>,
+    pub moderator: String,
+    /// The interaction terms on the chain's paths.
+    pub interactions: Vec<String>,
+    /// The index of moderated mediation: the interaction term's path times
+    /// the chain's other paths (one linearly moderated path only).
+    pub index: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_estimate: Option<Estimate>,
+    /// The indirect effect at the moderator's mean and ±1 SD.
+    pub conditional: Vec<ConditionalIndirect>,
+}
+
 /// The simple slope of the predictor at a moderator level.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SimpleSlope {
@@ -202,6 +234,10 @@ pub struct InteractionResult {
     pub predictor: String,
     pub moderator: String,
     pub method: InteractionMethod,
+    /// A quadratic term (the predictor times itself): the slopes are the
+    /// predictor's effect at its own level, b_x + 2 b_xx · x.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub quadratic: bool,
     /// The moderated construct.
     pub to: String,
     pub coefficient: Option<f64>,

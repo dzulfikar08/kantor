@@ -1,0 +1,38 @@
+{
+ "constructs": [
+  {
+   "name": "A",
+   "indicators": [
+    "A_1",
+    "A_2",
+    "A_3"
+   ]
+  },
+  {
+   "name": "B",
+   "indicators": [
+    "B_1",
+    "B_2",
+    "B_3"
+   ]
+  },
+  {
+   "name": "Y",
+   "indicators": [
+    "Y_1",
+    "Y_2",
+    "Y_3"
+   ]
+  }
+ ],
+ "paths": [
+  [
+   "A",
+   "Y"
+  ],
+  [
+   "B",
+   "Y"
+  ]
+ ]
+}

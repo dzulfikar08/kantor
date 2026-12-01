@@ -1,13 +1,16 @@
 //! What the results say about mediation, moderation and higher-order
 //! constructs, read from the estimates (and the bootstrap).
 
-use crate::bootstrap::Estimate;
+use crate::bootstrap::{BootstrapResults, Estimate, LEVELS};
+use crate::core;
+use crate::linalg::Mat;
 use crate::model::Measurement;
 use crate::plan::{Derive, Plan};
 use crate::results::{
-    HigherOrderResult, HocDimension, InteractionResult, Mediation, MediationKind, Results,
-    SimpleSlope,
+    ConditionalIndirect, HigherOrderResult, HocDimension, InteractionResult, Mediation,
+    MediationKind, ModeratedMediation, Results, SimpleSlope,
 };
+use crate::spec::Spec;
 
 /// Significant when the percentile interval excludes zero (Hair et al.
 /// 2022 judge indirect effects this way; the same rule for the direct one
@@ -89,13 +92,25 @@ pub(crate) fn interactions(plan: &Plan, r: &Results) -> Vec<InteractionResult> {
             let get = |f: &str| r.path(f, t).and_then(|p| p.coefficient);
             let bxm = get(&it.name);
             let bx = get(&it.x);
-            let bm = get(&it.m);
+            let quadratic = it.x == it.m;
+            let bm = if quadratic { None } else { get(&it.m) };
             let slopes = [-1.0, 0.0, 1.0]
                 .into_iter()
-                .map(|lv: f64| SimpleSlope {
-                    moderator: lv,
-                    slope: bx.zip(bxm).map(|(a, b)| a + b * lv),
-                    intercept: Some(bm.unwrap_or(0.0) * lv),
+                .map(|lv: f64| {
+                    if quadratic {
+                        // The tangent of y = b_x x + b_xx x² at x = lv.
+                        SimpleSlope {
+                            moderator: lv,
+                            slope: bx.zip(bxm).map(|(a, b)| a + 2.0 * b * lv),
+                            intercept: bxm.map(|b| -b * lv * lv),
+                        }
+                    } else {
+                        SimpleSlope {
+                            moderator: lv,
+                            slope: bx.zip(bxm).map(|(a, b)| a + b * lv),
+                            intercept: Some(bm.unwrap_or(0.0) * lv),
+                        }
+                    }
                 })
                 .collect();
             out.push(InteractionResult {
@@ -103,6 +118,7 @@ pub(crate) fn interactions(plan: &Plan, r: &Results) -> Vec<InteractionResult> {
                 predictor: it.x.clone(),
                 moderator: it.m.clone(),
                 method: it.method,
+                quadratic,
                 to: t.clone(),
                 coefficient: bxm,
                 f2: r.path(&it.name, t).and_then(|p| p.f2),
@@ -113,6 +129,57 @@ pub(crate) fn interactions(plan: &Plan, r: &Results) -> Vec<InteractionResult> {
         }
     }
     out
+}
+
+/// Moderated mediation from the estimates (`beta` with the interaction
+/// terms' paths rescaled) and the bootstrap.
+pub(crate) fn moderated_mediation(
+    spec: &Spec,
+    beta: &Mat,
+    boot: Option<&BootstrapResults>,
+) -> Vec<ModeratedMediation> {
+    let names = |j: usize| spec.names[j].clone();
+    spec.modmed
+        .iter()
+        .map(|mm| {
+            let path: Vec<String> = spec.chains[mm.chain].iter().map(|&j| names(j)).collect();
+            let moderator = names(mm.moderator);
+            let find = |level: Option<f64>| {
+                boot.and_then(|b| {
+                    b.moderated_mediation
+                        .iter()
+                        .find(|e| {
+                            e.path.as_ref() == Some(&path)
+                                && e.construct.as_deref() == Some(moderator.as_str())
+                                && e.level == level
+                        })
+                        .cloned()
+                })
+            };
+            let index = mm
+                .has_index()
+                .then(|| core::modmed_index(spec, beta, mm))
+                .filter(|x| x.is_finite());
+            ModeratedMediation {
+                index_estimate: index.and(find(None)),
+                index,
+                conditional: LEVELS
+                    .iter()
+                    .map(|&lv| {
+                        let e = core::conditional_indirect(spec, beta, mm, lv);
+                        ConditionalIndirect {
+                            level: lv,
+                            effect: e.is_finite().then_some(e),
+                            estimate: find(Some(lv)),
+                        }
+                    })
+                    .collect(),
+                interactions: mm.edges.iter().map(|&(_, t, _)| names(t)).collect(),
+                path,
+                moderator,
+            }
+        })
+        .collect()
 }
 
 /// How each higher-order construct's dimensions relate to it.
