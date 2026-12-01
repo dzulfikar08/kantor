@@ -182,12 +182,33 @@ fn estimator_words(r: &SemResults, w: &Words) -> String {
                 "maximum likelihood dengan standard error robust (Huber–White) dan χ² terskala Yuan–Bentler (MLR)",
             )
             .to_owned(),
-        "WLSMV" => w
-            .pick(
-                "diagonally weighted least squares on polychoric correlations with robust standard errors and the mean- and variance-adjusted χ² (WLSMV), the indicators treated as ordinal",
-                "diagonally weighted least squares pada korelasi polikorik dengan standard error robust dan χ² yang disesuaikan rerata dan variansnya (WLSMV), indikator diperlakukan sebagai ordinal",
-            )
-            .to_owned(),
+        "WLSMV" => {
+            // Continuous indicators (mixed with ordinal ones) carry their
+            // means as intercepts.
+            let continuous: Vec<&str> = r
+                .estimates
+                .iter()
+                .filter(|e| e.kind == ParamKind::Intercept)
+                .map(|e| e.from.as_str())
+                .collect();
+            if continuous.is_empty() {
+                w.pick(
+                    "diagonally weighted least squares on polychoric correlations with robust standard errors and the mean- and variance-adjusted χ² (WLSMV), the indicators treated as ordinal",
+                    "diagonally weighted least squares pada korelasi polikorik dengan standard error robust dan χ² yang disesuaikan rerata dan variansnya (WLSMV), indikator diperlakukan sebagai ordinal",
+                )
+                .to_owned()
+            } else if w.id {
+                format!(
+                    "diagonally weighted least squares pada korelasi polikorik, poliserial dan Pearson dengan standard error robust dan χ² yang disesuaikan rerata dan variansnya (WLSMV); {} diperlakukan sebagai kontinu, indikator lainnya ordinal",
+                    continuous.join(", ")
+                )
+            } else {
+                format!(
+                    "diagonally weighted least squares on polychoric, polyserial and Pearson correlations with robust standard errors and the mean- and variance-adjusted χ² (WLSMV); {} treated as continuous, the other indicators as ordinal",
+                    continuous.join(", ")
+                )
+            }
+        }
         "MLM" => format!(
             "maximum likelihood ({lik}){}",
             w.pick(
@@ -707,6 +728,12 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
                 ((1.0 - b.alpha) * 100.0).round()
             )
         };
+        if r.missing == Missing::Fiml {
+            setup += w.pick(
+                " Every case was resampled, incomplete ones too, and each resample was estimated by FIML again (as lavaan; AMOS doesn't bootstrap with missing data).",
+                " Setiap responden ikut diambil ulang, termasuk yang jawabannya tidak lengkap, dan setiap sampel ulang diestimasi lagi dengan FIML (seperti lavaan; AMOS tidak menjalankan bootstrap dengan data hilang).",
+            );
+        }
     }
     blocks.push(json!({"h1": w.pick("Estimation", "Estimasi")}));
     blocks.push(json!(setup));
@@ -1223,9 +1250,11 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             "rows": rows,
         }));
         blocks.push(json!(if w.id {
-            format!("*Catatan.* Indeks modifikasi minimal {} (ambang AMOS). Tambahkan korelasi error hanya bila ada alasan teoretis.", w.num(Some(r.mi_threshold)))
+            format!("*Catatan.* Indeks modifikasi minimal {} (ambang AMOS). Tambahkan korelasi error hanya bila ada alasan teoretis.{}", w.num(Some(r.mi_threshold)),
+                if r.missing == Missing::Fiml { " Dengan FIML, indeks dihitung dari informasi ekspektasi pola-pola jawaban, seperti lavaan (AMOS tidak memberikannya)." } else { "" })
         } else {
-            format!("*Note.* Modification indices of at least {} (AMOS's threshold). Free a correlated error only when theory justifies it.", w.num(Some(r.mi_threshold)))
+            format!("*Note.* Modification indices of at least {} (AMOS's threshold). Free a correlated error only when theory justifies it.{}", w.num(Some(r.mi_threshold)),
+                if r.missing == Missing::Fiml { " With FIML they come from the expected information of the answer patterns, as lavaan's (AMOS gives none)." } else { "" })
         }));
     }
     if let Some(mg) = &r.multigroup {

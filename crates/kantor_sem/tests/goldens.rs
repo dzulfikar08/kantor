@@ -666,6 +666,26 @@ fn likert_wlsmv() {
     );
 }
 
+#[test]
+fn likert_wlsmv_mixed_ordinal_and_continuous() {
+    let r = full_with("likert_wlsmv_mixed", Robust::Wlsmv, true);
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Threshold)
+            .count(),
+        32
+    );
+    // The continuous indicators' intercepts (their means).
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Intercept)
+            .count(),
+        8
+    );
+}
+
 fn multigroup(name: &str) {
     let g = golden(name);
     let r = run(&g);
@@ -918,6 +938,59 @@ fn amos_users_guide_example_8() {
         .map(|e| r3(e.cr))
         .collect();
     assert_eq!(cr, [4.250, 4.405, 8.322, 8.482]);
+}
+
+/// The bootstrap with FIML (as lavaan; AMOS has none): every case
+/// resampled, incomplete ones too, each resample refitted by FIML. Its
+/// standard errors against lavaan's (other random numbers, so loosely).
+#[test]
+fn fiml_bootstrap_as_lavaan() {
+    let g = golden("hs_fiml_bootstrap");
+    let r = run(&g);
+    let info = r.bootstrap.as_ref().expect("bootstrap with FIML");
+    assert!(info.failed < 10, "{} resamples failed", info.failed);
+    // lavaan's ML (observed information) standard errors: parameters whose
+    // bootstrap S.E. lavaan's few extreme resamples inflated are skipped.
+    let ml = golden("hs_fiml");
+    let ml_se = |row: &Value| {
+        ml["params"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["lhs"] == row["lhs"] && m["op"] == row["op"] && m["rhs"] == row["rhs"])
+            .and_then(|m| m["se"].as_f64())
+            .unwrap()
+    };
+    let mut compared = 0;
+    for row in g["params"].as_array().unwrap() {
+        if !row["free"].as_bool().unwrap() || row["op"] == "~1" {
+            continue;
+        }
+        let e = ours(&r, row);
+        let b = e.boot.as_ref().unwrap();
+        let want = row["se"].as_f64().unwrap();
+        // Ours is near the ML one in every case.
+        assert!(
+            (b.se - e.se).abs() < 0.35 * e.se,
+            "boot se {} {}: {} vs ML {}",
+            e.from,
+            e.to,
+            b.se,
+            e.se
+        );
+        if (want - ml_se(row)).abs() > 0.25 * ml_se(row) {
+            continue;
+        }
+        assert!(
+            (b.se - want).abs() < 0.2 * want,
+            "boot se {} {}: {} vs lavaan's {want}",
+            e.from,
+            e.to,
+            b.se
+        );
+        compared += 1;
+    }
+    assert!(compared >= 15, "{compared} compared");
 }
 
 #[test]

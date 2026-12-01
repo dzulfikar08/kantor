@@ -136,13 +136,18 @@ fn polychoric(freq: &[Vec<f64>], ta: &[f64], tb: &[f64], start: f64) -> f64 {
     r
 }
 
-/// The answers coded 1..K per indicator and their categories' values.
+/// The indicators as the first step sees them: ordinal ones coded
+/// 1..K, continuous ones as they are.
 struct Coded {
+    /// Ordinal answers coded 1..K (0 for continuous indicators).
     y: Vec<Vec<usize>>,
+    /// Categories per indicator (0: continuous).
     k: Vec<usize>,
+    /// The raw values (n × p row-major).
+    x: Vec<f64>,
 }
 
-fn code(x: &[f64], n: usize, p: usize, names: &[String]) -> Result<Coded, Error> {
+fn code(x: &[f64], n: usize, p: usize, names: &[String], ordinal: &[bool]) -> Result<Coded, Error> {
     let mut y = vec![vec![0usize; p]; n];
     let mut k = vec![0; p];
     for j in 0..p {
@@ -154,6 +159,9 @@ fn code(x: &[f64], n: usize, p: usize, names: &[String]) -> Result<Coded, Error>
                 "{} has the same answer in every case",
                 names[j]
             )));
+        }
+        if !ordinal[j] {
+            continue;
         }
         if vals.len() > 10 {
             return Err(Error::Data(format!(
@@ -168,7 +176,11 @@ fn code(x: &[f64], n: usize, p: usize, names: &[String]) -> Result<Coded, Error>
         }
         k[j] = vals.len();
     }
-    Ok(Coded { y, k })
+    Ok(Coded {
+        y,
+        k,
+        x: x.to_vec(),
+    })
 }
 
 /// The pairs (i > j) in the order of lavaan's vech without the
@@ -183,20 +195,229 @@ fn pair_list(p: usize) -> Vec<(usize, usize)> {
     v
 }
 
-/// What the first steps give: thresholds, polychoric correlations, the
-/// correlations' asymptotic covariance matrix Γ and the thresholds'
-/// variances.
+/// What the first steps give (Muthén 1984, as lavaan): thresholds of the
+/// ordinal indicators, means and variances (divisor N) of the
+/// continuous ones, the correlations (polychoric, polyserial, Pearson)
+/// as covariances on the continuous indicators' scales, and the
+/// asymptotic covariance matrix Γ of the statistics the model fits:
+/// the continuous indicators' variances (`rows` (i, i)), then every
+/// pair (i, j) (`rows` (i, j), lavaan's order).
 struct Moments {
     th: Vec<Vec<f64>>,
+    /// The indicators' covariance matrix as fitted (ordinal ones on the
+    /// latent responses' scale, variance 1).
     r: Mat,
-    pairs: Vec<(usize, usize)>,
+    /// The fitted statistics: continuous variances, then the pairs.
+    rows: Vec<(usize, usize)>,
     gamma: Mat,
     th_var: Vec<Vec<f64>>,
+    /// Continuous indicators: mean and its N·var.
+    means: Vec<Option<(f64, f64)>>,
+}
+
+impl Moments {
+    /// The variance rows' count (the pairs follow).
+    fn nvar(&self) -> usize {
+        self.rows.iter().take_while(|(i, j)| i == j).count()
+    }
+}
+
+/// One case's scores of a pair's log-likelihood: ∂/∂ρ and ∂/∂ of either
+/// indicator's first-step parameters (thresholds or mean, then its
+/// variance when continuous).
+struct PairScores {
+    rho: Vec<f64>,
+    a: Vec<Vec<f64>>,
+    b: Vec<Vec<f64>>,
+}
+
+/// Polychoric scores (a, b ordinal).
+fn polychoric_scores(c: &Coded, a: usize, bb: usize, th: &[Vec<f64>], rho: f64) -> PairScores {
+    let n = c.y.len();
+    let (nta, ntb) = (th[a].len(), th[bb].len());
+    let cl = cells(&th[a], &th[bb], rho);
+    let s = (1.0 - rho * rho).sqrt();
+    let (ta, tb) = (bounds(&th[a]), bounds(&th[bb]));
+    let g = |x: f64, lo: f64, hi: f64| -> f64 {
+        if !x.is_finite() {
+            return 0.0;
+        }
+        let up = if hi.is_finite() {
+            normal_cdf((hi - rho * x) / s)
+        } else {
+            1.0
+        };
+        let dn = if lo.is_finite() {
+            normal_cdf((lo - rho * x) / s)
+        } else {
+            0.0
+        };
+        phi(x) * (up - dn)
+    };
+    let mut out = PairScores {
+        rho: vec![0.0; n],
+        a: vec![vec![0.0; nta]; n],
+        b: vec![vec![0.0; ntb]; n],
+    };
+    for i in 0..n {
+        let (ca, cb) = (c.y[i][a], c.y[i][bb]);
+        let pr = cl.p[ca - 1][cb - 1];
+        out.rho[i] = cl.d[ca - 1][cb - 1] / pr;
+        if ca <= nta {
+            out.a[i][ca - 1] = g(ta[ca], tb[cb - 1], tb[cb]) / pr;
+        }
+        if ca >= 2 {
+            out.a[i][ca - 2] = -g(ta[ca - 1], tb[cb - 1], tb[cb]) / pr;
+        }
+        if cb <= ntb {
+            out.b[i][cb - 1] = g(tb[cb], ta[ca - 1], ta[ca]) / pr;
+        }
+        if cb >= 2 {
+            out.b[i][cb - 2] = -g(tb[cb - 1], ta[ca - 1], ta[ca]) / pr;
+        }
+    }
+    out
+}
+
+/// Pearson scores (both continuous) of the bivariate normal
+/// log-likelihood: a and b get [∂/∂mean, ∂/∂variance].
+fn pearson_scores(
+    c: &Coded,
+    p: usize,
+    a: usize,
+    b: usize,
+    mv: &[(f64, f64)],
+    rho: f64,
+) -> PairScores {
+    let n = c.y.len();
+    let ((ma, va), (mb, vb)) = (mv[a], mv[b]);
+    let (sa, sb) = (va.sqrt(), vb.sqrt());
+    let r2 = 1.0 - rho * rho;
+    let mut out = PairScores {
+        rho: vec![0.0; n],
+        a: vec![vec![0.0; 2]; n],
+        b: vec![vec![0.0; 2]; n],
+    };
+    for i in 0..n {
+        let (u, w) = (c.x[i * p + a] - ma, c.x[i * p + b] - mb);
+        let q = u * u / va - 2.0 * rho * u * w / (sa * sb) + w * w / vb;
+        out.rho[i] = rho / r2 + u * w / (sa * sb * r2) - q * rho / (r2 * r2);
+        out.a[i][0] = (u / va - rho * w / (sa * sb)) / r2;
+        out.b[i][0] = (w / vb - rho * u / (sa * sb)) / r2;
+        out.a[i][1] = -(0.5 / va - (u * u / (va * va) - rho * u * w / (va * sa * sb)) / (2.0 * r2));
+        out.b[i][1] = -(0.5 / vb - (w * w / (vb * vb) - rho * u * w / (vb * sa * sb)) / (2.0 * r2));
+    }
+    out
+}
+
+/// Polyserial scores: `num` continuous (scores [∂/∂mean, ∂/∂variance]),
+/// `ord` ordinal (∂/∂ thresholds), of log f(y) + log P(category | y).
+fn polyserial_scores(
+    c: &Coded,
+    p: usize,
+    num: usize,
+    ord: usize,
+    th: &[f64],
+    (mean, var): (f64, f64),
+    rho: f64,
+) -> PairScores {
+    let n = c.y.len();
+    let nt = th.len();
+    let b = bounds(th);
+    let r = (1.0 - rho * rho).sqrt();
+    let sd = var.sqrt();
+    let mut out = PairScores {
+        rho: vec![0.0; n],
+        a: vec![vec![0.0; 2]; n],
+        b: vec![vec![0.0; nt]; n],
+    };
+    for i in 0..n {
+        let z = (c.x[i * p + num] - mean) / sd;
+        let k = c.y[i][ord];
+        let (up, lo) = (b[k], b[k - 1]);
+        let (a1, a2) = ((up - rho * z) / r, (lo - rho * z) / r);
+        let f1 = if up.is_finite() { phi(a1) } else { 0.0 };
+        let f2 = if lo.is_finite() { phi(a2) } else { 0.0 };
+        let c1 = if up.is_finite() { normal_cdf(a1) } else { 1.0 };
+        let c2 = if lo.is_finite() { normal_cdf(a2) } else { 0.0 };
+        let pr = (c1 - c2).max(f64::EPSILON);
+        out.a[i][0] = (z + rho / r * (f1 - f2) / pr) / sd;
+        out.a[i][1] = ((z * z - 1.0) + rho * z / r * (f1 - f2) / pr) / (2.0 * var);
+        if k <= nt {
+            out.b[i][k - 1] = f1 / (r * pr);
+        }
+        if k >= 2 {
+            out.b[i][k - 2] = -f2 / (r * pr);
+        }
+        let t1 = if up.is_finite() {
+            f1 * (up * rho - z)
+        } else {
+            0.0
+        };
+        let t2 = if lo.is_finite() {
+            f2 * (lo * rho - z)
+        } else {
+            0.0
+        };
+        out.rho[i] = (t1 - t2) / (pr * r * r * r);
+    }
+    out
+}
+
+/// The polyserial correlation by maximum likelihood given the means,
+/// variances and thresholds (two-step): the score's root by Newton with a
+/// numerical derivative, bisection when a step leaves the bracket.
+fn polyserial(c: &Coded, p: usize, num: usize, ord: usize, th: &[f64], mv: (f64, f64)) -> f64 {
+    let score = |rho: f64| -> f64 {
+        polyserial_scores(c, p, num, ord, th, mv, rho)
+            .rho
+            .iter()
+            .sum()
+    };
+    // Start: the Pearson correlation of the answers with the codes.
+    let n = c.y.len() as f64;
+    let (mx, my) = (
+        (0..c.y.len()).map(|i| c.x[i * p + num]).sum::<f64>() / n,
+        c.y.iter().map(|r| r[ord] as f64).sum::<f64>() / n,
+    );
+    let (mut sxy, mut sxx, mut syy) = (0.0, 0.0, 0.0);
+    for (i, row) in c.y.iter().enumerate() {
+        let (u, w) = (c.x[i * p + num] - mx, row[ord] as f64 - my);
+        sxy += u * w;
+        sxx += u * u;
+        syy += w * w;
+    }
+    let mut rho = (sxy / (sxx * syy).sqrt()).clamp(-0.95, 0.95);
+    if !rho.is_finite() {
+        rho = 0.0;
+    }
+    let (mut lo, mut hi) = (-0.999, 0.999);
+    for _ in 0..200 {
+        let g = score(rho);
+        if g > 0.0 {
+            lo = rho;
+        } else {
+            hi = rho;
+        }
+        let h = 1e-6;
+        let d = (score(rho + h) - score(rho - h)) / (2.0 * h);
+        let mut next = if d < 0.0 { rho - g / d } else { f64::NAN };
+        if !(next > lo && next < hi) {
+            next = 0.5 * (lo + hi);
+        }
+        let step = (next - rho).abs();
+        rho = next;
+        if step < 1e-14 || hi - lo < 1e-15 {
+            break;
+        }
+    }
+    rho
 }
 
 fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
     let nf = n as f64;
-    // Thresholds.
+    let ord = |j: usize| c.k[j] > 0;
+    // First step: thresholds, or mean and variance.
     let th: Vec<Vec<f64>> = (0..p)
         .map(|j| {
             let mut cum = 0.0;
@@ -208,63 +429,31 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
                 .collect()
         })
         .collect();
-    let pairs = pair_list(p);
-    // Pearson correlations of the codes as starting values.
-    let mean: Vec<f64> = (0..p)
-        .map(|j| c.y.iter().map(|r| r[j] as f64).sum::<f64>() / nf)
+    let mv: Vec<(f64, f64)> = (0..p)
+        .map(|j| {
+            if ord(j) {
+                return (0.0, 1.0);
+            }
+            let m = (0..n).map(|i| c.x[i * p + j]).sum::<f64>() / nf;
+            let v = (0..n).map(|i| (c.x[i * p + j] - m).powi(2)).sum::<f64>() / nf;
+            (m, v)
+        })
         .collect();
-    let pearson = |a: usize, b: usize| {
-        let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
-        for row in &c.y {
-            let (u, v) = (row[a] as f64 - mean[a], row[b] as f64 - mean[b]);
-            sab += u * v;
-            saa += u * u;
-            sbb += v * v;
-        }
-        sab / (saa * sbb).sqrt()
-    };
-    let mut r = Mat::identity(p);
-    for &(a, b) in &pairs {
-        let mut f = vec![vec![0.0; c.k[b]]; c.k[a]];
-        for row in &c.y {
-            f[row[a] - 1][row[b] - 1] += 1.0;
-        }
-        // lavaan's zero_add = c(0.5, 0): only a 2 × 2 table with one empty
-        // cell gets 0.5, keeping the margins.
-        if c.k[a] == 2 && c.k[b] == 2 {
-            let zeros: Vec<(usize, usize)> = (0..2)
-                .flat_map(|i| (0..2).map(move |j| (i, j)))
-                .filter(|&(i, j)| f[i][j] == 0.0)
-                .collect();
-            if zeros.len() == 2 {
-                return Err(Error::Data(format!(
-                    "the answers to two binary indicators (columns {} and {}) never disagree or never agree: their polychoric correlation is ±1",
-                    a + 1,
-                    b + 1
-                )));
-            }
-            if zeros.len() == 1 {
-                let (i, j) = zeros[0];
-                let s = if i == j { 1.0 } else { -1.0 };
-                f[0][0] += 0.5 * s;
-                f[1][1] += 0.5 * s;
-                f[0][1] -= 0.5 * s;
-                f[1][0] -= 0.5 * s;
-            }
-        }
-        let rho = polychoric(&f, &th[a], &th[b], pearson(a, b));
-        r[(a, b)] = rho;
-        r[(b, a)] = rho;
-    }
-    // Casewise scores of the thresholds.
-    let nth: Vec<usize> = (0..p).map(|j| c.k[j] - 1).collect();
+    let pairs = pair_list(p);
+    // Each indicator's first-step scores: thresholds, or [mean, variance].
     let b: Vec<Vec<f64>> = th.iter().map(|t| bounds(t)).collect();
-    let sc_th = |i: usize, j: usize| -> Vec<f64> {
+    let uni_scores = |i: usize, j: usize| -> Vec<f64> {
+        if !ord(j) {
+            let (m, v) = mv[j];
+            let d = c.x[i * p + j] - m;
+            return vec![d / v, (d * d - v) / (2.0 * v * v)];
+        }
         let cat = c.y[i][j];
         let t = &b[j];
+        let nt = c.k[j] - 1;
         let pr = normal_cdf(t[cat]) - normal_cdf(t[cat - 1]);
-        let mut s = vec![0.0; nth[j]];
-        if cat <= nth[j] {
+        let mut s = vec![0.0; nt];
+        if cat <= nt {
             s[cat - 1] = phi(t[cat]) / pr;
         }
         if cat >= 2 {
@@ -272,16 +461,17 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
         }
         s
     };
-    let scores_th: Vec<Vec<Vec<f64>>> = (0..n)
-        .map(|i| (0..p).map(|j| sc_th(i, j)).collect())
+    let scores1: Vec<Vec<Vec<f64>>> = (0..n)
+        .map(|i| (0..p).map(|j| uni_scores(i, j)).collect())
         .collect();
-    // A11 per indicator (the scores' cross-products) and its inverse.
+    // A11 per indicator (the scores' cross-products) and A11⁻¹ s per case.
     let mut th_var = Vec::with_capacity(p);
-    let mut z_th: Vec<Vec<Vec<f64>>> = vec![Vec::with_capacity(p); n];
+    let mut means = vec![None; p];
+    let mut z1: Vec<Vec<Vec<f64>>> = vec![Vec::with_capacity(p); n];
     for j in 0..p {
-        let k = nth[j];
+        let k = scores1[0][j].len();
         let mut a = Mat::zeros(k, k);
-        for s in &scores_th {
+        for s in &scores1 {
             for x in 0..k {
                 for y in 0..k {
                     a[(x, y)] += s[j][x] * s[j][y];
@@ -295,99 +485,168 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
             ))
         })?;
         let mut var = vec![0.0; k];
-        for (i, s) in scores_th.iter().enumerate() {
+        for (i, s) in scores1.iter().enumerate() {
             let z = inv.mul_vec(&s[j]);
             for x in 0..k {
                 var[x] += z[x] * z[x];
             }
-            z_th[i].push(z);
+            z1[i].push(z);
         }
-        th_var.push(var.iter().map(|v| v * nf).collect());
+        if ord(j) {
+            th_var.push(var.iter().map(|v| v * nf).collect());
+        } else {
+            th_var.push(Vec::new());
+            means[j] = Some((mv[j].0, var[0] * nf));
+        }
     }
-    // The correlations' casewise influence: (score − A21 z_th) / A22.
-    let np = pairs.len();
-    let mut z = vec![vec![0.0; np]; n];
-    for (q, &(a, bb)) in pairs.iter().enumerate() {
-        let rho = r[(a, bb)];
-        let cl = cells(&th[a], &th[bb], rho);
-        let s = (1.0 - rho * rho).sqrt();
-        let (ta, tb) = (&b[a], &b[bb]);
-        let g = |x: f64, lo: f64, hi: f64| -> f64 {
-            if !x.is_finite() {
-                return 0.0;
-            }
-            let up = if hi.is_finite() {
-                normal_cdf((hi - rho * x) / s)
-            } else {
-                1.0
-            };
-            let dn = if lo.is_finite() {
-                normal_cdf((lo - rho * x) / s)
-            } else {
-                0.0
-            };
-            phi(x) * (up - dn)
-        };
-        let mut sc = vec![0.0; n];
-        let mut dta = vec![vec![0.0; nth[a]]; n];
-        let mut dtb = vec![vec![0.0; nth[bb]]; n];
-        for i in 0..n {
-            let (ca, cb) = (c.y[i][a], c.y[i][bb]);
-            let pr = cl.p[ca - 1][cb - 1];
-            sc[i] = cl.d[ca - 1][cb - 1] / pr;
-            if ca <= nth[a] {
-                dta[i][ca - 1] = g(ta[ca], tb[cb - 1], tb[cb]) / pr;
-            }
-            if ca >= 2 {
-                dta[i][ca - 2] = -g(ta[ca - 1], tb[cb - 1], tb[cb]) / pr;
-            }
-            if cb <= nth[bb] {
-                dtb[i][cb - 1] = g(tb[cb], ta[ca - 1], ta[ca]) / pr;
-            }
-            if cb >= 2 {
-                dtb[i][cb - 2] = -g(tb[cb - 1], ta[ca - 1], ta[ca]) / pr;
-            }
+    // Pearson correlations of the codes or values (starting values).
+    let val = |i: usize, j: usize| {
+        if ord(j) {
+            c.y[i][j] as f64
+        } else {
+            c.x[i * p + j]
         }
-        let mut a21a = vec![0.0; nth[a]];
-        let mut a21b = vec![0.0; nth[bb]];
+    };
+    let avg: Vec<f64> = (0..p)
+        .map(|j| (0..n).map(|i| val(i, j)).sum::<f64>() / nf)
+        .collect();
+    let pearson = |a: usize, bb: usize| {
+        let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+        for i in 0..n {
+            let (u, v) = (val(i, a) - avg[a], val(i, bb) - avg[bb]);
+            sab += u * v;
+            saa += u * u;
+            sbb += v * v;
+        }
+        sab / (saa * sbb).sqrt()
+    };
+    // The pairs' correlations, scores and influence.
+    let num_rows: Vec<usize> = (0..p).filter(|&j| !ord(j)).collect();
+    let mut rows: Vec<(usize, usize)> = num_rows.iter().map(|&j| (j, j)).collect();
+    rows.extend(&pairs);
+    let nrow = rows.len();
+    let nvar = num_rows.len();
+    let mut z = vec![vec![0.0; nrow]; n];
+    for (x, &j) in num_rows.iter().enumerate() {
+        for i in 0..n {
+            z[i][x] = z1[i][j][1];
+        }
+    }
+    let mut r = Mat::identity(p);
+    for j in 0..p {
+        if !ord(j) {
+            r[(j, j)] = mv[j].1;
+        }
+    }
+    for (q, &(a, bb)) in pairs.iter().enumerate() {
+        let (rho, sc) = match (ord(a), ord(bb)) {
+            (true, true) => {
+                let mut f = vec![vec![0.0; c.k[bb]]; c.k[a]];
+                for row in &c.y {
+                    f[row[a] - 1][row[bb] - 1] += 1.0;
+                }
+                // lavaan's zero_add = c(0.5, 0): only a 2 × 2 table with
+                // one empty cell gets 0.5, keeping the margins.
+                if c.k[a] == 2 && c.k[bb] == 2 {
+                    let zeros: Vec<(usize, usize)> = (0..2)
+                        .flat_map(|i| (0..2).map(move |j| (i, j)))
+                        .filter(|&(i, j)| f[i][j] == 0.0)
+                        .collect();
+                    if zeros.len() == 2 {
+                        return Err(Error::Data(format!(
+                            "the answers to two binary indicators (columns {} and {}) never disagree or never agree: their polychoric correlation is ±1",
+                            a + 1,
+                            bb + 1
+                        )));
+                    }
+                    if zeros.len() == 1 {
+                        let (i, j) = zeros[0];
+                        let s = if i == j { 1.0 } else { -1.0 };
+                        f[0][0] += 0.5 * s;
+                        f[1][1] += 0.5 * s;
+                        f[0][1] -= 0.5 * s;
+                        f[1][0] -= 0.5 * s;
+                    }
+                }
+                let rho = polychoric(&f, &th[a], &th[bb], pearson(a, bb));
+                (rho, polychoric_scores(c, a, bb, &th, rho))
+            }
+            (false, false) => {
+                let ((ma, va), (mb, vb)) = (mv[a], mv[bb]);
+                let cov = (0..n)
+                    .map(|i| (c.x[i * p + a] - ma) * (c.x[i * p + bb] - mb))
+                    .sum::<f64>()
+                    / nf;
+                let rho = cov / (va * vb).sqrt();
+                (rho, pearson_scores(c, p, a, bb, &mv, rho))
+            }
+            (false, true) => {
+                let rho = polyserial(c, p, a, bb, &th[bb], mv[a]);
+                (rho, polyserial_scores(c, p, a, bb, &th[bb], mv[a], rho))
+            }
+            (true, false) => {
+                let rho = polyserial(c, p, bb, a, &th[a], mv[bb]);
+                let s = polyserial_scores(c, p, bb, a, &th[a], mv[bb], rho);
+                // Put the ordinal one's scores first, as (a, b).
+                (
+                    rho,
+                    PairScores {
+                        rho: s.rho,
+                        a: s.b,
+                        b: s.a,
+                    },
+                )
+            }
+        };
+        // A21 (cross-products with the first-step scores) and A22.
+        let ka = sc.a[0].len();
+        let kb = sc.b[0].len();
+        let mut a21a = vec![0.0; ka];
+        let mut a21b = vec![0.0; kb];
         let mut a22 = 0.0;
         for i in 0..n {
-            for x in 0..nth[a] {
-                a21a[x] += sc[i] * dta[i][x];
+            for x in 0..ka {
+                a21a[x] += sc.rho[i] * sc.a[i][x];
             }
-            for x in 0..nth[bb] {
-                a21b[x] += sc[i] * dtb[i][x];
+            for x in 0..kb {
+                a21b[x] += sc.rho[i] * sc.b[i][x];
             }
-            a22 += sc[i] * sc[i];
+            a22 += sc.rho[i] * sc.rho[i];
         }
         if a22 <= 0.0 {
             return Err(Error::Data(
                 "a polychoric correlation can't be estimated (an empty table)".into(),
             ));
         }
+        // The covariance on the continuous indicators' scales: ρ·sd·sd.
+        let sd = |j: usize| if ord(j) { 1.0 } else { mv[j].1.sqrt() };
+        let (sa, sb) = (sd(a), sd(bb));
+        let var_row = |j: usize| num_rows.iter().position(|&x| x == j);
         for i in 0..n {
-            let corr: f64 = a21a
-                .iter()
-                .zip(&z_th[i][a])
-                .map(|(x, y)| x * y)
-                .sum::<f64>()
-                + a21b
-                    .iter()
-                    .zip(&z_th[i][bb])
-                    .map(|(x, y)| x * y)
-                    .sum::<f64>();
-            z[i][q] = (sc[i] - corr) / a22;
+            let corr: f64 = a21a.iter().zip(&z1[i][a]).map(|(x, y)| x * y).sum::<f64>()
+                + a21b.iter().zip(&z1[i][bb]).map(|(x, y)| x * y).sum::<f64>();
+            let zr = (sc.rho[i] - corr) / a22;
+            let mut v = sa * sb * zr;
+            if let Some(x) = var_row(a) {
+                v += sb * rho / (2.0 * sa) * z[i][x];
+            }
+            if let Some(x) = var_row(bb) {
+                v += sa * rho / (2.0 * sb) * z[i][x];
+            }
+            z[i][nvar + q] = v;
         }
+        r[(a, bb)] = rho * sa * sb;
+        r[(bb, a)] = rho * sa * sb;
     }
     // Γ = N Σ zᵢzᵢᵀ.
-    let mut gamma = Mat::zeros(np, np);
+    let mut gamma = Mat::zeros(nrow, nrow);
     for zi in &z {
-        for x in 0..np {
+        for x in 0..nrow {
             let zx = zi[x];
             if zx == 0.0 {
                 continue;
             }
-            let row = &mut gamma.data[x * np..(x + 1) * np];
+            let row = &mut gamma.data[x * nrow..(x + 1) * nrow];
             for (gv, zy) in row.iter_mut().zip(zi) {
                 *gv += zx * zy;
             }
@@ -399,9 +658,10 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
     Ok(Moments {
         th,
         r,
-        pairs,
+        rows,
         gamma,
         th_var,
+        means,
     })
 }
 
@@ -542,15 +802,15 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
     o.means = false;
     o.missing = Missing::Listwise;
     let spec = Spec::new(model, &o, 1)?;
-    if let Some(i) = (0..spec.p()).find(|&i| !spec.ordinal[i]) {
-        return Err(Error::Unsupported(format!(
-            "WLSMV here needs every indicator ordinal: {} isn't marked ordinal",
-            spec.ind[i]
-        )));
+    if !spec.ordinal.iter().any(|&o| o) {
+        return Err(Error::Model(
+            "WLSMV needs ordinal indicators: none of the model's indicators is marked ordinal"
+                .into(),
+        ));
     }
-    if let Some(&i) = spec.single.first() {
+    if let Some(&i) = spec.single.iter().find(|&&i| spec.ordinal[i]) {
         return Err(Error::Unsupported(format!(
-            "{} is a construct's only indicator: with ordinal indicators every construct needs two or more",
+            "{} is a construct's only indicator: an ordinal indicator needs a construct with two or more",
             spec.ind[i]
         )));
     }
@@ -563,10 +823,14 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
     let (x, kept) = prepare(data, &spec.ind, &o)?;
     let n = kept.len();
     let nf = n as f64;
-    let coded = code(&x, n, p, &spec.ind)?;
+    let coded = code(&x, n, p, &spec.ind, &spec.ordinal)?;
     let mom = moments(&coded, n, p)?;
-    let np = mom.pairs.len();
-    let s: Vec<f64> = mom.pairs.iter().map(|&(i, j)| mom.r[(i, j)]).collect();
+    // The fitted statistics: continuous indicators' variances, then every
+    // pair's correlation (covariance on continuous scales). Thresholds and
+    // continuous means are saturated in one group: fitted exactly.
+    let np = mom.rows.len();
+    let nvar = mom.nvar();
+    let s: Vec<f64> = mom.rows.iter().map(|&(i, j)| mom.r[(i, j)]).collect();
     let w: Vec<f64> = (0..np).map(|a| 1.0 / mom.gamma[(a, a)]).collect();
     let df = np as i64 - spec.q() as i64;
     if df < 0 {
@@ -585,7 +849,7 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
     };
     let start = ml::start_values(&spec, std::slice::from_ref(&start_sample));
     let (theta, f, iterations, converged) =
-        fit_dwls(&spec, &s, &w, &mom.pairs, start, o.max_iterations.max(1))?;
+        fit_dwls(&spec, &s, &w, &mom.rows, start, o.max_iterations.max(1))?;
     let mut warn = Warnings {
         text: Vec::new(),
         codes: Vec::new(),
@@ -599,7 +863,7 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
             ),
         );
     }
-    let (sigma, delta) = model_corr(&spec, &theta, &mom.pairs)
+    let (sigma, delta) = model_corr(&spec, &theta, &mom.rows)
         .ok_or_else(|| Error::Estimation("the solution is not admissible".into()))?;
     let q = spec.q();
     // E = ΔᵀWΔ, the sandwich, and the traces of UΓ.
@@ -630,7 +894,16 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
         let kqx = ei.mul(&qx);
         let t1 = gt_tr - tr(&kqx);
         let t2 = gt_ss - 2.0 * tr(&ei.mul(&xx)) + tr(&kqx.mul(&kqx));
-        robust = Some((t1, t2, gt_tr, gt_ss));
+        // The baseline fits the variances exactly: its traces are the
+        // pairs' block's.
+        let (mut bt1, mut bt2) = (0.0, 0.0);
+        for a in nvar..np {
+            bt1 += gt[(a, a)];
+            for b in nvar..np {
+                bt2 += gt[(a, b)] * gt[(a, b)];
+            }
+        }
+        robust = Some((t1, t2, bt1, bt2));
     } else {
         warn.add(
             "singular_information",
@@ -666,37 +939,73 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
             });
         }
     }
+    // Continuous indicators' intercepts: their means (saturated).
+    for (j, m) in mom.means.iter().enumerate() {
+        if let Some((mean, nvar_mean)) = *m {
+            let se = (nvar_mean / n1).sqrt();
+            let cr = mean / se;
+            estimates.push(Estimate {
+                kind: ParamKind::Intercept,
+                from: spec.ind[j].clone(),
+                to: spec.ind[j].clone(),
+                free: true,
+                estimate: mean,
+                se,
+                cr,
+                p: kantor_stats::dist::normal_two_tailed(cr),
+                std: f64::NAN,
+                robust_se: None,
+                boot: None,
+                boot_std: None,
+                label: None,
+            });
+        }
+    }
     let smc = smc_of(&spec, &d);
     let (effects, indirect, specific, _, _) = effects_of(&spec, &mats, &d);
 
     // Fit.
     let nth: usize = mom.th.iter().map(Vec::len).sum();
+    let nmean = mom.means.iter().flatten().count();
     let dff = df as f64;
     let chi2 = n1 * f;
-    let chib = n1 * s.iter().zip(&w).map(|(r, w)| w * r * r).sum::<f64>();
-    let dfb = np as f64;
+    let chib = n1
+        * s[nvar..]
+            .iter()
+            .zip(&w[nvar..])
+            .map(|(r, w)| w * r * r)
+            .sum::<f64>();
+    let dfb = (np - nvar) as f64;
     let pstar = (p * (p + 1) / 2) as f64;
-    let res2: f64 = s.iter().zip(&sigma).map(|(a, b)| (a - b) * (a - b)).sum();
+    // SRMR: residuals over the sample's standard deviations, diagonal
+    // included (Bentler's).
+    let res2: f64 = mom
+        .rows
+        .iter()
+        .zip(s.iter().zip(&sigma))
+        .map(|(&(i, j), (a, b))| {
+            let z = (a - b) / (mom.r[(i, i)] * mom.r[(j, j)]).sqrt();
+            z * z
+        })
+        .sum();
     let dd = (chi2 - dff).max(0.0);
     let db = (chib - dfb).max(dd);
     let nfi = 1.0 - chi2 / chib;
     let cfi = if db > 0.0 { 1.0 - dd / db } else { 1.0 };
     let pratio = dff / dfb;
     let mut fit = Fit {
-        npar: q + nth,
-        moments: np + nth,
+        npar: q + nth + nmean,
+        moments: np + nth + nmean,
         df,
         chi2,
-        p: if df > 0 {
-            chi2_upper(chi2, dff)
-        } else {
-            f64::NAN
-        },
+        // The unscaled chi² isn't chi²-distributed here (lavaan prints no
+        // p for it): the scaled-shifted one's p is the test.
+        p: f64::NAN,
         cmin_df: chi2 / dff,
         fmin: f / 2.0,
         n: n1,
         baseline_chi2: chib,
-        baseline_df: np as i64,
+        baseline_df: (np - nvar) as i64,
         rmr: f64::NAN,
         srmr: (res2 / pstar).sqrt(),
         gfi: f64::NAN,

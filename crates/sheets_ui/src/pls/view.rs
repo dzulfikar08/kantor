@@ -3656,8 +3656,11 @@ impl PlsView {
                 SemEstimator::Mlr => t(
                     "Robust standard errors and the Yuan–Bentler scaled chi-square for non-normal data; works with FIML.",
                 ),
+                SemEstimator::Wlsmv if !o.ordinal.is_empty() => t(
+                    "Ordinal indicators get thresholds and polychoric (with continuous ones polyserial) correlations, robust DWLS; switch an indicator to continuous in its panel.",
+                ),
                 SemEstimator::Wlsmv => t(
-                    "Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS.",
+                    "Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS. Switch an indicator to continuous in its panel.",
                 ),
                 _ => t("Maximum likelihood, as AMOS."),
             }))            .child(row(t("Construct scale")))
@@ -3903,6 +3906,75 @@ impl PlsView {
                     }),
             );
         side = self.render_label_input(side, cx);
+        // WLSMV: each indicator ordinal (the default) or continuous.
+        let o = self.diagram.sem_options();
+        if o.effective_estimator() == kantor_sem::SemEstimator::Wlsmv {
+            let all: Vec<String> = self
+                .diagram
+                .model
+                .constructs
+                .iter()
+                .flat_map(|c| c.indicators.iter().cloned())
+                .fold(Vec::new(), |mut v, i| {
+                    if !v.contains(&i) {
+                        v.push(i);
+                    }
+                    v
+                });
+            let ordinal =
+                o.ordinal.is_empty() || o.ordinal.iter().any(|x| x == indicator || x.trim() == "*");
+            let set = |want: bool| {
+                let v = view.clone();
+                let (name, all) = (indicator.to_owned(), all.clone());
+                move |_: &mut Window, cx: &mut App| {
+                    let _ = v.update(cx, |this, cx| {
+                        this.update_sem(cx, |o| {
+                            let mut list: Vec<String> = if o.ordinal.is_empty()
+                                || o.ordinal.iter().any(|x| x.trim() == "*")
+                            {
+                                all.clone()
+                            } else {
+                                o.ordinal.clone()
+                            };
+                            list.retain(|x| *x != name);
+                            if want {
+                                list.push(name.clone());
+                            }
+                            // Every indicator ordinal: the empty list says so.
+                            o.ordinal = if all.iter().all(|i| list.contains(i)) {
+                                Vec::new()
+                            } else {
+                                all.iter().filter(|i| list.contains(i)).cloned().collect()
+                            };
+                            o.estimator = kantor_sem::SemEstimator::Wlsmv;
+                        })
+                    });
+                }
+            };
+            side = side
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(t("Answers (WLSMV)")),
+                )
+                .child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(seg_button(
+                            "sem-ind-ordinal",
+                            t("Ordinal"),
+                            ordinal,
+                            set(true),
+                        ))
+                        .child(seg_button(
+                            "sem-ind-continuous",
+                            t("Continuous"),
+                            !ordinal,
+                            set(false),
+                        )),
+                );
+        }
         // Cross-loadings: other constructs this indicator can load on.
         let others = self.diagram.cross_candidates(indicator);
         if !others.is_empty() {

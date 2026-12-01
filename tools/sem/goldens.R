@@ -147,7 +147,7 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
   fit <- do.call(sem, args)
   stopifnot(lavInspect(fit, "converged"))
   mi <- tryCatch(modindices(fit, minimum.value = 0), error = function(e) data.frame(lhs = character(0)))
-  if (nrow(mi) == 0 || lavInspect(fit, "options")$missing == "ml" || lavInspect(fit, "categorical"))
+  if (nrow(mi) == 0 || lavInspect(fit, "categorical"))
     mi <- data.frame(lhs = character(0), op = character(0), rhs = character(0), mi = numeric(0), epc = numeric(0))
   shift <- lavInspect(fit, "test")$scaled.shifted$shift.parameter
   out <- list(
@@ -386,5 +386,26 @@ run_case("likert_second_order_mlr", "likert_missing.csv",
  Loyalty =~ LO1 + LO2 + LO3 + LO4
  Experience =~ Quality + Trust + Satisfaction
  Loyalty ~ Experience", lkm, estimator = "MLR", missing = "ml", em.h1.args = em$em.h1.args)
+
+# WLSMV with ordinal and continuous indicators: Quality and Trust's
+# answers ordinal, Satisfaction and Loyalty's treated as continuous
+# (polyserial and Pearson correlations, the continuous variances fitted).
+run_case("likert_wlsmv_mixed", "likert.csv",
+         c(lk_model[c("constructs", "paths")],
+           list(sem = list(estimator = "wlsmv", ordinal = c(paste0("QU", 1:4), paste0("TR", 1:4))))),
+         lk_syntax, lk, ordered = c(paste0("QU", 1:4), paste0("TR", 1:4)), estimator = "WLSMV")
+
+# The bootstrap with FIML (lavaan resamples every case and refits by
+# FIML): its standard errors, for a loose comparison (other random
+# numbers).
+set.seed(20261203)
+fb <- cfa(hs_syntax, data = hsm, missing = "ml", se = "bootstrap", bootstrap = 500, h1 = FALSE,
+          baseline = FALSE)
+write(toJSON(list(case = "hs_fiml_bootstrap", data = "hs_missing.csv",
+                  model = c(hs_model, list(sem = list(missing = "fiml",
+                                                      bootstrap = list(samples = 500, seed = 3)))),
+                  params = params_of(fb)),
+             auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+      file.path(goldens_dir, "hs_fiml_bootstrap.json"))
 
 cat("lavaan", format(packageVersion("lavaan")), "\n")

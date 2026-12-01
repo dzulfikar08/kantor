@@ -797,7 +797,7 @@ const SPECS: &[Spec] = &[
                 "algorithm": {"type": "string", "enum": ["pls", "plsc"]},
                 "estimator": {"type": "string", "enum": ["pls", "cb_sem"], "description": "cb_sem: covariance-based SEM as AMOS (ML; fit, MIs, normality; `covariances` [[\"x7\", \"x8\"]]; `labels` {\"F -> x2\": \"a\"} hold equal); or the model's `estimator`"},
                 "likelihood": {"type": "string", "enum": ["wishart", "normal"]},
-                "robust": {"type": ["boolean", "string"], "description": "cb_sem: true (mlm), mlr or wlsmv (ordinal)"},
+                "robust": {"type": ["boolean", "string"], "description": "cb_sem: true (mlm), mlr or wlsmv (ordinal; sem.ordinal lists them if mixed)"},
                 "group": {"type": "string", "description": "cb_sem: invariance by this column"},
                 "compare": {"type": ["object", "string"], "description": "cb_sem: nested model; Δχ² test"},
                 "weighting": {"type": "string", "enum": ["path", "centroid", "factorial"]},

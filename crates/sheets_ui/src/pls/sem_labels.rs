@@ -1028,11 +1028,8 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
             "Robust (MLR) statistics are computed for up to 40 indicators; this model has {}",
             &[&n(0)],
         ),
-        ("fiml_no_mi", 0) => {
-            t("Modification indices aren't computed with FIML (as AMOS)").to_owned()
-        }
-        ("fiml_no_bootstrap", 0) => t(
-            "The bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors",
+        ("fiml_no_bollen_stine", 0) => t(
+            "The Bollen–Stine bootstrap needs complete data: it isn't run with FIML",
         )
         .to_owned(),
         ("wlsmv_no_bootstrap", 0) => {

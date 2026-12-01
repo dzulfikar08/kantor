@@ -93,6 +93,10 @@ pub struct Setup<'a> {
     pub spec: &'a Spec,
     pub x: &'a [f64],
     pub n: usize,
+    /// FIML: every case used, incomplete ones too (`x` is then unused);
+    /// each resample is refitted by FIML on its answer patterns, with
+    /// `fiml_moments`' covariances and means as its sample moments.
+    pub fiml: Option<(&'a [ml::Case], &'a Sample)>,
     pub unbiased: bool,
     pub theta: &'a [f64],
     pub max_iter: usize,
@@ -125,14 +129,35 @@ where
             for _ in 0..n {
                 counts[below(&mut rng, n)] += 1;
             }
-            let s = weighted_cov(setup.x, p, &counts, setup.unbiased);
-            let nn = if setup.unbiased {
-                n as f64 - 1.0
-            } else {
-                n as f64
+            let sample = match setup.fiml {
+                // The resample's answer patterns; F's constant (the
+                // saturated model's) doesn't move the estimates.
+                Some((cases, full)) => {
+                    let rs: Vec<ml::Case> = cases
+                        .iter()
+                        .zip(&counts)
+                        .flat_map(|(c, &k)| std::iter::repeat_n(c.clone(), k as usize))
+                        .collect();
+                    Sample {
+                        s: full.s.clone(),
+                        mean: full.mean.clone(),
+                        constant: 0.0,
+                        n: n as f64,
+                        nobs: n as f64,
+                        blocks: crate::fiml::blocks(&rs),
+                    }
+                }
+                None => {
+                    let s = weighted_cov(setup.x, p, &counts, setup.unbiased);
+                    let nn = if setup.unbiased {
+                        n as f64 - 1.0
+                    } else {
+                        n as f64
+                    };
+                    let mean = weighted_mean(setup.x, p, &counts);
+                    Sample::with_mean(s, mean, nn, n as f64)?
+                }
             };
-            let mean = weighted_mean(setup.x, p, &counts);
-            let sample = Sample::with_mean(s, mean, nn, n as f64)?;
             let samples = [sample];
             let fitted =
                 ml::fit(setup.spec, &samples, setup.theta.to_vec(), setup.max_iter).ok()?;

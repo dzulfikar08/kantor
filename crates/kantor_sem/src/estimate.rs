@@ -650,20 +650,11 @@ pub fn estimate_with(
     let (sample_cov, implied_cov, residual_cov, std_residuals) =
         residual_tables(&spec, &samples[0].s, &d.imp.sigma, samples[0].nobs);
 
-    // Modification indices (not with FIML, as AMOS).
-    let modification = match (&hinv, fiml) {
-        (Some(hi), false) => {
-            modification_indices(&spec, &samples, &st, hi, ntot, opts.mi_threshold)
-        }
-        (_, true) => {
-            warn.add(
-                "fiml_no_mi",
-                &[],
-                "modification indices aren't computed with FIML (as AMOS)".into(),
-            );
-            Vec::new()
-        }
-        _ => Vec::new(),
+    // Modification indices (with FIML as lavaan: the expected
+    // information of the answer patterns; AMOS gives none).
+    let modification = match &hinv {
+        Some(hi) => modification_indices(&spec, &samples, &st, hi, ntot, opts.mi_threshold),
+        None => Vec::new(),
     };
 
     // Normality and outliers (complete cases).
@@ -680,20 +671,17 @@ pub fn estimate_with(
     // Bootstrap.
     let mut boot_info = None;
     if let Some(b) = opts.bootstrap.as_ref().filter(|b| b.samples > 0) {
-        if fiml {
-            warn.add(
-                "fiml_no_bootstrap",
-                &[],
-                "the bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors"
-                    .into(),
-            );
-        } else {
+        // With FIML every case is resampled, incomplete ones too, and each
+        // resample is refitted by FIML (lavaan's bootstrap; AMOS has none).
+        let fiml_cases = fiml.then_some(inp.cases.as_slice());
+        {
             boot_info = Some(bootstrap(
                 &spec,
                 &samples,
                 &fitted.theta,
                 x,
                 nc,
+                fiml_cases,
                 opts,
                 b,
                 &cells,
@@ -1014,6 +1002,7 @@ fn bootstrap(
     theta: &[f64],
     x: &[f64],
     n: usize,
+    fiml_cases: Option<&[ml::Case]>,
     opts: &SemOptions,
     b: &kantor_pls::SemBootstrap,
     cells: &[(Kind, bool)],
@@ -1064,7 +1053,8 @@ fn bootstrap(
     let setup = boot::Setup {
         spec,
         x,
-        n,
+        n: fiml_cases.map_or(n, <[ml::Case]>::len),
+        fiml: fiml_cases.map(|c| (c, &samples[0])),
         unbiased,
         theta,
         max_iter: opts.max_iterations.max(1),
@@ -1124,7 +1114,13 @@ fn bootstrap(
             ie.mediation = Some(kind.to_owned());
         }
     }
-    if b.bollen_stine
+    if b.bollen_stine && fiml_cases.is_some() {
+        warn.add(
+            "fiml_no_bollen_stine",
+            &[],
+            "the Bollen–Stine bootstrap needs complete data: it isn't run with FIML".into(),
+        );
+    } else if b.bollen_stine
         && let Some(z) = boot::bollen_stine_data(x, n, p, &samples[0].s, &d.imp.sigma)
     {
         let setup = boot::Setup { x: &z, ..setup };
