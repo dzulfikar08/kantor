@@ -957,8 +957,16 @@ impl AnalysisDialog {
             })
         };
         // The level as the workbook's locale writes it (0,05).
-        if state.alpha == "0.05" && super::fmt::Fmt::ui().comma {
-            state.alpha = "0,05".into();
+        if super::fmt::Fmt::ui().comma {
+            for (field, dot, comma) in [
+                (&mut state.alpha, "0.05", "0,05"),
+                (&mut state.suppress, "0.3", "0,3"),
+                (&mut state.cut, "0.5", "0,5"),
+            ] {
+                if *field == dot {
+                    *field = comma.into();
+                }
+            }
         }
         let alpha = input(&state.alpha, "0.05", window, cx);
         let missing = input(&state.missing, t("e.g. 9; -99"), window, cx);

@@ -372,7 +372,6 @@ pub(super) fn factor(
         Rotation::Oblimin => Some(f.t("Rotation Method: Oblimin with Kaiser Normalization.")),
     };
     let mut kmo = OutTable::new(f.t("KMO and Bartlett's Test"), 2);
-    kmo.header = vec![heads(&["", "", ""])];
     kmo.row(vec![
         Cell::text("Kaiser-Meyer-Olkin Measure of Sampling Adequacy."),
         Cell::blank(),
@@ -395,7 +394,10 @@ pub(super) fn factor(
     ]);
     out.tables.push(kmo);
     let mut msa = OutTable::new(f.t("Measures of Sampling Adequacy (MSA)"), 1);
-    msa.header = vec![heads(&["", "MSA", "Communalities: Initial", "Extraction"])];
+    msa.header = vec![
+        vec![h(""), h(""), span("Communalities", 2)],
+        heads(&["", "MSA", "Initial", "Extraction"]),
+    ];
     for (i, v) in d.variables.iter().enumerate() {
         let c = &d.communalities[i];
         msa.row(vec![
@@ -477,7 +479,7 @@ pub(super) fn factor(
     out.tables.push(tv);
     out.charts.push(Chart {
         title: f.t("Scree Plot").to_owned(),
-        x_title: word.to_owned(),
+        x_title: word_t.to_owned(),
         y_title: f.t("Eigenvalue").to_owned(),
         categories: (1..=d.initial.len()).map(|i| i.to_string()).collect(),
         series: vec![(
@@ -486,12 +488,27 @@ pub(super) fn factor(
         )],
     });
 
-    let order: Vec<usize> = if sort {
-        d.sorted.clone()
-    } else {
-        (0..d.variables.len()).collect()
+    // Each matrix sorted by its own loadings (SPSS's "Sorted by size").
+    let order_of = |mat: &[Vec<f64>]| -> Vec<usize> {
+        let mut idx: Vec<usize> = (0..d.variables.len()).collect();
+        if !sort {
+            return idx;
+        }
+        let best = |r: &[f64]| -> usize {
+            (0..m)
+                .max_by(|&a, &b| r[a].abs().total_cmp(&r[b].abs()))
+                .unwrap_or(0)
+        };
+        idx.sort_by(|&a, &b| {
+            let (fa, fb) = (best(&mat[a]), best(&mat[b]));
+            fa.cmp(&fb)
+                .then(mat[b][fb].abs().total_cmp(&mat[a][fa].abs()))
+                .then(a.cmp(&b))
+        });
+        idx
     };
     let matrix = |title: String, mat: &[Vec<f64>], foot: &[String]| {
+        let order = order_of(mat);
         let mut t = OutTable::new(title, 1);
         t.header = vec![
             vec![h(""), span(word, m)],
