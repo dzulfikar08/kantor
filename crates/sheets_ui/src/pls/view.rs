@@ -4656,7 +4656,9 @@ impl PlsView {
                     | ParamKind::Covariance
                     | ParamKind::DisturbanceCovariance
                     | ParamKind::Path
-            );
+            ) && !(m.from.contains('×') || m.to.contains('×'));
+            // Product indicators (latent interactions) have no box to
+            // draw an arrow to: their indices stay in the tables below.
             if !drawable || shown >= 12 {
                 continue;
             }

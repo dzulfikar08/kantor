@@ -316,7 +316,9 @@ impl Spec {
         while let Some(f) = stack.pop() {
             done += 1;
             for t in 0..m {
-                if self.is_free(0, Kind::Beta(t, f)) {
+                // Fixed cells (a second-order construct's marker loading)
+                // count as the free ones do.
+                if self.base.beta[(t, f)] != 0.0 || self.is_free(0, Kind::Beta(t, f)) {
                     indeg[t] -= 1;
                     if indeg[t] == 0 {
                         stack.push(t);

@@ -623,7 +623,13 @@ fn hs_second_order() {
 
 #[test]
 fn likert_second_order() {
-    full("likert_second_order");
+    let r = full_with("likert_second_order", Robust::None, true);
+    // The fixed marker loading is a path like the others: no loop.
+    assert!(
+        !r.warnings.iter().any(|w| w.contains("feedback")),
+        "{:?}",
+        r.warnings
+    );
 }
 
 #[test]

@@ -237,6 +237,15 @@ fn estimates(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     for e in r.estimates.iter().filter(|e| e.kind == ParamKind::Path) {
         weights.rows.push(row(e, false));
     }
+    // Second-order loadings (a second-order construct → its dimensions),
+    // then the indicators' loadings.
+    for e in r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
+    {
+        weights.rows.push(row(e, false));
+    }
     for e in r.estimates.iter().filter(|e| e.kind == ParamKind::Loading) {
         weights.rows.push(row(e, e.std.abs() < rules::LOADING_MIN));
     }
