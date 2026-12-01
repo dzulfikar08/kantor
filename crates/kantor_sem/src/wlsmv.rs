@@ -748,6 +748,8 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
             cfi: if db > 0.0 { 1.0 - dd / db } else { 1.0 },
             tli: (tb / dfb - ts / dff) / (tb / dfb - 1.0),
             rmsea: (dd / (dff * n1)).sqrt(),
+            rmsea_lo90: crate::fit::rmsea_ci(ts, dff, n1, 1).0,
+            rmsea_hi90: crate::fit::rmsea_ci(ts, dff, n1, 1).1,
         });
     }
 
@@ -812,6 +814,7 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
         outliers,
         bootstrap: None,
         multigroup: None,
+        nested: None,
         warnings: warn.text,
         warning_codes: warn.codes,
     })

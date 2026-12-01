@@ -239,6 +239,18 @@ fn check_fit(r: &SemResults, g: &Value, robust: Robust) {
         close("cfi scaled", rb.cfi, get("cfi.scaled"), tol);
         close("tli scaled", rb.tli, get("tli.scaled"), tol);
         close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), tol);
+        close(
+            "rmsea ci lower scaled",
+            rb.rmsea_lo90,
+            get("rmsea.ci.lower.scaled"),
+            1e-5,
+        );
+        close(
+            "rmsea ci upper scaled",
+            rb.rmsea_hi90,
+            get("rmsea.ci.upper.scaled"),
+            1e-5,
+        );
         if robust == Robust::Wlsmv {
             close("shift", rb.shift.unwrap(), get("shift"), 1e-6);
         }

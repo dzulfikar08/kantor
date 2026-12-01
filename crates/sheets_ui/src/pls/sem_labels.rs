@@ -99,7 +99,11 @@ impl SemSection {
         if !r.indirect.is_empty() || r.estimates.iter().any(|e| e.kind == ParamKind::Path) {
             v.push(SemSection::Effects);
         }
-        v.extend([SemSection::Normality, SemSection::Modification]);
+        v.push(SemSection::Normality);
+        // WLSMV computes no modification indices.
+        if r.estimator != "WLSMV" {
+            v.push(SemSection::Modification);
+        }
         if r.multigroup.is_some() {
             v.push(SemSection::Multigroup);
         }
@@ -340,12 +344,14 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         .filter(|rb| rb.method != "satorra_bentler");
     let note = match lead {
         Some(rb) => tf(
-            "{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
+            "{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); robust RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
             &[
                 &method_words(r),
                 &f.num(Some(rb.chi2)),
                 &fit.df,
                 &f.num(Some(fit.chi2)),
+                &f.num(Some(rb.rmsea_lo90)),
+                &f.num(Some(rb.rmsea_hi90)),
                 &fit.npar,
                 &r.n,
             ],
@@ -456,6 +462,40 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     let mut out = vec![table];
+    if let Some(nt) = &r.nested {
+        let how = match nt.test.as_str() {
+            "satorra_bentler_2001" => t("Δχ² scaled as Satorra & Bentler (2001)"),
+            "satorra_2000" => t("Δχ² scaled as Satorra (2000)"),
+            _ => t("χ² difference"),
+        };
+        let mut nest = ResultTable::new(
+            t("Against the previous calculation"),
+            heads(&["Model", "χ²", "df", "AIC", "Δχ²", "Δdf", "p"]),
+        )
+        .note(&tf(
+            "{}. Meaningful when one model is the other with parameters fixed or held equal (nested); a significant p says the more restricted model fits worse.",
+            &[&how],
+        ));
+        nest.rows.push(vec![
+            Cell::text(nt.model.clone()),
+            Cell::num(f, Some(nt.chi2)),
+            Cell::text(nt.df.to_string()),
+            Cell::num(f, Some(nt.aic)),
+            Cell::num(f, Some(nt.delta_chi2)),
+            Cell::text(nt.delta_df.to_string()),
+            Cell::num(f, Some(nt.p)).flagged(nt.p < 0.05),
+        ]);
+        nest.rows.push(vec![
+            Cell::text(nt.other.clone()),
+            Cell::num(f, Some(nt.other_chi2)),
+            Cell::text(nt.other_df.to_string()),
+            Cell::num(f, Some(nt.other_aic)),
+            Cell::text(""),
+            Cell::text(""),
+            Cell::text(""),
+        ]);
+        out.push(nest);
+    }
     // Standardized residual covariances (not with WLSMV).
     let sr = &r.std_residuals;
     let any = sr.values.iter().flatten().any(Option::is_some);
@@ -759,22 +799,27 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     let Some(mg) = &r.multigroup else {
         return Vec::new();
     };
+    let scaled = mg.scaled();
     let mut table = ResultTable::new(
         &tf("Measurement invariance across {}", &[&mg.column]),
         heads(&[
             "Model",
             t("Against"),
-            "χ²",
+            if scaled { t("χ² (scaled)") } else { "χ²" },
             "df",
-            "CFI",
-            "RMSEA",
-            "Δχ²",
+            if scaled { t("Robust CFI") } else { "CFI" },
+            if scaled { t("Robust RMSEA") } else { "RMSEA" },
+            if scaled { "Δχ² (S-B)" } else { "Δχ²" },
             "Δdf",
             "p",
             "ΔCFI",
         ]),
     )
-    .note(t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002)."));
+    .note(if scaled {
+        t("Each model is compared with the one named by the scaled difference of Satorra & Bentler (2001), with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    } else {
+        t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    });
     let step_name = |m: &str| match m {
         "configural" => t("Configural"),
         "metric" => t("Metric (equal loadings)"),
@@ -783,17 +828,27 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         "" => "",
         _ => t("Structural (equal loadings and paths)"),
     };
+    // The model compared with, by its short name.
+    let short_name = |m: &str| match m {
+        "configural" => t("Configural"),
+        "metric" => t("Metric"),
+        "scalar" => t("Scalar"),
+        "strict" => t("Strict"),
+        "" => "",
+        _ => t("Structural"),
+    };
     for s in &mg.steps {
         let has = s.delta_df > 0;
+        let sh = mg.shown(s);
         table.rows.push(vec![
             Cell::text(step_name(&s.model)),
-            Cell::text(step_name(&s.against)),
-            Cell::num(f, Some(s.chi2)),
+            Cell::text(short_name(&s.against)),
+            Cell::num(f, Some(sh.chi2)),
             Cell::text(s.df.to_string()),
-            Cell::num(f, Some(s.cfi)),
-            Cell::num(f, Some(s.rmsea)),
+            Cell::num(f, Some(sh.cfi)),
+            Cell::num(f, Some(sh.rmsea)),
             if has {
-                Cell::num(f, Some(s.delta_chi2))
+                Cell::num(f, Some(sh.delta_chi2))
             } else {
                 Cell::text("")
             },
@@ -803,12 +858,12 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
                 String::new()
             }),
             if has {
-                Cell::num(f, Some(s.delta_p)).flagged(s.delta_p < 0.05)
+                Cell::num(f, Some(sh.delta_p)).flagged(sh.delta_p < 0.05)
             } else {
                 Cell::text("")
             },
             if has {
-                Cell::num(f, Some(s.delta_cfi)).flagged(s.delta_cfi < -0.01)
+                Cell::num(f, Some(sh.delta_cfi)).flagged(sh.delta_cfi < -0.01)
             } else {
                 Cell::text("")
             },

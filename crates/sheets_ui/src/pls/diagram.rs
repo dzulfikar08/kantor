@@ -357,6 +357,38 @@ impl Diagram {
             .constructs
             .iter()
             .filter(|c| c.indicators.iter().any(|i| i == indicator));
+        // Without the editor's mark (a model written by hand, `kantor sem`
+        // or the AI), the box goes to the construct whose other
+        // indicators share its name's stem (SA4 with SA1–SA3), else the
+        // first.
+        let stem = |s: &str| s.trim_end_matches(|c: char| c.is_ascii_digit()).to_owned();
+        let kin = |c: &kantor_pls::Construct| {
+            let own = stem(indicator);
+            if own.is_empty() {
+                return 0;
+            }
+            c.indicators
+                .iter()
+                .filter(|i| *i != indicator && stem(i) == own)
+                .count()
+        };
+        let marked = self
+            .model
+            .layout
+            .as_ref()
+            .is_some_and(|l| l.cross_loadings.iter().any(|[_, b]| b == indicator));
+        if !marked {
+            let best = with.clone().max_by_key(|c| {
+                // The first construct wins ties.
+                (
+                    kin(c),
+                    std::cmp::Reverse(self.model.constructs.iter().position(|x| x.name == c.name)),
+                )
+            });
+            if let Some(b) = best.filter(|b| kin(b) > 0) {
+                return Some(b.name.as_str());
+            }
+        }
         let first = with.clone().find(|c| !cross(&c.name));
         first.or_else(|| with.next()).map(|c| c.name.as_str())
     }
@@ -2292,6 +2324,22 @@ mod tests {
         assert!(d.model.labels.is_empty());
         assert!(d.undo());
         assert_eq!(d.model.labels.len(), 1);
+    }
+
+    #[std::prelude::v1::test]
+    fn unmarked_cross_loading_box_goes_to_its_namesakes() {
+        // A model from `kantor sem` or the AI: S3 listed under Q first.
+        let d = Diagram::from_json(
+            r#"{"estimator": "cb_sem", "constructs": [
+                {"name": "Q", "indicators": ["Q1", "Q2", "Q3", "S3"]},
+                {"name": "S", "indicators": ["S1", "S2", "S3"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(d.construct_of("S3"), Some("S"));
+        assert_eq!(d.construct_of("Q1"), Some("Q"));
+        let cross = d.cross_loadings();
+        assert_eq!(cross.len(), 1);
+        assert_eq!((cross[0].0.as_str(), cross[0].1.as_str()), ("Q", "S3"));
     }
 
     #[std::prelude::v1::test]

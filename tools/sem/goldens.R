@@ -89,7 +89,8 @@ fit_of <- function(fit) {
             "ifi", "pnfi", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper", "rmsea.pvalue", "rmr", "srmr_bentler",
             "gfi_lisrel", "agfi_lisrel", "pgfi", "ecvi", "cn_05", "cn_01", "srmr_bentler_nomean", "rmr_nomean",
             "chisq.scaled", "chisq.scaling.factor", "pvalue.scaled", "baseline.chisq.scaled",
-            "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled")
+            "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled",
+            "rmsea.ci.lower.scaled", "rmsea.ci.upper.scaled")
   as.list(f[intersect(keep, names(f))])
 }
 mat_of <- function(m) list(names = rownames(m), values = unname(lapply(seq_len(nrow(m)), function(i) unname(m[i, ]))))

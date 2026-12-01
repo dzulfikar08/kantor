@@ -799,6 +799,7 @@ const SPECS: &[Spec] = &[
                 "likelihood": {"type": "string", "enum": ["wishart", "normal"]},
                 "robust": {"type": ["boolean", "string"], "description": "cb_sem: true (mlm), mlr or wlsmv (ordinal)"},
                 "group": {"type": "string", "description": "cb_sem: invariance by this column"},
+                "compare": {"type": ["object", "string"], "description": "cb_sem: nested model; Δχ² test"},
                 "weighting": {"type": "string", "enum": ["path", "centroid", "factorial"]},
                 "bootstrap": {"type": "integer", "minimum": 0, "maximum": 100000},
                 "seed": {"type": "integer", "minimum": 0},

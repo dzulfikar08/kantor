@@ -625,7 +625,7 @@ pub fn estimate_with(
         &extra,
     );
     if let Some((c, cb, _, method)) = &robust_fit {
-        fit.robust = Some(scaled(&fit, *c, *cb, method));
+        fit.robust = Some(scaled(&fit, *c, *cb, method, 1));
     }
 
     // Validity.
@@ -741,6 +741,7 @@ pub fn estimate_with(
         outliers,
         bootstrap: boot_info,
         multigroup: None,
+        nested: None,
         warnings: warn.text,
         warning_codes: warn.codes,
     })
@@ -756,13 +757,14 @@ pub(crate) fn disturbance_labels(spec: &Spec) -> Vec<(String, String)> {
 
 /// Scaled statistics from the scaling factors of the model and of the
 /// baseline.
-pub(crate) fn scaled(fit: &fit::Fit, c: f64, cb: f64, method: &str) -> fit::Robust {
+pub(crate) fn scaled(fit: &fit::Fit, c: f64, cb: f64, method: &str, groups: usize) -> fit::Robust {
     let chi2 = fit.chi2 / c;
     let chib = fit.baseline_chi2 / cb;
     let df = fit.df as f64;
     let dfb = fit.baseline_df as f64;
     let dd = (chi2 - df).max(0.0);
     let db = (chib - dfb).max(dd);
+    let (lo, hi) = fit::rmsea_ci(chi2, df, fit.n, groups);
     fit::Robust {
         method: method.to_owned(),
         chi2,
@@ -773,7 +775,9 @@ pub(crate) fn scaled(fit: &fit::Fit, c: f64, cb: f64, method: &str) -> fit::Robu
         baseline_scaling: cb,
         cfi: if db > 0.0 { 1.0 - dd / db } else { 1.0 },
         tli: (chib / dfb - chi2 / df) / (chib / dfb - 1.0),
-        rmsea: (dd / (df * fit.n)).sqrt(),
+        rmsea: (dd / (df * fit.n)).sqrt() * (groups as f64).sqrt(),
+        rmsea_lo90: lo,
+        rmsea_hi90: hi,
     }
 }
 

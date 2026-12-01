@@ -236,7 +236,7 @@ pub fn estimate(
         let rob = robust_of(&spec, &st, &fitted.theta);
         let prev = steps.iter().find(|s| s.model == against);
         let step_robust = rob.as_ref().map(|(c, cb, _, method)| {
-            let sc = crate::estimate::scaled(&f, *c, *cb, method);
+            let sc = crate::estimate::scaled(&f, *c, *cb, method, g);
             let (dchi, dp) = match prev.and_then(|pr| pr.robust.as_ref().map(|r| (pr, r))) {
                 Some((pr, pr_rob)) => {
                     let (t, _, pv, _) =

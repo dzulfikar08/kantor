@@ -328,6 +328,57 @@ pub struct Multigroup {
     pub steps: Vec<InvarianceStep>,
 }
 
+/// What a report shows for an invariance step: the scaled statistics and
+/// the scaled difference test with a robust estimator, else ML's.
+#[derive(Clone, Copy, Debug)]
+pub struct StepShown {
+    pub chi2: f64,
+    pub cfi: f64,
+    pub rmsea: f64,
+    pub delta_chi2: f64,
+    pub delta_p: f64,
+    pub delta_cfi: f64,
+    /// The values are scaled (MLM, MLR, WLSMV).
+    pub scaled: bool,
+}
+
+impl Multigroup {
+    pub fn shown(&self, s: &InvarianceStep) -> StepShown {
+        match &s.robust {
+            Some(r) => {
+                let prev = self
+                    .steps
+                    .iter()
+                    .find(|p| p.model == s.against)
+                    .and_then(|p| p.robust.as_ref());
+                StepShown {
+                    chi2: r.chi2,
+                    cfi: r.cfi,
+                    rmsea: r.rmsea,
+                    delta_chi2: r.delta_chi2,
+                    delta_p: r.delta_p,
+                    delta_cfi: prev.map_or(f64::NAN, |p| r.cfi - p.cfi),
+                    scaled: true,
+                }
+            }
+            None => StepShown {
+                chi2: s.chi2,
+                cfi: s.cfi,
+                rmsea: s.rmsea,
+                delta_chi2: s.delta_chi2,
+                delta_p: s.delta_p,
+                delta_cfi: s.delta_cfi,
+                scaled: false,
+            },
+        }
+    }
+
+    /// Whether the steps are scaled (a robust estimator).
+    pub fn scaled(&self) -> bool {
+        self.steps.iter().any(|s| s.robust.is_some())
+    }
+}
+
 /// Everything `estimate` computes.
 #[derive(Clone, Debug, Serialize)]
 pub struct SemResults {
@@ -379,6 +430,10 @@ pub struct SemResults {
     pub bootstrap: Option<BootInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multigroup: Option<Multigroup>,
+    /// A comparison with a nested model (set by the caller from
+    /// [`crate::compare`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested: Option<crate::NestedTest>,
     pub warnings: Vec<String>,
     /// `warnings` as codes and arguments, for front ends that word them
     /// in their own language (not in the JSON).

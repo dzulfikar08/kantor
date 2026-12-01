@@ -57,7 +57,7 @@ pub use nested::{NestedTest, compare, test as nested_test};
 pub use results::{
     BootInfo, BootStat, ConstructValidity, Effects, Estimate, GroupResult, IndirectEffect,
     InvarianceStep, ModIndex, Multigroup, Normality, Outlier, ParamKind, SemResults, Smc,
-    SpecificIndirect, StepRobust, Validity, VarNormality,
+    SpecificIndirect, StepRobust, StepShown, Validity, VarNormality,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

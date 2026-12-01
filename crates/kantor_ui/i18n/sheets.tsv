@@ -2118,7 +2118,7 @@ MLR: robust standard errors, Yuan–Bentler scaled chi-square	MLR: standard erro
 WLSMV: ordinal answers, polychoric correlations	WLSMV: jawaban ordinal, korelasi polikorik
 ML with Satorra–Bentler robust statistics	ML dengan statistik robust Satorra–Bentler
 FIML: {} cases had missing answers	FIML: {} responden memiliki jawaban yang hilang
-{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square terskala {} dengan {} derajat bebas (tanpa koreksi {}); {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
+{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); robust RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square terskala {} dengan {} derajat bebas (tanpa koreksi {}); IK 90% RMSEA robust {} sampai {}; {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
 {}. Chi-square {} with {} degrees of freedom; RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square {} dengan {} derajat bebas; IK 90% RMSEA {} sampai {}; {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
 χ² (scaled)	χ² (terskala)
 Yuan–Bentler χ² (MLR)	χ² Yuan–Bentler (MLR)
@@ -2153,3 +2153,16 @@ FIML	FIML
 FIML uses every answer a respondent gave (full information maximum likelihood, as AMOS).	FIML memakai setiap jawaban yang diberikan responden (full information maximum likelihood, seperti AMOS).
 A column such as gender: configural, metric, scalar, strict and structural invariance are compared.	Kolom seperti jenis kelamin: invariansi konfigural, metrik, skalar, ketat dan struktural dibandingkan.
 Also loads on (cross-loading)	Juga memuat ke (cross-loading)
+Δχ² scaled as Satorra & Bentler (2001)	Δχ² terskala menurut Satorra & Bentler (2001)
+Δχ² scaled as Satorra (2000)	Δχ² terskala menurut Satorra (2000)
+χ² difference	Selisih χ²
+Against the previous calculation	Dibandingkan dengan perhitungan sebelumnya
+{}. Meaningful when one model is the other with parameters fixed or held equal (nested); a significant p says the more restricted model fits worse.	{}. Bermakna bila satu model adalah model lainnya dengan parameter yang ditetapkan atau dibuat sama (bersarang); p yang signifikan berarti model yang lebih dibatasi lebih buruk kecocokannya.
+Each model is compared with the one named by the scaled difference of Satorra & Bentler (2001), with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).	Setiap model dibandingkan dengan model yang disebut melalui selisih terskala Satorra & Bentler (2001), dengan χ² terskala serta CFI dan RMSEA robust. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002).
+Metric	Metrik
+Scalar	Skalar
+Strict	Ketat
+Structural	Struktural
+This model	Model ini
+The previous calculation	Perhitungan sebelumnya
+WLSMV's standard errors are already robust: the bootstrap isn't run with ordinal indicators	Standard error WLSMV sudah robust: bootstrap tidak dijalankan dengan indikator ordinal

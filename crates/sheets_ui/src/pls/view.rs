@@ -1327,7 +1327,21 @@ impl PlsView {
         let boot = self.running.as_ref().is_some_and(|r| r.bootstrap);
         self.running = None;
         match r {
-            Ok(r) => {
+            Ok(mut r) => {
+                // A model with other degrees of freedom than the previous
+                // calculation's (on the same cases, with the same
+                // estimator) is tested against it: the (scaled) chi²
+                // difference of nested models.
+                if let Some(prev) = &self.sem_results
+                    && prev.fit.df != r.fit.df
+                {
+                    r.nested = kantor_sem::nested_test(
+                        &r,
+                        prev,
+                        (t("This model"), t("The previous calculation")),
+                    )
+                    .ok();
+                }
                 let f = self.fmt();
                 let mut msg = if boot {
                     tf(
@@ -1343,13 +1357,30 @@ impl PlsView {
                         &[&r.n, &r.iterations],
                     )
                 };
-                msg = format!(
-                    "{msg} · χ² {} (df {}), CFI {}, RMSEA {}",
-                    f.num(Some(r.fit.chi2)),
-                    r.fit.df,
-                    f.num(Some(r.fit.cfi)),
-                    f.num(Some(r.fit.rmsea))
-                );
+                // MLR and WLSMV lead with the scaled values, as the Model
+                // fit tab does.
+                msg = match r
+                    .fit
+                    .robust
+                    .as_ref()
+                    .filter(|rb| rb.method != "satorra_bentler")
+                {
+                    Some(rb) => format!(
+                        "{msg} · {} {} (df {}), CFI {}, RMSEA {}",
+                        t("χ² (scaled)"),
+                        f.num(Some(rb.chi2)),
+                        r.fit.df,
+                        f.num(Some(rb.cfi)),
+                        f.num(Some(rb.rmsea))
+                    ),
+                    None => format!(
+                        "{msg} · χ² {} (df {}), CFI {}, RMSEA {}",
+                        f.num(Some(r.fit.chi2)),
+                        r.fit.df,
+                        f.num(Some(r.fit.cfi)),
+                        f.num(Some(r.fit.rmsea))
+                    ),
+                };
                 if !r.warnings.is_empty() {
                     msg = format!("{msg} · {}", t("see the warnings under Model fit"));
                 }
@@ -1896,6 +1927,8 @@ impl PlsView {
         let running = self.running.is_some();
         let has_results = self.has_fresh();
         let sem = self.diagram.is_sem();
+        let wlsmv = sem
+            && self.diagram.sem_options().effective_estimator() == kantor_sem::SemEstimator::Wlsmv;
         let v = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let view = view.clone();
             move |_: &ClickEvent, w: &mut Window, cx: &mut App| {
@@ -1936,12 +1969,14 @@ impl PlsView {
                     .small()
                     .icon(Lucide::Sigma)
                     .label(t("Bootstrap"))
-                    .tooltip(if sem {
+                    .tooltip(if wlsmv {
+                        t("WLSMV's standard errors are already robust: the bootstrap isn't run with ordinal indicators")
+                    } else if sem {
                         t("Estimate with an ML bootstrap: bias-corrected intervals of every estimate and indirect effect")
                     } else {
                         t("Estimate with bootstrap standard errors, t and p values")
                     })
-                    .disabled(running)
+                    .disabled(running || wlsmv)
                     .on_click(v(|this, w, cx| this.run(true, w, cx))),
             );
         if let Some(r) = &self.running {
