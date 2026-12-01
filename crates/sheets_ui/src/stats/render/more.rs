@@ -501,8 +501,7 @@ pub(super) fn factor(
         ];
         for &i in &order {
             let mut row = vec![Cell::text(&d.variables[i])];
-            for j in 0..m {
-                let v = mat[i][j];
+            for &v in mat[i].iter().take(m) {
                 row.push(if v.abs() < suppress {
                     Cell::blank()
                 } else {
