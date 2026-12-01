@@ -14,6 +14,9 @@ pub enum ParamKind {
     Loading,
     /// Construct → construct.
     Path,
+    /// A second-order construct → one of its dimensions (a second-order
+    /// loading; `from` the second-order construct).
+    HigherLoading,
     /// Between two exogenous constructs.
     Covariance,
     /// Between two endogenous constructs' disturbances.
@@ -51,7 +54,10 @@ impl ParamKind {
 
     /// Regression weights (AMOS's first table).
     pub fn is_weight(self) -> bool {
-        matches!(self, ParamKind::Loading | ParamKind::Path)
+        matches!(
+            self,
+            ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading
+        )
     }
 }
 

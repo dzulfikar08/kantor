@@ -220,6 +220,9 @@ pub struct Spec {
     pub endo: Vec<bool>,
     /// Each construct's own indicators, in the model's order.
     pub blocks: Vec<Vec<usize>>,
+    /// Each second-order construct's dimensions (first-order constructs
+    /// that load on it); empty for the others.
+    pub dims: Vec<Vec<usize>>,
     /// Single-indicator constructs' indicators (error variance fixed at 0).
     pub single: Vec<usize>,
     pub groups: usize,
@@ -273,6 +276,11 @@ impl Spec {
         (0..self.p())
             .filter(|&i| self.ordinal[i] && !self.single.contains(&i))
             .collect()
+    }
+
+    /// Whether B[t, f] is a second-order loading (f's dimension t).
+    pub fn is_higher_loading(&self, t: usize, f: usize) -> bool {
+        self.dims.get(f).is_some_and(|d| d.contains(&t))
     }
 
     pub fn ind_index(&self, name: &str) -> Option<usize> {
@@ -338,19 +346,27 @@ impl Spec {
                     c.name
                 )));
             }
-            if c.is_higher_order() {
-                return Err(Error::Unsupported(format!(
-                    "{} is a higher-order construct; draw it as a construct measured by its dimensions' items, or use PLS-SEM",
-                    c.name
-                )));
-            }
             if c.measurement == Measurement::Composite {
                 return Err(Error::Model(format!(
                     "{} is formative (composite); CB-SEM estimates reflective constructs only: make it reflective or use PLS-SEM",
                     c.name
                 )));
             }
-            if c.indicators.is_empty() {
+            if c.is_higher_order() {
+                // A second-order factor: its dimensions load on it.
+                if !c.indicators.is_empty() {
+                    return Err(Error::Model(format!(
+                        "{} has both indicators and dimensions: a second-order construct is measured by its dimensions only",
+                        c.name
+                    )));
+                }
+                if c.dimensions.len() < 2 {
+                    return Err(Error::Model(format!(
+                        "{} is a second-order construct with fewer than two dimensions",
+                        c.name
+                    )));
+                }
+            } else if c.indicators.is_empty() {
                 return Err(Error::Model(format!("{} has no indicators", c.name)));
             }
             fac.push(c.name.clone());
@@ -373,6 +389,30 @@ impl Spec {
         let fi = |name: &str| fac.iter().position(|x| x == name);
         let ii = |name: &str| ind.iter().position(|x| x == name);
 
+        // Second-order constructs' dimensions: first-order constructs.
+        let mut dims: Vec<Vec<usize>> = vec![Vec::new(); m];
+        for (k, c) in model.constructs.iter().enumerate() {
+            for d in &c.dimensions {
+                let Some(di) = fi(d) else {
+                    return Err(Error::Model(format!(
+                        "{d}, a dimension of {}, isn't a construct of the model",
+                        c.name
+                    )));
+                };
+                if model.constructs[di].is_higher_order() {
+                    return Err(Error::Unsupported(format!(
+                        "{d} is itself a second-order construct: CB-SEM here estimates second-order constructs of first-order ones"
+                    )));
+                }
+                if di == k || dims[k].contains(&di) {
+                    return Err(Error::Model(format!(
+                        "{} lists {d} twice or as its own dimension",
+                        c.name
+                    )));
+                }
+                dims[k].push(di);
+            }
+        }
         let mut endo = vec![false; m];
         let mut beta_free = Vec::new();
         for path in &model.paths {
@@ -389,6 +429,11 @@ impl Spec {
                 beta_free.push((t, f));
             }
             endo[t] = true;
+        }
+        for ds in &dims {
+            for &d in ds {
+                endo[d] = true;
+            }
         }
 
         let mut base = Mats {
@@ -419,6 +464,24 @@ impl Spec {
             }
             blocks.push(block);
         }
+        // Second-order loadings: B[dimension, construct], the first fixed
+        // at 1 (or all free with the construct's variance 1).
+        for (k, ds) in dims.iter().enumerate() {
+            let unit_var = opts.identification == Identification::UnitVariance && !endo[k];
+            for (j, &d) in ds.iter().enumerate() {
+                if beta_free.contains(&(d, k)) || beta_free.contains(&(k, d)) {
+                    return Err(Error::Model(format!(
+                        "{} is a dimension of {} and has a path with it too",
+                        fac[d], fac[k]
+                    )));
+                }
+                if j == 0 && !unit_var {
+                    base.beta[(d, k)] = 1.0;
+                } else {
+                    free.push(Kind::Beta(d, k));
+                }
+            }
+        }
         for &(t, f) in &beta_free {
             free.push(Kind::Beta(t, f));
         }
@@ -426,7 +489,7 @@ impl Spec {
         for k in 0..m {
             let unit_var = opts.identification == Identification::UnitVariance
                 && !endo[k]
-                && blocks[k].len() > 1;
+                && (blocks[k].len() > 1 || !dims[k].is_empty());
             if unit_var {
                 base.psi[(k, k)] = 1.0;
             } else {
@@ -510,6 +573,7 @@ impl Spec {
             fac,
             endo,
             blocks,
+            dims,
             single,
             groups,
             means,
@@ -593,6 +657,7 @@ impl Spec {
             fac: names.to_vec(),
             endo: vec![false; p],
             blocks: (0..p).map(|i| vec![i]).collect(),
+            dims: vec![Vec::new(); p],
             single: (0..p).collect(),
             groups: 1,
             means,

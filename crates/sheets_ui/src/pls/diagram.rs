@@ -1613,8 +1613,16 @@ impl Diagram {
     }
 
     /// Whether a construct has a path pointing at it.
+    /// A path points at it, or (CB-SEM) it is a dimension of a
+    /// second-order construct.
     pub fn is_endogenous(&self, name: &str) -> bool {
         self.model.paths.iter().any(|p| p.to == name)
+            || (self.is_sem()
+                && self
+                    .model
+                    .constructs
+                    .iter()
+                    .any(|c| c.dimensions.iter().any(|d| d == name)))
     }
 
     pub fn has_covariance(&self, a: &str, b: &str) -> bool {
@@ -1712,7 +1720,10 @@ impl Diagram {
     /// it, or below when its indicators are above).
     pub fn disturbance_circle(&self, name: &str) -> Option<(f64, f64)> {
         let c = self.construct(name)?;
-        if !self.is_endogenous(name) || c.interaction.is_some() || c.is_higher_order() {
+        if !self.is_endogenous(name)
+            || c.interaction.is_some()
+            || (c.is_higher_order() && !self.is_sem())
+        {
             return None;
         }
         let (x, y) = self.position(name);
@@ -1794,9 +1805,7 @@ impl Diagram {
                 .model
                 .constructs
                 .iter()
-                .filter(|c| {
-                    !self.is_endogenous(&c.name) && c.interaction.is_none() && !c.is_higher_order()
-                })
+                .filter(|c| !self.is_endogenous(&c.name) && c.interaction.is_none())
                 .map(|c| c.name.as_str())
                 .collect();
             for (i, a) in exo.iter().enumerate() {

@@ -141,6 +141,13 @@ pub(crate) fn reported_cells(spec: &Spec, group: usize) -> Vec<(Kind, bool)> {
             }
         }
     }
+    for t in 0..m {
+        for f in 0..m {
+            if spec.base.beta[(t, f)] != 0.0 && !spec.is_free(0, Kind::Beta(t, f)) {
+                cells.push((Kind::Beta(t, f), false));
+            }
+        }
+    }
     for k in 0..m {
         if spec.base.psi[(k, k)] != 0.0 && !spec.is_free(0, Kind::psi(k, k)) {
             cells.push((Kind::psi(k, k), false));
@@ -217,10 +224,15 @@ pub(crate) fn derive(spec: &Spec, mats: &Mats, cells: &[(Kind, bool)]) -> Option
     })
 }
 
+/// Whether B[t, f] is a path or a second-order loading (free or fixed).
+fn has_beta(spec: &Spec, t: usize, f: usize) -> bool {
+    spec.is_free(0, Kind::Beta(t, f)) || spec.base.beta[(t, f)] != 0.0
+}
+
 /// Pairs (from, to) of constructs joined by a chain of two or more paths.
 fn indirect_pairs(spec: &Spec) -> Vec<(usize, usize)> {
     let m = spec.m();
-    let adj = |t: usize, f: usize| spec.is_free(0, Kind::Beta(t, f));
+    let adj = |t: usize, f: usize| has_beta(spec, t, f);
     // reach[t][f]: a chain of one or more paths from f to t.
     let mut reach = vec![vec![false; m]; m];
     for t in 0..m {
@@ -263,7 +275,7 @@ fn chains(spec: &Spec) -> Vec<Vec<usize>> {
         }
         let last = *path.last().expect("non-empty chain");
         for t in 0..spec.m() {
-            if spec.is_free(0, Kind::Beta(t, last)) && !path.contains(&t) {
+            if has_beta(spec, t, last) && !path.contains(&t) {
                 path.push(t);
                 if path.len() >= 3 {
                     out.push(path.clone());
@@ -311,6 +323,9 @@ pub(crate) fn kind_of(spec: &Spec, k: Kind) -> (ParamKind, String, String) {
     let fac = |k: usize| spec.fac[k].clone();
     match k {
         Kind::Load(i, f) => (ParamKind::Loading, fac(f), ind(i)),
+        Kind::Beta(t, f) if spec.is_higher_loading(t, f) => {
+            (ParamKind::HigherLoading, fac(f), fac(t))
+        }
         Kind::Beta(t, f) => (ParamKind::Path, fac(f), fac(t)),
         Kind::Psi(a, b) if a == b => {
             let kind = if spec.endo[a] {
@@ -764,7 +779,9 @@ pub(crate) fn scaled(fit: &fit::Fit, c: f64, cb: f64, method: &str, groups: usiz
     let dfb = fit.baseline_df as f64;
     let dd = (chi2 - df).max(0.0);
     let db = (chib - dfb).max(dd);
-    let (lo, hi) = fit::rmsea_ci(chi2, df, fit.n, groups);
+    // lavaan's interval for MLM and MLR: the unscaled chi² against a
+    // noncentral chi² with df = tr(UΓ) = c·df.
+    let (lo, hi) = fit::rmsea_ci(fit.chi2, c * df, fit.n, groups);
     fit::Robust {
         method: method.to_owned(),
         chi2,
@@ -847,7 +864,7 @@ pub(crate) fn improper(spec: &Spec, estimates: &[Estimate], d: &Derived, warn: &
                 ),
             );
         }
-        if e.kind == ParamKind::Loading && e.std.abs() > 1.0 {
+        if matches!(e.kind, ParamKind::Loading | ParamKind::HigherLoading) && e.std.abs() > 1.0 {
             warn.add(
                 "std_loading_above_one",
                 &[&e.to, &r3(e.std)],
@@ -1140,16 +1157,31 @@ pub(crate) fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Val
     });
     let mut constructs = Vec::with_capacity(m);
     for k in 0..m {
-        let lams: Vec<(String, f64)> = spec.blocks[k]
-            .iter()
-            .filter_map(|&i| {
-                est.iter()
-                    .find(|e| {
-                        e.kind == ParamKind::Loading && e.from == fac[k] && e.to == spec.ind[i]
-                    })
-                    .map(|e| (e.to.clone(), e.std))
-            })
-            .collect();
+        // A second-order construct's reliability and AVE come from its
+        // dimensions' standardized loadings.
+        let lams: Vec<(String, f64)> = if spec.dims[k].is_empty() {
+            spec.blocks[k]
+                .iter()
+                .filter_map(|&i| {
+                    est.iter()
+                        .find(|e| {
+                            e.kind == ParamKind::Loading && e.from == fac[k] && e.to == spec.ind[i]
+                        })
+                        .map(|e| (e.to.clone(), e.std))
+                })
+                .collect()
+        } else {
+            spec.dims[k]
+                .iter()
+                .filter_map(|&d| {
+                    est.iter()
+                        .find(|e| {
+                            e.kind == ParamKind::HigherLoading && e.from == fac[k] && e.to == fac[d]
+                        })
+                        .map(|e| (e.to.clone(), e.std))
+                })
+                .collect()
+        };
         let sum: f64 = lams.iter().map(|l| l.1).sum();
         let sq: f64 = lams.iter().map(|l| l.1 * l.1).sum();
         let err: f64 = lams.iter().map(|l| 1.0 - l.1 * l.1).sum();
@@ -1214,7 +1246,7 @@ pub(crate) fn validity(spec: &Spec, est: &[Estimate], phi: &Mat, s: &Mat) -> Val
     };
     let monos: Vec<f64> = spec.blocks.iter().map(|b| mono(b)).collect();
     let htmt = table(fac, fac, |a, b| {
-        if b >= a {
+        if b >= a || spec.blocks[a].is_empty() || spec.blocks[b].is_empty() {
             return f64::NAN;
         }
         let mut acc = 0.0;
@@ -1266,7 +1298,7 @@ fn modification_indices(
     }
     for t in 0..m {
         for f in 0..m {
-            if t != f && !spec.is_free(0, Kind::Beta(t, f)) && !spec.is_free(0, Kind::Beta(f, t)) {
+            if t != f && !has_beta(spec, t, f) && !has_beta(spec, f, t) {
                 cand.push(Kind::Beta(t, f));
             }
         }

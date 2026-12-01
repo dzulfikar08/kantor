@@ -355,4 +355,36 @@ nested_case("hs_nested_ml", "hs.csv", c(hs_model, list(sem = list(likelihood = "
             c(eq_model, list(sem = list(likelihood = "wishart"))), hs_syntax, eq_syntax, hs,
             likelihood = "wishart")
 
+# Second-order factors: g of the three HS factors (the same fit as the
+# correlated factors), and the questionnaire's Experience of Quality,
+# Trust and Satisfaction predicting Loyalty.
+run_case("hs_second_order", "hs.csv",
+         list(constructs = list(
+           list(name = "visual", indicators = c("x1", "x2", "x3")),
+           list(name = "textual", indicators = c("x4", "x5", "x6")),
+           list(name = "speed", indicators = c("x7", "x8", "x9")),
+           list(name = "g", dimensions = c("visual", "textual", "speed"))), paths = list(),
+           sem = list(likelihood = "wishart")),
+         paste(hs_syntax, "\n g =~ visual + textual + speed"), hs, likelihood = "wishart")
+run_case("likert_second_order", "likert.csv",
+         list(constructs = c(lk_model$constructs[1:4],
+                             list(list(name = "Experience", dimensions = c("Quality", "Trust", "Satisfaction")))),
+              paths = list(c("Experience", "Loyalty")), sem = list(likelihood = "wishart")),
+         "Quality =~ QU1 + QU2 + QU3 + QU4
+ Trust =~ TR1 + TR2 + TR3 + TR4
+ Satisfaction =~ SA1 + SA2 + SA3 + SA4
+ Loyalty =~ LO1 + LO2 + LO3 + LO4
+ Experience =~ Quality + Trust + Satisfaction
+ Loyalty ~ Experience", lk, likelihood = "wishart")
+run_case("likert_second_order_mlr", "likert_missing.csv",
+         list(constructs = c(lk_model$constructs[1:4],
+                             list(list(name = "Experience", dimensions = c("Quality", "Trust", "Satisfaction")))),
+              paths = list(c("Experience", "Loyalty")), sem = list(estimator = "mlr", missing = "fiml")),
+         "Quality =~ QU1 + QU2 + QU3 + QU4
+ Trust =~ TR1 + TR2 + TR3 + TR4
+ Satisfaction =~ SA1 + SA2 + SA3 + SA4
+ Loyalty =~ LO1 + LO2 + LO3 + LO4
+ Experience =~ Quality + Trust + Satisfaction
+ Loyalty ~ Experience", lkm, estimator = "MLR", missing = "ml", em.h1.args = em$em.h1.args)
+
 cat("lavaan", format(packageVersion("lavaan")), "\n")

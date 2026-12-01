@@ -2044,7 +2044,7 @@ Configural	Konfigural
 Metric (equal loadings)	Metrik (loading sama)
 Structural (equal loadings and paths)	Struktural (loading dan jalur sama)
 Group {} (N = {})	Kelompok {} (N = {})
-{} is an interaction term or a higher-order construct: CB-SEM doesn't estimate those here (use PLS-SEM)	{} adalah suku interaksi atau konstruk orde tinggi: CB-SEM di sini tidak mengestimasinya (gunakan PLS-SEM)
+{} is an interaction term: CB-SEM doesn't estimate those here (use PLS-SEM)	{} adalah suku interaksi: CB-SEM di sini tidak mengestimasinya (gunakan PLS-SEM)
 {} is formative: CB-SEM estimates reflective constructs only	{} formatif: CB-SEM hanya mengestimasi konstruk reflektif
 {} has no indicators	{} tidak punya indikator
 The indicator {} is not a column of the data	Indikator {} bukan kolom data
@@ -2166,3 +2166,10 @@ Structural	Struktural
 This model	Model ini
 The previous calculation	Perhitungan sebelumnya
 WLSMV's standard errors are already robust: the bootstrap isn't run with ordinal indicators	Standard error WLSMV sudah robust: bootstrap tidak dijalankan dengan indikator ordinal
+{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own	{} adalah konstruk orde kedua: beri dua atau lebih konstruk orde pertama sebagai dimensinya dan tanpa indikator sendiri
+{} has two dimensions and no path: a second-order construct of two dimensions isn't identified on its own (hold its two loadings equal with a label, or add a third dimension)	{} memiliki dua dimensi tanpa jalur: konstruk orde kedua dengan dua dimensi tidak teridentifikasi sendiri (samakan kedua loading-nya dengan label, atau tambahkan dimensi ketiga)
+New second-order construct	Konstruk orde kedua baru
+A construct measured by other constructs (its dimensions), as a second-order CFA	Konstruk yang diukur oleh konstruk lain (dimensinya), seperti CFA orde kedua
+Second-order construct	Konstruk orde kedua
+Its dimensions load on it: the first loading is fixed at 1 (or its variance at 1 with Variance = 1). Give it three or more dimensions, or a path.	Dimensinya memuat ke konstruk ini: loading pertama ditetapkan 1 (atau variansnya 1 dengan Varians = 1). Beri tiga dimensi atau lebih, atau sebuah jalur.
+Dimensions (first-order constructs)	Dimensi (konstruk orde pertama)

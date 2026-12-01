@@ -482,7 +482,9 @@ fn text_summary(r: &SemResults) -> String {
         s += "\nModification indices (M.I. ≥ threshold)\n";
         for m in r.modification.iter().take(10) {
             let what = match m.kind {
-                ParamKind::Loading | ParamKind::Path => format!("{} <--- {}", m.to, m.from),
+                ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+                    format!("{} <--- {}", m.to, m.from)
+                }
                 ParamKind::ErrorCovariance => format!(
                     "{} <--> {}",
                     r.error_label(&m.from).unwrap_or(&m.from),

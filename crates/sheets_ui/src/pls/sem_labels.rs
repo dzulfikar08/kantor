@@ -19,6 +19,8 @@ pub struct SemDiagramLabels {
     /// (construct, indicator) → its loading, and whether it is flagged
     /// (standardized below 0.5).
     pub loadings: HashMap<(String, String), (String, bool)>,
+    /// (second-order construct, dimension) → its second-order loading.
+    pub dimensions: HashMap<(String, String), (String, bool)>,
     /// Endogenous construct → "R² 0.52".
     pub r2: HashMap<String, String>,
     /// Indicator → its squared multiple correlation (standardized view).
@@ -52,6 +54,12 @@ pub fn diagram_labels(r: &SemResults, f: &Fmt, std: bool) -> SemDiagramLabels {
                 let sig = e.free && e.p < 0.05;
                 out.paths
                     .insert((e.from.clone(), e.to.clone()), (v(e), sig));
+            }
+            ParamKind::HigherLoading => {
+                out.dimensions.insert(
+                    (e.from.clone(), e.to.clone()),
+                    (v(e), e.std.abs() < rules::LOADING_MIN),
+                );
             }
             ParamKind::Loading => {
                 out.loadings.insert(
@@ -158,7 +166,9 @@ pub fn parameter_label(r: &SemResults, kind: ParamKind, from: &str, to: &str) ->
         _ => n.to_owned(),
     };
     match kind {
-        ParamKind::Loading | ParamKind::Path => format!("{to} <--- {from}"),
+        ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+            format!("{to} <--- {from}")
+        }
         ParamKind::Threshold => format!("{from} | {to}"),
         k if k.is_covariance() => format!("{} <--> {}", name(from), name(to)),
         _ => name(from),
@@ -934,7 +944,15 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
     match (code, a.len()) {
         ("no_constructs", 0) => t("The model has no constructs").to_owned(),
         ("sem_unsupported_construct", 1) => tf(
-            "{} is an interaction term or a higher-order construct: CB-SEM doesn't estimate those here (use PLS-SEM)",
+            "{} is an interaction term: CB-SEM doesn't estimate those here (use PLS-SEM)",
+            &[&n(0)],
+        ),
+        ("hoc_dimensions", 1) => tf(
+            "{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own",
+            &[&n(0)],
+        ),
+        ("hoc_two_dimensions", 1) => tf(
+            "{} has two dimensions and no path: a second-order construct of two dimensions isn't identified on its own (hold its two loadings equal with a label, or add a third dimension)",
             &[&n(0)],
         ),
         ("sem_formative", 1) => tf(

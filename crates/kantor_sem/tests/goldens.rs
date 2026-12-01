@@ -98,7 +98,9 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
         row["rhs"].as_str().unwrap(),
     );
     let found = match op {
-        "=~" => r.find(ParamKind::Loading, lhs, rhs),
+        "=~" => r
+            .find(ParamKind::Loading, lhs, rhs)
+            .or_else(|| r.find(ParamKind::HigherLoading, lhs, rhs)),
         "~1" if r.is_construct(lhs) => r.find(ParamKind::Mean, lhs, lhs),
         "~1" => r.find(ParamKind::Intercept, lhs, lhs),
         "|" => r.find(ParamKind::Threshold, lhs, rhs),
@@ -593,6 +595,40 @@ fn hs_labels_hold_parameters_equal() {
 #[test]
 fn hs_cross_loading() {
     full("hs_cross_loading");
+}
+
+#[test]
+fn hs_second_order() {
+    let r = full_with("hs_second_order", Robust::None, true);
+    let hl: Vec<_> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
+        .collect();
+    assert_eq!(hl.len(), 3);
+    assert!(!hl[0].free && hl[0].estimate == 1.0, "marker dimension");
+    // Its reliability comes from the dimensions' loadings.
+    let g = r
+        .validity
+        .constructs
+        .iter()
+        .find(|c| c.name == "g")
+        .unwrap();
+    assert_eq!(g.indicators, 3);
+    assert!(g.cr > 0.0 && g.cr < 1.0);
+    // Same fit as the three correlated factors.
+    let cfa = run(&golden("hs_cfa"));
+    close("same chi²", r.fit.chi2, cfa.fit.chi2, 1e-7);
+}
+
+#[test]
+fn likert_second_order() {
+    full("likert_second_order");
+}
+
+#[test]
+fn likert_second_order_fiml_mlr() {
+    full_with("likert_second_order_mlr", Robust::Mlr, true);
 }
 
 #[test]

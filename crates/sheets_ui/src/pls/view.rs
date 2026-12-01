@@ -2464,9 +2464,19 @@ impl PlsView {
             } else {
                 (to.clone(), from.clone())
             };
-            if let Some((text, _)) = shown.as_ref().and_then(|s| s.dimensions.get(&key)) {
+            let text = shown
+                .as_ref()
+                .and_then(|s| s.dimensions.get(&key))
+                .map(|(t, _)| t.clone())
+                .or_else(|| {
+                    sem_shown
+                        .as_ref()
+                        .and_then(|s| s.dimensions.get(&key))
+                        .map(|(t, _)| t.clone())
+                });
+            if let Some(text) = text {
                 let (x, y) = at(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
-                texts.push(chip(x, y, text.clone(), t_.fg, t_.chrome));
+                texts.push(chip(x, y, text, t_.fg, t_.chrome));
             }
         }
         // Paths.
@@ -3078,6 +3088,24 @@ impl PlsView {
                             .child(tip),
                     );
                 }
+                let hoc = view.clone();
+                side = side.child(
+                    Button::new("sem-new-hoc")
+                        .xsmall()
+                        .ghost()
+                        .icon(Lucide::Plus)
+                        .label(t("New second-order construct"))
+                        .tooltip(t(
+                            "A construct measured by other constructs (its dimensions), as a second-order CFA",
+                        ))
+                        .on_click(move |_, window, cx| {
+                            let _ = hoc.update(cx, |this, cx| {
+                                let name = this.diagram.create_higher_order(None);
+                                this.select(Some(Hit::Construct(name)), window, cx);
+                                this.changed(cx);
+                            });
+                        }),
+                );
             }
             Some(Hit::Construct(name))
                 if self
@@ -4114,6 +4142,48 @@ impl PlsView {
                     t("Two-stage (SmartPLS 4's default) multiplies the construct scores of a model without the interaction; product indicators multiply every pair of standardized indicators."),
                 ))
                 .child(delete);
+        }
+        if self.diagram.is_sem() {
+            side = side
+                .child(kantor_ui::components::section_label(
+                    t("Second-order construct"),
+                    cx,
+                ))
+                .child(Input::new(&self.rename_input).small())
+                .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(t(
+                    "Its dimensions load on it: the first loading is fixed at 1 (or its variance at 1 with Variance = 1). Give it three or more dimensions, or a path.",
+                )))
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(t("Dimensions (first-order constructs)")),
+                );
+            for (k, d) in self
+                .diagram
+                .dimension_candidates(name)
+                .into_iter()
+                .enumerate()
+            {
+                let v = view.clone();
+                let on = c.dimensions.contains(&d);
+                let (h, d2) = (name.to_owned(), d.clone());
+                side = side.child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(Checkbox::new(("sem-dim", k)).checked(on).on_click(
+                            move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    if this.diagram.toggle_dimension(&h, &d2) {
+                                        this.changed(cx);
+                                    }
+                                });
+                            },
+                        ))
+                        .child(div().text_size(FONT_SMALL).child(d)),
+                );
+            }
+            return side.child(delete);
         }
         let reflective = c.measurement == Measurement::Reflective;
         let how = c.higher_order.unwrap_or_default();

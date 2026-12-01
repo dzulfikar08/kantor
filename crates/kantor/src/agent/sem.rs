@@ -329,6 +329,7 @@ fn kind_name(k: ParamKind) -> &'static str {
     match k {
         ParamKind::Loading => "loading",
         ParamKind::Path => "path",
+        ParamKind::HigherLoading => "second_order_loading",
         ParamKind::Covariance => "covariance",
         ParamKind::DisturbanceCovariance => "disturbance_covariance",
         ParamKind::ErrorCovariance => "error_covariance",
@@ -381,6 +382,12 @@ pub fn summary(r: &SemResults) -> Value {
         .estimates
         .iter()
         .filter(|e| e.kind == ParamKind::Path)
+        .map(est)
+        .collect();
+    let second_order: Vec<Value> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
         .map(est)
         .collect();
     let covariances: Vec<Value> = r
@@ -561,6 +568,9 @@ pub fn summary(r: &SemResults) -> Value {
         out["bootstrap"] =
             json!({"samples": b.samples, "failed": b.failed, "seed": b.seed, "alpha": b.alpha});
     }
+    if !second_order.is_empty() {
+        out["second_order_loadings"] = json!(second_order);
+    }
     let equal = equal_groups(r);
     if !equal.is_empty() {
         out["equal_parameters"] = json!(equal);
@@ -642,7 +652,9 @@ fn label(r: &SemResults, name: &str, kind: ParamKind) -> String {
 
 fn arrow(r: &SemResults, e: &kantor_sem::Estimate) -> String {
     match e.kind {
-        ParamKind::Loading | ParamKind::Path => format!("{} ← {}", e.to, e.from),
+        ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+            format!("{} ← {}", e.to, e.from)
+        }
         ParamKind::Threshold => format!("{} | {}", e.from, e.to),
         k if k.is_covariance() => format!("{} ↔ {}", label(r, &e.from, k), label(r, &e.to, k)),
         k => label(r, &e.from, k),
@@ -786,7 +798,9 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
         let lam: Vec<&kantor_sem::Estimate> = r
             .estimates
             .iter()
-            .filter(|e| e.kind == ParamKind::Loading && e.from == c.name)
+            .filter(|e| {
+                matches!(e.kind, ParamKind::Loading | ParamKind::HigherLoading) && e.from == c.name
+            })
             .collect();
         for (i, e) in lam.iter().enumerate() {
             let first = i == 0;
@@ -833,6 +847,25 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
         "*Note.* Unstandardized estimates with standard errors (S.E.) and critical ratios (C.R. = estimate / S.E.); the first indicator of each construct is fixed at 1 to set its scale. Standardized loadings of at least 0.70 (0.50 acceptable), construct reliability (CR) of at least 0.70 and AVE of at least 0.50 are commonly recommended (Hair et al., 2019).",
         "*Catatan.* Estimasi tidak terstandar dengan standard error (S.E.) dan critical ratio (C.R. = estimasi / S.E.); indikator pertama setiap konstruk ditetapkan 1 untuk menentukan skalanya. Umumnya dianjurkan loading terstandar minimal 0,70 (0,50 masih dapat diterima), construct reliability (CR) minimal 0,70 dan AVE minimal 0,50 (Hair dkk., 2019)."
     )));
+    let hoc: Vec<&str> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
+        .map(|e| e.from.as_str())
+        .fold(Vec::new(), |mut v, n| {
+            if !v.contains(&n) {
+                v.push(n);
+            }
+            v
+        });
+    if !hoc.is_empty() {
+        let names = hoc.join(", ");
+        blocks.push(json!(if w.id {
+            format!("*Catatan.* {names} adalah konstruk orde kedua: barisnya memuat loading dimensinya (CFA orde kedua), dan CR serta AVE-nya dihitung dari loading tersebut.")
+        } else {
+            format!("*Note.* {names} is a second-order construct: its rows list its dimensions' loadings (a second-order CFA), and its CR and AVE come from them.")
+        }));
+    }
     // Discriminant validity.
     blocks.push(json!({"h1": w.pick("Discriminant validity", "Validitas diskriminan")}));
     let matrix = |t: &kantor_sem::Table| -> (Vec<String>, Vec<Value>) {
@@ -1175,7 +1208,9 @@ pub fn report_doc(r: &SemResults, w: &Words, title: Option<&str>) -> Value {
             .take(15)
             .map(|m| {
                 let what = match m.kind {
-                    ParamKind::Loading | ParamKind::Path => format!("{} ← {}", m.to, m.from),
+                    ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+                        format!("{} ← {}", m.to, m.from)
+                    }
                     k => format!("{} ↔ {}", label(r, &m.from, k), label(r, &m.to, k)),
                 };
                 json!([what, w.num(Some(m.mi)), w.num(Some(m.epc))])
@@ -1585,7 +1620,9 @@ pub fn results_book(r: &SemResults, w: &Words) -> Value {
         .iter()
         .map(|m| {
             let what = match m.kind {
-                ParamKind::Loading | ParamKind::Path => format!("{} <--- {}", m.to, m.from),
+                ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+                    format!("{} <--- {}", m.to, m.from)
+                }
                 k => format!("{} <--> {}", label(r, &m.from, k), label(r, &m.to, k)),
             };
             vec![json!(what), n(m.mi), n(m.epc)]
