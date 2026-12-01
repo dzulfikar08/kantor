@@ -1,6 +1,42 @@
 {
   "releases": [
     {
+      "version": "0.39.0",
+      "date": "2026-12-01",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Qualitative coding gains links, sets and concept maps: link codes, passages, cases and memos with a relation such as \"contradicts\" and a note, group transcripts or cases into sets that filter every table and the report, and lay codes, cases and memos out on a concept map exported as PNG or SVG and placed in the report. Code suggestions from Paparan AI can be accepted or rejected in the chat panel too, scanned PDFs open for coding areas of their pages, and a transcript's timestamps open its recording at that time.",
+          "id": "Pengodean kualitatif kini punya tautan, himpunan, dan peta konsep: tautkan kode, kutipan, kasus, dan memo dengan relasi seperti \"bertentangan dengan\" beserta catatan, kelompokkan transkrip atau kasus ke dalam himpunan yang menyaring semua tabel dan laporan, lalu tata kode, kasus, dan memo di peta konsep yang dapat diekspor sebagai PNG atau SVG dan masuk ke laporan. Saran kode dari Paparan AI kini juga dapat diterima atau ditolak di panel obrolan, PDF hasil pindai dapat dibuka untuk memberi kode pada area halamannya, dan penanda waktu transkrip membuka rekamannya tepat di waktu itu."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "CB-SEM: with MLR, MLM or WLSMV, invariance steps and nested models are compared by scaled chi-square differences, and a calculation is tested against the previous one when the models differ. Second-order factors, latent interactions by product indicators, Likert items mixed with continuous ones and compared across groups (WLSMV), and modification indices and a bootstrap with FIML are there too, each checked against lavaan.",
+          "id": "CB-SEM: dengan MLR, MLM atau WLSMV, tahap invariansi dan model bersarang kini dibandingkan dengan selisih chi-square terskala, dan perhitungan diuji terhadap perhitungan sebelumnya bila modelnya berbeda. Faktor orde kedua, interaksi laten dengan indikator produk, item Likert yang dicampur dengan indikator kontinu dan dibandingkan antarkelompok (WLSMV), serta modification indices dan bootstrap dengan FIML juga tersedia, masing-masing dicek terhadap lavaan."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "PLS-SEM goes further: quadratic effects, moderated mediation with its index and conditional indirect effects, and CVPAT beside PLSpredict. PLSpredict and IPMA now also work on models with moderators or higher-order constructs. Multigroup analysis compares loadings, weights, R², indirect and total effects as well as paths, and FIMIX-PLS looks for hidden segments in the data.",
+          "id": "PLS-SEM kini lebih lengkap: efek kuadratik, mediasi termoderasi dengan indeks dan efek tidak langsung bersyaratnya, serta CVPAT di samping PLSpredict. PLSpredict dan IPMA kini juga berjalan pada model dengan moderator atau konstruk orde tinggi. Analisis multigrup membandingkan loading, bobot, R², efek tidak langsung dan efek total selain jalur, dan FIMIX-PLS mencari segmen tersembunyi dalam data."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Analyze now runs binary logistic regression, factor analysis (KMO and Bartlett, scree plot, varimax, promax or oblimin), two-way and repeated-measures ANOVA, and mediation and moderation in the style of PROCESS (bootstrap intervals, Johnson-Neyman). Durbin-Watson is judged against the dL and dU bounds with an exact p value, and a copied output table pastes into Word as a real table.",
+          "id": "Analyze kini menjalankan regresi logistik biner, analisis faktor (KMO dan Bartlett, scree plot, varimax, promax atau oblimin), ANOVA dua arah dan pengukuran berulang, serta mediasi dan moderasi ala PROCESS (interval bootstrap, Johnson-Neyman). Durbin-Watson dinilai dengan batas dL dan dU beserta nilai p pasti, dan tabel output yang disalin tertempel di Word sebagai tabel sungguhan."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "CB-SEM: Means and intercepts now shows On, locked, when FIML or a group column is used, since those analyses always estimate means.",
+          "id": "CB-SEM: Rerata dan intersep kini tampil Aktif dan terkunci saat FIML atau kolom kelompok dipakai, karena analisis itu selalu mengestimasi rerata."
+        }
+      ]
+    },
+    {
       "version": "0.38.0",
       "date": "2026-12-01",
       "notes": [

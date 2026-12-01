@@ -14,6 +14,19 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-01
+
+### Added
+
+- **Kantor:** Qualitative coding gains links, sets and concept maps: link codes, passages, cases and memos with a relation such as "contradicts" and a note, group transcripts or cases into sets that filter every table and the report, and lay codes, cases and memos out on a concept map exported as PNG or SVG and placed in the report. Code suggestions from Paparan AI can be accepted or rejected in the chat panel too, scanned PDFs open for coding areas of their pages, and a transcript's timestamps open its recording at that time.
+- **Sheets:** CB-SEM: with MLR, MLM or WLSMV, invariance steps and nested models are compared by scaled chi-square differences, and a calculation is tested against the previous one when the models differ. Second-order factors, latent interactions by product indicators, Likert items mixed with continuous ones and compared across groups (WLSMV), and modification indices and a bootstrap with FIML are there too, each checked against lavaan.
+- **Sheets:** PLS-SEM goes further: quadratic effects, moderated mediation with its index and conditional indirect effects, and CVPAT beside PLSpredict. PLSpredict and IPMA now also work on models with moderators or higher-order constructs. Multigroup analysis compares loadings, weights, R², indirect and total effects as well as paths, and FIMIX-PLS looks for hidden segments in the data.
+- **Sheets:** Analyze now runs binary logistic regression, factor analysis (KMO and Bartlett, scree plot, varimax, promax or oblimin), two-way and repeated-measures ANOVA, and mediation and moderation in the style of PROCESS (bootstrap intervals, Johnson-Neyman). Durbin-Watson is judged against the dL and dU bounds with an exact p value, and a copied output table pastes into Word as a real table.
+
+### Fixed
+
+- **Sheets:** CB-SEM: Means and intercepts now shows On, locked, when FIML or a group column is used, since those analyses always estimate means.
+
 ## [0.38.0] - 2026-12-01
 
 ### Added
@@ -2877,7 +2890,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/dzulfikar08/kantor/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/dzulfikar08/kantor/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/dzulfikar08/kantor/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dzulfikar08/kantor/compare/v0.35.0...v0.36.0
