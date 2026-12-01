@@ -544,16 +544,15 @@ fn text_summary(r: &Results) -> String {
                     f3(p.p_welch)
                 );
             }
-            let others = c
-                .r2
-                .iter()
-                .chain(&c.total_indirect)
-                .chain(&c.specific_indirect)
-                .chain(&c.total)
-                .chain(&c.loadings)
-                .chain(&c.weights)
-                .filter(|p| p.p_permutation.is_some_and(|q| q < 0.05))
-                .count();
+            let others =
+                c.r2.iter()
+                    .chain(&c.total_indirect)
+                    .chain(&c.specific_indirect)
+                    .chain(&c.total)
+                    .chain(&c.loadings)
+                    .chain(&c.weights)
+                    .filter(|p| p.p_permutation.is_some_and(|q| q < 0.05))
+                    .count();
             s += &format!(
                 "other estimates (R², indirect and total effects, loadings, weights) differing at p < .05: {others} (see --out)\n"
             );

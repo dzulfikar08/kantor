@@ -627,7 +627,9 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
             }),
         );
         for c in &p.cvpat {
-            if c.construct.is_none() && !(c.ia.diff.is_some_and(|d| d < 0.0) && c.ia.p.is_some_and(|q| q < 0.05)) {
+            if c.construct.is_none()
+                && !(c.ia.diff.is_some_and(|d| d < 0.0) && c.ia.p.is_some_and(|q| q < 0.05))
+            {
                 flags.push("CVPAT: PLS does not predict significantly better than the indicator averages (overall)".into());
             }
         }
@@ -706,7 +708,10 @@ fn round3_summary(r: &Results, flags: &mut Vec<String>, out: &mut Map<String, Va
             })
             .collect();
         out.insert("moderated_mediation".into(), json!(v));
-        out.insert("moderated_mediation_note".into(), json!("Hayes (2015): the index's interval excluding 0 = moderated mediation"));
+        out.insert(
+            "moderated_mediation_note".into(),
+            json!("Hayes (2015): the index's interval excluding 0 = moderated mediation"),
+        );
     }
     if let Some(m) = &r.mga {
         // Beyond paths: only the differences the permutation test finds.
@@ -720,7 +725,10 @@ fn round3_summary(r: &Results, flags: &mut Vec<String>, out: &mut Map<String, Va
                 ("specific_indirect", &c.specific_indirect),
                 ("total", &c.total),
             ] {
-                for x in list.iter().filter(|x| x.p_permutation.is_some_and(|p| p < 0.05)) {
+                for x in list
+                    .iter()
+                    .filter(|x| x.p_permutation.is_some_and(|p| p < 0.05))
+                {
                     diffs.push(json!({"a": c.a, "b": c.b, "what": what, "from": x.from, "to": x.to, "via": x.via,
                         "diff": r4(x.diff), "p_permutation": r4(x.p_permutation), "p_pls_mga_two_tailed": r4(x.p_henseler_two)}));
                 }
@@ -744,8 +752,15 @@ fn round3_summary(r: &Results, flags: &mut Vec<String>, out: &mut Map<String, Va
             .collect();
         out.insert("fimix".into(), json!({"starts": f.starts, "solutions": v,
             "note": "Sarstedt et al. (2011): AIC3 and CAIC pointing to the same number of segments is a good sign; EN above 0.50 separates the segments well; then explain the segments with observed variables (e.g. MGA)"}));
-        if f.solutions.len() > 1 && f.solutions[1..].iter().all(|s| s.en.is_some_and(|e| e < 0.5)) {
-            flags.push("FIMIX-PLS: EN is below 0.50 for every segmentation (segments poorly separated)".into());
+        if f.solutions.len() > 1
+            && f.solutions[1..]
+                .iter()
+                .all(|s| s.en.is_some_and(|e| e < 0.5))
+        {
+            flags.push(
+                "FIMIX-PLS: EN is below 0.50 for every segmentation (segments poorly separated)"
+                    .into(),
+            );
         }
     }
 }
@@ -1572,7 +1587,9 @@ fn analyses_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
                 .iter()
                 .map(|c| {
                     json!([
-                        c.construct.clone().unwrap_or_else(|| w.pick("Overall", "Keseluruhan").to_owned()),
+                        c.construct
+                            .clone()
+                            .unwrap_or_else(|| w.pick("Overall", "Keseluruhan").to_owned()),
                         w.num(c.pls_loss),
                         w.num(c.ia.diff),
                         w.num(c.ia.t),
@@ -1756,17 +1773,37 @@ fn mga_more(c: &kantor_pls::MgaComparison, w: &Words, ci: usize, blocks: &mut Ve
         rows.push(row(format!("R² {}", p.to), p));
     }
     for p in &c.total_indirect {
-        rows.push(row(format!("{} ({})", arrow(p), w.pick("total indirect", "total tidak langsung")), p));
+        rows.push(row(
+            format!(
+                "{} ({})",
+                arrow(p),
+                w.pick("total indirect", "total tidak langsung")
+            ),
+            p,
+        ));
     }
     for p in &c.specific_indirect {
-        rows.push(row(format!("{} ({})", arrow(p), w.pick("indirect", "tidak langsung")), p));
+        rows.push(row(
+            format!("{} ({})", arrow(p), w.pick("indirect", "tidak langsung")),
+            p,
+        ));
     }
     for p in &c.total {
-        rows.push(row(format!("{} ({})", arrow(p), w.pick("total", "total")), p));
+        rows.push(row(
+            format!("{} ({})", arrow(p), w.pick("total", "total")),
+            p,
+        ));
     }
     let header = |first: &str| {
-        json!([first, c.a, c.b, w.pick("Difference", "Selisih"),
-               w.pick("p (permutation)", "p (permutasi)"), "p (PLS-MGA)", "p (Welch)"])
+        json!([
+            first,
+            c.a,
+            c.b,
+            w.pick("Difference", "Selisih"),
+            w.pick("p (permutation)", "p (permutasi)"),
+            "p (PLS-MGA)",
+            "p (Welch)"
+        ])
     };
     if !rows.is_empty() {
         blocks.push(json!({
@@ -1779,7 +1816,12 @@ fn mga_more(c: &kantor_pls::MgaComparison, w: &Words, ci: usize, blocks: &mut Ve
         .loadings
         .iter()
         .map(|p| row(format!("{} ← {}", p.to, p.from), p))
-        .chain(c.weights.iter().map(|p| row(format!("{} ({}) ← {}", p.to, w.pick("weight", "bobot"), p.from), p)))
+        .chain(c.weights.iter().map(|p| {
+            row(
+                format!("{} ({}) ← {}", p.to, w.pick("weight", "bobot"), p.from),
+                p,
+            )
+        }))
         .collect();
     if !rows.is_empty() {
         blocks.push(json!({
@@ -1820,7 +1862,9 @@ fn fimix_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
     }));
     for s in f.solutions.iter().filter(|s| s.segments > 1) {
         let mut header = vec![json!(w.pick("Path", "Jalur"))];
-        header.extend((1..=s.segments).map(|i| json!(format!("{} {i}", w.pick("Segment", "Segmen")))));
+        header.extend(
+            (1..=s.segments).map(|i| json!(format!("{} {i}", w.pick("Segment", "Segmen")))),
+        );
         let mut rows = vec![{
             let mut v = vec![json!(w.pick("Size", "Ukuran"))];
             v.extend(s.detail.iter().map(|d| json!(w.num(Some(d.size)))));
@@ -1829,12 +1873,20 @@ fn fimix_report(r: &Results, w: &Words, blocks: &mut Vec<Value>) {
         if let Some(first) = s.detail.first() {
             for (i, p) in first.paths.iter().enumerate() {
                 let mut v = vec![json!(format!("{} → {}", p.from, p.to))];
-                v.extend(s.detail.iter().map(|d| json!(w.num(d.paths.get(i).and_then(|x| x.coefficient)))));
+                v.extend(
+                    s.detail
+                        .iter()
+                        .map(|d| json!(w.num(d.paths.get(i).and_then(|x| x.coefficient)))),
+                );
                 rows.push(Value::Array(v));
             }
             for (i, q) in first.r2.iter().enumerate() {
                 let mut v = vec![json!(format!("R² {}", q.construct))];
-                v.extend(s.detail.iter().map(|d| json!(w.num(d.r2.get(i).and_then(|x| x.r2)))));
+                v.extend(
+                    s.detail
+                        .iter()
+                        .map(|d| json!(w.num(d.r2.get(i).and_then(|x| x.r2)))),
+                );
                 rows.push(Value::Array(v));
             }
         }
@@ -2278,7 +2330,8 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
             .map(s)
             .to_vec(),
             rows,
-        ));        if !p.cvpat.is_empty() {
+        ));
+        if !p.cvpat.is_empty() {
             let rows = p
                 .cvpat
                 .iter()
@@ -2405,8 +2458,18 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
         sheets.push(sheet(
             "FIMIX",
             [
-                "Segments", "Part", "Estimate", "Value / LnL", "AIC", "AIC3", "AIC4", "BIC",
-                "CAIC", "HQ", "MDL5", "EN",
+                "Segments",
+                "Part",
+                "Estimate",
+                "Value / LnL",
+                "AIC",
+                "AIC3",
+                "AIC4",
+                "BIC",
+                "CAIC",
+                "HQ",
+                "MDL5",
+                "EN",
             ]
             .map(s)
             .to_vec(),
@@ -2458,11 +2521,27 @@ pub fn results_book(r: &Results, w: &Words) -> Value {
                 .iter()
                 .map(|p| (chain(p), p))
                 .chain(c.r2.iter().map(|p| (format!("R² {}", p.to), p)))
-                .chain(c.total_indirect.iter().map(|p| (format!("total indirect {}", chain(p)), p)))
-                .chain(c.specific_indirect.iter().map(|p| (format!("indirect {}", chain(p)), p)))
+                .chain(
+                    c.total_indirect
+                        .iter()
+                        .map(|p| (format!("total indirect {}", chain(p)), p)),
+                )
+                .chain(
+                    c.specific_indirect
+                        .iter()
+                        .map(|p| (format!("indirect {}", chain(p)), p)),
+                )
                 .chain(c.total.iter().map(|p| (format!("total {}", chain(p)), p)))
-                .chain(c.loadings.iter().map(|p| (format!("loading {} <- {}", p.to, p.from), p)))
-                .chain(c.weights.iter().map(|p| (format!("weight {} <- {}", p.to, p.from), p)));
+                .chain(
+                    c.loadings
+                        .iter()
+                        .map(|p| (format!("loading {} <- {}", p.to, p.from), p)),
+                )
+                .chain(
+                    c.weights
+                        .iter()
+                        .map(|p| (format!("weight {} <- {}", p.to, p.from), p)),
+                );
             for (label, p) in labelled {
                 rows.push(vec![
                     json!(format!("{} vs {}", c.a, c.b)),
@@ -2816,6 +2895,83 @@ mod tests {
         let out = run_tool(&args, None).unwrap();
         assert_eq!(out["mga"]["groups"][0]["label"], "Pria", "{out}");
         assert_eq!(out["mga"]["groups"][1]["label"], "Wanita");
+    }
+
+    #[std::prelude::v1::test]
+    fn round_three_analyses_reach_the_summary_and_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = fixture();
+        // Moderated mediation, a quadratic term, PLSpredict with CVPAT and
+        // IPMA through stage one, FIMIX-PLS.
+        let mut model: Value =
+            serde_json::from_str(&std::fs::read_to_string(t.join("models/modmed.json")).unwrap())
+                .unwrap();
+        model["constructs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "X²", "interaction": {"of": ["X", "X"]}}));
+        model["paths"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(["X²", "Y"]));
+        for lang in ["en", "id"] {
+            let args = json!({
+                "data": t.join("data/modmed.csv"),
+                "model": model,
+                "bootstrap": 60,
+                "predict": {"folds": 5, "repetitions": 1},
+                "ipma": "Y",
+                "fimix": 2,
+                "report": dir.path().join(format!("m-{lang}.docx")),
+                "workbook": dir.path().join(format!("m-{lang}.xlsx")),
+                "lang": lang,
+            });
+            let out = run_tool(&args, None).unwrap();
+            assert_eq!(
+                out["moderated_mediation"][0]["path"],
+                json!(["X", "ME", "Y"]),
+                "{out}"
+            );
+            assert!(out["moderated_mediation"][0]["index_p"].is_number());
+            assert!(
+                out["moderation"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|m| m["quadratic"] == true)
+            );
+            assert_eq!(out["plspredict"]["cvpat"][0]["construct"], "overall");
+            assert!(
+                out["ipma"]["constructs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|c| c["name"] != "X × W")
+            );
+            assert_eq!(out["fimix"]["solutions"].as_array().unwrap().len(), 2);
+            let book = Workbook::open(dir.path().join(format!("m-{lang}.xlsx"))).unwrap();
+            for name in ["CVPAT", "FIMIX"] {
+                assert!(book.sheet_names().iter().any(|s| s == name), "{name}");
+            }
+            assert!(
+                std::fs::metadata(dir.path().join(format!("m-{lang}.docx")))
+                    .unwrap()
+                    .len()
+                    > 2000
+            );
+        }
+        // MGA beyond paths.
+        let args = json!({
+            "data": t.join("data/moderation.csv"),
+            "model": t.join("models/mga.json"),
+            "mga": {"group": "G", "permutations": 40, "bootstrap": 40},
+            "report": dir.path().join("g.docx"),
+        });
+        let out = run_tool(&args, None).unwrap();
+        assert!(
+            out["mga"]["other_significant_differences"].is_array(),
+            "{out}"
+        );
     }
 
     #[std::prelude::v1::test]
