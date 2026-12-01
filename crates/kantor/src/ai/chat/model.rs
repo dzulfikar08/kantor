@@ -203,6 +203,53 @@ pub enum Item {
     Failed {
         message: String,
     },
+    /// Code suggestions handed to a qualitative project, to accept or
+    /// reject here as in the project (the same suggestions).
+    QualReview(Vec<ReviewRow>),
+}
+
+/// A code suggestion in the chat's review list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReviewRow {
+    /// The suggestion's id in the project.
+    pub id: u32,
+    pub transcript: String,
+    pub text: String,
+    pub code: String,
+    pub reason: String,
+    pub color: Option<String>,
+    pub state: Review,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Review {
+    Waiting,
+    Accepted,
+    Rejected,
+}
+
+impl Chat {
+    /// Show suggestions a job handed to the open project, to review.
+    pub fn add_review(&mut self, rows: Vec<ReviewRow>) {
+        if !rows.is_empty() {
+            self.items.push(Item::QualReview(rows));
+        }
+    }
+
+    /// Suggestions decided (here or in the project).
+    pub fn mark_reviewed(&mut self, accepted: &[u32], rejected: &[u32]) {
+        for item in &mut self.items {
+            if let Item::QualReview(rows) = item {
+                for r in rows.iter_mut().filter(|r| r.state == Review::Waiting) {
+                    if accepted.contains(&r.id) {
+                        r.state = Review::Accepted;
+                    } else if rejected.contains(&r.id) {
+                        r.state = Review::Rejected;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The conversation as the panel shows it.
@@ -643,6 +690,7 @@ mod tests {
                 Item::Finished { .. } => "finished",
                 Item::Stopped { .. } => "stopped",
                 Item::Failed { .. } => "failed",
+                Item::QualReview(_) => "review",
             })
             .collect();
         assert_eq!(

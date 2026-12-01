@@ -10,6 +10,18 @@ use qual_engine::Id;
 
 use crate::{QualHooks, QualView, Tab};
 
+/// A code suggestion as the chat panel lists it for review.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SuggestionRow {
+    pub id: Id,
+    pub transcript: String,
+    pub text: String,
+    pub code: String,
+    pub reason: String,
+    /// The code's colour when the code exists.
+    pub color: Option<String>,
+}
+
 impl QualView {
     fn dir(&self) -> PathBuf {
         self.path
@@ -175,7 +187,7 @@ impl QualView {
     }
 
     /// Ask where to write an export named `name`, then run `f` with the path.
-    fn pick_target(
+    pub(crate) fn pick_target(
         &mut self,
         name: String,
         window: &mut Window,
@@ -232,6 +244,26 @@ impl QualView {
                         &[&added.len()],
                     )
                     .into();
+                    let scanned: Vec<String> = added
+                        .iter()
+                        .filter_map(|&s| this.project.source(s))
+                        .filter(|s| s.is_scanned())
+                        .map(|s| s.name.clone())
+                        .collect();
+                    if !scanned.is_empty() {
+                        this.status = format!(
+                            "{} · {}",
+                            this.status,
+                            fill(
+                                tr(
+                                    "Scanned, no text: {} (code areas of the pages)",
+                                    "Hasil pindai, tanpa teks: {} (beri kode pada area halaman)",
+                                ),
+                                &[&scanned.join(", ")],
+                            )
+                        )
+                        .into();
+                    }
                     if !errors.is_empty() {
                         this.status = format!("{} · {}", this.status, errors.join("; ")).into();
                     }
@@ -542,15 +574,22 @@ impl QualView {
 
     /// Code suggestions from a Paparan AI job (`[{transcript, text, code,
     /// reason}]`), kept to be accepted or rejected (one undo step).
-    pub fn take_suggestions(&mut self, list: &[serde_json::Value], cx: &mut Context<Self>) {
+    /// Returns them as the chat panel lists them for review.
+    pub fn take_suggestions(
+        &mut self,
+        list: &[serde_json::Value],
+        cx: &mut Context<Self>,
+    ) -> Vec<SuggestionRow> {
         let mut n = 0;
+        let mut made = Vec::new();
         self.edit(cx, |p| {
             for g in list {
                 let get = |k: &str| g.get(k).and_then(|v| v.as_str()).unwrap_or("");
                 if let Some(src) = p.find_source(get("transcript"))
-                    && p.suggest(src, get("text"), get("code"), get("reason"), "Paparan AI")
-                        .is_ok()
+                    && let Ok(id) =
+                        p.suggest(src, get("text"), get("code"), get("reason"), "Paparan AI")
                 {
+                    made.push(id);
                     n += 1;
                 }
             }
@@ -575,6 +614,43 @@ impl QualView {
             )
             .into();
         }
+        cx.notify();
+        self.suggestion_rows(&made)
+    }
+
+    /// Suggestions as the chat panel shows them.
+    pub fn suggestion_rows(&self, ids: &[Id]) -> Vec<SuggestionRow> {
+        ids.iter()
+            .filter_map(|&id| {
+                let g = self.project.suggestions.iter().find(|g| g.id == id)?;
+                let src = self.project.source(g.source)?;
+                Some(SuggestionRow {
+                    id,
+                    transcript: src.name.clone(),
+                    text: src.slice(g.range()).to_owned(),
+                    code: g.code.clone(),
+                    reason: g.reason.clone(),
+                    color: self
+                        .project
+                        .find_code(&g.code)
+                        .and_then(|c| self.project.code(c))
+                        .map(|c| c.color.clone()),
+                })
+            })
+            .collect()
+    }
+
+    /// Accept or reject suggestions from the chat panel (as the project's
+    /// own buttons do); ones already decided are left.
+    pub fn review_suggestions(&mut self, ids: Vec<Id>, accept: bool, cx: &mut Context<Self>) {
+        let ids: Vec<Id> = ids
+            .into_iter()
+            .filter(|id| self.project.suggestions.iter().any(|g| g.id == *id))
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.decide_suggestions(Some(ids), accept, cx);
         cx.notify();
     }
 

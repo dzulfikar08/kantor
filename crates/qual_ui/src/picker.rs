@@ -9,7 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_ui::i18n::{fill, tr};
 use kantor_ui::{metrics::*, tokens};
-use qual_engine::Id;
+use qual_engine::{Id, Item};
 
 use crate::{PICKER_CONTEXT, PickerClose, PickerDown, PickerUp, QualView, Tab};
 
@@ -28,6 +28,15 @@ pub enum PickMode {
     Find,
     /// Code every hit of the text search.
     CodeHits,
+    /// Link this item to the chosen one.
+    Link(Item),
+    /// Put the chosen transcript or case in this set.
+    AddToSet(Id),
+    /// Put this transcript or case in the chosen set (or a new one).
+    ToSet(Item),
+    /// Put the chosen item on the open concept map (with the items
+    /// related to it).
+    MapAdd { related: bool },
 }
 
 pub struct Picker {
@@ -43,6 +52,8 @@ enum Row {
     Code(Id),
     Create(String),
     TopLevel,
+    Item(Item),
+    Set(Id),
 }
 
 impl QualView {
@@ -68,6 +79,22 @@ impl QualView {
             PickMode::CodeHits => tr(
                 "Code every hit with…, or a new code’s name",
                 "Beri kode semua hasil dengan…, atau nama kode baru",
+            ),
+            PickMode::Link(_) => tr(
+                "Link to a code, segment, case, memo or transcript…",
+                "Tautkan ke kode, segmen, kasus, memo, atau transkrip…",
+            ),
+            PickMode::AddToSet(_) => tr(
+                "Add a transcript or case…",
+                "Tambahkan transkrip atau kasus…",
+            ),
+            PickMode::ToSet(_) => tr(
+                "Add to a set, or a new set’s name",
+                "Masukkan ke himpunan, atau nama himpunan baru",
+            ),
+            PickMode::MapAdd { .. } => tr(
+                "Put a code, case, memo or segment on the map…",
+                "Letakkan kode, kasus, memo, atau segmen di peta…",
             ),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
@@ -101,11 +128,88 @@ impl QualView {
         cx.notify();
     }
 
+    /// Items a link, a set or a map can take, best first.
+    fn item_rows(&self, mode: PickMode, query: &str) -> Vec<Row> {
+        let p = &self.project;
+        let mut items: Vec<Item> = Vec::new();
+        match mode {
+            PickMode::AddToSet(set) => {
+                let have = p.set(set).map(|s| s.members.clone()).unwrap_or_default();
+                items.extend(p.sources.iter().map(|s| Item::Source(s.id)));
+                items.extend(p.cases.iter().map(|c| Item::Case(c.id)));
+                items.retain(|i| !have.contains(i));
+            }
+            PickMode::ToSet(item) => {
+                let mut rows: Vec<Row> = p
+                    .sets
+                    .iter()
+                    .filter(|s| !s.members.contains(&item))
+                    .map(|s| Row::Set(s.id))
+                    .collect();
+                if !query.is_empty() {
+                    let names: Vec<&str> = p.sets.iter().map(|s| s.name.as_str()).collect();
+                    let ranked = kantor_core::fuzzy::rank(query, names.iter().copied());
+                    rows = ranked.into_iter().map(|i| Row::Set(p.sets[i].id)).collect();
+                    if p.find_set(query).is_none() {
+                        rows.push(Row::Create(query.to_owned()));
+                    }
+                }
+                return rows;
+            }
+            _ => {
+                items.extend(p.tree().into_iter().map(|(c, _)| Item::Code(c)));
+                items.extend(p.cases.iter().map(|c| Item::Case(c.id)));
+                items.extend(p.memos.iter().map(|m| Item::Memo(m.id)));
+                items.extend(p.sources.iter().map(|s| Item::Source(s.id)));
+                // Segments of the code in focus first, then the rest.
+                let mut segs: Vec<&qual_engine::Segment> = p.segments.iter().collect();
+                segs.sort_by_key(|s| (Some(s.code) != self.code, s.source, s.start));
+                items.extend(segs.into_iter().map(|s| Item::Segment(s.id)));
+                if let PickMode::Link(from) = mode {
+                    items.retain(|&i| i != from);
+                }
+                if let PickMode::MapAdd { .. } = mode
+                    && let Some(m) = self.map.and_then(|m| p.map(m))
+                {
+                    items.retain(|i| !m.nodes.iter().any(|n| n.item == *i));
+                }
+            }
+        }
+        if query.is_empty() {
+            return items.into_iter().take(200).map(Row::Item).collect();
+        }
+        let lang = crate::report_lang();
+        let labels: Vec<String> = items
+            .iter()
+            .map(|&i| {
+                format!(
+                    "{} {}",
+                    qual_engine::Project::item_kind(i, lang),
+                    p.item_label(i, lang, 90)
+                )
+            })
+            .collect();
+        kantor_core::fuzzy::rank(query, labels.iter().map(String::as_str))
+            .into_iter()
+            .take(200)
+            .map(|i| Row::Item(items[i]))
+            .collect()
+    }
+
     fn picker_rows(&self, cx: &App) -> Vec<Row> {
         let Some(p) = &self.picker else {
             return Vec::new();
         };
         let query = p.input.read(cx).value().trim().to_owned();
+        if matches!(
+            p.mode,
+            PickMode::Link(_)
+                | PickMode::AddToSet(_)
+                | PickMode::ToSet(_)
+                | PickMode::MapAdd { .. }
+        ) {
+            return self.item_rows(p.mode, &query);
+        }
         let skip: Vec<Id> = match p.mode {
             PickMode::MergeInto(c) | PickMode::MoveUnder(c) => self.project.subtree(c),
             _ => Vec::new(),
@@ -238,6 +342,32 @@ impl QualView {
                 self.tab = Tab::Segments;
                 self.select_code_fields(window, cx);
             }
+            (PickMode::Link(from), Row::Item(to)) => {
+                if self.edit(cx, |p| p.add_link(from, to, "", "")).is_some() {
+                    self.status = tr(
+                        "Linked: choose the relation on the right",
+                        "Ditautkan: pilih relasinya di panel kanan",
+                    )
+                    .into();
+                }
+            }
+            (PickMode::AddToSet(set), Row::Item(i)) => {
+                self.edit(cx, |p| p.add_to_set(set, &[i]));
+            }
+            (PickMode::ToSet(item), Row::Set(set)) => {
+                self.edit(cx, |p| p.add_to_set(set, &[item]));
+            }
+            (PickMode::ToSet(item), Row::Create(name)) => {
+                let made = self.edit(cx, |p| {
+                    let s = p.add_set(&name)?;
+                    p.add_to_set(s, &[item])
+                });
+                if made.is_some() {
+                    self.status =
+                        fill(tr("Set “{}” made", "Himpunan “{}” dibuat"), &[&name]).into();
+                }
+            }
+            (PickMode::MapAdd { related }, Row::Item(i)) => self.map_put(i, related, cx),
             _ => {}
         }
         cx.notify();
@@ -278,13 +408,41 @@ impl QualView {
                 }
                 Row::Create(name) => (
                     None,
-                    fill(tr("Create code “{}”", "Buat kode “{}”"), &[name]),
+                    if matches!(p.mode, PickMode::ToSet(_)) {
+                        fill(tr("New set “{}”", "Himpunan baru “{}”"), &[name])
+                    } else {
+                        fill(tr("Create code “{}”", "Buat kode “{}”"), &[name])
+                    },
                     String::new(),
                 ),
                 Row::TopLevel => (
                     None,
                     tr("Top level", "Tingkat teratas").to_owned(),
                     String::new(),
+                ),
+                Row::Item(i) => {
+                    let lang = crate::report_lang();
+                    let dot = match i {
+                        Item::Code(c) => Some(self.color_of(*c)),
+                        Item::Segment(s) => self.project.segment(*s).map(|s| self.color_of(s.code)),
+                        _ => Some(t.fg_dim),
+                    };
+                    (
+                        dot,
+                        self.project.item_label(*i, lang, 90),
+                        qual_engine::Project::item_kind(*i, lang).to_owned(),
+                    )
+                }
+                Row::Set(id) => (
+                    Some(t.fg_dim),
+                    self.project
+                        .set(*id)
+                        .map(|s| s.name.clone())
+                        .unwrap_or_default(),
+                    fill(
+                        tr("{} members", "{} anggota"),
+                        &[&self.project.set(*id).map_or(0, |s| s.members.len())],
+                    ),
                 ),
             };
             let active = i == selected;
@@ -327,10 +485,15 @@ impl QualView {
                     .flex()
                     .items_center()
                     .text_color(t.fg_dim)
-                    .child(tr(
-                        "No codes yet: type a name",
-                        "Belum ada kode: ketik nama",
-                    )),
+                    .child(match p.mode {
+                        PickMode::ToSet(_) => {
+                            tr("No sets yet: type a name", "Belum ada himpunan: ketik nama")
+                        }
+                        PickMode::Link(_) | PickMode::AddToSet(_) | PickMode::MapAdd { .. } => {
+                            tr("Nothing to choose", "Tidak ada yang bisa dipilih")
+                        }
+                        _ => tr("No codes yet: type a name", "Belum ada kode: ketik nama"),
+                    }),
             );
         }
         Some(

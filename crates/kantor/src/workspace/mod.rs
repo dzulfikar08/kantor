@@ -425,6 +425,10 @@ impl Workspace {
                     qual_ui::QualEvent::Suggest { prompt, files } => {
                         ws.chat_prefill(prompt, files, window, cx)
                     }
+                    // Suggestions decided: the chat's review list follows.
+                    qual_ui::QualEvent::Reviewed { accepted, rejected } => {
+                        ws.qual_reviewed(accepted, rejected, cx)
+                    }
                 }),
             ],
         };

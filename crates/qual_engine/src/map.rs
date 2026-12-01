@@ -319,7 +319,7 @@ impl Project {
     /// code and case; for a memo the item it is on.
     pub fn related_items(&self, item: Item) -> Vec<Item> {
         let mut out: Vec<Item> = Vec::new();
-        let mut push = |i: Item, out: &mut Vec<Item>| {
+        let push = |i: Item, out: &mut Vec<Item>| {
             if i != item && !out.contains(&i) {
                 out.push(i);
             }

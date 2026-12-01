@@ -51,6 +51,7 @@ impl Render for QualView {
             Tab::Cooccurrence => self.render_cooccurrence(window, cx),
             Tab::Words => self.render_words(window, cx),
             Tab::Agreement => self.render_agreement(window, cx),
+            Tab::Map => self.render_map(window, cx),
         };
         // The picker shows over any tab (merge, move, find).
         let picker = if self.tab != Tab::Transcript {
@@ -168,6 +169,7 @@ impl QualView {
         if self.project.coders.len() > 1 {
             all.push(Tab::Agreement);
         }
+        all.push(Tab::Map);
         for (i, tab) in all.into_iter().enumerate() {
             let active = self.tab == tab;
             tabs = tabs.child(
@@ -307,7 +309,9 @@ impl QualView {
                     } else {
                         fill(
                             tr("Filter ({})", "Filter ({})"),
-                            &[&(self.filter.conditions.len() + usize::from(!self.filter.coders.is_empty()))],
+                            &[&(self.filter.conditions.len()
+                                + usize::from(!self.filter.coders.is_empty())
+                                + self.filter.sets.len())],
                         )
                     })
                     .xsmall()
@@ -344,6 +348,19 @@ impl QualView {
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle_coder(id, cx))),
             );
         }
+        let mut sets = h_flex().gap(SPACE_2);
+        for (i, s) in self.project.sets.iter().enumerate() {
+            let id = s.id;
+            sets = sets.child(
+                Button::new(("qual-filter-set", i))
+                    .label(s.name.clone())
+                    .xsmall()
+                    .ghost()
+                    .selected(self.filter.sets.contains(&id))
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_set_filter(id, cx))),
+            );
+        }
+        let has_sets = !self.project.sets.is_empty();
         let attrs = self.project.attributes.join(", ");
         h_flex()
             .h(px(40.))
@@ -356,6 +373,11 @@ impl QualView {
             .child(div().text_color(t.fg_muted).child(tr("Coders", "Pengode")))
             .child(coders)
             .child(div().w(px(1.)).h(px(20.)).bg(t.border))
+            .when(has_sets, |d| {
+                d.child(div().text_color(t.fg_muted).child(tr("Sets", "Himpunan")))
+                    .child(sets)
+                    .child(div().w(px(1.)).h(px(20.)).bg(t.border))
+            })
             .child(div().text_color(t.fg_muted).child(tr("Cases", "Kasus")))
             .child(
                 div()
@@ -640,6 +662,7 @@ impl QualView {
                         "Seret kode ke kode lain untuk mengelompokkan; ke judul untuk menjadikannya tema.",
                     )),
             )
+            .child(self.sets_section(cx))
     }
 
     /// Add a code (under `parent`) and rename it in place.
@@ -846,6 +869,54 @@ fn source_menu(
                 },
             ),
         );
+    let (f1, f2, f3, f4) = (view.clone(), view.clone(), view.clone(), view.clone());
+    let has_media = view.upgrade().is_some_and(|v| {
+        v.read(cx)
+            .project
+            .source(id)
+            .is_some_and(|s| s.media.is_some())
+    });
+    menu = menu
+        .item(
+            PopupMenuItem::new(tr("Add to Set…", "Masukkan ke Himpunan…")).on_click(
+                move |_, window, cx| {
+                    let _ = f1.update(cx, |v, cx| {
+                        v.open_picker(PickMode::ToSet(qual_engine::Item::Source(id)), window, cx)
+                    });
+                },
+            ),
+        )
+        .item(
+            PopupMenuItem::new(tr("Link…", "Tautkan…")).on_click(move |_, window, cx| {
+                let _ = f2.update(cx, |v, cx| {
+                    v.open_picker(PickMode::Link(qual_engine::Item::Source(id)), window, cx)
+                });
+            }),
+        )
+        .item(
+            PopupMenuItem::new(if has_media {
+                tr("Link Another Recording…", "Tautkan Rekaman Lain…")
+            } else {
+                tr(
+                    "Link a Recording (Audio, Video)…",
+                    "Tautkan Rekaman (Audio, Video)…",
+                )
+            })
+            .on_click(move |_, window, cx| {
+                let _ = f3.update(cx, |v, cx| v.link_recording(id, window, cx));
+            }),
+        );
+    if has_media {
+        menu = menu.item(
+            PopupMenuItem::new(tr("Forget the Recording", "Lupakan Rekaman")).on_click(
+                move |_, _, cx| {
+                    let _ = f4.update(cx, |v, cx| {
+                        v.edit(cx, |p| p.set_media(id, None));
+                    });
+                },
+            ),
+        );
+    }
     if let Some(f) = file {
         let f2 = f.clone();
         let w = view.clone();
@@ -918,6 +989,22 @@ fn code_menu(
                 this.start_memo(qual_engine::MemoTarget::Code(id), w, cx);
             },
         )),
+    )
+    .item(
+        PopupMenuItem::new(tr("Link…", "Tautkan…")).on_click(v(|this, id, w, cx| {
+            this.code = Some(id);
+            this.segment = None;
+            this.open_picker(PickMode::Link(qual_engine::Item::Code(id)), w, cx)
+        })),
+    )
+    .item(
+        PopupMenuItem::new(tr(
+            "Show on the Map with Related Items",
+            "Tampilkan di Peta dengan Item Terkait",
+        ))
+        .on_click(v(|this, id, _, cx| {
+            this.map_put(qual_engine::Item::Code(id), true, cx);
+        })),
     )
     .separator()
     .item(

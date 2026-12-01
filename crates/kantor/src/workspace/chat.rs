@@ -41,6 +41,17 @@ impl Workspace {
                     ws.open_ai_settings(&kantor_ui::ai::OpenAiSettings, window, cx)
                 }
                 ChatEvent::QualSuggestions(list) => ws.qual_suggestions(list, window, cx),
+                ChatEvent::QualDecide { ids, accept } => {
+                    let (ids, accept) = (ids.clone(), *accept);
+                    let mut done = false;
+                    ws.with_qual(window, cx, |v, _, cx| {
+                        v.review_suggestions(ids.clone(), accept, cx);
+                        done = true;
+                    });
+                    if !done && let Some(view) = ws.first_qual() {
+                        view.update(cx, |v, cx| v.review_suggestions(ids, accept, cx));
+                    }
+                }
             },
         );
         self.chat = Some(ChatDock {
@@ -58,13 +69,44 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut given = false;
+        let mut rows = None;
         self.with_qual(window, cx, |v, _, cx| {
-            v.take_suggestions(list, cx);
-            given = true;
+            rows = Some(v.take_suggestions(list, cx));
         });
-        if !given && let Some(view) = self.first_qual() {
-            view.update(cx, |v, cx| v.take_suggestions(list, cx));
+        if rows.is_none()
+            && let Some(view) = self.first_qual()
+        {
+            rows = Some(view.update(cx, |v, cx| v.take_suggestions(list, cx)));
+        }
+        // The same suggestions listed in the chat, to review there too.
+        let rows: Vec<crate::ai::chat::model::ReviewRow> = rows
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| crate::ai::chat::model::ReviewRow {
+                id: r.id,
+                transcript: r.transcript,
+                text: r.text,
+                code: r.code,
+                reason: r.reason,
+                color: r.color,
+                state: crate::ai::chat::model::Review::Waiting,
+            })
+            .collect();
+        if let Some(dock) = &self.chat {
+            dock.panel.update(cx, |p, cx| p.show_qual_review(rows, cx));
+        }
+    }
+
+    /// Suggestions decided in a project: its review in the chat follows.
+    pub(super) fn qual_reviewed(
+        &mut self,
+        accepted: &[u32],
+        rejected: &[u32],
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(dock) = &self.chat {
+            dock.panel
+                .update(cx, |p, cx| p.qual_reviewed(accepted, rejected, cx));
         }
     }
 

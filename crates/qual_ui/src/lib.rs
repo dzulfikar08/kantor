@@ -13,6 +13,9 @@
 
 mod detail;
 mod files;
+mod links_ui;
+mod map_view;
+mod media;
 mod pages;
 mod picker;
 mod search;
@@ -33,6 +36,7 @@ use gpui_kit::*;
 use kantor_ui::i18n::{fill, tr};
 use qual_engine::{By, Filter, Id, MemoTarget, Project, Region, Spread};
 
+pub use files::SuggestionRow;
 pub use picker::{PickMode, Picker};
 
 /// Key context of the view.
@@ -72,6 +76,12 @@ pub enum QualEvent {
     /// Ask Paparan AI for code suggestions: the request and the project
     /// file, typed into the chat panel for the user to send.
     Suggest { prompt: String, files: Vec<PathBuf> },
+    /// Suggestions were accepted or rejected (here or from the chat
+    /// panel): the chat panel's review follows.
+    Reviewed {
+        accepted: Vec<Id>,
+        rejected: Vec<Id>,
+    },
 }
 
 impl EventEmitter<QualEvent> for QualView {}
@@ -113,6 +123,7 @@ pub enum Tab {
     Cooccurrence,
     Words,
     Agreement,
+    Map,
 }
 
 impl Tab {
@@ -126,6 +137,7 @@ impl Tab {
             Tab::Cooccurrence => tr("Co-occurrence", "Ko-okurensi"),
             Tab::Words => tr("Words", "Kata"),
             Tab::Agreement => tr("Agreement", "Kesepakatan"),
+            Tab::Map => tr("Map", "Peta"),
         }
     }
 }
@@ -209,6 +221,14 @@ pub struct QualView {
     pub(crate) page_viewport: Rc<Cell<Bounds<Pixels>>>,
     /// Rendered PDF pages and pictures: (source, page, width) → image.
     pub(crate) page_images: HashMap<(Id, usize, u32), Option<std::sync::Arc<RenderImage>>>,
+    /// The set shown on the right, and its name field.
+    pub(crate) set: Option<Id>,
+    pub(crate) set_field: Option<Field<InputState>>,
+    /// A link's note being written (the link's id is the field's target).
+    pub(crate) link_note: Option<Field<InputState>>,
+    /// The concept map open in the Map tab, and how it is viewed.
+    pub(crate) map: Option<Id>,
+    pub(crate) map_state: map_view::MapState,
     _subs: Vec<Subscription>,
 }
 
@@ -348,8 +368,14 @@ impl QualView {
             region_drag: None,
             page_viewport: Rc::new(Cell::new(Bounds::default())),
             page_images: HashMap::new(),
+            set: None,
+            set_field: None,
+            link_note: None,
+            map: None,
+            map_state: map_view::MapState::default(),
             _subs: subs,
         };
+        this.map = this.project.maps.first().map(|m| m.id);
         // A REFI-QDA import is unsaved work.
         if this.path.is_none() && !this.project.sources.is_empty() {
             this.state = 1;
@@ -682,6 +708,13 @@ impl QualView {
         if self.case.is_some_and(|c| p.case(c).is_none()) {
             self.case = None;
         }
+        if self.set.is_some_and(|s| p.set(s).is_none()) {
+            self.set = None;
+        }
+        if self.map.is_some_and(|m| p.map(m).is_none()) {
+            self.map = p.maps.first().map(|m| m.id);
+        }
+        self.filter.sets.retain(|s| p.set(*s).is_some());
         self.recent.retain(|c| p.code(*c).is_some());
         self.collapsed.retain(|c| p.code(*c).is_some());
         let segs: HashSet<Id> = p.segments.iter().map(|s| s.id).collect();
@@ -778,7 +811,8 @@ impl QualView {
                 .and_then(|s| self.project.source(s))
                 .is_some_and(|s| {
                     s.kind == qual_engine::SourceKind::Picture
-                        || (s.kind == qual_engine::SourceKind::Pdf && self.pages_mode)
+                        || (s.kind == qual_engine::SourceKind::Pdf
+                            && (self.pages_mode || s.is_scanned()))
                 })
     }
 

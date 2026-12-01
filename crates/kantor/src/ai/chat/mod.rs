@@ -31,7 +31,7 @@ use kantor_ui::metrics::*;
 use kantor_ui::tokens;
 
 use super::paparan::{self, FailAction};
-use model::{Chat, Item, JobKind, Nudge, ToolRow};
+use model::{Chat, Item, JobKind, Nudge, Review, ReviewRow, ToolRow};
 
 /// What the panel asks of the workspace.
 pub enum ChatEvent {
@@ -44,6 +44,8 @@ pub enum ChatEvent {
     /// Code suggestions a job made for a qualitative project (the
     /// suggestions file's entries), for the open project to show.
     QualSuggestions(Vec<serde_json::Value>),
+    /// Accept (or reject) these suggestions in the open project.
+    QualDecide { ids: Vec<u32>, accept: bool },
 }
 
 /// The widest a picture shows in the list: one alone, or several in a row.
@@ -611,6 +613,7 @@ impl ChatPanel {
                 .child(TextView::markdown(("chat-text", ix), text.clone()).selectable(true))
                 .into_any_element(),
             Item::Tool(row) => self.render_tool(ix, row, cx).into_any_element(),
+            Item::QualReview(rows) => self.render_review(ix, rows, cx).into_any_element(),
             Item::Nudge(n) => {
                 let text = match n {
                     Nudge::Announced => i18n::t("Reminded to do the work it announced"),
@@ -717,6 +720,173 @@ impl ChatPanel {
                     .into_any_element()
             }
         }
+    }
+
+    /// Suggestions the job handed to the project: the list to review.
+    pub fn show_qual_review(&mut self, rows: Vec<ReviewRow>, cx: &mut Context<Self>) {
+        self.chat.add_review(rows);
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    /// Suggestions decided (here or in the project).
+    pub fn qual_reviewed(&mut self, accepted: &[u32], rejected: &[u32], cx: &mut Context<Self>) {
+        self.chat.mark_reviewed(accepted, rejected);
+        cx.notify();
+    }
+
+    fn render_review(&self, ix: usize, rows: &[ReviewRow], cx: &mut Context<Self>) -> Div {
+        use kantor_ui::i18n::{fill, tr};
+        let t = tokens(cx);
+        let waiting: Vec<u32> = rows
+            .iter()
+            .filter(|r| r.state == Review::Waiting)
+            .map(|r| r.id)
+            .collect();
+        let mut list = v_flex().gap(SPACE_3);
+        for (k, r) in rows.iter().enumerate() {
+            let id = r.id;
+            let color = r.color.as_deref().map_or(t.accent, |c| {
+                let v = u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0);
+                rgb(v).into()
+            });
+            let quote: String = r.text.chars().take(160).collect();
+            let state = match r.state {
+                Review::Waiting => None,
+                Review::Accepted => Some((tr("Coded", "Diberi kode"), t.success)),
+                Review::Rejected => Some((tr("Rejected", "Ditolak"), t.fg_dim)),
+            };
+            list = list.child(
+                v_flex()
+                    .gap(SPACE_2)
+                    .p(SPACE_4)
+                    .rounded(RADIUS_MD)
+                    .bg(t.elevated)
+                    .border_1()
+                    .border_color(t.border)
+                    .when(state.is_some(), |d| d.opacity(0.7))
+                    .child(
+                        h_flex()
+                            .gap(SPACE_3)
+                            .text_size(FONT_SMALL)
+                            .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(color))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(r.code.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(FONT_CAPTION)
+                                    .text_color(t.fg_dim)
+                                    .child(r.transcript.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(FONT_SMALL)
+                            .text_color(t.fg)
+                            .child(format!("“{}”", quote.trim())),
+                    )
+                    .when(!r.reason.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(FONT_CAPTION)
+                                .text_color(t.fg_muted)
+                                .child(r.reason.clone()),
+                        )
+                    })
+                    .child(match state {
+                        Some((label, c)) => div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(c)
+                            .child(label)
+                            .into_any_element(),
+                        None => h_flex()
+                            .gap(SPACE_2)
+                            .child(
+                                Button::new(("chat-review-ok", ix * 1000 + k))
+                                    .label(tr("Accept", "Terima"))
+                                    .xsmall()
+                                    .primary()
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(ChatEvent::QualDecide {
+                                            ids: vec![id],
+                                            accept: true,
+                                        })
+                                    })),
+                            )
+                            .child(
+                                Button::new(("chat-review-no", ix * 1000 + k))
+                                    .label(tr("Reject", "Tolak"))
+                                    .xsmall()
+                                    .ghost()
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(ChatEvent::QualDecide {
+                                            ids: vec![id],
+                                            accept: false,
+                                        })
+                                    })),
+                            )
+                            .into_any_element(),
+                    }),
+            );
+        }
+        let (all_ok, all_no) = (waiting.clone(), waiting.clone());
+        v_flex()
+            .w_full()
+            .gap(SPACE_3)
+            .child(
+                div()
+                    .text_size(FONT_SMALL)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(t.fg)
+                    .child(fill(
+                        tr(
+                            "{} code suggestions for the open project",
+                            "{} saran kode untuk proyek yang terbuka",
+                        ),
+                        &[&rows.len()],
+                    )),
+            )
+            .child(div().text_size(FONT_CAPTION).text_color(t.fg_dim).child(tr(
+                "Nothing is coded until you accept it, here or in the project’s panel.",
+                "Tidak ada yang diberi kode sebelum Anda menerimanya, di sini atau di panel proyek.",
+            )))
+            .when(waiting.len() > 1, |d| {
+                d.child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(
+                            Button::new(("chat-review-all", ix))
+                                .label(tr("Accept All", "Terima Semua"))
+                                .xsmall()
+                                .outline()
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(ChatEvent::QualDecide {
+                                        ids: all_ok.clone(),
+                                        accept: true,
+                                    })
+                                })),
+                        )
+                        .child(
+                            Button::new(("chat-review-none", ix))
+                                .label(tr("Reject All", "Tolak Semua"))
+                                .xsmall()
+                                .ghost()
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(ChatEvent::QualDecide {
+                                        ids: all_no.clone(),
+                                        accept: false,
+                                    })
+                                })),
+                        ),
+                )
+            })
+            .child(list)
     }
 
     fn render_tool(&self, ix: usize, row: &ToolRow, cx: &mut Context<Self>) -> Div {

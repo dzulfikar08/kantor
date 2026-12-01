@@ -425,9 +425,38 @@ impl QualView {
                         &[&areas.len()],
                     )),
             )
-            .when(src.kind == SourceKind::Pdf, |d| {
+            .when(src.kind == SourceKind::Pdf && !src.is_scanned(), |d| {
                 d.child(self.pages_toggle(cx))
             });
+        // A scanned PDF (or scanned pages of one): say why there's no text.
+        let no_text = src.pages_without_text();
+        let scan_note = (src.is_scanned() || no_text.contains(&page)).then(|| {
+            h_flex()
+                .px(SPACE_6)
+                .py(SPACE_2)
+                .gap(SPACE_3)
+                .border_b_1()
+                .border_color(t.border)
+                .bg(t.surface)
+                .text_size(FONT_SMALL)
+                .text_color(t.fg_muted)
+                .child(
+                    gpui_kit::component::Icon::new(Lucide::ScanText)
+                        .with_size(ICON_SM)
+                        .text_color(t.fg_muted),
+                )
+                .child(div().flex_1().child(if src.is_scanned() {
+                    tr(
+                        "A scanned PDF: it has no text, so code areas of its pages. Kantor doesn’t recognise text in scans; a PDF with recognised text (from the scanner’s or Acrobat’s OCR) can be coded as text.",
+                        "PDF hasil pindai: tidak ada teksnya, jadi beri kode pada area halamannya. Kantor tidak mengenali teks pada hasil pindai; PDF yang teksnya sudah dikenali (OCR pemindai atau Acrobat) dapat dikode sebagai teks.",
+                    )
+                } else {
+                    tr(
+                        "This page is scanned (no text): code areas of it.",
+                        "Halaman ini hasil pindai (tanpa teks): beri kode pada areanya.",
+                    )
+                }))
+        });
         let hint = div()
             .absolute()
             .bottom(SPACE_6)
@@ -463,6 +492,7 @@ impl QualView {
         v_flex()
             .size_full()
             .child(header)
+            .children(scan_note)
             .child(
                 div()
                     .id("qual-pages")
