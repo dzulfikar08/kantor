@@ -66,6 +66,8 @@ pub const USAGE: &str = "usage: kantor sem run --model MODEL.json --data DATA [o
     \x20     --group COLUMN      multigroup: configural, metric, scalar, strict and\n\
     \x20                         structural invariance\n\
     \x20     --groups A,B        the groups to compare (default all)\n\
+    \x20     --compare FILE      a nested model (JSON) to test against: chi² difference,\n\
+    \x20                         scaled (Satorra-Bentler 2001) with MLM or MLR\n\
     \x20     --mi-threshold M    list modification indices from M (default 4)\n\
     \x20     --missing M         listwise (default), mean (replacement) or fiml\n\
     \x20     --missing-value V   a number meaning missing, such as -99\n\
@@ -83,6 +85,7 @@ pub const USAGE: &str = "usage: kantor sem run --model MODEL.json --data DATA [o
 struct Opts {
     model: Option<String>,
     data: Option<String>,
+    compare: Option<String>,
     sheet: Option<String>,
     range: Option<String>,
     settings: Settings,
@@ -106,6 +109,7 @@ fn parse(args: &[OsString]) -> Result<Opts, String> {
         match a {
             "--model" => o.model = Some(value(&mut it, a)?),
             "--data" => o.data = Some(value(&mut it, a)?),
+            "--compare" => o.compare = Some(value(&mut it, a)?),
             "--sheet" => o.sheet = Some(value(&mut it, a)?),
             "--range" => o.range = Some(value(&mut it, a)?),
             "--likelihood" => {
@@ -314,8 +318,23 @@ fn run(opts: &Opts, model: &str, data: &str) -> Result<i32> {
         );
     }
     let started = std::time::Instant::now();
-    let r =
+    let mut r =
         kantor_sem::estimate(&loaded.data, &model, &options).map_err(|e| anyhow::anyhow!("{e}"))?;
+    if let Some(path) = &opts.compare {
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
+        let other: kantor_sem::Model =
+            serde_json::from_str(&text).with_context(|| format!("{path}: not a model"))?;
+        let stem = |p: &str| {
+            Path::new(p)
+                .file_stem()
+                .map_or_else(|| p.to_owned(), |s| s.to_string_lossy().into_owned())
+        };
+        let names = (
+            sem::model_name(&model, &stem(opts.model.as_deref().unwrap_or("model"))),
+            sem::model_name(&other, &stem(path)),
+        );
+        sem::compare_with(&mut r, &loaded.data, &other, &options, (&names.0, &names.1))?;
+    }
     let words = Words {
         id: opts.lang.as_deref().is_some_and(|l| l.starts_with("id")),
     };
@@ -463,7 +482,9 @@ fn text_summary(r: &SemResults) -> String {
         s += "\nModification indices (M.I. ≥ threshold)\n";
         for m in r.modification.iter().take(10) {
             let what = match m.kind {
-                ParamKind::Loading | ParamKind::Path => format!("{} <--- {}", m.to, m.from),
+                ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+                    format!("{} <--- {}", m.to, m.from)
+                }
                 ParamKind::ErrorCovariance => format!(
                     "{} <--> {}",
                     r.error_label(&m.from).unwrap_or(&m.from),
@@ -481,17 +502,25 @@ fn text_summary(r: &SemResults) -> String {
     );
     if let Some(mg) = &r.multigroup {
         s += &format!("\nInvariance across {}\n", mg.column);
+        if let Some(rb) = mg.steps.iter().find_map(|s| s.robust.as_ref()) {
+            s += if rb.test == "satorra_2000" {
+                "(scaled-shifted chi², robust CFI and RMSEA; Δchi² scaled-shifted as Satorra 2000; metric = equal loadings and thresholds)\n"
+            } else {
+                "(scaled chi², robust CFI and RMSEA; Δchi² scaled as Satorra-Bentler 2001)\n"
+            };
+        }
         for st in &mg.steps {
+            let sh = mg.shown(st);
             s += &format!(
                 "{:<11} chi² {} df {} CFI {} RMSEA {}  Δchi² {} Δdf {} p {} (vs {})\n",
                 st.model,
-                f3(st.chi2),
+                f3(sh.chi2),
                 st.df,
-                f3(st.cfi),
-                f3(st.rmsea),
-                f3(st.delta_chi2),
+                f3(sh.cfi),
+                f3(sh.rmsea),
+                f3(sh.delta_chi2),
                 st.delta_df,
-                f3(st.delta_p),
+                f3(sh.delta_p),
                 if st.against.is_empty() {
                     "-"
                 } else {
@@ -511,6 +540,21 @@ fn text_summary(r: &SemResults) -> String {
                 );
             }
         }
+    }
+    if let Some(t) = &r.nested {
+        s += &format!(
+            "\nNested models: {} (chi² {}, df {}) vs {} (chi² {}, df {}): Δchi² {} Δdf {} p {} ({})\n",
+            t.model,
+            f3(t.chi2),
+            t.df,
+            t.other,
+            f3(t.other_chi2),
+            t.other_df,
+            f3(t.delta_chi2),
+            t.delta_df,
+            f3(t.p),
+            t.test.replace('_', " ")
+        );
     }
     for w in &r.warnings {
         s += &format!("warning: {w}\n");

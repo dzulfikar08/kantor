@@ -102,6 +102,31 @@ jobs:
       - name: engine against the fresh goldens
         run: KANTOR_STATS_GOLDENS=$RUNNER_TEMP/stats-goldens cargo test -p kantor_stats --test goldens
 
+  # kantor_sem's goldens regenerated from lavaan (tools/sem/goldens.R) and
+  # checked against the engine, as stats-goldens does for kantor_stats.
+  sem-goldens:
+    name: CB-SEM goldens from lavaan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.5.3'
+          use-public-rspm: true
+      - name: R packages (lavaan 0.7.2, jsonlite)
+        run: |
+          Rscript -e 'install.packages(c("jsonlite", "remotes"), repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-20")'
+          Rscript -e 'remotes::install_version("lavaan", version = "0.7.2", repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-11-20", upgrade = "never")'
+          Rscript -e 'for (p in c("jsonlite", "lavaan")) cat(p, format(packageVersion(p)), "\n")'
+      - name: goldens from lavaan
+        run: KANTOR_SEM_GOLDENS=$RUNNER_TEMP/sem-goldens Rscript tools/sem/goldens.R
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: engine against the fresh goldens
+        run: KANTOR_SEM_GOLDENS=$RUNNER_TEMP/sem-goldens cargo test -p kantor_sem --test goldens
+
   # Files Kantor encrypts open in other software: msoffcrypto-tool decrypts them to the
   # same package, LibreOffice opens them with the password.
   office-encryption:

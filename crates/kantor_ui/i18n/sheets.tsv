@@ -2042,7 +2042,6 @@ Configural	Konfigural
 Metric (equal loadings)	Metrik (loading sama)
 Structural (equal loadings and paths)	Struktural (loading dan jalur sama)
 Group {} (N = {})	Kelompok {} (N = {})
-{} is an interaction term or a higher-order construct: CB-SEM doesn't estimate those here (use PLS-SEM)	{} adalah suku interaksi atau konstruk orde tinggi: CB-SEM di sini tidak mengestimasinya (gunakan PLS-SEM)
 {} is formative: CB-SEM estimates reflective constructs only	{} formatif: CB-SEM hanya mengestimasi konstruk reflektif
 {} has no indicators	{} tidak punya indikator
 The indicator {} is not a column of the data	Indikator {} bukan kolom data
@@ -2116,7 +2115,7 @@ MLR: robust standard errors, Yuan–Bentler scaled chi-square	MLR: standard erro
 WLSMV: ordinal answers, polychoric correlations	WLSMV: jawaban ordinal, korelasi polikorik
 ML with Satorra–Bentler robust statistics	ML dengan statistik robust Satorra–Bentler
 FIML: {} cases had missing answers	FIML: {} responden memiliki jawaban yang hilang
-{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square terskala {} dengan {} derajat bebas (tanpa koreksi {}); {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
+{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); robust RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square terskala {} dengan {} derajat bebas (tanpa koreksi {}); IK 90% RMSEA robust {} sampai {}; {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
 {}. Chi-square {} with {} degrees of freedom; RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).	{}. Chi-square {} dengan {} derajat bebas; IK 90% RMSEA {} sampai {}; {} parameter bebas, N = {}. Batas menurut Hair dkk. (2019) dan Hu & Bentler (1999).
 χ² (scaled)	χ² (terskala)
 Yuan–Bentler χ² (MLR)	χ² Yuan–Bentler (MLR)
@@ -2130,8 +2129,6 @@ Strict (and equal error variances)	Ketat/strict (dan varians error sama)
 Construct means (scalar model)	Rerata konstruk (model skalar)
 Differences from group {} (fixed at 0); meaningful when scalar invariance holds.	Selisih terhadap kelompok {} (ditetapkan 0); bermakna bila invariansi skalar terpenuhi.
 Robust (MLR) statistics are computed for up to 40 indicators; this model has {}	Statistik robust (MLR) dihitung untuk paling banyak 40 indikator; model ini punya {}
-Modification indices aren't computed with FIML (as AMOS)	Modification indices tidak dihitung dengan FIML (seperti AMOS)
-The bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors	Bootstrap tidak dijalankan dengan FIML (seperti AMOS): gunakan MLR untuk standard error robust
 The bootstrap isn't run with WLSMV: its standard errors are already robust	Bootstrap tidak dijalankan dengan WLSMV: standard error-nya sudah robust
 {} cases: WLSMV needs about 200 or more for stable polychoric correlations	{} responden: WLSMV memerlukan sekitar 200 atau lebih agar korelasi polikorik stabil
 Ordinal indicators (WLSMV) use complete cases: choose Delete rows instead of FIML	Indikator ordinal (WLSMV) memakai responden dengan jawaban lengkap: pilih Hapus baris, bukan FIML
@@ -2143,7 +2140,7 @@ Parameters with the same label are held equal (in every group); a number fixes i
 MLR (robust)	MLR (robust)
 WLSMV (ordinal)	WLSMV (ordinal)
 Robust standard errors and the Yuan–Bentler scaled chi-square for non-normal data; works with FIML.	Standard error robust dan chi-square terskala Yuan–Bentler untuk data tidak normal; bisa dengan FIML.
-Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS.	Jawaban setiap indikator diperlakukan sebagai ordinal (Likert): threshold, korelasi polikorik, DWLS robust.
+Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS. Switch an indicator to continuous in its panel.	Jawaban setiap indikator diperlakukan sebagai ordinal (Likert): threshold, korelasi polikorik, DWLS robust. Ubah indikator menjadi kontinu di panelnya.
 Maximum likelihood, as AMOS.	Maximum likelihood, seperti AMOS.
 Means and intercepts	Rerata dan intersep
 AMOS's Estimate means and intercepts; always on with FIML and across groups.	Estimate means and intercepts di AMOS; selalu aktif dengan FIML dan antarkelompok.
@@ -2358,3 +2355,32 @@ At {} = {}, the effect of {} is {} (p {}{})	Pada {} = {}, efek {} sebesar {} (p 
 , significant	, signifikan
 Johnson-Neyman: the effect of {} changes significance at {} = {} ({}% of the cases below, {}% above)	Johnson-Neyman: signifikansi efek {} berubah pada {} = {} ({}% kasus di bawahnya, {}% di atasnya)
 {} moderates the effect of {} on {}	{} memoderasi pengaruh {} terhadap {}
+Δχ² scaled as Satorra & Bentler (2001)	Δχ² terskala menurut Satorra & Bentler (2001)
+Δχ² scaled as Satorra (2000)	Δχ² terskala menurut Satorra (2000)
+χ² difference	Selisih χ²
+Against the previous calculation	Dibandingkan dengan perhitungan sebelumnya
+{}. Meaningful when one model is the other with parameters fixed or held equal (nested); a significant p says the more restricted model fits worse.	{}. Bermakna bila satu model adalah model lainnya dengan parameter yang ditetapkan atau dibuat sama (bersarang); p yang signifikan berarti model yang lebih dibatasi lebih buruk kecocokannya.
+Each model is compared with the one named by the scaled difference of Satorra & Bentler (2001), with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).	Setiap model dibandingkan dengan model yang disebut melalui selisih terskala Satorra & Bentler (2001), dengan χ² terskala serta CFI dan RMSEA robust. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002).
+Metric	Metrik
+Scalar	Skalar
+Strict	Ketat
+Structural	Struktural
+This model	Model ini
+The previous calculation	Perhitungan sebelumnya
+WLSMV's standard errors are already robust: the bootstrap isn't run with ordinal indicators	Standard error WLSMV sudah robust: bootstrap tidak dijalankan dengan indikator ordinal
+{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own	{} adalah konstruk orde kedua: beri dua atau lebih konstruk orde pertama sebagai dimensinya dan tanpa indikator sendiri
+{} has two dimensions and no path: a second-order construct of two dimensions isn't identified on its own (hold its two loadings equal with a label, or add a third dimension)	{} memiliki dua dimensi tanpa jalur: konstruk orde kedua dengan dua dimensi tidak teridentifikasi sendiri (samakan kedua loading-nya dengan label, atau tambahkan dimensi ketiga)
+New second-order construct	Konstruk orde kedua baru
+A construct measured by other constructs (its dimensions), as a second-order CFA	Konstruk yang diukur oleh konstruk lain (dimensinya), seperti CFA orde kedua
+Second-order construct	Konstruk orde kedua
+Its dimensions load on it: the first loading is fixed at 1 (or its variance at 1 with Variance = 1). Give it three or more dimensions, or a path.	Dimensinya memuat ke konstruk ini: loading pertama ditetapkan 1 (atau variansnya 1 dengan Varians = 1). Beri tiga dimensi atau lebih, atau sebuah jalur.
+Dimensions (first-order constructs)	Dimensi (konstruk orde pertama)
+The Bollen–Stine bootstrap needs complete data: it isn't run with FIML	Bootstrap Bollen–Stine memerlukan data lengkap: tidak dijalankan dengan FIML
+Ordinal indicators get thresholds and polychoric (with continuous ones polyserial) correlations, robust DWLS; switch an indicator to continuous in its panel.	Indikator ordinal mendapat threshold dan korelasi polikorik (dengan indikator kontinu: poliserial), DWLS robust; ubah indikator menjadi kontinu di panelnya.
+Answers (WLSMV)	Jawaban (WLSMV)
+Ordinal	Ordinal
+Continuous	Kontinu
+Ordinal indicators (WLSMV): metric holds loadings and thresholds equal. Each model is compared with the one named by Satorra's (2000) scaled-shifted difference, with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).	Indikator ordinal (WLSMV): model metrik menyamakan loading dan threshold. Setiap model dibandingkan dengan model yang disebut melalui selisih scaled-shifted Satorra (2000), dengan χ² terskala serta CFI dan RMSEA robust. Invariansi terpenuhi bila Δχ² tidak signifikan atau ΔCFI paling besar 0,01 (Cheung & Rensvold, 2002).
+Metric (equal loadings and thresholds)	Metrik (loading dan threshold sama)
+A latent interaction measured by double-mean-centred product indicators (matched pairs when both constructs have as many indicators)	Interaksi laten yang diukur dengan indikator produk yang dipusatkan dua kali (pasangan sepadan bila kedua konstruk memiliki jumlah indikator yang sama)
+CB-SEM measures it by double-mean-centred products of the two constructs' indicators (Lin et al., 2010): matched pairs when both have as many indicators, else every pair with the errors of products that share an indicator correlated.	CB-SEM mengukurnya dengan produk indikator kedua konstruk yang dipusatkan dua kali (Lin dkk., 2010): pasangan sepadan bila jumlah indikatornya sama, selain itu semua pasangan dengan error produk yang memakai indikator yang sama dikorelasikan.

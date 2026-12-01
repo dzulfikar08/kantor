@@ -79,6 +79,21 @@ pub struct Robust {
     pub cfi: f64,
     pub tli: f64,
     pub rmsea: f64,
+    /// The scaled RMSEA's 90% interval (lavaan's `rmsea.ci.*.scaled`).
+    pub rmsea_lo90: f64,
+    pub rmsea_hi90: f64,
+}
+
+/// RMSEA's 90% interval for chi² with `df`, n and `g` groups (Browne &
+/// Cudeck; lavaan's √G form across groups).
+pub fn rmsea_ci(chi2: f64, df: f64, n: f64, g: usize) -> (f64, f64) {
+    if df <= 0.0 || !chi2.is_finite() {
+        return (f64::NAN, f64::NAN);
+    }
+    let gs = (g as f64).sqrt();
+    let l = ncp_for(chi2, df, 0.95);
+    let h = ncp_for(chi2, df, 0.05);
+    ((l / (df * n)).sqrt() * gs, (h / (df * n)).sqrt() * gs)
 }
 
 /// Natural log of the gamma function (Lanczos, g = 7).
@@ -271,14 +286,9 @@ pub fn compute(
         f64::NAN
     };
     let (lo, hi, pclose) = if df > 0 {
-        let l = ncp_for(chi2, dff, 0.95);
-        let h = ncp_for(chi2, dff, 0.05);
+        let (lo, hi) = rmsea_ci(chi2, dff, n, g);
         let close = 1.0 - ncchi2_cdf(chi2, dff, 0.05 * 0.05 * dff * n / g as f64);
-        (
-            (l / (dff * n)).sqrt() * (g as f64).sqrt(),
-            (h / (dff * n)).sqrt() * (g as f64).sqrt(),
-            close,
-        )
+        (lo, hi, close)
     } else {
         (f64::NAN, f64::NAN, f64::NAN)
     };

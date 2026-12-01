@@ -68,8 +68,12 @@ fn read_csv(name: &str) -> Data {
     data
 }
 
+/// The goldens: committed ones, or freshly made ones in
+/// `KANTOR_SEM_GOLDENS` (CI's `sem-goldens` job runs tools/sem/goldens.R).
 fn golden(name: &str) -> Value {
-    let text = std::fs::read_to_string(dir().join("goldens").join(format!("{name}.json"))).unwrap();
+    let at =
+        std::env::var_os("KANTOR_SEM_GOLDENS").map_or_else(|| dir().join("goldens"), PathBuf::from);
+    let text = std::fs::read_to_string(at.join(format!("{name}.json"))).unwrap();
     serde_json::from_str(&text).unwrap()
 }
 
@@ -94,7 +98,9 @@ fn ours<'a>(r: &'a SemResults, row: &Value) -> &'a kantor_sem::Estimate {
         row["rhs"].as_str().unwrap(),
     );
     let found = match op {
-        "=~" => r.find(ParamKind::Loading, lhs, rhs),
+        "=~" => r
+            .find(ParamKind::Loading, lhs, rhs)
+            .or_else(|| r.find(ParamKind::HigherLoading, lhs, rhs)),
         "~1" if r.is_construct(lhs) => r.find(ParamKind::Mean, lhs, lhs),
         "~1" => r.find(ParamKind::Intercept, lhs, lhs),
         "|" => r.find(ParamKind::Threshold, lhs, rhs),
@@ -235,6 +241,18 @@ fn check_fit(r: &SemResults, g: &Value, robust: Robust) {
         close("cfi scaled", rb.cfi, get("cfi.scaled"), tol);
         close("tli scaled", rb.tli, get("tli.scaled"), tol);
         close("rmsea scaled", rb.rmsea, get("rmsea.scaled"), tol);
+        close(
+            "rmsea ci lower scaled",
+            rb.rmsea_lo90,
+            get("rmsea.ci.lower.scaled"),
+            1e-5,
+        );
+        close(
+            "rmsea ci upper scaled",
+            rb.rmsea_hi90,
+            get("rmsea.ci.upper.scaled"),
+            1e-5,
+        );
         if robust == Robust::Wlsmv {
             close("shift", rb.shift.unwrap(), get("shift"), 1e-6);
         }
@@ -580,6 +598,60 @@ fn hs_cross_loading() {
 }
 
 #[test]
+fn hs_second_order() {
+    let r = full_with("hs_second_order", Robust::None, true);
+    let hl: Vec<_> = r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
+        .collect();
+    assert_eq!(hl.len(), 3);
+    assert!(!hl[0].free && hl[0].estimate == 1.0, "marker dimension");
+    // Its reliability comes from the dimensions' loadings.
+    let g = r
+        .validity
+        .constructs
+        .iter()
+        .find(|c| c.name == "g")
+        .unwrap();
+    assert_eq!(g.indicators, 3);
+    assert!(g.cr > 0.0 && g.cr < 1.0);
+    // Same fit as the three correlated factors.
+    let cfa = run(&golden("hs_cfa"));
+    close("same chi²", r.fit.chi2, cfa.fit.chi2, 1e-7);
+}
+
+#[test]
+fn likert_second_order() {
+    let r = full_with("likert_second_order", Robust::None, true);
+    // The fixed marker loading is a path like the others: no loop.
+    assert!(
+        !r.warnings.iter().any(|w| w.contains("feedback")),
+        "{:?}",
+        r.warnings
+    );
+}
+
+#[test]
+fn likert_second_order_fiml_mlr() {
+    full_with("likert_second_order_mlr", Robust::Mlr, true);
+}
+
+/// Latent interactions by double-mean-centred product indicators:
+/// matched pairs, and every pair with correlated errors.
+#[test]
+fn likert_interaction_product_indicators() {
+    let r = full_with("likert_interaction", Robust::None, false);
+    let path = r
+        .estimates
+        .iter()
+        .find(|e| e.kind == ParamKind::Path && e.from == "QxT")
+        .expect("the interaction's path");
+    assert!(path.free && path.se > 0.0);
+    full_with("likert_interaction_all_pairs", Robust::None, false);
+}
+
+#[test]
 fn hs_fiml() {
     let r = full_with("hs_fiml", Robust::None, true);
     assert_eq!(r.n, 300, "the empty row is left out");
@@ -611,6 +683,26 @@ fn likert_wlsmv() {
             .filter(|e| e.kind == ParamKind::Threshold)
             .count(),
         64
+    );
+}
+
+#[test]
+fn likert_wlsmv_mixed_ordinal_and_continuous() {
+    let r = full_with("likert_wlsmv_mixed", Robust::Wlsmv, true);
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Threshold)
+            .count(),
+        32
+    );
+    // The continuous indicators' intercepts (their means).
+    assert_eq!(
+        r.estimates
+            .iter()
+            .filter(|e| e.kind == ParamKind::Intercept)
+            .count(),
+        8
     );
 }
 
@@ -649,8 +741,52 @@ fn multigroup(name: &str) {
             want["srmr"].as_f64().unwrap(),
             1e-6,
         );
+        // Robust estimators: the step's scaled statistics and the scaled
+        // difference against the step before (lavTestLRT).
+        let rob = &want["robust"];
+        assert_eq!(
+            step.robust.is_some(),
+            !rob.is_null(),
+            "{} robust",
+            step.model
+        );
+        if let Some(sr) = &step.robust {
+            for (what, got, key) in [
+                ("chisq.scaled", sr.chi2, "chisq"),
+                ("scaling", sr.scaling, "scaling"),
+                ("pvalue.scaled", sr.p, "pvalue"),
+                ("cfi.scaled", sr.cfi, "cfi"),
+                ("tli.scaled", sr.tli, "tli"),
+                ("rmsea.scaled", sr.rmsea, "rmsea"),
+            ] {
+                close(
+                    &format!("{} {what}", step.model),
+                    got,
+                    rob[key].as_f64().unwrap(),
+                    1e-6,
+                );
+            }
+            if !rob["delta_chisq"].is_null() {
+                assert_eq!(rob["method"], "satorra.bentler.2001");
+                assert_eq!(sr.test, "satorra_bentler_2001");
+                close(
+                    &format!("{} scaled delta chisq", step.model),
+                    sr.delta_chi2,
+                    rob["delta_chisq"].as_f64().unwrap(),
+                    1e-6,
+                );
+                close(
+                    &format!("{} scaled delta p", step.model),
+                    sr.delta_p,
+                    rob["delta_p"].as_f64().unwrap(),
+                    1e-5,
+                );
+            }
+        }
     }
     let fiml = r.missing == kantor_sem::Missing::Fiml;
+    let normal = r.likelihood == kantor_sem::Likelihood::Normal;
+    let mlm = r.estimator == "MLM";
     let find = |ests: &'_ [kantor_sem::Estimate], row: &Value| -> Option<kantor_sem::Estimate> {
         let (lhs, op, rhs) = (
             row["lhs"].as_str().unwrap(),
@@ -682,13 +818,10 @@ fn multigroup(name: &str) {
             // divides by N − G; Kantor uses each group's N_g − 1 as a
             // separate analysis would (a relative difference of about
             // 1e-4 here). With FIML (normal likelihood) they agree.
-            let tol = if fiml { 1e-5 } else { 5e-4 };
-            close(
-                &format!("{what} se"),
-                e.se,
-                row["se"].as_f64().unwrap(),
-                tol,
-            );
+            let tol = if fiml || normal { 1e-5 } else { 5e-4 };
+            // lavaan's MLM reports the robust S.E. as its S.E.
+            let se = if mlm { e.robust_se.unwrap() } else { e.se };
+            close(&format!("{what} se"), se, row["se"].as_f64().unwrap(), tol);
         }
     }
     // The scalar model's construct means.
@@ -713,8 +846,9 @@ fn multigroup(name: &str) {
             1e-5,
         );
         if row["free"].as_bool().unwrap() {
-            let tol = if fiml { 1e-5 } else { 5e-4 };
-            close("latent mean se", e.se, row["se"].as_f64().unwrap(), tol);
+            let tol = if fiml || normal { 1e-5 } else { 5e-4 };
+            let se = if mlm { e.robust_se.unwrap() } else { e.se };
+            close("latent mean se", se, row["se"].as_f64().unwrap(), tol);
         }
     }
 }
@@ -727,6 +861,195 @@ fn multigroup_invariance() {
 #[test]
 fn multigroup_invariance_fiml() {
     multigroup("hs_multigroup_fiml");
+}
+
+#[test]
+fn multigroup_invariance_mlr_scaled_differences() {
+    multigroup("hs_multigroup_mlr");
+}
+
+#[test]
+fn multigroup_invariance_mlm_scaled_differences() {
+    multigroup("hs_multigroup_mlm");
+}
+
+/// WLSMV across groups (ordinal and continuous indicators, unequal
+/// groups): each step's chi² and scaled-shifted statistics, Satorra's
+/// (2000) scaled differences, the configural estimates per group and the
+/// scalar model's construct means.
+#[test]
+fn multigroup_wlsmv_invariance() {
+    let g = golden("likert_wlsmv_multigroup");
+    let r = run(&g);
+    let mg = r.multigroup.as_ref().expect("multigroup results");
+    let names: Vec<&str> = mg.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["older", "young"]);
+    let models: Vec<&str> = mg.steps.iter().map(|s| s.model.as_str()).collect();
+    assert_eq!(
+        models,
+        ["configural", "metric", "scalar", "strict", "structural"]
+    );
+    for step in &mg.steps {
+        let want = &g["steps"][&step.model];
+        let m = &step.model;
+        close(
+            &format!("{m} chisq"),
+            step.chi2,
+            want["chisq"].as_f64().unwrap(),
+            1e-6,
+        );
+        assert_eq!(step.df as f64, want["df"].as_f64().unwrap(), "{m} df");
+        close(
+            &format!("{m} cfi"),
+            step.cfi,
+            want["cfi"].as_f64().unwrap(),
+            1e-6,
+        );
+        close(
+            &format!("{m} rmsea"),
+            step.rmsea,
+            want["rmsea"].as_f64().unwrap(),
+            1e-6,
+        );
+        let rob = &want["robust"];
+        let sr = step.robust.as_ref().expect("scaled-shifted");
+        for (what, got, key) in [
+            ("chisq.scaled", sr.chi2, "chisq"),
+            ("scaling", sr.scaling, "scaling"),
+            ("pvalue.scaled", sr.p, "pvalue"),
+            ("cfi.scaled", sr.cfi, "cfi"),
+            ("tli.scaled", sr.tli, "tli"),
+            ("rmsea.scaled", sr.rmsea, "rmsea"),
+        ] {
+            close(
+                &format!("{m} {what}"),
+                got,
+                rob[key].as_f64().unwrap(),
+                1e-5,
+            );
+        }
+        if !rob["delta_chisq"].is_null() {
+            assert_eq!(rob["method"], "satorra.2000");
+            assert_eq!(sr.test, "satorra_2000");
+            close(
+                &format!("{m} scaled delta chisq"),
+                sr.delta_chi2,
+                rob["delta_chisq"].as_f64().unwrap(),
+                1e-5,
+            );
+            close(
+                &format!("{m} scaled delta p"),
+                sr.delta_p,
+                rob["delta_p"].as_f64().unwrap(),
+                1e-5,
+            );
+        }
+    }
+    // The configural model's estimates per group, and the scalar model's
+    // construct means.
+    let find = |ests: &[kantor_sem::Estimate], row: &Value| -> Option<kantor_sem::Estimate> {
+        let (lhs, op, rhs) = (
+            row["lhs"].as_str().unwrap(),
+            row["op"].as_str().unwrap(),
+            row["rhs"].as_str().unwrap(),
+        );
+        ests.iter()
+            .find(|e| match op {
+                "=~" => e.kind == ParamKind::Loading && e.from == lhs && e.to == rhs,
+                "~" => e.kind == ParamKind::Path && e.from == rhs && e.to == lhs,
+                "|" => e.kind == ParamKind::Threshold && e.from == lhs && e.to == rhs,
+                "~1" => matches!(e.kind, ParamKind::Intercept | ParamKind::Mean) && e.from == lhs,
+                _ => {
+                    !matches!(
+                        e.kind,
+                        ParamKind::Intercept | ParamKind::Mean | ParamKind::Threshold
+                    ) && ((e.from == lhs && e.to == rhs) || (e.from == rhs && e.to == lhs))
+                }
+            })
+            .cloned()
+    };
+    let mut checked = 0;
+    for row in g["steps"]["configural"]["params"].as_array().unwrap() {
+        if fixed_construct_mean(&r, row) || !row["free"].as_bool().unwrap() {
+            continue;
+        }
+        let gi = row["group"].as_u64().unwrap() as usize - 1;
+        let what = format!("group {gi} {} {} {}", row["lhs"], row["op"], row["rhs"]);
+        let e = find(&mg.groups[gi].estimates, row).unwrap_or_else(|| panic!("{what}"));
+        close(&what, e.estimate, row["est"].as_f64().unwrap(), 1e-6);
+        close(
+            &format!("{what} se"),
+            e.se,
+            row["se"].as_f64().unwrap(),
+            1e-5,
+        );
+        checked += 1;
+    }
+    assert!(checked > 100);
+    for row in g["steps"]["scalar"]["params"].as_array().unwrap() {
+        let lhs = row["lhs"].as_str().unwrap();
+        if row["op"] != "~1" || !r.is_construct(lhs) || !row["free"].as_bool().unwrap() {
+            continue;
+        }
+        let gi = row["group"].as_u64().unwrap() as usize - 1;
+        let e = mg.groups[gi]
+            .latent_means
+            .iter()
+            .find(|e| e.from == lhs)
+            .unwrap_or_else(|| panic!("latent mean {lhs} in group {gi}"));
+        close(
+            &format!("latent mean {lhs}"),
+            e.estimate,
+            row["est"].as_f64().unwrap(),
+            1e-5,
+        );
+        close(
+            &format!("latent mean {lhs} se"),
+            e.se,
+            row["se"].as_f64().unwrap(),
+            1e-5,
+        );
+    }
+}
+
+/// Two nested models (lavTestLRT): the chi² difference, scaled by
+/// Satorra & Bentler (2001) with MLR.
+fn nested(name: &str, test: &str) {
+    let g = golden(name);
+    let a: Model = serde_json::from_value(g["model"].clone()).unwrap();
+    let b: Model = serde_json::from_value(g["other"].clone()).unwrap();
+    let data = read_csv(g["data"].as_str().unwrap());
+    let opts = kantor_sem::options_of(&a);
+    let t = kantor_sem::compare(&data, &a, &b, &opts, ("A", "B")).unwrap();
+    assert_eq!(t.test, test);
+    close("chisq", t.chi2, g["chisq"].as_f64().unwrap(), 1e-7);
+    close(
+        "other chisq",
+        t.other_chi2,
+        g["other_chisq"].as_f64().unwrap(),
+        1e-7,
+    );
+    assert_eq!(t.delta_df as f64, g["delta_df"].as_f64().unwrap());
+    close(
+        "delta chisq",
+        t.delta_chi2,
+        g["delta_chisq"].as_f64().unwrap(),
+        1e-6,
+    );
+    close("p", t.p, g["p"].as_f64().unwrap(), 1e-5);
+    // Same models the other way round.
+    let u = kantor_sem::compare(&data, &b, &a, &opts, ("B", "A")).unwrap();
+    close("swapped", u.delta_chi2, t.delta_chi2, 1e-12);
+}
+
+#[test]
+fn nested_models_chi2_difference() {
+    nested("hs_nested_ml", "chi2_difference");
+}
+
+#[test]
+fn nested_models_scaled_difference_mlr_fiml() {
+    nested("hs_nested_mlr", "satorra_bentler_2001");
 }
 
 /// AMOS 26 User's Guide, Example 8 (Holzinger & Swineford's Grant-White
@@ -774,6 +1097,53 @@ fn amos_users_guide_example_8() {
         .map(|e| r3(e.cr))
         .collect();
     assert_eq!(cr, [4.250, 4.405, 8.322, 8.482]);
+}
+
+/// The bootstrap with FIML (as lavaan; AMOS has none): every case
+/// resampled, incomplete ones too, each resample refitted by FIML. Its
+/// standard errors against lavaan's (other random numbers, so loosely).
+#[test]
+fn fiml_bootstrap_as_lavaan() {
+    let g = golden("hs_fiml_bootstrap");
+    let r = run(&g);
+    let info = r.bootstrap.as_ref().expect("bootstrap with FIML");
+    assert!(info.failed < 10, "{} resamples failed", info.failed);
+    // lavaan's ML (observed information) standard errors.
+    let ml = golden("hs_fiml");
+    let ml_se = |row: &Value| {
+        ml["params"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["lhs"] == row["lhs"] && m["op"] == row["op"] && m["rhs"] == row["rhs"])
+            .and_then(|m| m["se"].as_f64())
+            .unwrap()
+    };
+    let mut compared = 0;
+    for row in g["params"].as_array().unwrap() {
+        if !row["free"].as_bool().unwrap() || row["op"] == "~1" {
+            continue;
+        }
+        let e = ours(&r, row);
+        let b = e.boot.as_ref().unwrap();
+        let want = row["se"].as_f64().unwrap();
+        // Heavy-tailed estimates (lavaan's bootstrap S.E. far from its ML
+        // one) vary more between two sets of random resamples.
+        let tol = if (want - ml_se(row)).abs() > 0.25 * ml_se(row) {
+            0.4
+        } else {
+            0.2
+        };
+        assert!(
+            (b.se - want).abs() < tol * want,
+            "boot se {} {}: {} vs lavaan's {want}",
+            e.from,
+            e.to,
+            b.se
+        );
+        compared += 1;
+    }
+    assert!(compared >= 20, "{compared} compared");
 }
 
 #[test]

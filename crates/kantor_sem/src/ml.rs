@@ -698,12 +698,55 @@ fn start_group(spec: &Spec, sample: &Sample) -> Mats {
             corr[(c, k)] = r;
         }
     }
+    // Second-order constructs: each dimension's standardized loading from
+    // the dimensions' correlations (as triads do for indicators), the
+    // construct's correlations with the others through them.
+    let mut hoc_lambda: Vec<Vec<f64>> = vec![Vec::new(); m];
+    for h in 0..m {
+        let ds = &spec.dims[h];
+        if ds.is_empty() {
+            continue;
+        }
+        let lam: Vec<f64> = ds
+            .iter()
+            .map(|&d| {
+                let others: Vec<f64> = ds
+                    .iter()
+                    .filter(|&&e| e != d)
+                    .map(|&e| corr[(d, e)].abs())
+                    .collect();
+                let mean = others.iter().sum::<f64>() / others.len().max(1) as f64;
+                mean.sqrt().clamp(0.3, 0.95)
+            })
+            .collect();
+        for c in 0..m {
+            if c == h {
+                continue;
+            }
+            let r = match ds.iter().position(|&d| d == c) {
+                Some(x) => lam[x],
+                None => {
+                    let v: f64 = ds
+                        .iter()
+                        .zip(&lam)
+                        .map(|(&d, l)| corr[(d, c)] / l)
+                        .sum::<f64>()
+                        / ds.len() as f64;
+                    v.clamp(-0.9, 0.9)
+                }
+            };
+            corr[(h, c)] = r;
+            corr[(c, h)] = r;
+        }
+        hoc_lambda[h] = lam;
+    }
     if corr.cholesky().is_none() {
         corr = Mat::identity(m);
     }
     // Each construct's scale: the marker's loading, or 1 with unit
-    // variance.
-    let scale: Vec<f64> = (0..m)
+    // variance; a second-order construct's: its marker dimension's
+    // share.
+    let mut scale: Vec<f64> = (0..m)
         .map(|k| {
             let marker = spec.blocks[k].first().copied();
             match marker {
@@ -712,6 +755,13 @@ fn start_group(spec: &Spec, sample: &Sample) -> Mats {
             }
         })
         .collect();
+    for h in 0..m {
+        if let (Some(&d0), Some(&l0)) = (spec.dims[h].first(), hoc_lambda[h].first())
+            && spec.base.beta[(d0, h)] == 1.0
+        {
+            scale[h] = l0 * scale[d0];
+        }
+    }
     for (k, block) in spec.blocks.iter().enumerate() {
         for (x, &i) in block.iter().enumerate() {
             if spec.is_free(0, Kind::Load(i, k)) {
@@ -724,7 +774,7 @@ fn start_group(spec: &Spec, sample: &Sample) -> Mats {
     // Paths by regression of each endogenous construct on its predictors.
     for t in 0..m {
         let preds: Vec<usize> = (0..m)
-            .filter(|&f| spec.is_free(0, Kind::Beta(t, f)))
+            .filter(|&f| spec.is_free(0, Kind::Beta(t, f)) || spec.base.beta[(t, f)] != 0.0)
             .collect();
         if preds.is_empty() {
             continue;
@@ -735,7 +785,9 @@ fn start_group(spec: &Spec, sample: &Sample) -> Mats {
         let mut explained = 0.0;
         for (r, &f) in preds.iter().enumerate() {
             let beta = b.as_ref().map_or(0.0, |b| b[(r, 0)]);
-            mats.beta[(t, f)] = beta;
+            if spec.is_free(0, Kind::Beta(t, f)) {
+                mats.beta[(t, f)] = beta;
+            }
             explained += beta * cpt[(r, 0)];
         }
         let resid = (cov[(t, t)] - explained).max(0.1 * cov[(t, t)]);

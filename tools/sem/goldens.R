@@ -39,6 +39,9 @@ root <- normalizePath(file.path(script_dir, "..", ".."))
 tests <- file.path(root, "crates", "kantor_sem", "tests")
 dir.create(file.path(tests, "data"), showWarnings = FALSE)
 dir.create(file.path(tests, "goldens"), showWarnings = FALSE)
+# KANTOR_SEM_GOLDENS: write the goldens there instead (CI's sem-goldens job).
+goldens_dir <- Sys.getenv("KANTOR_SEM_GOLDENS", file.path(tests, "goldens"))
+dir.create(goldens_dir, showWarnings = FALSE, recursive = TRUE)
 
 write_data <- function(df, name) {
   write.csv(df, file.path(tests, "data", name), row.names = FALSE, quote = FALSE, na = "")
@@ -86,7 +89,8 @@ fit_of <- function(fit) {
             "ifi", "pnfi", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper", "rmsea.pvalue", "rmr", "srmr_bentler",
             "gfi_lisrel", "agfi_lisrel", "pgfi", "ecvi", "cn_05", "cn_01", "srmr_bentler_nomean", "rmr_nomean",
             "chisq.scaled", "chisq.scaling.factor", "pvalue.scaled", "baseline.chisq.scaled",
-            "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled")
+            "baseline.chisq.scaling.factor", "cfi.scaled", "tli.scaled", "rmsea.scaled",
+            "rmsea.ci.lower.scaled", "rmsea.ci.upper.scaled")
   as.list(f[intersect(keep, names(f))])
 }
 mat_of <- function(m) list(names = rownames(m), values = unname(lapply(seq_len(nrow(m)), function(i) unname(m[i, ]))))
@@ -143,7 +147,7 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
   fit <- do.call(sem, args)
   stopifnot(lavInspect(fit, "converged"))
   mi <- tryCatch(modindices(fit, minimum.value = 0), error = function(e) data.frame(lhs = character(0)))
-  if (nrow(mi) == 0 || lavInspect(fit, "options")$missing == "ml" || lavInspect(fit, "categorical"))
+  if (nrow(mi) == 0 || lavInspect(fit, "categorical"))
     mi <- data.frame(lhs = character(0), op = character(0), rhs = character(0), mi = numeric(0), epc = numeric(0))
   shift <- lavInspect(fit, "test")$scaled.shifted$shift.parameter
   out <- list(
@@ -165,7 +169,7 @@ run_case <- function(name, data_file, model, syntax, data, extra = FALSE, ...) {
   if (!is.null(shift)) out$fit$shift <- shift
   if (extra) out$amos <- amos_extra(data[, lavNames(fit, "ov")], fit)
   write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
-        file.path(tests, "goldens", paste0(name, ".json")))
+        file.path(goldens_dir, paste0(name, ".json")))
   invisible(fit)
 }
 
@@ -226,10 +230,19 @@ run_case("likert", "likert.csv", lk_model, lk_syntax, lk, extra = TRUE, likeliho
 # Multigroup (HS by school): configural, metric, scalar, strict (lavaan's
 # measurementInvariance sequence; no paths, so no structural step), with
 # lavaan's mean structure; the scalar model's latent means.
+lrt_method <- function(lrt) {
+  h <- attr(lrt, "heading")
+  for (m in c("satorra.bentler.2001", "satorra.2000")) if (grepl(m, h, fixed = TRUE)) return(m)
+  "standard"
+}
+
+# With a robust estimator each step's scaled statistics and lavTestLRT's
+# scaled difference against the step before (Satorra-Bentler 2001).
 mg_case <- function(name, data_file, model, data, ...) {
   mg <- list()
   steps <- list(configural = "", metric = "loadings", scalar = c("loadings", "intercepts"),
                 strict = c("loadings", "intercepts", "residuals"))
+  prev <- NULL
   for (step in names(steps)) {
     args <- c(list(hs_syntax, data = data, group = "school", group.equal = steps[[step]]), gn, list(...))
     fit <- do.call(cfa, args)
@@ -238,10 +251,23 @@ mg_case <- function(name, data_file, model, data, ...) {
     mg[[step]] <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
                        srmr = f[["srmr_bentler_nomean"]], params = params_of(fit),
                        groups = lavInspect(fit, "group.label"))
+    if ("chisq.scaled" %in% names(f)) {
+      rob <- list(chisq = f[["chisq.scaled"]], scaling = f[["chisq.scaling.factor"]],
+                  pvalue = f[["pvalue.scaled"]], cfi = f[["cfi.scaled"]], tli = f[["tli.scaled"]],
+                  rmsea = f[["rmsea.scaled"]])
+      if (!is.null(prev)) {
+        lrt <- lavTestLRT(prev, fit)
+        rob$delta_chisq <- lrt[2, "Chisq diff"]
+        rob$delta_p <- lrt[2, "Pr(>Chisq)"]
+        rob$method <- lrt_method(lrt)
+      }
+      mg[[step]]$robust <- rob
+    }
+    prev <- fit
   }
   write(toJSON(list(case = name, data = data_file, model = model, steps = mg),
                auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
-        file.path(tests, "goldens", paste0(name, ".json")))
+        file.path(goldens_dir, paste0(name, ".json")))
 }
 mg_case("hs_multigroup", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart", group = "school"))),
         hs, likelihood = "wishart")
@@ -294,5 +320,167 @@ run_case("likert_fiml", "likert_missing.csv", c(lk_model[c("constructs", "paths"
          lk_syntax, lkm, missing = "ml", em.h1.args = em$em.h1.args)
 run_case("likert_wlsmv", "likert.csv", c(lk_model[c("constructs", "paths")], list(sem = list(estimator = "wlsmv"))),
          lk_syntax, lk, ordered = names(lk)[1:16], estimator = "WLSMV")
+
+# Round 3 (docs/decisions/0020-cb-sem-round-3.md).
+
+# Invariance with robust estimators: scaled steps and scaled differences.
+mg_case("hs_multigroup_mlr", "hs.csv", c(hs_model, list(sem = list(estimator = "mlr", group = "school"))),
+        hs, estimator = "MLR")
+mg_case("hs_multigroup_mlm", "hs.csv", c(hs_model, list(sem = list(estimator = "mlm", likelihood = "normal", group = "school"))),
+        hs, estimator = "MLM")
+
+# Nested models: the three-factor CFA against one with each factor's
+# loadings equal (labels), MLR and FIML; lavTestLRT's scaled difference.
+nested_case <- function(name, data_file, model, other, syntax, other_syntax, data, ...) {
+  a <- do.call(cfa, c(list(syntax, data = data), gn, list(...)))
+  b <- do.call(cfa, c(list(other_syntax, data = data), gn, list(...)))
+  stopifnot(lavInspect(a, "converged"), lavInspect(b, "converged"))
+  lrt <- lavTestLRT(a, b)
+  fa <- unclass(fitMeasures(a)); fb <- unclass(fitMeasures(b))
+  out <- list(case = name, data = data_file, model = model, other = other,
+              chisq = fa[["chisq"]], df = fa[["df"]], other_chisq = fb[["chisq"]], other_df = fb[["df"]],
+              delta_chisq = lrt[2, "Chisq diff"], delta_df = lrt[2, "Df diff"], p = lrt[2, "Pr(>Chisq)"],
+              aic = fa[["aic"]], other_aic = fb[["aic"]], method = lrt_method(lrt))
+  write(toJSON(out, auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+        file.path(goldens_dir, paste0(name, ".json")))
+}
+eq_model <- c(hs_model, list(labels = list("visual -> x2" = "a", "visual -> x3" = "a",
+                                           "textual -> x5" = "b", "textual -> x6" = "b",
+                                           "speed -> x8" = "c", "speed -> x9" = "c")))
+eq_syntax <- "visual =~ x1 + a*x2 + a*x3\n textual =~ x4 + b*x5 + b*x6\n speed =~ x7 + c*x8 + c*x9"
+nested_case("hs_nested_mlr", "hs_missing.csv", c(hs_model, list(sem = list(estimator = "mlr", missing = "fiml"))),
+            c(eq_model, list(sem = list(estimator = "mlr", missing = "fiml"))), hs_syntax, eq_syntax, hsm,
+            estimator = "MLR", missing = "ml", em.h1.args = em$em.h1.args)
+nested_case("hs_nested_ml", "hs.csv", c(hs_model, list(sem = list(likelihood = "wishart"))),
+            c(eq_model, list(sem = list(likelihood = "wishart"))), hs_syntax, eq_syntax, hs,
+            likelihood = "wishart")
+
+# Second-order factors: g of the three HS factors (the same fit as the
+# correlated factors), and the questionnaire's Experience of Quality,
+# Trust and Satisfaction predicting Loyalty.
+run_case("hs_second_order", "hs.csv",
+         list(constructs = list(
+           list(name = "visual", indicators = c("x1", "x2", "x3")),
+           list(name = "textual", indicators = c("x4", "x5", "x6")),
+           list(name = "speed", indicators = c("x7", "x8", "x9")),
+           list(name = "g", dimensions = c("visual", "textual", "speed"))), paths = list(),
+           sem = list(likelihood = "wishart")),
+         paste(hs_syntax, "\n g =~ visual + textual + speed"), hs, likelihood = "wishart")
+run_case("likert_second_order", "likert.csv",
+         list(constructs = c(lk_model$constructs[1:4],
+                             list(list(name = "Experience", dimensions = c("Quality", "Trust", "Satisfaction")))),
+              paths = list(c("Experience", "Loyalty")), sem = list(likelihood = "wishart")),
+         "Quality =~ QU1 + QU2 + QU3 + QU4
+ Trust =~ TR1 + TR2 + TR3 + TR4
+ Satisfaction =~ SA1 + SA2 + SA3 + SA4
+ Loyalty =~ LO1 + LO2 + LO3 + LO4
+ Experience =~ Quality + Trust + Satisfaction
+ Loyalty ~ Experience", lk, likelihood = "wishart")
+run_case("likert_second_order_mlr", "likert_missing.csv",
+         list(constructs = c(lk_model$constructs[1:4],
+                             list(list(name = "Experience", dimensions = c("Quality", "Trust", "Satisfaction")))),
+              paths = list(c("Experience", "Loyalty")), sem = list(estimator = "mlr", missing = "fiml")),
+         "Quality =~ QU1 + QU2 + QU3 + QU4
+ Trust =~ TR1 + TR2 + TR3 + TR4
+ Satisfaction =~ SA1 + SA2 + SA3 + SA4
+ Loyalty =~ LO1 + LO2 + LO3 + LO4
+ Experience =~ Quality + Trust + Satisfaction
+ Loyalty ~ Experience", lkm, estimator = "MLR", missing = "ml", em.h1.args = em$em.h1.args)
+
+# WLSMV with ordinal and continuous indicators: Quality and Trust's
+# answers ordinal, Satisfaction and Loyalty's treated as continuous
+# (polyserial and Pearson correlations, the continuous variances fitted).
+run_case("likert_wlsmv_mixed", "likert.csv",
+         c(lk_model[c("constructs", "paths")],
+           list(sem = list(estimator = "wlsmv", ordinal = c(paste0("QU", 1:4), paste0("TR", 1:4))))),
+         lk_syntax, lk, ordered = c(paste0("QU", 1:4), paste0("TR", 1:4)), estimator = "WLSMV")
+
+# WLSMV across groups: an unequal split of the questionnaire (age), the
+# ordinal and continuous indicators as above; lavaan's steps
+# (group.equal) and lavTestLRT's scaled-shifted differences (Satorra
+# 2000).
+lkg <- lk
+lkg$age <- ifelse(seq_len(nrow(lkg)) %% 3 == 0, "young", "older")
+write_data(lkg, "likert_groups.csv")
+wl_ord <- c(paste0("QU", 1:4), paste0("TR", 1:4))
+wl_steps <- list(configural = list(eq = "", against = NULL),
+                 metric = list(eq = c("thresholds", "loadings"), against = "configural"),
+                 scalar = list(eq = c("thresholds", "loadings", "intercepts"), against = "metric"),
+                 strict = list(eq = c("thresholds", "loadings", "intercepts", "residuals"), against = "scalar"),
+                 structural = list(eq = c("thresholds", "loadings", "regressions"), against = "metric"))
+wl <- list(); wl_fits <- list()
+for (step in names(wl_steps)) {
+  fit <- do.call(sem, c(list(lk_syntax, data = lkg, ordered = wl_ord, estimator = "WLSMV", group = "age",
+                             group.equal = wl_steps[[step]]$eq), gn))
+  stopifnot(lavInspect(fit, "converged"))
+  f <- unclass(fitMeasures(fit))
+  out <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
+              robust = list(chisq = f[["chisq.scaled"]], scaling = f[["chisq.scaling.factor"]],
+                            pvalue = f[["pvalue.scaled"]], cfi = f[["cfi.scaled"]], tli = f[["tli.scaled"]],
+                            rmsea = f[["rmsea.scaled"]]),
+              params = params_of(fit), groups = lavInspect(fit, "group.label"))
+  a <- wl_steps[[step]]$against
+  if (!is.null(a)) {
+    lrt <- lavTestLRT(wl_fits[[a]], fit)
+    out$robust$delta_chisq <- lrt[2, "Chisq diff"]
+    out$robust$delta_p <- lrt[2, "Pr(>Chisq)"]
+    out$robust$method <- lrt_method(lrt)
+  }
+  wl[[step]] <- out; wl_fits[[step]] <- fit
+}
+write(toJSON(list(case = "likert_wlsmv_multigroup", data = "likert_groups.csv",
+                  model = c(lk_model[c("constructs", "paths")],
+                            list(sem = list(estimator = "wlsmv", ordinal = wl_ord, group = "age"))),
+                  steps = wl), auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+      file.path(goldens_dir, "likert_wlsmv_multigroup.json"))
+
+# Latent interactions by double-mean-centred product indicators (Lin et
+# al. 2010): Quality × Trust on Satisfaction, matched pairs (4 × 4), and
+# every pair (4 × 3) with the errors of products sharing an item
+# correlated. Products are named QU1.x.TR1 here and QU1×TR1 in Kantor.
+dmc <- function(a, b) { p <- (a - mean(a)) * (b - mean(b)); p - mean(p) }
+inter_case <- function(name, trust, matched) {
+  d <- lk
+  pairs <- if (matched) cbind(paste0("QU", 1:4), trust) else
+    as.matrix(expand.grid(paste0("QU", 1:4), trust, stringsAsFactors = FALSE))
+  prods <- paste0(pairs[, 1], ".x.", pairs[, 2])
+  for (k in seq_len(nrow(pairs))) d[[prods[k]]] <- dmc(d[[pairs[k, 1]]], d[[pairs[k, 2]]])
+  cov_lines <- character(0)
+  if (!matched) for (i in seq_len(nrow(pairs) - 1)) for (j in (i + 1):nrow(pairs))
+    if (pairs[i, 1] == pairs[j, 1] || pairs[i, 2] == pairs[j, 2])
+      cov_lines <- c(cov_lines, paste(prods[i], "~~", prods[j]))
+  syntax <- paste0("Quality =~ QU1 + QU2 + QU3 + QU4\n Trust =~ ", paste(trust, collapse = " + "),
+                   "\n Satisfaction =~ SA1 + SA2 + SA3 + SA4\n Loyalty =~ LO1 + LO2 + LO3 + LO4\n QxT =~ ",
+                   paste(prods, collapse = " + "),
+                   "\n Satisfaction ~ Quality + Trust + QxT\n Loyalty ~ Satisfaction + Quality\n",
+                   paste(cov_lines, collapse = "\n"))
+  model <- list(constructs = list(
+    list(name = "Quality", indicators = paste0("QU", 1:4)),
+    list(name = "Trust", indicators = trust),
+    list(name = "Satisfaction", indicators = paste0("SA", 1:4)),
+    list(name = "Loyalty", indicators = paste0("LO", 1:4)),
+    list(name = "QxT", interaction = list(of = c("Quality", "Trust"), method = "product_indicator"))),
+    paths = list(c("Quality", "Satisfaction"), c("Trust", "Satisfaction"), c("QxT", "Satisfaction"),
+                 c("Satisfaction", "Loyalty"), c("Quality", "Loyalty")),
+    sem = list(likelihood = "wishart"))
+  run_case(name, "likert.csv", model, syntax, d, likelihood = "wishart")
+  f <- file.path(goldens_dir, paste0(name, ".json"))
+  writeLines(gsub(".x.", "\u00d7", readLines(f, warn = FALSE), fixed = TRUE), f, useBytes = TRUE)
+}
+inter_case("likert_interaction", paste0("TR", 1:4), TRUE)
+inter_case("likert_interaction_all_pairs", paste0("TR", 1:3), FALSE)
+
+# The bootstrap with FIML (lavaan resamples every case and refits by
+# FIML): its standard errors, for a loose comparison (other random
+# numbers).
+set.seed(20261203)
+fb <- cfa(hs_syntax, data = hsm, missing = "ml", se = "bootstrap", bootstrap = 500, h1 = FALSE,
+          baseline = FALSE)
+write(toJSON(list(case = "hs_fiml_bootstrap", data = "hs_missing.csv",
+                  model = c(hs_model, list(sem = list(missing = "fiml",
+                                                      bootstrap = list(samples = 500, seed = 3)))),
+                  params = params_of(fb)),
+             auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+      file.path(goldens_dir, "hs_fiml_bootstrap.json"))
 
 cat("lavaan", format(packageVersion("lavaan")), "\n")

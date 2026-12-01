@@ -14,6 +14,9 @@ pub enum ParamKind {
     Loading,
     /// Construct → construct.
     Path,
+    /// A second-order construct → one of its dimensions (a second-order
+    /// loading; `from` the second-order construct).
+    HigherLoading,
     /// Between two exogenous constructs.
     Covariance,
     /// Between two endogenous constructs' disturbances.
@@ -51,7 +54,10 @@ impl ParamKind {
 
     /// Regression weights (AMOS's first table).
     pub fn is_weight(self) -> bool {
-        matches!(self, ParamKind::Loading | ParamKind::Path)
+        matches!(
+            self,
+            ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading
+        )
     }
 }
 
@@ -280,6 +286,32 @@ pub struct InvarianceStep {
     pub delta_df: i64,
     pub delta_p: f64,
     pub delta_cfi: f64,
+    /// With MLM or MLR: the step's scaled statistics and the scaled
+    /// difference test (lavaan's `lavTestLRT`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub robust: Option<StepRobust>,
+}
+
+/// A model's scaled statistics and its scaled difference test against
+/// another (invariance steps, nested models).
+#[derive(Clone, Debug, Serialize)]
+pub struct StepRobust {
+    /// `satorra_bentler`, `yuan_bentler` or `scaled_shifted`.
+    pub method: String,
+    pub chi2: f64,
+    pub scaling: f64,
+    pub p: f64,
+    pub cfi: f64,
+    pub tli: f64,
+    pub rmsea: f64,
+    /// The difference test: `satorra_bentler_2001` (MLM, MLR) or
+    /// `satorra_2000` (WLSMV).
+    pub test: String,
+    /// The scaled Δchi² against the compared model and its p (NaN for
+    /// the first step, or when the scaling of the difference isn't
+    /// positive).
+    pub delta_chi2: f64,
+    pub delta_p: f64,
 }
 
 /// One group of a multigroup analysis.
@@ -300,6 +332,57 @@ pub struct Multigroup {
     pub column: String,
     pub groups: Vec<GroupResult>,
     pub steps: Vec<InvarianceStep>,
+}
+
+/// What a report shows for an invariance step: the scaled statistics and
+/// the scaled difference test with a robust estimator, else ML's.
+#[derive(Clone, Copy, Debug)]
+pub struct StepShown {
+    pub chi2: f64,
+    pub cfi: f64,
+    pub rmsea: f64,
+    pub delta_chi2: f64,
+    pub delta_p: f64,
+    pub delta_cfi: f64,
+    /// The values are scaled (MLM, MLR, WLSMV).
+    pub scaled: bool,
+}
+
+impl Multigroup {
+    pub fn shown(&self, s: &InvarianceStep) -> StepShown {
+        match &s.robust {
+            Some(r) => {
+                let prev = self
+                    .steps
+                    .iter()
+                    .find(|p| p.model == s.against)
+                    .and_then(|p| p.robust.as_ref());
+                StepShown {
+                    chi2: r.chi2,
+                    cfi: r.cfi,
+                    rmsea: r.rmsea,
+                    delta_chi2: r.delta_chi2,
+                    delta_p: r.delta_p,
+                    delta_cfi: prev.map_or(f64::NAN, |p| r.cfi - p.cfi),
+                    scaled: true,
+                }
+            }
+            None => StepShown {
+                chi2: s.chi2,
+                cfi: s.cfi,
+                rmsea: s.rmsea,
+                delta_chi2: s.delta_chi2,
+                delta_p: s.delta_p,
+                delta_cfi: s.delta_cfi,
+                scaled: false,
+            },
+        }
+    }
+
+    /// Whether the steps are scaled (a robust estimator).
+    pub fn scaled(&self) -> bool {
+        self.steps.iter().any(|s| s.robust.is_some())
+    }
 }
 
 /// Everything `estimate` computes.
@@ -353,6 +436,10 @@ pub struct SemResults {
     pub bootstrap: Option<BootInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multigroup: Option<Multigroup>,
+    /// A comparison with a nested model (set by the caller from
+    /// [`crate::compare`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested: Option<crate::NestedTest>,
     pub warnings: Vec<String>,
     /// `warnings` as codes and arguments, for front ends that word them
     /// in their own language (not in the JSON).

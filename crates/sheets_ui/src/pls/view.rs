@@ -1327,7 +1327,21 @@ impl PlsView {
         let boot = self.running.as_ref().is_some_and(|r| r.bootstrap);
         self.running = None;
         match r {
-            Ok(r) => {
+            Ok(mut r) => {
+                // A model with other degrees of freedom than the previous
+                // calculation's (on the same cases, with the same
+                // estimator) is tested against it: the (scaled) chi²
+                // difference of nested models.
+                if let Some(prev) = &self.sem_results
+                    && prev.fit.df != r.fit.df
+                {
+                    r.nested = kantor_sem::nested_test(
+                        &r,
+                        prev,
+                        (t("This model"), t("The previous calculation")),
+                    )
+                    .ok();
+                }
                 let f = self.fmt();
                 let mut msg = if boot {
                     tf(
@@ -1343,13 +1357,30 @@ impl PlsView {
                         &[&r.n, &r.iterations],
                     )
                 };
-                msg = format!(
-                    "{msg} · χ² {} (df {}), CFI {}, RMSEA {}",
-                    f.num(Some(r.fit.chi2)),
-                    r.fit.df,
-                    f.num(Some(r.fit.cfi)),
-                    f.num(Some(r.fit.rmsea))
-                );
+                // MLR and WLSMV lead with the scaled values, as the Model
+                // fit tab does.
+                msg = match r
+                    .fit
+                    .robust
+                    .as_ref()
+                    .filter(|rb| rb.method != "satorra_bentler")
+                {
+                    Some(rb) => format!(
+                        "{msg} · {} {} (df {}), CFI {}, RMSEA {}",
+                        t("χ² (scaled)"),
+                        f.num(Some(rb.chi2)),
+                        r.fit.df,
+                        f.num(Some(rb.cfi)),
+                        f.num(Some(rb.rmsea))
+                    ),
+                    None => format!(
+                        "{msg} · χ² {} (df {}), CFI {}, RMSEA {}",
+                        f.num(Some(r.fit.chi2)),
+                        r.fit.df,
+                        f.num(Some(r.fit.cfi)),
+                        f.num(Some(r.fit.rmsea))
+                    ),
+                };
                 if !r.warnings.is_empty() {
                     msg = format!("{msg} · {}", t("see the warnings under Model fit"));
                 }
@@ -1896,6 +1927,8 @@ impl PlsView {
         let running = self.running.is_some();
         let has_results = self.has_fresh();
         let sem = self.diagram.is_sem();
+        let wlsmv = sem
+            && self.diagram.sem_options().effective_estimator() == kantor_sem::SemEstimator::Wlsmv;
         let v = |f: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let view = view.clone();
             move |_: &ClickEvent, w: &mut Window, cx: &mut App| {
@@ -1936,12 +1969,14 @@ impl PlsView {
                     .small()
                     .icon(Lucide::Sigma)
                     .label(t("Bootstrap"))
-                    .tooltip(if sem {
+                    .tooltip(if wlsmv {
+                        t("WLSMV's standard errors are already robust: the bootstrap isn't run with ordinal indicators")
+                    } else if sem {
                         t("Estimate with an ML bootstrap: bias-corrected intervals of every estimate and indirect effect")
                     } else {
                         t("Estimate with bootstrap standard errors, t and p values")
                     })
-                    .disabled(running)
+                    .disabled(running || wlsmv)
                     .on_click(v(|this, w, cx| this.run(true, w, cx))),
             );
         if let Some(r) = &self.running {
@@ -2429,9 +2464,19 @@ impl PlsView {
             } else {
                 (to.clone(), from.clone())
             };
-            if let Some((text, _)) = shown.as_ref().and_then(|s| s.dimensions.get(&key)) {
+            let text = shown
+                .as_ref()
+                .and_then(|s| s.dimensions.get(&key))
+                .map(|(t, _)| t.clone())
+                .or_else(|| {
+                    sem_shown
+                        .as_ref()
+                        .and_then(|s| s.dimensions.get(&key))
+                        .map(|(t, _)| t.clone())
+                });
+            if let Some(text) = text {
                 let (x, y) = at(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
-                texts.push(chip(x, y, text.clone(), t_.fg, t_.chrome));
+                texts.push(chip(x, y, text, t_.fg, t_.chrome));
             }
         }
         // Paths.
@@ -3021,6 +3066,66 @@ impl PlsView {
                             let _ = del.update(cx, |this, cx| this.delete_selection(cx));
                         }),
                 );
+                // A latent interaction on this path (product indicators).
+                let source_is_term = self
+                    .diagram
+                    .construct(a)
+                    .is_some_and(|c| c.interaction.is_some());
+                let moderators: Vec<String> = self
+                    .diagram
+                    .model
+                    .constructs
+                    .iter()
+                    .filter(|c| {
+                        c.name != *a
+                            && c.name != *b
+                            && c.interaction.is_none()
+                            && !c.indicators.is_empty()
+                    })
+                    .map(|c| c.name.clone())
+                    .collect();
+                if !source_is_term && !moderators.is_empty() {
+                    side = side
+                        .child(kantor_ui::components::section_label(t("Moderation"), cx))
+                        .child(
+                            div()
+                                .text_size(FONT_CAPTION)
+                                .text_color(t_.fg_dim)
+                                .child(tf("Which construct moderates {} → {}?", &[a, b])),
+                        );
+                    let mut list = h_flex().gap(SPACE_1).flex_wrap();
+                    for (k, m) in moderators.into_iter().enumerate() {
+                        let v = view.clone();
+                        let (a, b, m2) = (a.clone(), b.clone(), m.clone());
+                        list = list.child(
+                            Button::new(("sem-moderator", k))
+                                .xsmall()
+                                .ghost()
+                                .label(m)
+                                .on_click(move |_, _, cx| {
+                                    let _ = v.update(cx, |this, cx| {
+                                        match this.diagram.add_interaction(&a, &b, &m2) {
+                                            Ok(name) => {
+                                                this.diagram.set_interaction_method(
+                                                    &name,
+                                                    InteractionMethod::ProductIndicator,
+                                                );
+                                                this.selection = Some(Hit::Construct(name));
+                                                this.changed(cx);
+                                            }
+                                            Err(e) => this.edit_error(e, cx),
+                                        }
+                                    });
+                                }),
+                        );
+                    }
+                    side = side.child(list).child(
+                        div()
+                            .text_size(FONT_CAPTION)
+                            .text_color(t_.fg_dim)
+                            .child(t("A latent interaction measured by double-mean-centred product indicators (matched pairs when both constructs have as many indicators)")),
+                    );
+                }
             }
             None if sem => {
                 let tips = [
@@ -3043,6 +3148,24 @@ impl PlsView {
                             .child(tip),
                     );
                 }
+                let hoc = view.clone();
+                side = side.child(
+                    Button::new("sem-new-hoc")
+                        .xsmall()
+                        .ghost()
+                        .icon(Lucide::Plus)
+                        .label(t("New second-order construct"))
+                        .tooltip(t(
+                            "A construct measured by other constructs (its dimensions), as a second-order CFA",
+                        ))
+                        .on_click(move |_, window, cx| {
+                            let _ = hoc.update(cx, |this, cx| {
+                                let name = this.diagram.create_higher_order(None);
+                                this.select(Some(Hit::Construct(name)), window, cx);
+                                this.changed(cx);
+                            });
+                        }),
+                );
             }
             Some(Hit::Construct(name))
                 if self
@@ -3650,8 +3773,11 @@ impl PlsView {
                 SemEstimator::Mlr => t(
                     "Robust standard errors and the Yuan–Bentler scaled chi-square for non-normal data; works with FIML.",
                 ),
+                SemEstimator::Wlsmv if !o.ordinal.is_empty() => t(
+                    "Ordinal indicators get thresholds and polychoric (with continuous ones polyserial) correlations, robust DWLS; switch an indicator to continuous in its panel.",
+                ),
                 SemEstimator::Wlsmv => t(
-                    "Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS.",
+                    "Every indicator's answers are treated as ordinal (Likert): thresholds, polychoric correlations, robust DWLS. Switch an indicator to continuous in its panel.",
                 ),
                 _ => t("Maximum likelihood, as AMOS."),
             }))            .child(row(t("Construct scale")))
@@ -3897,6 +4023,75 @@ impl PlsView {
                     }),
             );
         side = self.render_label_input(side, cx);
+        // WLSMV: each indicator ordinal (the default) or continuous.
+        let o = self.diagram.sem_options();
+        if o.effective_estimator() == kantor_sem::SemEstimator::Wlsmv {
+            let all: Vec<String> = self
+                .diagram
+                .model
+                .constructs
+                .iter()
+                .flat_map(|c| c.indicators.iter().cloned())
+                .fold(Vec::new(), |mut v, i| {
+                    if !v.contains(&i) {
+                        v.push(i);
+                    }
+                    v
+                });
+            let ordinal =
+                o.ordinal.is_empty() || o.ordinal.iter().any(|x| x == indicator || x.trim() == "*");
+            let set = |want: bool| {
+                let v = view.clone();
+                let (name, all) = (indicator.to_owned(), all.clone());
+                move |_: &mut Window, cx: &mut App| {
+                    let _ = v.update(cx, |this, cx| {
+                        this.update_sem(cx, |o| {
+                            let mut list: Vec<String> = if o.ordinal.is_empty()
+                                || o.ordinal.iter().any(|x| x.trim() == "*")
+                            {
+                                all.clone()
+                            } else {
+                                o.ordinal.clone()
+                            };
+                            list.retain(|x| *x != name);
+                            if want {
+                                list.push(name.clone());
+                            }
+                            // Every indicator ordinal: the empty list says so.
+                            o.ordinal = if all.iter().all(|i| list.contains(i)) {
+                                Vec::new()
+                            } else {
+                                all.iter().filter(|i| list.contains(i)).cloned().collect()
+                            };
+                            o.estimator = kantor_sem::SemEstimator::Wlsmv;
+                        })
+                    });
+                }
+            };
+            side = side
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(t("Answers (WLSMV)")),
+                )
+                .child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(seg_button(
+                            "sem-ind-ordinal",
+                            t("Ordinal"),
+                            ordinal,
+                            set(true),
+                        ))
+                        .child(seg_button(
+                            "sem-ind-continuous",
+                            t("Continuous"),
+                            !ordinal,
+                            set(false),
+                        )),
+                );
+        }
         // Cross-loadings: other constructs this indicator can load on.
         let others = self.diagram.cross_candidates(indicator);
         if !others.is_empty() {
@@ -4106,6 +4301,21 @@ impl PlsView {
                     });
                 })
             };
+            if self.diagram.is_sem() {
+                return side
+                    .child(kantor_ui::components::section_label(t("Interaction term"), cx))
+                    .child(Input::new(&self.rename_input).small())
+                    .child(div().text_size(FONT_BODY).child(format!(
+                        "{} × {} → {}",
+                        it.of[0],
+                        it.of[1],
+                        targets.join(", ")
+                    )))
+                    .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(t(
+                        "CB-SEM measures it by double-mean-centred products of the two constructs' indicators (Lin et al., 2010): matched pairs when both have as many indicators, else every pair with the errors of products that share an indicator correlated.",
+                    )))
+                    .child(delete);
+            }
             let quadratic = it.of[0] == it.of[1];
             return side
                 .child(kantor_ui::components::section_label(
@@ -4143,6 +4353,48 @@ impl PlsView {
                     t("Two-stage (SmartPLS 4's default) multiplies the construct scores of a model without the interaction; product indicators multiply every pair of standardized indicators."),
                 ))
                 .child(delete);
+        }
+        if self.diagram.is_sem() {
+            side = side
+                .child(kantor_ui::components::section_label(
+                    t("Second-order construct"),
+                    cx,
+                ))
+                .child(Input::new(&self.rename_input).small())
+                .child(div().text_size(FONT_CAPTION).text_color(t_.fg_dim).child(t(
+                    "Its dimensions load on it: the first loading is fixed at 1 (or its variance at 1 with Variance = 1). Give it three or more dimensions, or a path.",
+                )))
+                .child(
+                    div()
+                        .text_size(FONT_SMALL)
+                        .text_color(t_.fg_muted)
+                        .child(t("Dimensions (first-order constructs)")),
+                );
+            for (k, d) in self
+                .diagram
+                .dimension_candidates(name)
+                .into_iter()
+                .enumerate()
+            {
+                let v = view.clone();
+                let on = c.dimensions.contains(&d);
+                let (h, d2) = (name.to_owned(), d.clone());
+                side = side.child(
+                    h_flex()
+                        .gap(SPACE_2)
+                        .child(Checkbox::new(("sem-dim", k)).checked(on).on_click(
+                            move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    if this.diagram.toggle_dimension(&h, &d2) {
+                                        this.changed(cx);
+                                    }
+                                });
+                            },
+                        ))
+                        .child(div().text_size(FONT_SMALL).child(d)),
+                );
+            }
+            return side.child(delete);
         }
         let reflective = c.measurement == Measurement::Reflective;
         let how = c.higher_order.unwrap_or_default();
@@ -4468,7 +4720,9 @@ impl PlsView {
                     | ParamKind::Covariance
                     | ParamKind::DisturbanceCovariance
                     | ParamKind::Path
-            );
+            ) && !(m.from.contains('×') || m.to.contains('×'));
+            // Product indicators (latent interactions) have no box to
+            // draw an arrow to: their indices stay in the tables below.
             if !drawable || shown >= 12 {
                 continue;
             }

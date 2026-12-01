@@ -30,19 +30,65 @@ pub fn check(data: &Data, model: &Model, opts: &SemOptions) -> Vec<Finding> {
         ));
         return out;
     }
+    // Interaction terms: checked as the model with their product
+    // indicators.
+    match crate::interaction::expand(data, model, opts) {
+        Ok(Some((d, m))) => return check(&d, &m, opts),
+        Err(e) => {
+            let msg = match e {
+                Error::Model(m) | Error::Unsupported(m) | Error::Data(m) | Error::Estimation(m) => {
+                    m
+                }
+                Error::Cancelled => "stopped".into(),
+            };
+            out.push(finding(Level::Error, "sem_model", msg.clone(), &[&msg]));
+            return out;
+        }
+        Ok(None) => {}
+    }
     for c in &model.constructs {
-        if c.interaction.is_some() || c.is_higher_order() {
-            let mut f = finding(
-                Level::Error,
-                "sem_unsupported_construct",
-                format!(
-                    "{} is an interaction term or a higher-order construct, which CB-SEM here doesn't estimate (use PLS-SEM)",
-                    c.name
-                ),
-                &[&c.name],
-            );
-            f.construct = Some(c.name.clone());
-            out.push(f);
+        if c.is_higher_order() {
+            // A second-order construct: two or more first-order dimensions.
+            let firsts = c
+                .dimensions
+                .iter()
+                .filter(|d| {
+                    model
+                        .constructs
+                        .iter()
+                        .any(|o| &o.name == *d && !o.is_higher_order())
+                })
+                .count();
+            if firsts < 2 || !c.indicators.is_empty() {
+                let mut f = finding(
+                    Level::Error,
+                    "hoc_dimensions",
+                    format!(
+                        "{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own",
+                        c.name
+                    ),
+                    &[&c.name],
+                );
+                f.construct = Some(c.name.clone());
+                out.push(f);
+            } else if firsts == 2
+                && !model
+                    .paths
+                    .iter()
+                    .any(|p| p.from == c.name || p.to == c.name)
+            {
+                let mut f = finding(
+                    Level::Warning,
+                    "hoc_two_dimensions",
+                    format!(
+                        "{} has two dimensions and no path: a second-order construct of two dimensions isn't identified on its own (hold its two loadings equal with a label, or add a third dimension)",
+                        c.name
+                    ),
+                    &[&c.name],
+                );
+                f.construct = Some(c.name.clone());
+                out.push(f);
+            }
             continue;
         }
         if c.measurement == Measurement::Composite {

@@ -19,6 +19,8 @@ pub struct SemDiagramLabels {
     /// (construct, indicator) → its loading, and whether it is flagged
     /// (standardized below 0.5).
     pub loadings: HashMap<(String, String), (String, bool)>,
+    /// (second-order construct, dimension) → its second-order loading.
+    pub dimensions: HashMap<(String, String), (String, bool)>,
     /// Endogenous construct → "R² 0.52".
     pub r2: HashMap<String, String>,
     /// Indicator → its squared multiple correlation (standardized view).
@@ -52,6 +54,12 @@ pub fn diagram_labels(r: &SemResults, f: &Fmt, std: bool) -> SemDiagramLabels {
                 let sig = e.free && e.p < 0.05;
                 out.paths
                     .insert((e.from.clone(), e.to.clone()), (v(e), sig));
+            }
+            ParamKind::HigherLoading => {
+                out.dimensions.insert(
+                    (e.from.clone(), e.to.clone()),
+                    (v(e), e.std.abs() < rules::LOADING_MIN),
+                );
             }
             ParamKind::Loading => {
                 out.loadings.insert(
@@ -99,7 +107,11 @@ impl SemSection {
         if !r.indirect.is_empty() || r.estimates.iter().any(|e| e.kind == ParamKind::Path) {
             v.push(SemSection::Effects);
         }
-        v.extend([SemSection::Normality, SemSection::Modification]);
+        v.push(SemSection::Normality);
+        // WLSMV computes no modification indices.
+        if r.estimator != "WLSMV" {
+            v.push(SemSection::Modification);
+        }
         if r.multigroup.is_some() {
             v.push(SemSection::Multigroup);
         }
@@ -154,7 +166,9 @@ pub fn parameter_label(r: &SemResults, kind: ParamKind, from: &str, to: &str) ->
         _ => n.to_owned(),
     };
     match kind {
-        ParamKind::Loading | ParamKind::Path => format!("{to} <--- {from}"),
+        ParamKind::Loading | ParamKind::Path | ParamKind::HigherLoading => {
+            format!("{to} <--- {from}")
+        }
         ParamKind::Threshold => format!("{from} | {to}"),
         k if k.is_covariance() => format!("{} <--> {}", name(from), name(to)),
         _ => name(from),
@@ -221,6 +235,15 @@ fn estimates(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         t("Standardized loadings of at least 0.70 are good and 0.50 acceptable (Hair et al.); *** p < 0.001; P (BC): bias-corrected bootstrap of the standardized value."),
     );
     for e in r.estimates.iter().filter(|e| e.kind == ParamKind::Path) {
+        weights.rows.push(row(e, false));
+    }
+    // Second-order loadings (a second-order construct → its dimensions),
+    // then the indicators' loadings.
+    for e in r
+        .estimates
+        .iter()
+        .filter(|e| e.kind == ParamKind::HigherLoading)
+    {
         weights.rows.push(row(e, false));
     }
     for e in r.estimates.iter().filter(|e| e.kind == ParamKind::Loading) {
@@ -340,12 +363,14 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         .filter(|rb| rb.method != "satorra_bentler");
     let note = match lead {
         Some(rb) => tf(
-            "{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
+            "{}. Scaled chi-square {} with {} degrees of freedom (uncorrected {}); robust RMSEA 90% CI {} to {}; {} free parameters, N = {}. Cut-offs after Hair et al. (2019) and Hu & Bentler (1999).",
             &[
                 &method_words(r),
                 &f.num(Some(rb.chi2)),
                 &fit.df,
                 &f.num(Some(fit.chi2)),
+                &f.num(Some(rb.rmsea_lo90)),
+                &f.num(Some(rb.rmsea_hi90)),
                 &fit.npar,
                 &r.n,
             ],
@@ -456,6 +481,40 @@ fn fit(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
         ]);
     }
     let mut out = vec![table];
+    if let Some(nt) = &r.nested {
+        let how = match nt.test.as_str() {
+            "satorra_bentler_2001" => t("Δχ² scaled as Satorra & Bentler (2001)"),
+            "satorra_2000" => t("Δχ² scaled as Satorra (2000)"),
+            _ => t("χ² difference"),
+        };
+        let mut nest = ResultTable::new(
+            t("Against the previous calculation"),
+            heads(&["Model", "χ²", "df", "AIC", "Δχ²", "Δdf", "p"]),
+        )
+        .note(&tf(
+            "{}. Meaningful when one model is the other with parameters fixed or held equal (nested); a significant p says the more restricted model fits worse.",
+            &[&how],
+        ));
+        nest.rows.push(vec![
+            Cell::text(nt.model.clone()),
+            Cell::num(f, Some(nt.chi2)),
+            Cell::text(nt.df.to_string()),
+            Cell::num(f, Some(nt.aic)),
+            Cell::num(f, Some(nt.delta_chi2)),
+            Cell::text(nt.delta_df.to_string()),
+            Cell::num(f, Some(nt.p)).flagged(nt.p < 0.05),
+        ]);
+        nest.rows.push(vec![
+            Cell::text(nt.other.clone()),
+            Cell::num(f, Some(nt.other_chi2)),
+            Cell::text(nt.other_df.to_string()),
+            Cell::num(f, Some(nt.other_aic)),
+            Cell::text(""),
+            Cell::text(""),
+            Cell::text(""),
+        ]);
+        out.push(nest);
+    }
     // Standardized residual covariances (not with WLSMV).
     let sr = &r.std_residuals;
     let any = sr.values.iter().flatten().any(Option::is_some);
@@ -759,41 +818,71 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
     let Some(mg) = &r.multigroup else {
         return Vec::new();
     };
+    let scaled = mg.scaled();
+    // WLSMV's steps are compared by Satorra's (2000) scaled-shifted
+    // difference, MLM's and MLR's by Satorra & Bentler's (2001).
+    let s2000 = mg
+        .steps
+        .iter()
+        .any(|s| s.robust.as_ref().is_some_and(|r| r.test == "satorra_2000"));
     let mut table = ResultTable::new(
         &tf("Measurement invariance across {}", &[&mg.column]),
         heads(&[
             "Model",
             t("Against"),
-            "χ²",
+            if scaled { t("χ² (scaled)") } else { "χ²" },
             "df",
-            "CFI",
-            "RMSEA",
-            "Δχ²",
+            if scaled { t("Robust CFI") } else { "CFI" },
+            if scaled { t("Robust RMSEA") } else { "RMSEA" },
+            if s2000 {
+                "Δχ² (S 2000)"
+            } else if scaled {
+                "Δχ² (S-B)"
+            } else {
+                "Δχ²"
+            },
             "Δdf",
             "p",
             "ΔCFI",
         ]),
     )
-    .note(t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002)."));
+    .note(if s2000 {
+        t("Ordinal indicators (WLSMV): metric holds loadings and thresholds equal. Each model is compared with the one named by Satorra's (2000) scaled-shifted difference, with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    } else if scaled {
+        t("Each model is compared with the one named by the scaled difference of Satorra & Bentler (2001), with the scaled χ² and robust CFI and RMSEA. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    } else {
+        t("Each model is compared with the one named. Invariance holds when Δχ² is not significant or ΔCFI is at most 0.01 (Cheung & Rensvold, 2002).")
+    });
     let step_name = |m: &str| match m {
         "configural" => t("Configural"),
+        "metric" if s2000 => t("Metric (equal loadings and thresholds)"),
         "metric" => t("Metric (equal loadings)"),
         "scalar" => t("Scalar (and equal intercepts)"),
         "strict" => t("Strict (and equal error variances)"),
         "" => "",
         _ => t("Structural (equal loadings and paths)"),
     };
+    // The model compared with, by its short name.
+    let short_name = |m: &str| match m {
+        "configural" => t("Configural"),
+        "metric" => t("Metric"),
+        "scalar" => t("Scalar"),
+        "strict" => t("Strict"),
+        "" => "",
+        _ => t("Structural"),
+    };
     for s in &mg.steps {
         let has = s.delta_df > 0;
+        let sh = mg.shown(s);
         table.rows.push(vec![
             Cell::text(step_name(&s.model)),
-            Cell::text(step_name(&s.against)),
-            Cell::num(f, Some(s.chi2)),
+            Cell::text(short_name(&s.against)),
+            Cell::num(f, Some(sh.chi2)),
             Cell::text(s.df.to_string()),
-            Cell::num(f, Some(s.cfi)),
-            Cell::num(f, Some(s.rmsea)),
+            Cell::num(f, Some(sh.cfi)),
+            Cell::num(f, Some(sh.rmsea)),
             if has {
-                Cell::num(f, Some(s.delta_chi2))
+                Cell::num(f, Some(sh.delta_chi2))
             } else {
                 Cell::text("")
             },
@@ -803,12 +892,12 @@ fn multigroup(r: &SemResults, f: &Fmt) -> Vec<ResultTable> {
                 String::new()
             }),
             if has {
-                Cell::num(f, Some(s.delta_p)).flagged(s.delta_p < 0.05)
+                Cell::num(f, Some(sh.delta_p)).flagged(sh.delta_p < 0.05)
             } else {
                 Cell::text("")
             },
             if has {
-                Cell::num(f, Some(s.delta_cfi)).flagged(s.delta_cfi < -0.01)
+                Cell::num(f, Some(sh.delta_cfi)).flagged(sh.delta_cfi < -0.01)
             } else {
                 Cell::text("")
             },
@@ -878,8 +967,12 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
     let n = |k: usize| a.get(k).map(String::as_str).unwrap_or("");
     match (code, a.len()) {
         ("no_constructs", 0) => t("The model has no constructs").to_owned(),
-        ("sem_unsupported_construct", 1) => tf(
-            "{} is an interaction term or a higher-order construct: CB-SEM doesn't estimate those here (use PLS-SEM)",
+        ("hoc_dimensions", 1) => tf(
+            "{} is a second-order construct: give it two or more first-order constructs as dimensions and no indicators of its own",
+            &[&n(0)],
+        ),
+        ("hoc_two_dimensions", 1) => tf(
+            "{} has two dimensions and no path: a second-order construct of two dimensions isn't identified on its own (hold its two loadings equal with a label, or add a third dimension)",
             &[&n(0)],
         ),
         ("sem_formative", 1) => tf(
@@ -955,11 +1048,8 @@ pub fn sem_message(code: &str, args: &[String], english: &str, comma: bool) -> S
             "Robust (MLR) statistics are computed for up to 40 indicators; this model has {}",
             &[&n(0)],
         ),
-        ("fiml_no_mi", 0) => {
-            t("Modification indices aren't computed with FIML (as AMOS)").to_owned()
-        }
-        ("fiml_no_bootstrap", 0) => t(
-            "The bootstrap isn't run with FIML (as AMOS): use MLR for robust standard errors",
+        ("fiml_no_bollen_stine", 0) => t(
+            "The Bollen–Stine bootstrap needs complete data: it isn't run with FIML",
         )
         .to_owned(),
         ("wlsmv_no_bootstrap", 0) => {
