@@ -249,8 +249,6 @@ pub(crate) struct LeastSquares {
     pub coef: Vec<f64>,
     /// (X'X)⁻¹, row-major.
     pub xtx_inv: Vec<f64>,
-    pub fitted: Vec<f64>,
-    pub residuals: Vec<f64>,
     pub sse: f64,
 }
 
@@ -286,14 +284,14 @@ pub(crate) fn least_squares(x: &[Vec<f64>], y: &[f64]) -> Option<LeastSquares> {
     let coef: Vec<f64> = (0..p)
         .map(|i| coef[i] + (0..p).map(|j| inv[i * p + j] * g[j]).sum::<f64>())
         .collect();
-    let fitted = fit(&coef);
-    let residuals: Vec<f64> = y.iter().zip(&fitted).map(|(a, b)| a - b).collect();
-    let sse = residuals.iter().map(|e| e * e).sum();
+    let sse = y
+        .iter()
+        .zip(fit(&coef))
+        .map(|(a, b)| (a - b) * (a - b))
+        .sum();
     Some(LeastSquares {
         coef,
         xtx_inv: inv,
-        fitted,
-        residuals,
         sse,
     })
 }
