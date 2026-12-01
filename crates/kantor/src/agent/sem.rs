@@ -2084,6 +2084,72 @@ mod tests {
     }
 
     #[std::prelude::v1::test]
+    fn second_order_nested_interaction_and_wlsmv_groups() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = fixture();
+        let firsts = json!([
+            {"name": "Quality", "indicators": ["QU1", "QU2", "QU3", "QU4"]},
+            {"name": "Trust", "indicators": ["TR1", "TR2", "TR3", "TR4"]},
+            {"name": "Satisfaction", "indicators": ["SA1", "SA2", "SA3", "SA4"]},
+            {"name": "Loyalty", "indicators": ["LO1", "LO2", "LO3", "LO4"]},
+        ]);
+        let mut cons = firsts.as_array().unwrap().clone();
+        cons.push(
+            json!({"name": "Experience", "dimensions": ["Quality", "Trust", "Satisfaction"]}),
+        );
+        let hoc = json!({"constructs": cons, "paths": [["Experience", "Loyalty"]], "estimator": "cb_sem"});
+        let mut equal = hoc.clone();
+        equal["labels"] = json!({"Experience -> Trust": "a", "Experience -> Satisfaction": "a"});
+        let out = run_tool(
+            &json!({
+                "data": t.join("data/likert.csv"), "model": hoc, "compare": equal,
+                "report": dir.path().join("hoc.docx"), "workbook": dir.path().join("hoc.xlsx"),
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["second_order_loadings"].as_array().unwrap().len(), 3);
+        assert_eq!(out["nested"]["delta_df"], 1, "{out}");
+        assert_eq!(out["nested"]["test"], "chi2_difference");
+        let book = Workbook::open(dir.path().join("hoc.xlsx")).unwrap();
+        assert!(book.sheet_names().iter().any(|s| s == "Nested"));
+        // A latent interaction (product indicators).
+        let mut cons = firsts.as_array().unwrap().clone();
+        cons.push(json!({"name": "QxT", "interaction": {"of": ["Quality", "Trust"]}}));
+        let inter = json!({"constructs": cons, "estimator": "cb_sem", "paths": [
+            ["Quality", "Satisfaction"], ["Trust", "Satisfaction"], ["QxT", "Satisfaction"],
+            ["Satisfaction", "Loyalty"]]});
+        let out = run_tool(
+            &json!({"data": t.join("data/likert.csv"), "model": inter, "report": dir.path().join("x.docx")}),
+            None,
+        )
+        .unwrap();
+        assert!(
+            out["paths"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["from"] == "QxT"),
+            "{out}"
+        );
+        // WLSMV, ordinal and continuous, across groups.
+        let mixed = json!({"constructs": firsts, "estimator": "cb_sem",
+            "paths": [["Quality", "Satisfaction"], ["Trust", "Satisfaction"], ["Satisfaction", "Loyalty"]],
+            "sem": {"estimator": "wlsmv", "ordinal": ["QU1", "QU2", "QU3", "QU4", "TR1", "TR2", "TR3", "TR4"]}});
+        let out = run_tool(
+            &json!({"data": t.join("data/likert.csv"), "model": mixed, "group": "gender",
+                    "report": dir.path().join("w.docx"), "lang": "id"}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["estimator"], "WLSMV");
+        assert_eq!(
+            out["multigroup"]["invariance"][1]["scaled"]["test"], "satorra_2000",
+            "{out}"
+        );
+    }
+
+    #[std::prelude::v1::test]
     fn fiml_mlr_wlsmv_labels_and_invariance() {
         let dir = tempfile::tempdir().unwrap();
         let t = fixture();
@@ -2118,6 +2184,11 @@ mod tests {
             .filter_map(|s| s["model"].as_str())
             .collect();
         assert_eq!(steps, ["configural", "metric", "scalar", "strict"]);
+        // MLR: scaled steps, Satorra–Bentler (2001) differences.
+        assert_eq!(
+            out["multigroup"]["invariance"][1]["scaled"]["test"],
+            "satorra_bentler_2001"
+        );
         assert_eq!(
             out["multigroup"]["latent_means"].as_array().unwrap().len(),
             3

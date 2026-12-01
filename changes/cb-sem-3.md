@@ -5,8 +5,8 @@ type: feat
 
 ## en
 
-CB-SEM: with MLR or MLM, measurement invariance and nested models are compared by the scaled chi-square difference (Satorra and Bentler 2001), and a new calculation is tested against the previous one when the two differ in degrees of freedom.
+CB-SEM: with MLR, MLM or WLSMV, invariance steps and nested models are compared by scaled chi-square differences, and a calculation is tested against the previous one when the models differ. Second-order factors, latent interactions by product indicators, Likert items mixed with continuous ones and compared across groups (WLSMV), and modification indices and a bootstrap with FIML are there too, each checked against lavaan.
 
 ## id
 
-CB-SEM: dengan MLR atau MLM, invariansi pengukuran dan model bersarang kini dibandingkan dengan selisih chi-square terskala (Satorra dan Bentler 2001), dan perhitungan baru diuji terhadap perhitungan sebelumnya bila derajat bebasnya berbeda.
+CB-SEM: dengan MLR, MLM atau WLSMV, tahap invariansi dan model bersarang kini dibandingkan dengan selisih chi-square terskala, dan perhitungan diuji terhadap perhitungan sebelumnya bila modelnya berbeda. Faktor orde kedua, interaksi laten dengan indikator produk, item Likert yang dicampur dengan indikator kontinu dan dibandingkan antarkelompok (WLSMV), serta modification indices dan bootstrap dengan FIML juga tersedia, masing-masing dicek terhadap lavaan.
