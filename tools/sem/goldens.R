@@ -395,6 +395,45 @@ run_case("likert_wlsmv_mixed", "likert.csv",
            list(sem = list(estimator = "wlsmv", ordinal = c(paste0("QU", 1:4), paste0("TR", 1:4))))),
          lk_syntax, lk, ordered = c(paste0("QU", 1:4), paste0("TR", 1:4)), estimator = "WLSMV")
 
+# WLSMV across groups: an unequal split of the questionnaire (age), the
+# ordinal and continuous indicators as above; lavaan's steps
+# (group.equal) and lavTestLRT's scaled-shifted differences (Satorra
+# 2000).
+lkg <- lk
+lkg$age <- ifelse(seq_len(nrow(lkg)) %% 3 == 0, "young", "older")
+write_data(lkg, "likert_groups.csv")
+wl_ord <- c(paste0("QU", 1:4), paste0("TR", 1:4))
+wl_steps <- list(configural = list(eq = "", against = NULL),
+                 metric = list(eq = c("thresholds", "loadings"), against = "configural"),
+                 scalar = list(eq = c("thresholds", "loadings", "intercepts"), against = "metric"),
+                 strict = list(eq = c("thresholds", "loadings", "intercepts", "residuals"), against = "scalar"),
+                 structural = list(eq = c("thresholds", "loadings", "regressions"), against = "metric"))
+wl <- list(); wl_fits <- list()
+for (step in names(wl_steps)) {
+  fit <- do.call(sem, c(list(lk_syntax, data = lkg, ordered = wl_ord, estimator = "WLSMV", group = "age",
+                             group.equal = wl_steps[[step]]$eq), gn))
+  stopifnot(lavInspect(fit, "converged"))
+  f <- unclass(fitMeasures(fit))
+  out <- list(chisq = f[["chisq"]], df = f[["df"]], cfi = f[["cfi"]], rmsea = f[["rmsea"]],
+              robust = list(chisq = f[["chisq.scaled"]], scaling = f[["chisq.scaling.factor"]],
+                            pvalue = f[["pvalue.scaled"]], cfi = f[["cfi.scaled"]], tli = f[["tli.scaled"]],
+                            rmsea = f[["rmsea.scaled"]]),
+              params = params_of(fit), groups = lavInspect(fit, "group.label"))
+  a <- wl_steps[[step]]$against
+  if (!is.null(a)) {
+    lrt <- lavTestLRT(wl_fits[[a]], fit)
+    out$robust$delta_chisq <- lrt[2, "Chisq diff"]
+    out$robust$delta_p <- lrt[2, "Pr(>Chisq)"]
+    out$robust$method <- lrt_method(lrt)
+  }
+  wl[[step]] <- out; wl_fits[[step]] <- fit
+}
+write(toJSON(list(case = "likert_wlsmv_multigroup", data = "likert_groups.csv",
+                  model = c(lk_model[c("constructs", "paths")],
+                            list(sem = list(estimator = "wlsmv", ordinal = wl_ord, group = "age"))),
+                  steps = wl), auto_unbox = TRUE, digits = NA, null = "null", na = "null"),
+      file.path(goldens_dir, "likert_wlsmv_multigroup.json"))
+
 # The bootstrap with FIML (lavaan resamples every case and refits by
 # FIML): its standard errors, for a loose comparison (other random
 # numbers).

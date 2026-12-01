@@ -147,13 +147,38 @@ struct Coded {
     x: Vec<f64>,
 }
 
-fn code(x: &[f64], n: usize, p: usize, names: &[String], ordinal: &[bool]) -> Result<Coded, Error> {
+/// The answers' distinct values per indicator.
+pub(crate) fn categories(x: &[f64], n: usize, p: usize) -> Vec<Vec<f64>> {
+    (0..p)
+        .map(|j| {
+            let mut vals: Vec<f64> = (0..n).map(|r| x[r * p + j]).collect();
+            vals.sort_by(f64::total_cmp);
+            vals.dedup();
+            vals
+        })
+        .collect()
+}
+
+/// `cats`: every group's categories (multigroup), else this data's.
+fn code(
+    x: &[f64],
+    n: usize,
+    p: usize,
+    names: &[String],
+    ordinal: &[bool],
+    cats: Option<&[Vec<f64>]>,
+) -> Result<Coded, Error> {
     let mut y = vec![vec![0usize; p]; n];
     let mut k = vec![0; p];
+    let own = categories(x, n, p);
     for j in 0..p {
-        let mut vals: Vec<f64> = (0..n).map(|r| x[r * p + j]).collect();
-        vals.sort_by(f64::total_cmp);
-        vals.dedup();
+        let vals = cats.map_or_else(|| own[j].clone(), |c| c[j].clone());
+        if ordinal[j] && own[j].len() < vals.len() {
+            return Err(Error::Data(format!(
+                "{} doesn't have every answer in each group: merge rare answers or leave the group out (thresholds are compared across groups)",
+                names[j]
+            )));
+        }
         if vals.len() < 2 {
             return Err(Error::Data(format!(
                 "{} has the same answer in every case",
@@ -213,6 +238,22 @@ struct Moments {
     th_var: Vec<Vec<f64>>,
     /// Continuous indicators: mean and its N·var.
     means: Vec<Option<(f64, f64)>>,
+    /// Every statistic (thresholds, continuous means, then `rows`) with
+    /// its value and Γ (multigroup, where thresholds are compared).
+    pub(crate) full: Option<(Vec<FullRow>, Vec<f64>, Mat)>,
+}
+
+/// A first-step statistic.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FullRow {
+    /// Threshold k of an ordinal indicator.
+    Th(usize, usize),
+    /// A continuous indicator's mean.
+    Mean(usize),
+    /// A continuous indicator's variance.
+    Var(usize),
+    /// A pair's correlation (covariance on continuous scales).
+    Pair(usize, usize),
 }
 
 impl Moments {
@@ -414,7 +455,7 @@ fn polyserial(c: &Coded, p: usize, num: usize, ord: usize, th: &[f64], mv: (f64,
     rho
 }
 
-fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
+fn moments(c: &Coded, n: usize, p: usize, full: bool) -> Result<Moments, Error> {
     let nf = n as f64;
     let ord = |j: usize| c.k[j] > 0;
     // First step: thresholds, or mean and variance.
@@ -655,6 +696,63 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
     for v in &mut gamma.data {
         *v *= nf;
     }
+    // Every statistic: the first step's influence ahead of the rows'.
+    let full = full.then(|| {
+        let mut desc: Vec<FullRow> = Vec::new();
+        let mut vals: Vec<f64> = Vec::new();
+        for j in 0..p {
+            if ord(j) {
+                for (k, &t) in th[j].iter().enumerate() {
+                    desc.push(FullRow::Th(j, k));
+                    vals.push(t);
+                }
+            } else {
+                desc.push(FullRow::Mean(j));
+                vals.push(mv[j].0);
+            }
+        }
+        let lead = desc.len();
+        for &(i, j) in &rows {
+            desc.push(if i == j {
+                FullRow::Var(i)
+            } else {
+                FullRow::Pair(i, j)
+            });
+            vals.push(r[(i, j)]);
+        }
+        let m = desc.len();
+        let mut g = Mat::zeros(m, m);
+        let mut zi = vec![0.0; m];
+        for i in 0..n {
+            let mut at = 0;
+            for j in 0..p {
+                if ord(j) {
+                    for &v in &z1[i][j] {
+                        zi[at] = v;
+                        at += 1;
+                    }
+                } else {
+                    zi[at] = z1[i][j][0];
+                    at += 1;
+                }
+            }
+            zi[lead..].copy_from_slice(&z[i]);
+            for x in 0..m {
+                let zx = zi[x];
+                if zx == 0.0 {
+                    continue;
+                }
+                let row = &mut g.data[x * m..(x + 1) * m];
+                for (gv, zy) in row.iter_mut().zip(&zi) {
+                    *gv += zx * zy;
+                }
+            }
+        }
+        for v in &mut g.data {
+            *v *= nf;
+        }
+        (desc, vals, g)
+    });
     Ok(Moments {
         th,
         r,
@@ -662,6 +760,43 @@ fn moments(c: &Coded, n: usize, p: usize) -> Result<Moments, Error> {
         gamma,
         th_var,
         means,
+        full,
+    })
+}
+
+/// One group's first-step statistics for multigroup WLSMV.
+pub(crate) struct GroupMoments {
+    pub n: usize,
+    pub rows: Vec<FullRow>,
+    pub s: Vec<f64>,
+    pub gamma: Mat,
+    /// The indicators' covariance matrix as fitted (start values).
+    pub r: Mat,
+    /// Each indicator's mean (0 for ordinal ones) and thresholds.
+    pub mean: Vec<f64>,
+    pub th: Vec<Vec<f64>>,
+}
+
+/// A group's statistics; `cats`: the categories over every group.
+pub(crate) fn group_moments(
+    x: &[f64],
+    n: usize,
+    spec: &Spec,
+    cats: &[Vec<f64>],
+) -> Result<GroupMoments, Error> {
+    let p = spec.p();
+    let coded = code(x, n, p, &spec.ind, &spec.ordinal, Some(cats))?;
+    let mom = moments(&coded, n, p, true)?;
+    let (rows, s, gamma) = mom.full.expect("full statistics asked for");
+    let mean = (0..p).map(|j| mom.means[j].map_or(0.0, |m| m.0)).collect();
+    Ok(GroupMoments {
+        n,
+        rows,
+        s,
+        gamma,
+        r: mom.r,
+        mean,
+        th: mom.th,
     })
 }
 
@@ -823,8 +958,8 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
     let (x, kept) = prepare(data, &spec.ind, &o)?;
     let n = kept.len();
     let nf = n as f64;
-    let coded = code(&x, n, p, &spec.ind, &spec.ordinal)?;
-    let mom = moments(&coded, n, p)?;
+    let coded = code(&x, n, p, &spec.ind, &spec.ordinal, None)?;
+    let mom = moments(&coded, n, p, false)?;
     // The fitted statistics: continuous indicators' variances, then every
     // pair's correlation (covariance on continuous scales). Thresholds and
     // continuous means are saturated in one group: fitted exactly.
@@ -953,7 +1088,7 @@ pub fn estimate(data: &Data, model: &Model, opts: &SemOptions) -> Result<SemResu
                 se,
                 cr,
                 p: kantor_stats::dist::normal_two_tailed(cr),
-                std: f64::NAN,
+                std: mean / d.imp.sigma[(j, j)].sqrt(),
                 robust_se: None,
                 boot: None,
                 boot_std: None,

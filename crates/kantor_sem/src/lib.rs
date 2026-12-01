@@ -46,6 +46,7 @@ mod robust;
 pub mod rules;
 mod spec;
 mod wlsmv;
+mod wlsmv_mg;
 
 pub use check::check;
 pub use fit::{Fit, Robust};

@@ -30,16 +30,15 @@ pub fn estimate(
     column: &str,
     progress: Option<&Progress>,
 ) -> Result<SemResults, Error> {
-    if opts.effective_estimator() == SemEstimator::Wlsmv {
-        return Err(Error::Unsupported(
-            "multigroup analysis with ordinal indicators (WLSMV) isn't supported yet".into(),
-        ));
-    }
     let pooled_opts = SemOptions {
         group: None,
         groups: Vec::new(),
         ..opts.clone()
     };
+    if opts.effective_estimator() == SemEstimator::Wlsmv {
+        let pooled = crate::wlsmv::estimate(data, model, &pooled_opts)?;
+        return crate::wlsmv_mg::estimate(data, model, opts, column, pooled);
+    }
     let col = data
         .column(column)
         .ok_or_else(|| Error::Model(format!("the group column {column} is not in the data")))?;
