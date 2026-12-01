@@ -37,12 +37,17 @@ pub mod crosstab;
 mod data;
 pub mod describe;
 pub mod dist;
+pub mod durbin;
+pub mod factor;
+pub mod glm;
 mod groups;
 pub mod likert;
 mod linalg;
+pub mod logistic;
 pub mod messages;
 pub mod nonparam;
 pub mod normality;
+pub mod process;
 pub mod regression;
 pub mod reliability;
 mod spec;
@@ -76,6 +81,12 @@ pub enum AnalysisResult {
     MannWhitney(nonparam::MannWhitneyResult),
     Wilcoxon(nonparam::WilcoxonResult),
     KruskalWallis(nonparam::KruskalWallisResult),
+    Logistic(Box<logistic::LogisticResult>),
+    Factor(Box<factor::FactorResult>),
+    FactorialAnova(Box<glm::FactorialResult>),
+    RepeatedAnova(Box<glm::RepeatedResult>),
+    Mediation(Box<process::MediationResult>),
+    Moderation(Box<process::ModerationResult>),
 }
 
 impl AnalysisResult {
@@ -97,6 +108,12 @@ impl AnalysisResult {
             AnalysisResult::MannWhitney(r) => &r.notes,
             AnalysisResult::Wilcoxon(r) => &r.notes,
             AnalysisResult::KruskalWallis(r) => &r.notes,
+            AnalysisResult::Logistic(r) => &r.notes,
+            AnalysisResult::Factor(r) => &r.notes,
+            AnalysisResult::FactorialAnova(r) => &r.notes,
+            AnalysisResult::RepeatedAnova(r) => &r.notes,
+            AnalysisResult::Mediation(r) => &r.notes,
+            AnalysisResult::Moderation(r) => &r.notes,
         }
     }
 }
@@ -320,5 +337,72 @@ pub fn run_analysis(
         Analysis::KruskalWallis { variables, group } => {
             R::KruskalWallis(nonparam::kruskal_wallis(ctx, table, variables, group)?)
         }
+        Analysis::Logistic {
+            dependent,
+            independents,
+            cut,
+        } => R::Logistic(Box::new(logistic::logistic(
+            ctx,
+            table,
+            dependent,
+            independents,
+            cut.unwrap_or(0.5),
+        )?)),
+        Analysis::Factor {
+            variables,
+            extraction,
+            rotation,
+            factors,
+            iterations,
+            convergence,
+            kappa,
+            delta,
+            ..
+        } => {
+            let d = factor::FactorOptions::default();
+            R::Factor(Box::new(factor::factor(
+                ctx,
+                table,
+                variables,
+                factor::FactorOptions {
+                    extraction: *extraction,
+                    rotation: *rotation,
+                    factors: *factors,
+                    iterations: iterations.filter(|&i| i > 0).unwrap_or(d.iterations),
+                    convergence: convergence.filter(|&c| c > 0.0).unwrap_or(d.convergence),
+                    kappa: kappa.filter(|&k| k >= 1.0).unwrap_or(d.kappa),
+                    delta: delta.filter(|&x| x <= 0.8).unwrap_or(d.delta),
+                },
+            )?))
+        }
+        Analysis::FactorialAnova {
+            dependent,
+            factors,
+            tukey,
+        } => R::FactorialAnova(Box::new(glm::factorial(
+            ctx, table, dependent, factors, *tukey,
+        )?)),
+        Analysis::RepeatedAnova { levels, factor } => {
+            R::RepeatedAnova(Box::new(glm::repeated(ctx, table, levels, factor)?))
+        }
+        Analysis::Mediation {
+            x,
+            mediators,
+            y,
+            covariates,
+            bootstrap,
+            seed,
+        } => R::Mediation(Box::new(process::mediation(
+            ctx, table, x, mediators, y, covariates, *bootstrap, *seed,
+        )?)),
+        Analysis::Moderation {
+            x,
+            w,
+            y,
+            covariates,
+            center,
+        } => R::Moderation(Box::new(process::moderation(
+            ctx, table, x, w, y, covariates, *center,
+        )?)),
     })
 }

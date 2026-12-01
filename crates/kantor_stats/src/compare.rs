@@ -127,7 +127,7 @@ pub struct Levene {
     pub sig: f64,
 }
 
-fn levene(groups: &[Vec<f64>], centre: fn(&[f64]) -> f64) -> Levene {
+pub(crate) fn levene(groups: &[Vec<f64>], centre: fn(&[f64]) -> f64) -> Levene {
     let z: Vec<Vec<f64>> = groups
         .iter()
         .map(|g| {

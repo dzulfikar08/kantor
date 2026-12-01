@@ -62,5 +62,42 @@
       {"analysis": "kruskal_wallis", "variables": ["Y"], "group": "education"},
       {"analysis": "normality", "variables": ["X1", "X2", "Y"], "by": "gender"},
       {"analysis": "one_sample_t", "variables": ["Y"], "test_value": 15}
-    ]}}
+    ]}},
+  {"name": "logistic", "data": "logit.csv", "spec": {"analyses": [
+    {"analysis": "logistic", "dependent": "buy", "independents": ["income", "age", "member"]},
+    {"analysis": "logistic", "dependent": "buy", "independents": ["income"], "cut": 0.4}
+  ]}},
+  {"name": "mtcars_logistic", "data": "mtcars.csv", "spec": {"alpha": 0.10, "analyses": [
+    {"analysis": "logistic", "dependent": "am", "independents": ["wt", "hp"]},
+    {"analysis": "regression", "dependent": "mpg", "independents": ["wt", "cyl"]}
+  ]}},
+  {"name": "efa", "data": "efa.csv", "spec": {"analyses": [
+    {"analysis": "factor", "variables": ["SAT1", "SAT2", "SAT3", "SAT4", "LOY1", "LOY2", "LOY3", "LOY4", "TRU1", "TRU2", "TRU3", "TRU4"]},
+    {"analysis": "factor", "variables": ["SAT1", "SAT2", "SAT3", "SAT4", "LOY1", "LOY2", "LOY3", "LOY4", "TRU1", "TRU2", "TRU3", "TRU4"], "extraction": "paf", "rotation": "promax", "iterations": 10000, "convergence": 1e-12},
+    {"analysis": "factor", "variables": ["SAT1", "SAT2", "SAT3", "SAT4", "LOY1", "LOY2", "LOY3", "LOY4", "TRU1", "TRU2", "TRU3", "TRU4"], "extraction": "paf", "rotation": "oblimin", "iterations": 10000, "convergence": 1e-12},
+    {"analysis": "factor", "variables": ["SAT1", "SAT2", "SAT3", "SAT4", "LOY1", "LOY2", "LOY3", "LOY4", "TRU1", "TRU2", "TRU3", "TRU4"], "extraction": "paf", "rotation": "varimax"},
+    {"analysis": "factor", "variables": ["SAT1", "SAT2", "SAT3", "SAT4", "LOY1", "LOY2"], "rotation": "none", "factors": 2}
+  ]}},
+  {"name": "mtcars_factor", "data": "mtcars.csv", "spec": {"analyses": [
+    {"analysis": "factor", "variables": ["mpg", "disp", "hp", "drat", "wt", "qsec"], "rotation": "varimax"}
+  ]}},
+  {"name": "factorial", "data": "toothgrowth.csv", "spec": {"analyses": [
+    {"analysis": "factorial_anova", "dependent": "len", "factors": ["supp", "dose"]}
+  ]}},
+  {"name": "mtcars_factorial", "data": "mtcars.csv", "spec": {"alpha": 0.10, "analyses": [
+    {"analysis": "factorial_anova", "dependent": "mpg", "factors": ["am", "cyl"]}
+  ]}},
+  {"name": "repeated", "data": "repeated.csv", "spec": {"analyses": [
+    {"analysis": "repeated_anova", "levels": ["pre", "mid", "post", "followup"], "factor": "time"},
+    {"analysis": "repeated_anova", "levels": ["pre", "post"]}
+  ]}},
+  {"name": "process", "data": "process.csv", "spec": {"analyses": [
+    {"analysis": "mediation", "x": "X", "mediators": ["M1"], "y": "Y", "bootstrap": 1000},
+    {"analysis": "mediation", "x": "X", "mediators": ["M1", "M2"], "y": "Y", "covariates": ["age"], "bootstrap": 500},
+    {"analysis": "moderation", "x": "X", "w": "W", "y": "Y"},
+    {"analysis": "moderation", "x": "X", "w": "W", "y": "Y", "covariates": ["age"], "center": true}
+  ]}},
+  {"name": "process_alpha10", "data": "process.csv", "spec": {"alpha": 0.10, "analyses": [
+    {"analysis": "moderation", "x": "M1", "w": "W", "y": "Y"}
+  ]}}
 ]

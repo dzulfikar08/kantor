@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::correlation::{Method, Missing};
+use crate::factor::{Extraction, Rotation};
 use crate::data::Cell;
 use crate::likert::Recode;
 use crate::reliability::Criterion;
@@ -143,6 +144,90 @@ pub enum Analysis {
         variables: Vec<String>,
         group: String,
     },
+    /// Binary logistic regression (Enter).
+    Logistic {
+        dependent: String,
+        #[serde(alias = "predictors")]
+        independents: Vec<String>,
+        /// The classification cut value (default 0.5).
+        #[serde(default)]
+        cut: Option<f64>,
+    },
+    /// Exploratory factor analysis.
+    Factor {
+        variables: Vec<String>,
+        #[serde(default)]
+        extraction: Extraction,
+        #[serde(default)]
+        rotation: Rotation,
+        /// A fixed number of factors (default: eigenvalues over 1).
+        #[serde(default)]
+        factors: Option<usize>,
+        /// Principal axis factoring's iterations (25) and convergence (.001).
+        #[serde(default)]
+        iterations: Option<usize>,
+        #[serde(default)]
+        convergence: Option<f64>,
+        /// Promax's power (4) and oblimin's delta (0).
+        #[serde(default)]
+        kappa: Option<f64>,
+        #[serde(default)]
+        delta: Option<f64>,
+        /// Show loadings below this absolute value blank (display only).
+        #[serde(default)]
+        suppress: Option<f64>,
+        /// Sort the loadings by size (display only).
+        #[serde(default = "yes")]
+        sort: bool,
+    },
+    /// Two- or three-way ANOVA (Type III), with Tukey HSD per factor.
+    FactorialAnova {
+        dependent: String,
+        factors: Vec<String>,
+        #[serde(default = "yes")]
+        tukey: bool,
+    },
+    /// One-way repeated-measures ANOVA; each level is a column.
+    RepeatedAnova {
+        #[serde(alias = "variables")]
+        levels: Vec<String>,
+        /// The within-subjects factor's name (default factor1).
+        #[serde(default)]
+        factor: String,
+    },
+    /// PROCESS model 4: X → M (parallel mediators) → Y.
+    Mediation {
+        x: String,
+        #[serde(alias = "m", alias = "mediator")]
+        mediators: Vec<String>,
+        y: String,
+        #[serde(default)]
+        covariates: Vec<String>,
+        /// Bootstrap samples (default 5000).
+        #[serde(default = "five_thousand")]
+        bootstrap: usize,
+        #[serde(default = "default_seed")]
+        seed: u64,
+    },
+    /// PROCESS model 1: W moderates X → Y.
+    Moderation {
+        x: String,
+        w: String,
+        y: String,
+        #[serde(default)]
+        covariates: Vec<String>,
+        /// Mean-centre X and W before the product.
+        #[serde(default)]
+        center: bool,
+    },
+}
+
+fn five_thousand() -> usize {
+    5000
+}
+
+fn default_seed() -> u64 {
+    20_261_201
 }
 
 impl Analysis {
@@ -164,11 +249,17 @@ impl Analysis {
             Analysis::MannWhitney { .. } => "mann_whitney",
             Analysis::Wilcoxon { .. } => "wilcoxon",
             Analysis::KruskalWallis { .. } => "kruskal_wallis",
+            Analysis::Logistic { .. } => "logistic",
+            Analysis::Factor { .. } => "factor",
+            Analysis::FactorialAnova { .. } => "factorial_anova",
+            Analysis::RepeatedAnova { .. } => "repeated_anova",
+            Analysis::Mediation { .. } => "mediation",
+            Analysis::Moderation { .. } => "moderation",
         }
     }
 
     /// Every analysis name, for help texts and schemas.
-    pub const NAMES: [&'static str; 15] = [
+    pub const NAMES: [&'static str; 21] = [
         "descriptives",
         "frequencies",
         "validity",
@@ -184,5 +275,11 @@ impl Analysis {
         "mann_whitney",
         "wilcoxon",
         "kruskal_wallis",
+        "logistic",
+        "factor",
+        "factorial_anova",
+        "repeated_anova",
+        "mediation",
+        "moderation",
     ];
 }

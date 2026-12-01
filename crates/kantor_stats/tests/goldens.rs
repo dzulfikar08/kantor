@@ -3,7 +3,7 @@
 //! JSON compared with `goldens/CASE.json`, leaf by leaf: every value the
 //! golden has must be in the results and agree to 1e-6 (relative; 1e-9
 //! absolute near zero). Tukey HSD intervals agree to 1e-4: R's qtukey
-//! stops iterating at that accuracy.
+//! stops iterating at that accuracy; Durbin-Watson's exact p to 1e-5.
 //!
 //! KANTOR_STATS_GOLDENS points at another goldens folder (CI regenerates
 //! them with R and runs this test on the fresh ones).
@@ -29,10 +29,15 @@ struct Check {
 impl Check {
     fn tolerance(path: &str) -> (f64, f64) {
         let leaf = path.rsplit('.').next().unwrap_or(path);
-        if path.contains(".tukey") && leaf.starts_with("ci_") {
+        let tukey = path.contains(".tukey") || path.contains(".post_hoc");
+        if tukey && leaf.starts_with("ci_") {
             (1e-4, 1e-6)
-        } else if path.contains(".tukey") && leaf == "sig" {
+        } else if tukey && leaf == "sig" {
             (1e-5, 1e-8)
+        } else if path.contains(".durbin_watson_test") && leaf == "sig" {
+            // lmtest's exact p comes from Pan's algorithm, Kantor's from
+            // Imhof's integral.
+            (1e-5, 1e-9)
         } else {
             (1e-6, 1e-9)
         }
