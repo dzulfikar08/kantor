@@ -6598,6 +6598,7 @@ dependencies = [
  "docs_engine",
  "imagesize 0.14.0",
  "kantor_core",
+ "kantor_metafile",
  "kantor_pdf",
  "kantor_stats",
  "pdf_engine",
