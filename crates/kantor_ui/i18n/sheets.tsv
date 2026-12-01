@@ -2156,10 +2156,9 @@ Also loads on (cross-loading)	Juga memuat ke (cross-loading)
 Moderator	Moderator
 Moderated mediation	Mediasi termoderasi
 Index of moderated mediation: the interaction term's path times the indirect effect's other paths (Hayes, 2015); when its interval excludes zero, the indirect effect depends on the moderator. Conditional indirect effects: at the moderator's mean and one standard deviation below and above it.	Indeks mediasi termoderasi: koefisien jalur term interaksi dikalikan jalur lain pada efek tidak langsung (Hayes, 2015); bila intervalnya tidak memuat nol, efek tidak langsung bergantung pada moderator. Efek tidak langsung bersyarat: pada rata-rata moderator dan satu simpangan baku di bawah dan di atasnya.
-Index of moderated mediation	Indeks mediasi termoderasi
 PLS loss	Loss PLS
-Difference vs IA	Selisih vs IA
-Difference vs LM	Selisih vs LM
+Diff. (IA)	Selisih (IA)
+Diff. (LM)	Selisih (LM)
 Cross-validated predictive ability test (Liengaard et al., 2021): the average squared prediction error (loss) of PLS against the indicator averages (IA) and a linear model (LM); difference = PLS loss − benchmark loss, two-tailed paired t test. A negative, significant difference: PLS predicts better. Flagged: PLS not significantly better.	Uji kemampuan prediktif tervalidasi silang (Liengaard dkk., 2021): rata-rata kuadrat galat prediksi (loss) PLS dibandingkan dengan rata-rata indikator (IA) dan model linear (LM); selisih = loss PLS − loss benchmark, uji t berpasangan dua sisi. Selisih negatif yang signifikan: PLS memprediksi lebih baik. Ditandai: PLS tidak signifikan lebih baik.
 Overall	Keseluruhan
 Other differences: {} vs {}	Perbedaan lain: {} vs {}

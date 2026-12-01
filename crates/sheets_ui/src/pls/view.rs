@@ -3225,11 +3225,11 @@ impl PlsView {
                                 .xsmall()
                                 .ghost()
                                 .label(m)
-                                .on_click(move |_, _, cx| {
+                                .on_click(move |_, window, cx| {
                                     let _ = v.update(cx, |this, cx| {
                                         match this.diagram.add_interaction(&a, &b, &m2) {
                                             Ok(name) => {
-                                                this.selection = Some(Hit::Construct(name));
+                                                this.select(Some(Hit::Construct(name)), window, cx);
                                                 this.changed(cx);
                                             }
                                             Err(e) => this.edit_error(e, cx),
@@ -3254,11 +3254,11 @@ impl PlsView {
                             .ghost()
                             .icon(Lucide::Plus)
                             .label(tf("Quadratic effect of {}", &[a]))
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |_, window, cx| {
                                 let _ = v.update(cx, |this, cx| {
                                     match this.diagram.add_quadratic(&a2, &b2) {
                                         Ok(name) => {
-                                            this.selection = Some(Hit::Construct(name));
+                                            this.select(Some(Hit::Construct(name)), window, cx);
                                             this.changed(cx);
                                         }
                                         Err(e) => this.edit_error(e, cx),

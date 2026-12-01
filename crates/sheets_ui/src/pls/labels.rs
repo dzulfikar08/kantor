@@ -729,7 +729,7 @@ fn moderation(r: &Results, f: &Fmt) -> Vec<ResultTable> {
                 let mut row = vec![
                     Cell::text(chain.clone()),
                     Cell::text(m.moderator.clone()),
-                    Cell::text(t("Index of moderated mediation")),
+                    Cell::text(t("Index")),
                     Cell::num(f, m.index),
                 ];
                 if boot.is_some() {
@@ -811,10 +811,10 @@ fn predict(r: &Results, f: &Fmt) -> Vec<ResultTable> {
             cols(&[
                 tk("Construct"),
                 tk("PLS loss"),
-                tk("Difference vs IA"),
+                tk("Diff. (IA)"),
                 "t (IA)",
                 "p (IA)",
-                tk("Difference vs LM"),
+                tk("Diff. (LM)"),
                 "t (LM)",
                 "p (LM)",
             ]),

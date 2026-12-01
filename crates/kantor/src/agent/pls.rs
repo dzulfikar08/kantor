@@ -634,7 +634,6 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
             }
         }
     }
-    round3_summary(r, flags, &mut out);
     if let Some(ip) = &r.ipma {
         out.insert(
             "ipma".into(),
@@ -678,6 +677,7 @@ fn round2_summary(r: &Results, flags: &mut Vec<String>) -> Map<String, Value> {
             }),
         );
     }
+    round3_summary(r, flags, &mut out);
     out
 }
 
