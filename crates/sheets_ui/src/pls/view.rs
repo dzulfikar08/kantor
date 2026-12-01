@@ -3536,6 +3536,10 @@ impl PlsView {
         };
         let est = o.estimator;
         let ml = matches!(est, SemEstimator::Ml | SemEstimator::Mlm) && o.ordinal.is_empty();
+        // FIML and multigroup runs always estimate means (kantor_sem's
+        // spec), so the toggle shows On and can't be switched off.
+        let means_forced = o.missing == Missing::Fiml || o.group.is_some();
+        let means_on = o.means || means_forced;
         side.child(kantor_ui::components::section_label(t("Settings"), cx))
             .child(row(t("Estimator")))
             .child(
@@ -3640,8 +3644,14 @@ impl PlsView {
             .child(
                 h_flex()
                     .gap(SPACE_2)
-                    .child(opt("sem-means-off", t("Off"), !o.means, |o| o.means = false))
-                    .child(opt("sem-means-on", t("On"), o.means, |o| o.means = true)),
+                    .child(
+                        opt("sem-means-off", t("Off"), !means_on, |o| o.means = false)
+                            .disabled(means_forced),
+                    )
+                    .child(
+                        opt("sem-means-on", t("On"), means_on, |o| o.means = true)
+                            .disabled(means_forced),
+                    ),
             )
             .child(note(t(
                 "AMOS's Estimate means and intercepts; always on with FIML and across groups.",
