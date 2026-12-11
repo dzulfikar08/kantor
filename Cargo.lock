@@ -4388,6 +4388,7 @@ dependencies = [
  "kantor_ai",
  "kantor_cite",
  "kantor_cloud",
+ "kantor_console",
  "kantor_core",
  "kantor_crypt",
  "kantor_esign",
