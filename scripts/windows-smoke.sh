@@ -2,8 +2,8 @@
 # windows-smoke.sh SETUP.exe PORTABLE.zip VERSION [SCREENSHOT.png]
 #
 # On a Windows runner (Git Bash): install Kantor silently with the installer,
-# check what it registered, run the command line (kantor.com) and a
-# conversion, start the app and talk to it over MCP, take a screenshot, check
+# check what it registered, run the command line (kantor.com): a
+# conversion, docs and slides builds, start the app and talk to it over MCP, take a screenshot, check
 # the portable zip, then uninstall silently and check nothing is left.
 set -euo pipefail
 [ $# -ge 3 ] || { sed -n '2,7p' "$0" >&2; exit 2; }
@@ -52,6 +52,32 @@ head -c 5 "$work/book.pdf" | grep -q '%PDF-' || fail "convert did not write a PD
 "$app/kantor.com" convert "$(cygpath -w "$work/book.xlsx")" "$(cygpath -w "$work/book.csv")"
 head -3 "$work/book.csv"
 "$app/kantor.com" pdf --help | head -2
+# The windowless subcommands are waited for, print to this console and pass
+# their exit code on (kantor.com once opened them as the app, detached: no
+# output, exit 0 at once, nothing written).
+cli_writes() { # KANTOR.COM LABEL OUT -- ARGS…
+  local com="$1" label="$2" out="$3"; shift 4
+  rm -f "$out"
+  "$com" "$@" || fail "$label exited $?"
+  test -s "$out" || fail "$label wrote no $(basename "$out") (kantor.com did not wait for it?)"
+}
+cli_prints() { # KANTOR.COM LABEL ARGS…
+  local com="$1" label="$2" text; shift 2
+  text="$("$com" "$@")" || fail "$label exited $?"
+  [ -n "$text" ] || fail "$label printed nothing (kantor.com did not wait for it?)"
+  printf '%s\n' "$text" | head -3
+}
+cli_tools() { # KANTOR.COM
+  local com="$1"
+  cli_writes "$com" "docs build" "$work/doc.docx" -- docs build \
+    "$(cygpath -w "$root/docs/examples/docs/proposal.json")" -o "$(cygpath -w "$work/doc.docx")" -f
+  cli_prints "$com" "docs list" docs list "$(cygpath -w "$work/doc.docx")" --text
+  cli_writes "$com" "slides build" "$work/deck.pptx" -- slides build \
+    "$(cygpath -w "$root/docs/examples/slides/deck.json")" -o "$(cygpath -w "$work/deck.pptx")" -f
+  cli_prints "$com" "slides list" slides list "$(cygpath -w "$work/deck.pptx")"
+  cli_prints "$com" "sheets --help" sheets --help
+}
+cli_tools "$app/kantor.com"
 
 echo "── the app, and MCP against it"
 "$app/kantor.exe" &
@@ -90,6 +116,7 @@ mkdir -p "$work/portable"
 ls -l "$work/portable"
 test -f "$work/portable/kantor-portable.txt" || fail "no portable marker in the zip"
 expect_version "portable kantor.com --version" "$("$work/portable/kantor.com" --version)"
+cli_tools "$work/portable/kantor.com"
 
 echo "── silent uninstall"
 "$app/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART

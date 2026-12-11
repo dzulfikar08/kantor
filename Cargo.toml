@@ -53,6 +53,7 @@ kantor_cite = { path = "crates/kantor_cite" }
 kantor_cloud = { path = "crates/kantor_cloud" }
 kantor_esign = { path = "crates/kantor_esign" }
 kantor_core = { path = "crates/kantor_core" }
+kantor_console = { path = "crates/kantor_console" }
 kantor_crypt = { path = "crates/kantor_crypt" }
 kantor_spell = { path = "crates/kantor_spell" }
 kantor_mem = { path = "crates/kantor_mem" }
