@@ -33,6 +33,7 @@ pub mod omml;
 pub mod ppt;
 pub mod presentation;
 pub mod render;
+mod sections;
 mod shape;
 pub mod sheet_shape;
 pub mod smartart;

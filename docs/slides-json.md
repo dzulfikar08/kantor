@@ -17,8 +17,9 @@ kantor slides from-thesis skripsi.docx -o sidang.pptx [--lang id|en] [--look swi
 The MCP server (`kantor mcp`) offers the same as tools on the presentation
 open in Kantor: `slides_add_shape`, `slides_add_picture`, `slides_add_table`,
 `slides_add_chart`, `slides_add_elements`, `slides_set_background`, `slides_update_shape`,
-`slides_delete_shape`, `slides_order_shape`, `slides_group_shapes`, and
-`slides_add_slide` with `background`, `elements` and `notes`. `slides_build`
+`slides_delete_shape`, `slides_order_shape`, `slides_group_shapes`,
+`slides_move_slide`, `slides_duplicate_slide`, and `slides_add_slide` with
+`background`, `elements` and `notes`. `slides_build`
 takes a whole deck and writes a `.pptx` (`open: true` opens it). An element is
 the same object everywhere: in a deck's `elements`, in `slides_add_elements`,
 and as the arguments of the single-element tools (plus `slide`).
@@ -467,6 +468,40 @@ and text. Use the ids with `slides_update_shape` (move, resize, turn),
 `backward`, or a position from 1 at the back), `slides_group_shapes` and
 `slides_set_shape_text`; `slides_set_notes` takes `text` or `notes`. Each
 call is one undo step in Kantor.
+
+### Adding, moving and copying slides
+
+Slides count from 1. A position (`position`, `to`) is where the slide ends
+up; `"first"` and `"last"` work too.
+
+- `slides_add_slide` appends by default. `position` puts the new slide
+  there (1 = first, the slide count + 1 = last); `after_slide` does the
+  same counted the other way (0 = first). Give one of them.
+- `slides_move_slide` `{"slide": 12, "to": 4}` moves slide 12 to position
+  4; the slides between shift by one. Its notes, pictures, charts and links
+  go with it.
+- `slides_duplicate_slide` `{"slide": 3, "to": 5}` copies a slide (layout,
+  background, every shape, speaker notes; charts and SmartArt get parts of
+  their own, so editing the copy leaves the original alone) right after it,
+  or to `to`. In a client's deck this is the quickest way to a new slide in
+  their look: duplicate the closest one, then change its text with
+  `slides_set_shape_text`.
+
+```sh
+kantor slides edit deck.pptx move_slide '{"slide": 12, "to": 4}'
+kantor slides edit deck.pptx -o v2.pptx --ops ops.json
+# ops.json: [{"tool": "duplicate_slide", "args": {"slide": 3}},
+#            {"tool": "set_shape_text", "args": {"slide": 4, "shape_id": 2, "text": "Phase 2"}},
+#            {"tool": "add_slide", "args": {"position": 5, "layout": "Title Only", "title": "Costs"}}]
+```
+
+Slide sections (PowerPoint's *Add Section*) follow the slides: a moved or
+new slide joins the section of the slides it lands between, and a section
+whose slides all left stays, empty. Page numbers typed as text don't
+renumber themselves (a slide-number field does); `kantor slides check`
+warns about a text box that looks like a page number ("04", "4 / 20" in a
+small box at the top or bottom edge) and no longer matches the deck's
+numbering (`page_number`, with the number it should be).
 
 ## Checking your deck
 

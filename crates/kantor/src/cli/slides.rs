@@ -60,7 +60,8 @@ pub const USAGE: &str = "usage: kantor slides build DECK.json -o OUT.pptx [-f] [
     \x20          TOOL is a tool name with or without slides_ (add_shape,\n\
     \x20          add_picture, add_table, add_chart, add_elements, add_slide,\n\
     \x20          set_background, update_shape, delete_shape, order_shape,\n\
-    \x20          group_shapes, set_shape_text, set_notes, delete_slide);\n\
+    \x20          group_shapes, set_shape_text, set_notes, delete_slide,\n\
+    \x20          move_slide, duplicate_slide);\n\
     \x20          ARGS is its JSON arguments, or @FILE. --ops runs a list of\n\
     \x20          {\"tool\": ..., \"args\": {...}}. Relative picture paths start\n\
     \x20          from the current folder.\n\

@@ -612,6 +612,7 @@ pub fn check(pres: &Presentation, engine: &mut Engine, only: Option<usize>) -> R
         check_slide(pres, engine, &builder, &mut cx, &mut fonts);
     }
     check_fonts(engine, &fonts, &mut report.findings);
+    check_page_numbers(pres, only, &mut report.findings);
     report
         .findings
         .sort_by_key(|f| (f.slide.unwrap_or(usize::MAX), f.severity));
@@ -1224,6 +1225,115 @@ fn check_overlaps(cx: &mut Ctx, objs: &[Obj], slide: R) {
     }
 }
 
+/// The number a page-number text box shows ("04", "4 / 20", "4 of 20"),
+/// with how many digits it's written with.
+fn page_number(text: &str) -> Option<(usize, usize)> {
+    let t = text.trim();
+    let head = t
+        .split(|c: char| c == '/' || c.is_whitespace())
+        .next()
+        .unwrap_or("");
+    let rest = t[head.len()..].trim();
+    let tail_ok = rest.is_empty()
+        || rest
+            .strip_prefix('/')
+            .or_else(|| rest.strip_prefix("of"))
+            .is_some_and(|r| {
+                let r = r.trim();
+                !r.is_empty() && r.len() <= 3 && r.bytes().all(|b| b.is_ascii_digit())
+            });
+    if !tail_ok || head.is_empty() || head.len() > 3 || !head.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((head.parse().ok()?, head.len()))
+}
+
+/// Text boxes that look like typed page numbers (a small box at the top or
+/// bottom edge holding only a number) and no longer match their slide's
+/// place, after slides were added, deleted or moved. The numbering the
+/// deck uses is the one of its first numbered slide (or the slide's own
+/// place, when more slides use that).
+fn check_page_numbers(pres: &Presentation, only: Option<usize>, out: &mut Vec<Finding>) {
+    let sw = pres.size.cx as f32 / EMU_PER_PX;
+    let sh = pres.size.cy as f32 / EMU_PER_PX;
+    // (slide, shape, its box, the number, digits, text)
+    let mut found: Vec<(usize, Who, R, usize, usize, String)> = Vec::new();
+    for slide in 0..pres.len() {
+        for r in &pres.render_list(slide, false) {
+            let Layer::Slide(_) = r.layer else {
+                continue;
+            };
+            let Some(t) = r.text.as_ref() else {
+                continue;
+            };
+            let text: String = t
+                .paras
+                .iter()
+                .map(|p| p.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let Some((n, digits)) = page_number(&text) else {
+                continue;
+            };
+            let rect = shape_box(&r.xfrm);
+            let edge = rect[1] >= sh * 0.8 || rect[3] <= sh * 0.2;
+            if !edge || rect[2] - rect[0] > sw * 0.3 {
+                continue;
+            }
+            let shape = r.shape;
+            let who = Who {
+                id: shape.id,
+                name: shape.name.clone(),
+                kind: super::slides::shape_kind(shape),
+            };
+            found.push((slide, who, rect, n, digits, text.trim().to_owned()));
+        }
+    }
+    // One number per slide counts; a deck needs two to have a numbering.
+    let mut per_slide: Vec<&(usize, Who, R, usize, usize, String)> = Vec::new();
+    for f in &found {
+        if per_slide.last().is_none_or(|l| l.0 != f.0) {
+            per_slide.push(f);
+        }
+    }
+    if per_slide.len() < 2 {
+        return;
+    }
+    let offset = |f: &(usize, Who, R, usize, usize, String)| f.3 as i64 - (f.0 as i64 + 1);
+    let first = offset(per_slide[0]);
+    let count = |o: i64| per_slide.iter().filter(|f| offset(f) == o).count();
+    let want = if count(0) > count(first) { 0 } else { first };
+    if count(want) < 2 {
+        return;
+    }
+    for f in per_slide {
+        if offset(f) == want || only.is_some_and(|o| o != f.0) {
+            continue;
+        }
+        let should = f.0 as i64 + 1 + want;
+        if should < 0 {
+            continue;
+        }
+        let expected = format!("{:0width$}", should, width = f.4);
+        out.push(Finding {
+            severity: Severity::Warning,
+            check: "page_number",
+            slide: Some(f.0 + 1),
+            shape: Some(f.1.clone()),
+            other: None,
+            message: format!(
+                "\"{}\" looks like a page number, but the deck's numbering makes this one {expected}; type the new number or use a slide-number field",
+                f.5
+            ),
+            rect: Some(emu_rect(f.2)),
+            details: match json!({"text": f.5, "expected": expected}) {
+                Value::Object(m) => m,
+                _ => Map::new(),
+            },
+        });
+    }
+}
+
 fn check_fonts(engine: &mut Engine, fonts: &FontUse, out: &mut Vec<Finding>) {
     const FALLBACKS: [&str; 5] = [
         "Carlito",
@@ -1343,6 +1453,65 @@ mod tests {
     /// A slide with a title, notes and `elements`.
     fn slide(elements: Value) -> Value {
         json!({"layout": "Title Only", "title": "T", "notes": "n", "elements": elements})
+    }
+
+    #[std::prelude::v1::test]
+    fn reads_page_numbers() {
+        assert_eq!(page_number("04"), Some((4, 2)));
+        assert_eq!(page_number(" 12 "), Some((12, 2)));
+        assert_eq!(page_number("4 / 20"), Some((4, 1)));
+        assert_eq!(page_number("4 of 20"), Some((4, 1)));
+        assert_eq!(page_number("4/20"), Some((4, 1)));
+        for not in ["", "96%", "Q4", "2026", "4 cities", "4 / x", "Page"] {
+            assert_eq!(page_number(not), None, "{not}");
+        }
+    }
+
+    #[std::prelude::v1::test]
+    fn flags_typed_page_numbers_that_no_longer_match() {
+        // Numbers typed bottom right; the fourth slide was moved here from
+        // further on and still says 09, so it is out of step.
+        let num = |n: &str| json!({"type": "text", "x": 12.2, "y": 7.0, "w": 0.8, "h": 0.35, "text": n, "size": 10});
+        let p = deck(json!([
+            slide(json!([num("01")])),
+            slide(json!([num("02")])),
+            slide(json!([num("03")])),
+            slide(json!([num("09")])),
+            slide(json!([num("05")])),
+        ]));
+        let r = run(&p);
+        let hits: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.check == "page_number")
+            .collect();
+        assert_eq!(hits.len(), 1, "{}", r.text("t"));
+        assert_eq!(hits[0].slide, Some(4));
+        assert_eq!(hits[0].details["expected"], "04");
+        // Only slide 4 checked: still found; slide 2 alone: nothing.
+        let r = check(&p, &mut Engine::new(), Some(3));
+        assert!(find(&r, "page_number").is_some());
+        let r = check(&p, &mut Engine::new(), Some(1));
+        assert!(find(&r, "page_number").is_none());
+
+        // Numbered from the second slide as 1 (cover counted, not shown).
+        let p = deck(json!([
+            slide(json!([])),
+            slide(json!([num("1")])),
+            slide(json!([num("2")])),
+            slide(json!([num("3")])),
+        ]));
+        assert!(find(&run(&p), "page_number").is_none());
+        // A big number in the middle of a slide isn't a page number.
+        let p = deck(json!([
+            slide(
+                json!([{"type": "text", "x": 4, "y": 3, "w": 2, "h": 1, "text": "42", "size": 40}])
+            ),
+            slide(
+                json!([{"type": "text", "x": 4, "y": 3, "w": 2, "h": 1, "text": "7", "size": 40}])
+            ),
+        ]));
+        assert!(find(&run(&p), "page_number").is_none());
     }
 
     #[std::prelude::v1::test]

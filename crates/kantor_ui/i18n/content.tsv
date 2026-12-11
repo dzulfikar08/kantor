@@ -35,7 +35,6 @@ nested tables	tabel bersarang
 embedded documents	dokumen tersemat
 horizontally merged cells	sel yang digabung secara horizontal
 fields	bidang
-slide sections (dropped when slides are added, removed or reordered)	bagian slide (dibuang saat slide ditambahkan, dihapus, atau diurutkan ulang)
 custom slide shows (dropped when slides are added, removed or reordered)	peragaan slide kustom (dibuang saat slide ditambahkan, dihapus, atau diurutkan ulang)
 {} in a table	{} dalam tabel
 a missing slide part ({})	komponen slide yang hilang ({})

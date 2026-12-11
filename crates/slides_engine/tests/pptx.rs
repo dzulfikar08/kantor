@@ -362,22 +362,45 @@ fn unmodelled_slide_content_is_kept_verbatim() {
     assert_eq!(q.slide(0).part, "ppt/slides/slide2.xml");
 }
 
+/// The `p14:sldId` ids of each section in `presentation.xml`, by name.
+fn section_ids(pres: &str) -> Vec<(String, Vec<String>)> {
+    let doc = roxmltree::Document::parse(pres).unwrap();
+    doc.descendants()
+        .filter(|n| n.tag_name().name() == "section")
+        .map(|s| {
+            let ids = s
+                .descendants()
+                .filter(|n| n.tag_name().name() == "sldId")
+                .map(|n| n.attribute("id").unwrap().to_owned())
+                .collect();
+            (s.attribute("name").unwrap().to_owned(), ids)
+        })
+        .collect()
+}
+
 #[test]
-fn sections_force_save_as_after_reordering() {
+fn sections_follow_added_moved_copied_and_deleted_slides() {
     let base = Presentation::new();
     let mut p = base;
     p.new_slide(Some(0)).unwrap();
+    p.new_slide(Some(1)).unwrap();
     let bytes = p.to_bytes().unwrap();
     let pres = text(&bytes, "ppt/presentation.xml");
     let ids: Vec<String> = pres
         .match_indices("<p:sldId id=\"")
         .map(|(i, _)| pres[i + 13..].split('"').next().unwrap().to_owned())
         .collect();
-    let sections = format!(
-        "<p:extLst><p:ext uri=\"{{521415D9-36F7-43E2-AB2F-B90AF26B5E84}}\"><p14:sectionLst xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\"><p14:section name=\"A\" id=\"{{00000000-0000-0000-0000-000000000001}}\"><p14:sldIdLst>{}</p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst></p:presentation>",
+    assert_eq!(ids.len(), 3);
+    let list = |ids: &[String]| {
         ids.iter()
             .map(|i| format!("<p14:sldId id=\"{i}\"/>"))
             .collect::<String>()
+    };
+    // Section A: slides 1 and 2; section B: slide 3.
+    let sections = format!(
+        "<p:extLst><p:ext uri=\"{{521415D9-36F7-43E2-AB2F-B90AF26B5E84}}\"><p14:sectionLst xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\"><p14:section name=\"A\" id=\"{{00000000-0000-0000-0000-000000000001}}\"><p14:sldIdLst>{}</p14:sldIdLst></p14:section><p14:section name=\"B\" id=\"{{00000000-0000-0000-0000-000000000002}}\"><p14:sldIdLst>{}</p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst></p:presentation>",
+        list(&ids[..2]),
+        list(&ids[2..]),
     );
     let with_sections = with_parts(
         &bytes,
@@ -393,23 +416,74 @@ fn sections_force_save_as_after_reordering() {
     let mut p = Presentation::open(&path).unwrap();
     assert!(p.unsupported_content().is_empty());
     assert!(!p.needs_save_as());
-    // Editing text keeps sections; reordering doesn't.
+    // Editing text keeps sections as they were.
     let t = title_ref(&p, 0);
     p.insert_text(t, Selection::default(), "x", None).unwrap();
     p.save().unwrap();
-    assert!(text(&std::fs::read(&path).unwrap(), "ppt/presentation.xml").contains("sectionLst"));
-    p.move_slide(1, 0).unwrap();
-    assert!(p.has_unsupported_content());
-    assert!(p.needs_save_as());
-    assert!(p.save().is_err(), "never overwrites");
-    assert!(p.save_as(&path).is_err(), "not even through Save As");
-    let copy = dir.path().join("copy.pptx");
-    p.save_as(&copy).unwrap();
-    let out = std::fs::read(&copy).unwrap();
+    let saved = text(&std::fs::read(&path).unwrap(), "ppt/presentation.xml");
+    assert_eq!(
+        section_ids(&saved),
+        [
+            ("A".into(), ids[..2].to_vec()),
+            ("B".into(), ids[2..].to_vec())
+        ]
+    );
+
+    // Slide 3 (B) moved to the front joins A; a copy of slide 1 joins
+    // the section of the slide before it. Saving in place is fine.
+    p.move_slide(2, 0).unwrap();
+    let copy = p.duplicate_slide(0).unwrap();
+    assert_eq!(copy, 1);
+    let copy_id = p.slide(1).sld_id.to_string();
+    assert!(!p.has_unsupported_content());
+    assert!(!p.needs_save_as());
+    p.save().unwrap();
+    let out = std::fs::read(&path).unwrap();
     assert_valid(&out);
     let pres = text(&out, "ppt/presentation.xml");
-    assert!(!pres.contains("sectionLst") && !pres.contains("<p:extLst>"));
-    assert!(roxmltree::Document::parse(&pres).is_ok());
+    assert_eq!(
+        section_ids(&pres),
+        [
+            (
+                "A".into(),
+                vec![
+                    ids[2].clone(),
+                    copy_id.clone(),
+                    ids[0].clone(),
+                    ids[1].clone()
+                ]
+            ),
+            ("B".into(), vec![])
+        ]
+    );
+    // The section list matches the slide list, in order.
+    let q = Presentation::open(&path).unwrap();
+    let order: Vec<String> = (0..q.len())
+        .map(|i| q.slide(i).sld_id.to_string())
+        .collect();
+    assert_eq!(
+        order,
+        [ids[2].clone(), copy_id, ids[0].clone(), ids[1].clone()]
+    );
+
+    // A deleted slide leaves its section; a slide moved to the end joins
+    // the section of the slide before it.
+    let mut q = q;
+    q.delete_slide(1).unwrap();
+    q.move_slide(0, 2).unwrap();
+    let out = q.to_bytes().unwrap();
+    assert_valid(&out);
+    let pres = text(&out, "ppt/presentation.xml");
+    assert_eq!(
+        section_ids(&pres),
+        [
+            (
+                "A".into(),
+                vec![ids[0].clone(), ids[1].clone(), ids[2].clone()]
+            ),
+            ("B".into(), vec![])
+        ]
+    );
 }
 
 #[test]

@@ -1988,6 +1988,8 @@ pub const EDIT_TOOLS: &[&str] = &[
     "slides_add_slide",
     "slides_set_shape_text",
     "slides_delete_slide",
+    "slides_move_slide",
+    "slides_duplicate_slide",
     "slides_set_notes",
     "slides_add_shape",
     "slides_add_picture",
@@ -2014,6 +2016,26 @@ fn shape_of(p: &Presentation, slide: usize, args: &Value, key: &str) -> Result<u
             slide + 1
         )
     })
+}
+
+/// A slide position argument (`key`): a number from 1 to `n`, `"first"`
+/// or `"last"`; 0-based. `None` when it isn't given.
+fn slide_position(args: &Value, key: &str, n: usize) -> Result<Option<usize>> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => match s.as_str() {
+            "first" => Ok(Some(0)),
+            "last" => Ok(Some(n - 1)),
+            other => {
+                bail!("`{key}` must be a position from 1, \"first\" or \"last\", not \"{other}\"")
+            }
+        },
+        Some(Value::Number(v)) => match v.as_u64() {
+            Some(k) if k >= 1 && k as usize <= n => Ok(Some(k as usize - 1)),
+            _ => bail!("`{key}` must be a position from 1 to {n}"),
+        },
+        Some(_) => bail!("`{key}` must be a position from 1, \"first\" or \"last\""),
+    }
 }
 
 /// The element fields of a single-element tool's arguments.
@@ -2080,6 +2102,37 @@ pub fn run_tool(
                 format!("deleted slide {}", i + 1),
                 json!({"slides_now": p.len()}),
                 Focus::slide(next),
+            )
+        }
+        "slides_move_slide" => {
+            let i = slide_of(p, args)?;
+            let to = slide_position(args, "to", p.len())?
+                .context("`to` is required: a position from 1, \"first\" or \"last\"")?;
+            p.move_slide(i, to)?;
+            (
+                if i == to {
+                    format!("slide {} is already there", i + 1)
+                } else {
+                    format!("moved slide {} to position {}", i + 1, to + 1)
+                },
+                json!({"slide": to + 1, "of": p.len()}),
+                Focus::slide(to),
+            )
+        }
+        "slides_duplicate_slide" => {
+            let i = slide_of(p, args)?;
+            // The copy goes right after the slide, or to `to` in the deck
+            // with the copy in it.
+            let to = slide_position(args, "to", p.len() + 1)?;
+            let copy = p.duplicate_slide(i)?;
+            let at = to.unwrap_or(copy);
+            if at != copy {
+                p.move_slide(copy, at)?;
+            }
+            (
+                format!("copied slide {} to position {}", i + 1, at + 1),
+                json!({"slide": at + 1, "of": p.len()}),
+                Focus::slide(at),
             )
         }
         "slides_set_notes" => {
@@ -2657,5 +2710,96 @@ mod tests {
         assert!(build(&json!({"slides": [{}], "sise": "4:3"}), None).is_err());
         let p = build(&json!({"size": "4:3", "slides": [{"title": "Hi"}]}), None).unwrap();
         assert_eq!(p.size.cx, 9_144_000);
+    }
+
+    #[std::prelude::v1::test]
+    fn moves_and_duplicates_slides() {
+        let deck = json!({"units": "in", "slides": [
+            {"title": "One", "notes": "first"},
+            {"title": "Two", "elements": [{"type": "chart", "chart": "column", "x": 1, "y": 1.5, "w": 6, "h": 4,
+              "categories": ["A", "B"], "series": [{"name": "S", "values": [1, 2]}]}], "notes": "second"},
+            {"title": "Three"},
+        ]});
+        let mut p = build(&deck, None).unwrap();
+        let titles = |p: &Presentation| -> Vec<String> {
+            let out = super::super::slides::list(p, 0);
+            out["slides"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["title"].as_str().unwrap_or("").to_owned())
+                .collect()
+        };
+        // Move: by number, then to "first".
+        let (_, out, _) = run_tool(
+            &mut p,
+            "slides_move_slide",
+            &json!({"slide": 3, "to": 2}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["slide"], 2);
+        assert_eq!(titles(&p), ["One", "Three", "Two"]);
+        run_tool(
+            &mut p,
+            "slides_move_slide",
+            &json!({"slide": 3, "to": "first"}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(titles(&p), ["Two", "One", "Three"]);
+        assert_eq!(p.notes_text(0).trim(), "second");
+        assert!(
+            run_tool(
+                &mut p,
+                "slides_move_slide",
+                &json!({"slide": 1, "to": 4}),
+                None
+            )
+            .is_err()
+        );
+        assert!(run_tool(&mut p, "slides_move_slide", &json!({"slide": 1}), None).is_err());
+
+        // Duplicate the chart slide to the end: the copy has its own chart.
+        let (_, out, _) = run_tool(
+            &mut p,
+            "slides_duplicate_slide",
+            &json!({"slide": 1, "to": "last"}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out["slide"], 4);
+        assert_eq!(titles(&p), ["Two", "One", "Three", "Two"]);
+        assert_eq!(p.notes_text(3).trim(), "second");
+        let chart = |p: &Presentation, i: usize| {
+            p.slide(i)
+                .shapes
+                .iter()
+                .find_map(|s| s.chart_part().map(str::to_owned))
+                .expect("a chart")
+        };
+        assert_ne!(chart(&p, 0), chart(&p, 3));
+        // Right after the slide by default.
+        let (_, out, _) =
+            run_tool(&mut p, "slides_duplicate_slide", &json!({"slide": 2}), None).unwrap();
+        assert_eq!(out["slide"], 3);
+        assert_eq!(titles(&p), ["Two", "One", "One", "Three", "Two"]);
+
+        // Saved, both charts are there and the file reads back.
+        let bytes = p.to_bytes().unwrap();
+        let q = Presentation::from_bytes(bytes).unwrap();
+        assert_eq!(q.len(), 5);
+        assert_ne!(chart(&q, 0), chart(&q, 4));
+        assert!(q.part_bytes(&chart(&q, 4)).is_some());
+
+        // A new slide at a position.
+        run_tool(
+            &mut p,
+            "slides_add_slide",
+            &json!({"position": 1, "title": "Zero"}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(titles(&p)[0], "Zero");
     }
 }

@@ -519,6 +519,7 @@ const SPECS: &[Spec] = &[
         || {
             let mut v = json!({
                 "document": document(),
+                "position": {"type": "integer", "minimum": 1, "description": "Where it ends up, 1 = first. Default: the end."},
                 "after_slide": {"type": "integer", "minimum": 0, "description": "Slide number it goes after; 0 = first. Default: at the end."},
                 "layout": {"type": ["string", "integer"], "description": "Layout name or number from slides_list. Default: Title and Content (or like the slide before)."},
                 "title": {"type": "string"},
@@ -562,6 +563,34 @@ const SPECS: &[Spec] = &[
         "Delete a slide",
         "Delete a slide (and its notes). One undo step.",
         || json!({"document": document(), "slide": {"type": "integer", "minimum": 1}}),
+        &["slide"],
+        false,
+    ),
+    (
+        "slides_move_slide",
+        "Move a slide",
+        "Move a slide to position `to`, with its notes, charts and links. Typed page numbers don't renumber (slides_check flags them). One undo step.",
+        || {
+            json!({
+                "document": document(),
+                "slide": {"type": "integer", "minimum": 1, "description": "Its number now."},
+                "to": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["first", "last"]}], "description": "Its new position."},
+            })
+        },
+        &["slide", "to"],
+        false,
+    ),
+    (
+        "slides_duplicate_slide",
+        "Duplicate a slide",
+        "Copy a slide (shapes, charts, notes) right after it or to position `to`, then edit its text: a new slide in the deck's own look. One undo step.",
+        || {
+            json!({
+                "document": document(),
+                "slide": {"type": "integer", "minimum": 1},
+                "to": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["first", "last"]}], "description": "Default: right after it."},
+            })
+        },
         &["slide"],
         false,
     ),
