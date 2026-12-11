@@ -73,7 +73,6 @@ pub const CONTENT_ITEMS: &[&str] = &[
     tk("embedded documents"),
     tk("horizontally merged cells"),
     tk("fields"),
-    tk("slide sections (dropped when slides are added, removed or reordered)"),
     tk("custom slide shows (dropped when slides are added, removed or reordered)"),
     // Import notes: .rtf (docs_engine::rtf), .doc (docs_engine::msdoc),
     // .ppt (slides_engine::ppt), .odt (docs_engine::odt).

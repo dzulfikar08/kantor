@@ -157,12 +157,21 @@ pub struct AddPlan {
 }
 
 pub fn plan_add(pres: &Presentation, args: &Value) -> Result<AddPlan> {
-    let after = match opt_int(args, "after_slide")? {
-        None => pres.len().checked_sub(1),
-        Some(0) => None,
-        Some(n) if n >= 1 && n as usize <= pres.len() => Some(n as usize - 1),
-        Some(n) => bail!(
+    let after = match (opt_int(args, "after_slide")?, opt_int(args, "position")?) {
+        (Some(_), Some(_)) => bail!("give `position` or `after_slide`, not both"),
+        (None, None) => pres.len().checked_sub(1),
+        (Some(0), None) => None,
+        (Some(n), None) if n >= 1 && n as usize <= pres.len() => Some(n as usize - 1),
+        (Some(n), None) => bail!(
             "`after_slide` {n} is not a slide (there are {})",
+            pres.len()
+        ),
+        // `position`: where the new slide ends up, 1 = first.
+        (None, Some(1)) => None,
+        (None, Some(n)) if n >= 2 && n as usize <= pres.len() + 1 => Some(n as usize - 2),
+        (None, Some(n)) => bail!(
+            "`position` {n} is out of range: 1 to {} (there are {} slides)",
+            pres.len() + 1,
             pres.len()
         ),
     };
@@ -245,5 +254,22 @@ mod tests {
             plan_add(&pres, &json!({"after_slide": 0})).unwrap().after,
             None
         );
+        // `position` is where the new slide ends up.
+        let n = pres.len();
+        assert_eq!(
+            plan_add(&pres, &json!({"position": 1})).unwrap().after,
+            None
+        );
+        assert_eq!(
+            plan_add(&pres, &json!({"position": 2})).unwrap().after,
+            Some(0)
+        );
+        assert_eq!(
+            plan_add(&pres, &json!({"position": n + 1})).unwrap().after,
+            Some(n - 1)
+        );
+        assert!(plan_add(&pres, &json!({"position": 0})).is_err());
+        assert!(plan_add(&pres, &json!({"position": n + 2})).is_err());
+        assert!(plan_add(&pres, &json!({"position": 1, "after_slide": 1})).is_err());
     }
 }

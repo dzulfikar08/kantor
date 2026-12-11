@@ -1001,38 +1001,83 @@ impl Presentation {
         })
     }
 
-    /// Copy slide `i` right after it.
+    /// Copy slide `i` right after it. Charts and SmartArt get parts of
+    /// their own (as when they're pasted), so the copy is edited apart.
     pub fn duplicate_slide(&mut self, i: usize) -> anyhow::Result<usize> {
         let src = self.slides.get(i).context("no such slide")?.clone();
+        let owned = |k: &str| crate::clip::OWNED.contains(&k);
         if let Some(r) = src.rels.iter().find(|r| {
-            !SHAREABLE_RELS.contains(&r.kind()) && !matches!(r.kind(), "notesSlide" | "comments")
+            !SHAREABLE_RELS.contains(&r.kind())
+                && !owned(r.kind())
+                && !matches!(r.kind(), "notesSlide" | "comments")
         }) {
             bail!(
                 "This slide has content Kantor can't copy yet ({}), so it can't be duplicated",
                 r.kind()
             );
         }
+        if src.locked.is_some() && src.rels.iter().any(|r| owned(r.kind())) {
+            bail!("This slide can't be edited, so its charts and SmartArt can't be copied");
+        }
         let part = self.new_part();
         let sld_id = self.new_sld_id();
-        let rels: Vec<Rel> = src
-            .rels
-            .iter()
-            .filter(|r| SHAREABLE_RELS.contains(&r.kind()))
-            .map(|r| match r.part(&src.part) {
-                Some(t) => Rel {
-                    target: relative(&part, &t),
+        // Charts' and SmartArt's parts, copied under new names; the
+        // relationship ids stay, so the slide's XML still points right.
+        let mut added = Vec::new();
+        let mut rels = Vec::new();
+        for r in src.rels.iter() {
+            let k = r.kind();
+            let target = r.part(&src.part);
+            if owned(k) && !r.external {
+                let t = target.context("a chart or SmartArt part is missing")?;
+                let tree = self.part_tree(&t, &mut Vec::new())?;
+                let new = self.add_tree(&tree, None, &mut added);
+                rels.push(Rel {
+                    target: relative(&part, &new),
                     ..r.clone()
-                },
-                None => r.clone(),
-            })
-            .collect();
-        let mut copy = Slide {
-            sld_id,
-            part,
-            rels: Arc::new(rels),
-            origin: None,
-            notes: None,
-            ..(*src).clone()
+                });
+            } else if SHAREABLE_RELS.contains(&k) || owned(k) {
+                rels.push(match target {
+                    Some(t) => Rel {
+                        target: relative(&part, &t),
+                        ..r.clone()
+                    },
+                    None => r.clone(),
+                });
+            }
+        }
+        let mut copy = if added.is_empty() {
+            Slide {
+                sld_id,
+                part,
+                rels: Arc::new(rels),
+                origin: None,
+                notes: None,
+                ..(*src).clone()
+            }
+        } else {
+            for (p, a) in added {
+                self.parts.insert(p, a);
+            }
+            // Read the slide again against the new parts, so its charts
+            // and SmartArt show (and are edited as) the copies.
+            let xml = src.xml();
+            let mut s = crate::presentation::read_slide(
+                &xml,
+                &part,
+                rels,
+                src.layout,
+                self.master_of(i),
+                sld_id,
+                None,
+            );
+            for k in 0..s.shapes.len() {
+                let mut sh = s.shapes[k].clone();
+                if self.attach_nested(&s, &mut sh, i) {
+                    s.shapes[k] = sh;
+                }
+            }
+            s
         };
         // The copy gets its own notes part with the same text.
         if let Some(paras) = src

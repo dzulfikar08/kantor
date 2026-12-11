@@ -29,7 +29,7 @@ use crate::xml::*;
 const COPYABLE: [&str; 5] = ["image", "hyperlink", "media", "audio", "video"];
 
 /// Relationship kinds whose parts are copied with the shape (new names).
-const OWNED: [&str; 6] = [
+pub(crate) const OWNED: [&str; 6] = [
     "chart",
     "diagramData",
     "diagramLayout",
@@ -51,7 +51,7 @@ pub(crate) struct AddedPart {
 /// A copied part, its content type and its own relationships (owned
 /// parts copied along, external and other targets kept).
 #[derive(Clone, Debug)]
-struct PartTree {
+pub(crate) struct PartTree {
     part: String,
     bytes: Arc<Vec<u8>>,
     ct: Option<String>,
@@ -419,7 +419,7 @@ impl Presentation {
 
     /// Part `part` with the parts it owns (charts' workbooks and styles,
     /// SmartArt drawings' pictures), for copying.
-    fn part_tree(&self, part: &str, seen: &mut Vec<String>) -> anyhow::Result<PartTree> {
+    pub(crate) fn part_tree(&self, part: &str, seen: &mut Vec<String>) -> anyhow::Result<PartTree> {
         if seen.len() > 64 || seen.iter().any(|p| p == part) {
             bail!("This object's parts refer to each other in a loop; it can't be copied");
         }
@@ -485,7 +485,7 @@ impl Presentation {
     }
 
     /// Add a copied part tree under new names; returns the new root name.
-    fn add_tree(
+    pub(crate) fn add_tree(
         &self,
         tree: &PartTree,
         root: Option<&str>,

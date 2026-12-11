@@ -794,11 +794,6 @@ impl Presentation {
     pub fn unsupported_content(&self) -> Vec<String> {
         let mut v = self.unsupported.clone();
         if self.structure_changed() {
-            if self.pkg.has_sections {
-                v.push(
-                    "slide sections (dropped when slides are added, removed or reordered)".into(),
-                );
-            }
             if self.pkg.has_custom_shows {
                 v.push(
                     "custom slide shows (dropped when slides are added, removed or reordered)"
@@ -1199,13 +1194,13 @@ impl Presentation {
             edits.push((c.range(), String::new()));
         }
         if restructured && pkg.has_sections {
+            // Sections follow the new order (crate::sections).
+            let ids: Vec<u32> = self.slides.iter().map(|s| s.sld_id).collect();
             for d in root
                 .descendants()
                 .filter(|d| d.tag_name().name() == "sectionLst")
             {
-                if let Some(ext) = d.parent().filter(|p| is(*p, NS_P, "ext")) {
-                    edits.push((ext.range(), String::new()));
-                }
+                edits.extend(crate::sections::edits(&pkg.pres_xml, d, &ids));
             }
         }
         edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
