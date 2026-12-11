@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.40.1] - 2026-12-11
+
+### Fixed
+
+- **Kantor:** On Windows, the kantor command now runs kantor docs, slides, sheets, stats, qual and the other command-line tools in the terminal and waits for them. Before, it opened them as the app in the background, printed nothing and reported success at once.
+
 ## [0.40.0] - 2026-12-11
 
 ### Added
@@ -2896,7 +2902,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...HEAD
+[0.40.1]: https://github.com/dzulfikar08/kantor/compare/v0.40.0...v0.40.1
 [0.40.0]: https://github.com/dzulfikar08/kantor/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/dzulfikar08/kantor/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/dzulfikar08/kantor/compare/v0.37.0...v0.38.0
