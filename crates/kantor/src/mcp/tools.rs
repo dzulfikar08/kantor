@@ -519,7 +519,7 @@ const SPECS: &[Spec] = &[
         || {
             let mut v = json!({
                 "document": document(),
-                "position": {"type": "integer", "minimum": 1, "description": "Where the new slide ends up: 1 = first, slide count + 1 = last. Default: at the end. Give this or after_slide."},
+                "position": {"type": "integer", "minimum": 1, "description": "Where it ends up, 1 = first. Default: the end."},
                 "after_slide": {"type": "integer", "minimum": 0, "description": "Slide number it goes after; 0 = first. Default: at the end."},
                 "layout": {"type": ["string", "integer"], "description": "Layout name or number from slides_list. Default: Title and Content (or like the slide before)."},
                 "title": {"type": "string"},
@@ -569,11 +569,11 @@ const SPECS: &[Spec] = &[
     (
         "slides_move_slide",
         "Move a slide",
-        "Move a slide to another position (1 = first, or \"first\" / \"last\"); the others shift up or down. Its notes, pictures, charts and links go with it, and it joins the section of the slides it lands between. Page numbers typed as text don't renumber themselves: slides_check flags the ones that no longer match. One undo step.",
+        "Move a slide to position `to`, with its notes, charts and links. Typed page numbers don't renumber (slides_check flags them). One undo step.",
         || {
             json!({
                 "document": document(),
-                "slide": {"type": "integer", "minimum": 1, "description": "The slide to move (its number now)."},
+                "slide": {"type": "integer", "minimum": 1, "description": "Its number now."},
                 "to": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["first", "last"]}], "description": "Its new position."},
             })
         },
@@ -583,12 +583,12 @@ const SPECS: &[Spec] = &[
     (
         "slides_duplicate_slide",
         "Duplicate a slide",
-        "Copy a slide (layout, background, every shape, charts and SmartArt as copies of their own, speaker notes) right after it, or to position `to` in the deck with the copy (1 = first, or \"first\" / \"last\"). Then change the copy's text with slides_set_shape_text or slides_update_shape: the quickest way to a new slide in an existing deck's look. One undo step; returns the copy's slide number.",
+        "Copy a slide (shapes, charts, notes) right after it or to position `to`, then edit its text: a new slide in the deck's own look. One undo step.",
         || {
             json!({
                 "document": document(),
-                "slide": {"type": "integer", "minimum": 1, "description": "The slide to copy."},
-                "to": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["first", "last"]}], "description": "Where the copy ends up. Default: right after the slide."},
+                "slide": {"type": "integer", "minimum": 1},
+                "to": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "enum": ["first", "last"]}], "description": "Default: right after it."},
             })
         },
         &["slide"],

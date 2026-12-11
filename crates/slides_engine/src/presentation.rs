@@ -793,13 +793,10 @@ impl Presentation {
     /// Content Kantor can't keep through a save (short descriptions).
     pub fn unsupported_content(&self) -> Vec<String> {
         let mut v = self.unsupported.clone();
-        if self.structure_changed() {
-            if self.pkg.has_custom_shows {
-                v.push(
-                    "custom slide shows (dropped when slides are added, removed or reordered)"
-                        .into(),
-                );
-            }
+        if self.structure_changed() && self.pkg.has_custom_shows {
+            v.push(
+                "custom slide shows (dropped when slides are added, removed or reordered)".into(),
+            );
         }
         v
     }
