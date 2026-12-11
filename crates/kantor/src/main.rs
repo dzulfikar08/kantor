@@ -125,22 +125,9 @@ fn store_cli_refusal(cmd: &str) -> String {
 
 fn main() {
     if kantor_core::SANDBOXED
-        && let Some(cmd) = std::env::args().nth(1).filter(|a| {
-            matches!(
-                a.as_str(),
-                "pdf"
-                    | "convert"
-                    | "slides"
-                    | "docs"
-                    | "sheets"
-                    | "agent"
-                    | "pls"
-                    | "stats"
-                    | "qual"
-                    | "history"
-                    | "diff"
-            )
-        })
+        && let Some(cmd) = std::env::args()
+            .nth(1)
+            .filter(|a| a != "mcp" && kantor_console::COMMANDS.contains(&a.as_str()))
     {
         eprintln!("{}", store_cli_refusal(&cmd));
         std::process::exit(2);
@@ -444,4 +431,36 @@ fn start_agent_endpoint(window: AnyWindowHandle, workspace: Entity<Workspace>, c
         async {}
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every subcommand `main` dispatches is in `kantor_console::COMMANDS`,
+    /// so `kantor.com` on Windows waits for it instead of opening the app
+    /// detached (which dropped `docs` and `slides` until 0.40.1).
+    #[std::prelude::v1::test]
+    fn every_subcommand_is_known_to_kantor_com() {
+        let src = include_str!("main.rs");
+        let body = &src[src.find("\nfn main() {").expect("fn main")..];
+        let body = &body[..body
+            .find("let args = match parse_args()")
+            .expect("parse_args")];
+        let mut found = Vec::new();
+        for pat in [
+            "raw.first().map(String::as_str) == Some(\"",
+            "is_some_and(|a| a == \"",
+        ] {
+            for (i, _) in body.match_indices(pat) {
+                let rest = &body[i + pat.len()..];
+                found.push(&rest[..rest.find('"').expect("closing quote")]);
+            }
+        }
+        assert!(found.len() >= 13, "parsed {found:?}");
+        for cmd in found {
+            assert!(
+                kantor_console::COMMANDS.contains(&cmd),
+                "`kantor {cmd}` is missing from kantor_console::COMMANDS"
+            );
+        }
+    }
 }

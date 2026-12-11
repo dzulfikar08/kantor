@@ -7,21 +7,16 @@
 //! `kantor`, so terminals get this, and it runs `kantor.exe` with the same
 //! arguments and this console's standard handles.
 //!
-//! Subcommands (`convert`, `pdf`, `mcp`, `--version`, `--help`) are waited
-//! for and their exit code passed on. Anything else opens the app: that is
-//! started and left running, so the terminal isn't held until it quits.
+//! Subcommands (`kantor_console::COMMANDS`: `docs`, `slides`, `convert`,
+//! `mcp` …, and `--version`, `--help`) are waited for and their exit code
+//! passed on. Anything else opens the app: that is started and left
+//! running, so the terminal isn't held until it quits.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
-/// Arguments that make kantor.exe a command-line tool rather than the app.
-fn is_cli(first: Option<&str>) -> bool {
-    matches!(
-        first,
-        Some("convert" | "pdf" | "mcp" | "-V" | "--version" | "-h" | "--help")
-    )
-}
+use kantor_console::is_cli;
 
 /// `kantor.exe` (or `kantor` elsewhere) in this program's folder.
 fn gui_exe() -> std::io::Result<PathBuf> {
@@ -66,21 +61,5 @@ fn main() -> ExitCode {
             eprintln!("kantor: can't start {}: {e}", exe.display());
             ExitCode::from(1)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn knows_the_subcommands() {
-        for a in ["convert", "pdf", "mcp", "--version", "-V", "--help", "-h"] {
-            assert!(is_cli(Some(a)), "{a}");
-        }
-        for a in ["report.xlsx", "--sheets", "--docs"] {
-            assert!(!is_cli(Some(a)), "{a}");
-        }
-        assert!(!is_cli(None));
     }
 }

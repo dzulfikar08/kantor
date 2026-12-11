@@ -32,6 +32,7 @@ gpui-kit.workspace = true
 kantor_ai.workspace = true
 kantor_cloud.workspace = true
 kantor_core.workspace = true
+kantor_console.workspace = true
 # Password-protected Office files (kantor convert --password).
 kantor_crypt.workspace = true
 # Version history: lineage stamps, the local store (ADR 0010).
