@@ -38,7 +38,9 @@ image = { version = "0.25", default-features = false }
 imagesize = "0.14"
 # Blocking HTTP: no async runtime, one small TLS stack (rustls + ring, Mozilla roots).
 # Shared by kantor_ai and kantor_update.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# win-system-proxy: also the Windows proxy setting, not only HTTPS_PROXY/ALL_PROXY;
+# socks-proxy: socks5:// proxies in those.
+ureq = { version = "3", default-features = false, features = ["rustls", "win-system-proxy", "socks-proxy"] }
 # Already linked through rustls: Ed25519 and SHA-256 for kantor_update.
 ring = "0.17"
 base64 = "0.22"

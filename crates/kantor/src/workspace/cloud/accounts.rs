@@ -472,8 +472,8 @@ fn test(account: &CloudAccount, password: Option<String>) -> Status {
         ),
         Err(kantor_cloud::Error::NotFound) => Status::Error(
             tr(
-                "No WebDAV folder at that address. Check the server address and user name.",
-                "Tidak ada folder WebDAV di alamat itu. Periksa alamat server dan nama pengguna.",
+                "No WebDAV folder at that address. Check the server address and user name. For a service other than Nextcloud, type its full WebDAV address, such as https://dav.jianguoyun.com/dav/.",
+                "Tidak ada folder WebDAV di alamat itu. Periksa alamat server dan nama pengguna. Untuk layanan selain Nextcloud, ketik alamat WebDAV lengkapnya, misalnya https://dav.jianguoyun.com/dav/.",
             )
             .into(),
         ),
