@@ -279,7 +279,7 @@ impl Client {
     }
 
     fn with_backend(base: &str, auth: Auth, backend: Backend, kind: &str) -> Self {
-        let config = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .allow_non_standard_methods(true)
             // A redirected PUT must not be replayed somewhere else silently.
@@ -291,8 +291,11 @@ impl Client {
             .timeout_per_read(Some(STALL_TIMEOUT))
             .timeout_per_write(Some(STALL_TIMEOUT))
             .user_agent(format!("Kantor/{} ({kind})", env!("CARGO_PKG_VERSION")))
-            .tls_config(tls::tls_config())
-            .build();
+            .tls_config(tls::tls_config());
+        if is_loopback(base) {
+            config = config.proxy(None);
+        }
+        let config = config.build();
         let mut base = base.to_string();
         if !base.ends_with('/') {
             base.push('/');
@@ -433,13 +436,15 @@ impl Client {
     /// Whether the server answers at all (any HTTP status), on a new
     /// connection within [`PROBE_TIMEOUT`].
     pub fn reachable(&self) -> bool {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
             .timeout_global(Some(PROBE_TIMEOUT))
-            .tls_config(tls::tls_config())
-            .build()
-            .into();
+            .tls_config(tls::tls_config());
+        if is_loopback(&self.base) {
+            config = config.proxy(None);
+        }
+        let agent: ureq::Agent = config.build().into();
         let mut b = http::Request::builder()
             .method(Method::HEAD)
             .uri(self.base.as_str());
@@ -762,6 +767,11 @@ impl Client {
             .header("accept-encoding", "gzip")
             .header("content-type", "application/xml; charset=utf-8");
         let r = self.send(req, body.as_bytes())?;
+        // 409 Conflict: a folder above the address doesn't exist (Jianguoyun
+        // answers this for a wrong root), so the folder isn't there either.
+        if r.status == 409 {
+            return Err(Error::NotFound);
+        }
         if r.status != 207 {
             return Err(r.error());
         }
@@ -1179,6 +1189,23 @@ impl Reply {
     }
 }
 
+/// Whether `url` names this computer (`localhost`, `127.0.0.1`, `[::1]`).
+/// A server there is reached directly: the system proxy (HTTPS_PROXY, or
+/// the Windows proxy setting) would send it to the proxy's own machine.
+pub fn is_loopback(url: &str) -> bool {
+    let Ok(uri) = url.parse::<http::Uri>() else {
+        return false;
+    };
+    let Some(host) = uri.host() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 fn status_error(status: u16, body: &[u8]) -> Error {
     match status {
         401 | 403 => Error::Auth(status),
@@ -1324,6 +1351,13 @@ mod tests {
         assert!(matches!(status_error(425, b""), Error::TooEarly));
         assert!(matches!(status_error(401, b""), Error::Auth(401)));
         assert!(matches!(status_error(404, b""), Error::NotFound));
+        assert!(is_loopback("http://localhost:11434/api"));
+        assert!(is_loopback(
+            "http://127.0.0.1:29200/remote.php/dav/files/alan/"
+        ));
+        assert!(is_loopback("http://[::1]:8080/"));
+        assert!(!is_loopback("https://dav.jianguoyun.com/dav/"));
+        assert!(!is_loopback("https://localhost.example.com/"));
         assert!(matches!(
             status_error(507, b"full"),
             Error::Http { status: 507, .. }

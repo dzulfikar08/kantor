@@ -119,7 +119,7 @@ impl CloudAccount {
             return self.dav_url.trim().to_owned();
         }
         let server = self.server.trim().trim_end_matches('/');
-        if server.contains("/remote.php/") || server.contains("/dav/") {
+        if is_dav_address(server) {
             return format!("{server}/");
         }
         format!("{server}/remote.php/dav/files/{}/", self.user.trim())
@@ -480,6 +480,23 @@ impl Settings {
     }
 }
 
+/// Whether `server` is already a WebDAV folder address, used as typed,
+/// rather than a Nextcloud or ownCloud server that `remote.php/dav/files/
+/// <user>/` is added to: a `remote.php`, `dav` or `webdav` folder in its
+/// path (Jianguoyun `https://dav.jianguoyun.com/dav`, 123pan `…/webdav`,
+/// Koofr `…/dav/Koofr`, `…/remote.php/webdav`), with or without the
+/// closing `/`. A Nextcloud in a subfolder (`https://example.com/cloud`)
+/// still gets the Nextcloud path.
+fn is_dav_address(server: &str) -> bool {
+    let rest = server.split_once("://").map_or(server, |(_, r)| r);
+    let path = rest.split_once('/').map_or("", |(_, p)| p);
+    path.split('/').any(|seg| {
+        seg.eq_ignore_ascii_case("remote.php")
+            || seg.eq_ignore_ascii_case("dav")
+            || seg.eq_ignore_ascii_case("webdav")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,6 +533,42 @@ mod tests {
         assert!(CloudSettings::default().autosave);
         a.server = "https://x.example/remote.php/dav/files/budi".into();
         assert_eq!(a.dav_root(), "https://x.example/remote.php/dav/files/budi/");
+        // WebDAV addresses of other services are used as typed, with or
+        // without the closing slash (issue #8: Jianguoyun's …/dav got the
+        // Nextcloud path added and answered 409 AncestorsNotFound).
+        for (server, root) in [
+            (
+                "https://dav.jianguoyun.com/dav",
+                "https://dav.jianguoyun.com/dav/",
+            ),
+            (
+                "https://dav.jianguoyun.com/dav/",
+                "https://dav.jianguoyun.com/dav/",
+            ),
+            (
+                "https://webdav.123pan.cn/webdav",
+                "https://webdav.123pan.cn/webdav/",
+            ),
+            (
+                "https://app.koofr.net/dav/Koofr",
+                "https://app.koofr.net/dav/Koofr/",
+            ),
+            (
+                "https://x.example/remote.php/webdav",
+                "https://x.example/remote.php/webdav/",
+            ),
+            (
+                "https://example.com/cloud",
+                "https://example.com/cloud/remote.php/dav/files/budi/",
+            ),
+            (
+                "https://dav.example.com",
+                "https://dav.example.com/remote.php/dav/files/budi/",
+            ),
+        ] {
+            a.server = server.into();
+            assert_eq!(a.dav_root(), root, "{server}");
+        }
         a.dav_url = "https://y.example/webdav/".into();
         assert_eq!(a.dav_root(), "https://y.example/webdav/");
     }

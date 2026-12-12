@@ -117,6 +117,10 @@ pub trait Transport: Send + Sync {
 /// The real transport: `ureq` with rustls, blocking (run it off the UI thread).
 pub struct UreqTransport {
     agent: ureq::Agent,
+    /// The same without a proxy, for a model server on this computer
+    /// (Ollama, LM Studio): the system proxy would send those requests to
+    /// the proxy's own machine.
+    direct: ureq::Agent,
 }
 
 impl Default for UreqTransport {
@@ -135,15 +139,25 @@ impl UreqTransport {
     /// [`UreqTransport::new`] with a whole-request limit too (the agent's
     /// steps can stream a long file for minutes).
     pub fn with_timeouts(read_timeout: Duration, global: Duration) -> Self {
-        let config = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_per_read(Some(read_timeout))
-            .timeout_global(Some(global))
-            .user_agent(concat!("Kantor/", env!("CARGO_PKG_VERSION")))
-            .build();
+        let config = || {
+            ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .timeout_connect(Some(Duration::from_secs(10)))
+                .timeout_per_read(Some(read_timeout))
+                .timeout_global(Some(global))
+                .user_agent(concat!("Kantor/", env!("CARGO_PKG_VERSION")))
+        };
         Self {
-            agent: config.into(),
+            agent: config().build().into(),
+            direct: config().proxy(None).build().into(),
+        }
+    }
+
+    fn agent_for(&self, url: &str) -> &ureq::Agent {
+        if is_loopback(url) {
+            &self.direct
+        } else {
+            &self.agent
         }
     }
 }
@@ -152,7 +166,7 @@ impl Transport for UreqTransport {
     fn send(&self, req: &HttpRequest) -> Result<HttpResponse, AiError> {
         let resp = match req.method {
             Method::Post => {
-                let mut builder = self.agent.post(&req.url);
+                let mut builder = self.agent_for(&req.url).post(&req.url);
                 for (name, value) in &req.headers {
                     builder = builder.header(*name, value);
                 }
@@ -161,7 +175,7 @@ impl Transport for UreqTransport {
                     .send(req.body.as_str())
             }
             Method::Get => {
-                let mut builder = self.agent.get(&req.url);
+                let mut builder = self.agent_for(&req.url).get(&req.url);
                 for (name, value) in &req.headers {
                     builder = builder.header(*name, value);
                 }
@@ -231,5 +245,35 @@ mod tests {
         assert_eq!(r.header("x-paparan-credits-remaining"), Some("12"));
         assert_eq!(r.header("X-PAPARAN-CREDITS-REMAINING"), Some("12"));
         assert_eq!(r.header("retry-after"), None);
+    }
+}
+
+/// Whether `url` names this computer (`localhost`, `127.0.0.1`, `[::1]`).
+fn is_loopback(url: &str) -> bool {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    let Some(host) = uri.host() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+#[cfg(test)]
+mod loopback_tests {
+    #[test]
+    fn local_model_servers_skip_the_proxy() {
+        assert!(super::is_loopback("http://localhost:11434/api/chat"));
+        assert!(super::is_loopback(
+            "http://127.0.0.1:1234/v1/chat/completions"
+        ));
+        assert!(super::is_loopback("http://[::1]:11434/"));
+        assert!(!super::is_loopback(
+            "https://app.paparanai.id/api/kantor/chat"
+        ));
     }
 }
