@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.40.2] - 2026-12-13
+
+### Fixed
+
+- **Kantor:** On Windows, Kantor now uses the system proxy (Settings › Network › Proxy, as set by proxy apps), and SOCKS proxies work in HTTPS_PROXY/ALL_PROXY, so Google Drive sign-in, cloud files, Paparan AI and updates work where those services are only reachable through a proxy. Local model servers such as Ollama are still reached directly. WebDAV addresses of services other than Nextcloud, such as Jianguoyun's https://dav.jianguoyun.com/dav or 123pan's …/webdav, are now used as typed instead of getting the Nextcloud path added.
+
 ## [0.40.1] - 2026-12-11
 
 ### Fixed
@@ -2902,7 +2908,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...HEAD
+[0.40.2]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...v0.40.2
 [0.40.1]: https://github.com/dzulfikar08/kantor/compare/v0.40.0...v0.40.1
 [0.40.0]: https://github.com/dzulfikar08/kantor/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/dzulfikar08/kantor/compare/v0.38.0...v0.39.0
