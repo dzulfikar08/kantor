@@ -329,21 +329,17 @@ pub(crate) struct Imported {
 ///
 /// An `.ods` whose `content.xml` is indented (whitespace between cells, as
 /// some generators and hand-edited test files have; LibreOffice reads them)
-/// stops calamine's reader; it is read again from a copy without that
-/// whitespace.
+/// is read from a copy without that whitespace: calamine keeps the
+/// indentation around a cell's paragraph as part of its text.
 pub(crate) fn read_calamine(
     path: &Path,
     format: SourceFormat,
 ) -> Result<(Model<'static>, Imported)> {
-    let first = read_calamine_file(path, format);
-    let Err(error) = first else {
-        return first;
-    };
     if format != SourceFormat::Ods {
-        return Err(error);
+        return read_calamine_file(path, format);
     }
     let Ok(Some(tidy)) = crate::ods::without_indentation(path) else {
-        return Err(error);
+        return read_calamine_file(path, format);
     };
     let copy = std::env::temp_dir().join(format!(
         "kantor-ods-{}-{:x}.ods",
@@ -353,11 +349,11 @@ pub(crate) fn read_calamine(
             .map_or(0, |d| d.as_nanos())
     ));
     if std::fs::write(&copy, tidy).is_err() {
-        return Err(error);
+        return read_calamine_file(path, format);
     }
-    let again = read_calamine_file(&copy, format);
+    let read = read_calamine_file(&copy, format);
     let _ = std::fs::remove_file(&copy);
-    again.map_err(|_| error)
+    read.or_else(|_| read_calamine_file(path, format))
 }
 
 fn read_calamine_file(path: &Path, format: SourceFormat) -> Result<(Model<'static>, Imported)> {
