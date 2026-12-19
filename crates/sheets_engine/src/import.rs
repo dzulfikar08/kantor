@@ -506,12 +506,7 @@ fn read_calamine_file(path: &Path, format: SourceFormat) -> Result<(Model<'stati
                 .get_value((row as u32 - 1, col as u32 - 1))
                 .cloned()
                 .unwrap_or_default();
-            let theirs = || {
-                excel_formula(formula).map(|f| match format {
-                    SourceFormat::Xls => repair_xls_ref3d(&f, &names),
-                    _ => f,
-                })
-            };
+            let theirs = || excel_formula(formula);
             let area = matrices
                 .get(&(sheet, row as u32 - 1, col as u32 - 1))
                 .copied();
@@ -723,8 +718,6 @@ fn add_xls_names<R: std::io::Read + std::io::Seek>(
 ) {
     let decoded = book.defined_names();
     for (label, (_, formula)) in x.globals.labels.iter().zip(decoded) {
-        // calamine decodes name formulas without the cell formulas' PtgRef3d
-        // slip (see `repair_xls_ref3d`).
         let Some(formula) = excel_formula(formula) else {
             continue;
         };
@@ -888,70 +881,6 @@ fn same_result(
             ) && matches!(&value, CellValue::String(v) if *v == e.to_string())
         }
     })
-}
-
-/// Work around calamine 0.38's XLS `PtgRef3d` decoding (a reference to a cell
-/// on another sheet): it prints the column shifted left by two bits and takes
-/// the `$` markers from the column's low bits, so `Data!B4` comes out as
-/// `Data!E$4`. The column is recoverable (÷ 4); the absolute markers are not,
-/// so the reference becomes relative. Sheet names are also quoted when they
-/// need it. Ranges (`PtgArea3d`, always printed `Sheet!$A$1:$B$2`) are left to
-/// the cached-value check. If calamine fixes this, the `imports_xls` test fails.
-fn repair_xls_ref3d(formula: &str, sheets: &[String]) -> String {
-    let mut sheets: Vec<&str> = sheets.iter().map(String::as_str).collect();
-    sheets.sort_by_key(|s| std::cmp::Reverse(s.len()));
-    let mut out = String::with_capacity(formula.len());
-    let mut rest = formula;
-    let mut in_string = false;
-    let mut prev: Option<char> = None;
-    while let Some(c) = rest.chars().next() {
-        if c == '"' {
-            in_string = !in_string;
-        }
-        let at_token_start = prev.is_none_or(|p| !(p.is_alphanumeric() || "_.$!'".contains(p)));
-        if !in_string && at_token_start {
-            let hit = sheets.iter().find_map(|name| {
-                let after = rest.strip_prefix(name)?.strip_prefix('!')?;
-                Some((*name, after))
-            });
-            if let Some((name, after)) = hit {
-                out.push_str(&quote_sheet(name));
-                out.push('!');
-                rest = after;
-                if let Some((cell, after)) = fix_ref3d_cell(rest) {
-                    out.push_str(&cell);
-                    rest = after;
-                }
-                prev = Some('!');
-                continue;
-            }
-        }
-        out.push(c);
-        prev = Some(c);
-        rest = &rest[c.len_utf8()..];
-    }
-    out
-}
-
-/// `$?COL$?ROW` (not followed by `:`) with the column ÷ 4, as `COLROW`.
-fn fix_ref3d_cell(s: &str) -> Option<(String, &str)> {
-    let t = s.strip_prefix('$').unwrap_or(s);
-    let letters = t.bytes().take_while(u8::is_ascii_uppercase).count();
-    let (col, t) = t.split_at(letters);
-    let t = t.strip_prefix('$').unwrap_or(t);
-    let digits = t.bytes().take_while(u8::is_ascii_digit).count();
-    let (row, after) = t.split_at(digits);
-    if letters == 0 || digits == 0 || after.starts_with([':', '(']) {
-        return None;
-    }
-    let index = col
-        .bytes()
-        .fold(0u32, |n, b| n * 26 + u32::from(b - b'A' + 1))
-        - 1;
-    if index % 4 != 0 {
-        return None;
-    }
-    Some((format!("{}{row}", crate::column_name(index / 4)), after))
 }
 
 /// calamine's 0-based `(row, col)` to IronCalc's 1-based, checked.
@@ -1290,22 +1219,6 @@ mod tests {
         assert_eq!(t[3], "DATA");
         assert_eq!(t[4], "data (2)");
         assert_eq!(t[5], "x".repeat(31));
-    }
-
-    #[test]
-    fn repairs_calamine_xls_ref3d() {
-        let sheets = vec!["Data".to_owned(), "My Data".to_owned()];
-        let cases = [
-            ("Data!E$4+1", "Data!B4+1"),
-            ("Data!$A1", "Data!A1"),
-            ("SUM(My Data!I$2,1)", "SUM('My Data'!C2,1)"),
-            ("SUM(Data!$A$1:$B$2)", "SUM(Data!$A$1:$B$2)"),
-            ("\"Data!E4\"&Data!E4", "\"Data!E4\"&Data!B4"),
-            ("MyData!E4", "MyData!E4"),
-        ];
-        for (calamine, fixed) in cases {
-            assert_eq!(repair_xls_ref3d(calamine, &sheets), fixed, "{calamine}");
-        }
     }
 
     #[test]
