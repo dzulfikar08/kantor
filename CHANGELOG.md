@@ -14,6 +14,16 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-20
+
+### Added
+
+- **Kantor:** Custom themes can now give the toolbars, tab bar and status bar (chrome), panels and menus (surface) and the Sheets column and row headers (grid_header) their own colours, so a green sheet can sit under neutral grey toolbars. Themes that leave them out look as before.
+
+### Fixed
+
+- **Sheets:** Damaged or deliberately malformed .xls, .xlsb and .ods files can no longer use up all memory when opened; they now fail with an error. Formulas that point to a cell on another sheet in .xlsb files and older .xls files come in exactly as written, and more filled-down formulas in these files stay live.
+
 ## [0.40.2] - 2026-12-13
 
 ### Fixed
@@ -2908,7 +2918,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...v0.41.0
 [0.40.2]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...v0.40.2
 [0.40.1]: https://github.com/dzulfikar08/kantor/compare/v0.40.0...v0.40.1
 [0.40.0]: https://github.com/dzulfikar08/kantor/compare/v0.39.0...v0.40.0
