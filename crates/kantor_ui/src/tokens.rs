@@ -139,8 +139,9 @@ impl Tokens {
     pub fn from_palette(p: &Palette) -> Self {
         let on_bg = |a: f32| c(mix(p.background, p.foreground, a));
         // Where controls sit: the document, chrome, cards and menus (the
-        // amounts below), with a little margin over 3:1 for rounding.
-        let surfaces: Vec<Rgb> = if p.dark {
+        // amounts below, or the theme's own UI colours), with a little
+        // margin over 3:1 for rounding.
+        let mut surfaces: Vec<Rgb> = if p.dark {
             [0.0, 0.03, 0.05, 0.07]
                 .iter()
                 .map(|a| mix(p.background, p.foreground, *a))
@@ -152,15 +153,22 @@ impl Tokens {
                 .chain([0xffffff])
                 .collect()
         };
+        surfaces.extend(
+            [p.ui.chrome, p.ui.surface, p.ui.grid_header]
+                .into_iter()
+                .flatten(),
+        );
         let control_border = c(contrasting(p, &surfaces, 3.1));
         // Status colours are drawn as text and icons on the same surfaces.
         let status = |color: Rgb| c(readable(p, color, &surfaces, 3.0));
         // Sheets headers sit between chrome and surface, a step above the cells.
-        let header = mix(
-            p.background,
-            p.foreground,
-            if p.dark { 0.06 } else { 0.045 },
-        );
+        let header = p.ui.grid_header.unwrap_or_else(|| {
+            mix(
+                p.background,
+                p.foreground,
+                if p.dark { 0.06 } else { 0.045 },
+            )
+        });
         let (chrome, surface, elevated, border, border_strong) = if p.dark {
             (
                 on_bg(0.03),
@@ -178,6 +186,11 @@ impl Tokens {
                 on_bg(0.20),
             )
         };
+        // A theme's own UI colours replace the derived ones; menus and
+        // dialogs follow its `surface`.
+        let chrome = p.ui.chrome.map_or(chrome, c);
+        let surface = p.ui.surface.map_or(surface, c);
+        let elevated = p.ui.surface.map_or(elevated, c);
         Self {
             dark: p.dark,
             bg: c(p.background),
@@ -264,6 +277,11 @@ pub fn apply_palette(p: &Palette, cx: &mut App) {
     Theme::change(mode, None, cx);
 
     let solid_hover = c(mix(p.background, p.foreground, 0.06));
+    // Hover on menu items and buttons, over the theme's own surface colour
+    // when it has one (a green hover on grey menus looks wrong).
+    let surface_hover =
+        p.ui.surface
+            .map_or(solid_hover, |s| c(mix(s, p.foreground, 0.06)));
     Theme::update(cx, |theme| {
         theme.font_size = crate::metrics::REM;
         theme.radius = crate::metrics::RADIUS_MD;
@@ -285,12 +303,12 @@ pub fn apply_palette(p: &Palette, cx: &mut App) {
         k.primary_active = c(mix(p.accent, p.background, 0.12));
         k.primary_foreground = t.accent_fg;
         k.secondary = t.surface;
-        k.secondary_hover = solid_hover;
+        k.secondary_hover = surface_hover;
         k.secondary_active = c(mix(p.background, p.foreground, 0.10));
         k.secondary_foreground = t.fg;
         k.muted = t.surface;
         k.muted_foreground = t.fg_muted;
-        k.accent = solid_hover;
+        k.accent = surface_hover;
         k.accent_foreground = t.fg;
         k.popover = t.elevated;
         k.popover_foreground = t.fg;
@@ -429,6 +447,38 @@ mod tests {
             }
             // Still quieter than text.
             assert!(contrast(border, p.background) < contrast(p.foreground, p.background));
+        }
+    }
+
+    /// A theme's own chrome, surface and header colours are used as they
+    /// are (issue #13: a green sheet under grey toolbars); controls and
+    /// status colours still read on them, and themes without them are
+    /// unchanged.
+    #[std::prelude::v1::test]
+    fn ui_colour_overrides() {
+        let plain =
+            Palette::from_colors_toml("background = \"#d7eed3\"\nforeground = \"#1a1a1a\"\n")
+                .unwrap();
+        let custom = Palette {
+            ui: kantor_theme::UiColors {
+                chrome: Some(0xa9a9a9),
+                surface: Some(0xb4b4b4),
+                grid_header: Some(0xbdbdbd),
+            },
+            ..plain.clone()
+        };
+        let (a, t) = (Tokens::from_palette(&plain), Tokens::from_palette(&custom));
+        assert!(close(rgb_of(t.bg), 0xd7eed3));
+        assert!(close(rgb_of(t.chrome), 0xa9a9a9));
+        assert!(close(rgb_of(t.surface), 0xb4b4b4));
+        assert!(close(rgb_of(t.elevated), 0xb4b4b4));
+        assert!(close(rgb_of(t.grid_header), 0xbdbdbd));
+        assert_ne!(t.grid_header_active, t.grid_header);
+        assert!(!close(rgb_of(a.chrome), 0xa9a9a9));
+        assert_eq!(rgb_of(a.bg), rgb_of(t.bg));
+        for s in [t.bg, t.chrome, t.surface, t.grid_header] {
+            assert!(contrast(rgb_of(t.control_border), rgb_of(s)) >= 3.0);
+            assert!(contrast(rgb_of(t.warning), rgb_of(s)) >= 3.0);
         }
     }
 
