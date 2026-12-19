@@ -35,6 +35,22 @@ pub struct Palette {
     pub blue: Rgb,
     pub magenta: Rgb,
     pub cyan: Rgb,
+    /// Optional colours for the UI around the document, for themes that
+    /// want them apart from `background` (a green sheet under grey
+    /// toolbars). `None` derives them from `background` and `foreground`.
+    pub ui: UiColors,
+}
+
+/// Explicit UI surface colours from a custom theme's `colors.toml`
+/// (`chrome`, `surface`, `grid_header`); unset ones are derived.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UiColors {
+    /// Tab strip, toolbar, sidebar, status bar.
+    pub chrome: Option<Rgb>,
+    /// Panels, cards, inputs, menus and dialogs.
+    pub surface: Option<Rgb>,
+    /// Sheets column and row headers.
+    pub grid_header: Option<Rgb>,
 }
 
 impl Default for Palette {
@@ -63,6 +79,7 @@ impl Palette {
             blue: 0x89b4fa,
             magenta: 0xcba6f7,
             cyan: 0x94e2d5,
+            ui: UiColors::default(),
         }
     }
 
@@ -86,6 +103,7 @@ impl Palette {
             blue: 0x0969da,
             magenta: 0x8250df,
             cyan: 0x1b7c83,
+            ui: UiColors::default(),
         }
     }
 
@@ -116,6 +134,9 @@ struct RawColors {
     blue: Option<String>,
     magenta: Option<String>,
     cyan: Option<String>,
+    chrome: Option<String>,
+    surface: Option<String>,
+    grid_header: Option<String>,
 }
 
 /// Parse `#rrggbb` / `rrggbb` (an optional alpha byte is ignored).
@@ -166,6 +187,7 @@ impl Palette {
             _ => luminance(background) < 0.5,
         };
         let accent = opt(&raw.accent, opt(&raw.blue, foreground)?)?;
+        let maybe = |v: &Option<String>| v.as_deref().map(parse_hex).transpose();
         Ok(Self {
             dark,
             background,
@@ -182,6 +204,11 @@ impl Palette {
             blue: opt(&raw.blue, accent)?,
             magenta: opt(&raw.magenta, 0xc678dd)?,
             cyan: opt(&raw.cyan, 0x56b6c2)?,
+            ui: UiColors {
+                chrome: maybe(&raw.chrome)?,
+                surface: maybe(&raw.surface)?,
+                grid_header: maybe(&raw.grid_header)?,
+            },
         })
     }
 
@@ -273,6 +300,34 @@ blue = "#8d8d8d"
             .unwrap();
         assert!(!p.dark);
         assert_eq!(p.accent, 0x111111);
+    }
+
+    /// A custom theme can set the UI's own colours apart from the sheet's.
+    #[test]
+    fn parses_ui_colours() {
+        let p = Palette::from_colors_toml(
+            "background = \"#d7eed3\"\nforeground = \"#1a1a1a\"\n\
+             chrome = \"#a9a9a9\"\nsurface = \"#b4b4b4\"\ngrid_header = \"#bdbdbd\"\n",
+        )
+        .unwrap();
+        assert_eq!(p.background, 0xd7eed3);
+        assert_eq!(
+            p.ui,
+            UiColors {
+                chrome: Some(0xa9a9a9),
+                surface: Some(0xb4b4b4),
+                grid_header: Some(0xbdbdbd),
+            }
+        );
+        // Unset ones stay derived.
+        let p = Palette::from_colors_toml(VANTABLACK).unwrap();
+        assert_eq!(p.ui, UiColors::default());
+        assert!(
+            Palette::from_colors_toml(
+                "background = \"#000000\"\nforeground = \"#ffffff\"\nchrome = \"grey\"\n"
+            )
+            .is_err()
+        );
     }
 
     #[test]

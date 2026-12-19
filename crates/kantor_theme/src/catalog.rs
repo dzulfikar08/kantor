@@ -145,6 +145,7 @@ fn ghostty_palette(bg: Rgb, fg: Rgb, sel: Rgb, pal: &[Rgb; 16]) -> Palette {
         blue: pal[4],
         magenta: pal[5],
         cyan: pal[6],
+        ui: Default::default(),
     }
 }
 
