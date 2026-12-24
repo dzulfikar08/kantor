@@ -46,6 +46,7 @@ else
   echo "::notice::WINDOWS_CERT_PFX_BASE64 is not set: building unsigned Windows packages"
 fi
 
+python "$root/scripts/check-windows-imports.py" "$exe" "$console"
 cp "$exe" "$stage/kantor.exe"
 cp "$console" "$stage/kantor.com"
 [ -n "$sign" ] && { sign_file "$stage/kantor.exe"; sign_file "$stage/kantor.com"; }

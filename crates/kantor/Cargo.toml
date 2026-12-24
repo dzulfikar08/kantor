@@ -53,6 +53,7 @@ kantor_stats.workspace = true
 kantor_theme.workspace = true
 kantor_ui.workspace = true
 kantor_update.workspace = true
+kantor_window.workspace = true
 log.workspace = true
 notes_engine.workspace = true
 notes_ui.workspace = true

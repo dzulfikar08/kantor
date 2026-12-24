@@ -1,0 +1,5 @@
+# Windows: link Microsoft's C runtime into the binaries. By default they need
+# VCRUNTIME140.dll, which a clean Windows doesn't have: Kantor didn't start
+# there. (scripts/check-windows-imports.py checks the packaged binaries.)
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

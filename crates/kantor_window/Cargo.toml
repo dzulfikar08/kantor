@@ -1,0 +1,25 @@
+[package]
+name = "kantor_window"
+description = "Kantor: what GPUI doesn't tell about a minimized window on Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# The trait GPUI's windows give their handle through (already in the tree).
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Not the workspace lints: those forbid unsafe code. Asking Windows about a
+# window needs it, so only that function opts in, as in kantor_mem.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"

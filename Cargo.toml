@@ -75,6 +75,7 @@ kantor_theme = { path = "crates/kantor_theme" }
 kantor_ui = { path = "crates/kantor_ui" }
 kantor_update = { path = "crates/kantor_update" }
 kantor_vba = { path = "crates/kantor_vba" }
+kantor_window = { path = "crates/kantor_window" }
 kantor_script = { path = "crates/kantor_script" }
 kantor_script_js = { path = "crates/kantor_script_js" }
 notes_engine = { path = "crates/notes_engine" }
