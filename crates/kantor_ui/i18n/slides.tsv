@@ -77,7 +77,21 @@ Opened {}	{} dibuka
 Restored unsaved changes to {}	Perubahan yang belum disimpan dipulihkan ke {}
 This slide can't be edited: {}	Slide ini tidak dapat diedit: {}
 This text can't be edited yet: it has {}	Teks ini belum dapat diedit: berisi {}
-Select text to format it	Pilih teks untuk memformatnya
+Select text or a shape with text to format it	Pilih teks atau bentuk berisi teks untuk memformatnya
+Standard colours	Warna standar
+Other colour, such as #1A73E8	Warna lain, misalnya #1A73E8
+Type a colour as #RRGGBB	Ketik warna sebagai #RRGGBB
+Search fonts	Cari font
+Size in points	Ukuran dalam poin
+No font matches	Tidak ada font yang cocok
+Type a size from 1 to 4000 points	Ketik ukuran dari 1 sampai 4000 poin
+Theme fonts	Font tema
+All fonts	Semua font
+{} (headings)	{} (judul)
+{} (body)	{} (isi)
+Larger font · Ctrl+Shift+>	Perbesar font · Ctrl+Shift+>
+Smaller font · Ctrl+Shift+<	Perkecil font · Ctrl+Shift+<
+Clear formatting	Hapus format
 Select a text box or placeholder to make a list	Pilih kotak teks atau tempat penampung untuk membuat daftar
 Nothing to undo	Tidak ada yang dapat diurungkan
 Nothing to redo	Tidak ada yang dapat diulangi

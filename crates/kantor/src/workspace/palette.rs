@@ -3013,11 +3013,113 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.toggle_list_doc(true, w, cx)),
     },
     Command {
-        title: tk("Shape Fill…"),
-        detail: tk("Slides · theme colours, no fill"),
+        title: tk("Font…"),
+        detail: "Slides",
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.open_font_menu_doc(w, cx)),
+    },
+    Command {
+        title: tk("Font Size…"),
+        detail: "Slides",
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.open_size_menu_doc(w, cx)),
+    },
+    Command {
+        title: tk("Text Colour…"),
+        detail: "Slides",
         keys: "",
         run: |ws, window, cx| {
-            ws.with_slides(window, cx, |v, _, cx| v.open_paint_menu_doc(false, cx))
+            ws.with_slides(window, cx, |v, w, cx| v.open_text_color_menu_doc(w, cx))
+        },
+    },
+    Command {
+        title: tk("Larger Font"),
+        detail: "Slides",
+        keys: "Ctrl Shift >",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.format_text_doc(slides_engine::TextChange::SizeStep(true), w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Smaller Font"),
+        detail: "Slides",
+        keys: "Ctrl Shift <",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.format_text_doc(slides_engine::TextChange::SizeStep(false), w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Strikethrough"),
+        detail: "Slides",
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.toggle_strike_doc(w, cx)),
+    },
+    Command {
+        title: tk("Clear Formatting"),
+        detail: "Slides",
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.format_text_doc(slides_engine::TextChange::Clear, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Align Left"),
+        detail: "Slides",
+        keys: "Ctrl L",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.set_align_doc(slides_engine::Align::Left, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Align Center"),
+        detail: "Slides",
+        keys: "Ctrl E",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.set_align_doc(slides_engine::Align::Center, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Align Right"),
+        detail: "Slides",
+        keys: "Ctrl R",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.set_align_doc(slides_engine::Align::Right, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Justify"),
+        detail: "Slides",
+        keys: "Ctrl J",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| {
+                v.set_align_doc(slides_engine::Align::Justify, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Line Spacing…"),
+        detail: "Slides",
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.open_spacing_menu_doc(w, cx)),
+    },
+    Command {
+        title: tk("Shape Fill…"),
+        detail: tk("Slides · theme, standard or any colour, no fill"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_slides(window, cx, |v, w, cx| v.open_paint_menu_doc(false, w, cx))
         },
     },
     Command {
@@ -3025,7 +3127,7 @@ pub(super) const COMMANDS: &[Command] = &[
         detail: tk("Slides · colour and width"),
         keys: "",
         run: |ws, window, cx| {
-            ws.with_slides(window, cx, |v, _, cx| v.open_paint_menu_doc(true, cx))
+            ws.with_slides(window, cx, |v, w, cx| v.open_paint_menu_doc(true, w, cx))
         },
     },
     Command {
