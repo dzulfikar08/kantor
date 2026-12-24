@@ -7,7 +7,7 @@
 //! [`release_free_memory`] after such moments, off the UI thread: it walks
 //! the allocator's free lists, which takes a few milliseconds.
 //!
-//! The only unsafe code in Kantor: one call into the platform allocator,
+//! The unsafe code here is one call into the platform allocator,
 //! which takes no pointers to Rust data and is thread-safe.
 
 use std::sync::atomic::{AtomicBool, Ordering};

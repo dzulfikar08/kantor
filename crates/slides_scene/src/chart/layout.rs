@@ -1177,7 +1177,7 @@ fn pie(g: &Group, o: &mut Out, plot: Rect) {
             );
             if let Some(l) = series_labels(g, s, i) {
                 let v = s.vals[i].unwrap_or(0.0);
-                let pc = (total > 0.0).then(|| v / total);
+                let pc = (total > 0.0).then_some(v / total);
                 if let Some(text) = label_text(&l, s, i, v, pc) {
                     labels.push((l, text, cc, dir, r0, r1));
                 }

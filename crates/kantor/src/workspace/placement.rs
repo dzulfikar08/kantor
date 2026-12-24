@@ -82,10 +82,11 @@ fn display_key(display: &dyn PlatformDisplay) -> Option<String> {
 }
 
 /// The window's placement now. `None` while there is none worth keeping: the
-/// window is minimized (Windows then doesn't tell that it was maximized) or
-/// full screen. `last` is the placement known so far.
+/// window is hidden or full screen. A minimized window on Windows has the
+/// placement it goes back to. `last` is the placement known so far.
 fn current(last: Option<&Placement>, window: &Window, cx: &App) -> Option<Placement> {
-    if !window.is_visible() {
+    let minimized = kantor_window::minimized(window);
+    if minimized.is_none() && !window.is_visible() {
         return None;
     }
     let (mut bounds, maximized) = match window.window_bounds() {
@@ -93,6 +94,7 @@ fn current(last: Option<&Placement>, window: &Window, cx: &App) -> Option<Placem
         WindowBounds::Maximized(b) => (b, true),
         WindowBounds::Fullscreen(_) => return None,
     };
+    let maximized = maximized || minimized == Some(true);
     if cfg!(target_os = "macos") {
         // The bounds include the title bar, but a window opens with its
         // content at the size given: it would grow with every start.

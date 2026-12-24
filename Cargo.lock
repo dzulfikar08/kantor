@@ -4416,6 +4416,7 @@ dependencies = [
  "kantor_theme",
  "kantor_ui",
  "kantor_update",
+ "kantor_window",
  "log",
  "notes_engine",
  "notes_ui",
@@ -4772,6 +4773,14 @@ version = "0.42.0"
 dependencies = [
  "cfb 0.14.0",
  "encoding_rs",
+]
+
+[[package]]
+name = "kantor_window"
+version = "0.42.0"
+dependencies = [
+ "raw-window-handle",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

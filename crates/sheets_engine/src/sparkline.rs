@@ -564,7 +564,7 @@ impl Workbook {
             let dates = raw
                 .dates
                 .as_deref()
-                .and_then(&source)
+                .and_then(source)
                 .map(|s| self.source_values(&s, true));
             // Each sparkline's values, then the group's extremes.
             let mut made: Vec<Made> = Vec::new();
