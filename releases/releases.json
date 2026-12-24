@@ -1,6 +1,30 @@
 {
   "releases": [
     {
+      "version": "0.42.0",
+      "date": "2026-12-24",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Kantor now opens where you left it: the same window size, position, monitor and maximized state, also when you open a document from File Explorer or Finder. If that monitor is no longer connected, the window opens centred on the main one. On Linux the size and maximized state are kept, and the window manager still decides the position.",
+          "id": "Kantor kini terbuka di tempat terakhir Anda meninggalkannya: ukuran jendela, posisi, monitor, dan status maksimal yang sama, juga saat Anda membuka dokumen dari File Explorer atau Finder. Jika monitor tersebut tidak lagi tersambung, jendela terbuka di tengah monitor utama. Di Linux, ukuran dan status maksimal disimpan, sedangkan posisinya tetap ditentukan oleh window manager."
+        },
+        {
+          "app": "sheets",
+          "type": "fix",
+          "en": "Security update for JavaScript macros: the built-in JavaScript engine no longer has memory bugs that a malicious macro could have used to crash Kantor or worse, once you had allowed the workbook's macros to run.",
+          "id": "Pembaruan keamanan untuk makro JavaScript: mesin JavaScript bawaan tidak lagi memiliki bug memori yang dapat dimanfaatkan makro berbahaya untuk membuat Kantor crash atau lebih buruk lagi, setelah Anda mengizinkan makro buku kerja tersebut berjalan."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Text formatting in Slides: a new row under the toolbar sets the font, size, colour, strikethrough, alignment and line spacing, and clears formatting. It works on selected text, on whole shapes, on several shapes at once and on a selected table. Shape fill and outline also take standard colours or any colour you type, and strikethrough now shows on slides and in PDFs.",
+          "id": "Pemformatan teks di Slides: baris baru di bawah toolbar mengatur font, ukuran, warna, coretan, perataan, dan spasi baris, serta menghapus format. Fitur ini berlaku untuk teks yang dipilih, seluruh bentuk, beberapa bentuk sekaligus, dan tabel yang dipilih. Isian dan garis tepi bentuk juga menerima warna standar atau warna apa pun yang Anda ketik, dan coretan kini tampil di slide dan PDF."
+        }
+      ]
+    },
+    {
       "version": "0.41.0",
       "date": "2026-12-20",
       "notes": [

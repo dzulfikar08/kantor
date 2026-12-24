@@ -14,6 +14,17 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-24
+
+### Added
+
+- **Kantor:** Kantor now opens where you left it: the same window size, position, monitor and maximized state, also when you open a document from File Explorer or Finder. If that monitor is no longer connected, the window opens centred on the main one. On Linux the size and maximized state are kept, and the window manager still decides the position.
+- **Slides:** Text formatting in Slides: a new row under the toolbar sets the font, size, colour, strikethrough, alignment and line spacing, and clears formatting. It works on selected text, on whole shapes, on several shapes at once and on a selected table. Shape fill and outline also take standard colours or any colour you type, and strikethrough now shows on slides and in PDFs.
+
+### Fixed
+
+- **Sheets:** Security update for JavaScript macros: the built-in JavaScript engine no longer has memory bugs that a malicious macro could have used to crash Kantor or worse, once you had allowed the workbook's macros to run.
+
 ## [0.41.0] - 2026-12-20
 
 ### Added
@@ -2918,7 +2929,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...v0.41.0
 [0.40.2]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...v0.40.2
 [0.40.1]: https://github.com/dzulfikar08/kantor/compare/v0.40.0...v0.40.1
