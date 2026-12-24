@@ -154,7 +154,10 @@ jobs:
   macos:
     name: macos (universal, notarised)
     needs: check
-    runs-on: macos-15
+    # GitHub's runner, unless the repository variable RELEASE_MACOS_RUNNER names the label of a
+    # self-hosted one (for when GitHub has no Mac free). Use a one-job runner with a random label,
+    # and delete the variable afterwards: the repository is public.
+    runs-on: ${{ vars.RELEASE_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 150
     # Developer ID + App Store Connect secrets; only main and v* tags may deploy to it.
     environment: release
