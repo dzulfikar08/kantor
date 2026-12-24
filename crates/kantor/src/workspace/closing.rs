@@ -202,6 +202,7 @@ impl Workspace {
             && self.unsynced_cloud(Closing::Quit).is_empty()
         {
             self.persist(cx);
+            self.save_placement(window, cx);
             self.recovery_quit();
             self.cloud_quit();
             return true;
@@ -269,12 +270,14 @@ impl Workspace {
             }
             Closing::Quit => {
                 self.persist(cx);
+                self.save_placement(window, cx);
                 self.recovery_quit();
                 self.cloud_quit();
                 cx.quit();
             }
             Closing::Restart => {
                 self.persist(cx);
+                self.save_placement(window, cx);
                 if self.apply_update_and_relaunch(cx) {
                     self.recovery_quit();
                     self.cloud_quit();
