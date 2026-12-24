@@ -478,7 +478,7 @@ impl RangeStats {
     }
 
     pub fn average(&self) -> Option<f64> {
-        (self.numbers > 0).then(|| self.sum / self.numbers as f64)
+        (self.numbers > 0).then_some(self.sum / self.numbers as f64)
     }
 
     /// Excel's status bar: nothing for fewer than two filled cells, the

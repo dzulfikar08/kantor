@@ -280,7 +280,7 @@ pub const SEGMENT_OVERLAP: f64 = 0.9;
 impl Agreement {
     /// Share of segments the other coder coded alike (0–1).
     pub fn segment_agreement(&self) -> Option<f64> {
-        (self.segments > 0).then(|| self.segments_agreed as f64 / self.segments as f64)
+        (self.segments > 0).then_some(self.segments_agreed as f64 / self.segments as f64)
     }
 }
 

@@ -1475,7 +1475,7 @@ pub fn chart_sheet_size(drawings: &[Drawing]) -> Option<(f64, f64)> {
             eh = eh.max(y + cy);
         }
     }
-    (ew > 0 && eh > 0).then(|| (ew as f64 / EMU_PER_PX, eh as f64 / EMU_PER_PX))
+    (ew > 0 && eh > 0).then_some((ew as f64 / EMU_PER_PX, eh as f64 / EMU_PER_PX))
 }
 
 /// Where the objects of a chart sheet go in a `w` × `h` pane: absolute

@@ -1110,7 +1110,7 @@ fn pie3d(g: &Group, v: &View3D, o: &mut Out, plot: Rect) {
             continue;
         };
         let val = s.vals.get(sl.i).copied().flatten().unwrap_or(0.0);
-        let pc = (total > 0.0).then(|| val / total);
+        let pc = (total > 0.0).then_some(val / total);
         let Some(text) = label_text(&l, s, sl.i, val, pc) else {
             continue;
         };
