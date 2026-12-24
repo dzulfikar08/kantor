@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.42.1] - 2026-12-24
+
+### Fixed
+
+- **Kantor:** On Windows, Kantor now starts on PCs without Microsoft's Visual C++ runtime, where it stopped with "VCRUNTIME140.dll was not found". A maximized window that you minimize and then close opens maximized again.
+
 ## [0.42.0] - 2026-12-24
 
 ### Added
@@ -2929,7 +2935,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...HEAD
+[0.42.1]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...v0.41.0
 [0.40.2]: https://github.com/dzulfikar08/kantor/compare/v0.40.1...v0.40.2
