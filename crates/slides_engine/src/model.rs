@@ -474,6 +474,8 @@ impl TextPara {
     pub fn format(&mut self, range: Range<usize>, f: &impl Fn(&mut RunProps)) {
         if self.text.is_empty() {
             f(&mut self.runs[0].props);
+            // Written from the run instead (it was read from here).
+            self.end = None;
             return;
         }
         let a = self.split_run_at(range.start);

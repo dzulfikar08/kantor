@@ -112,6 +112,7 @@ fn lay(engine: &mut Engine, text: &str, font: &TextFont, align: HAlign, width: f
         .and_then(|p| p.lines.last())
         .map_or(0.0, |l| l.top + l.height);
     TextLayout {
+        strikes: Vec::new(),
         paged,
         texts: paras.into_iter().map(|p| p.text).collect(),
         height,

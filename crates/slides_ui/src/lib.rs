@@ -38,6 +38,7 @@ mod paint_menu;
 mod show;
 pub mod show_fx;
 mod spell;
+mod text_menu;
 mod toolbar;
 // Turned text is drawn by Docs' shared rasteriser (also used for turned
 // text boxes in Docs).
@@ -59,7 +60,7 @@ use kantor_ui::tokens::Elevation;
 use kantor_ui::{Tokens, metrics::*, tokens};
 use slides_engine::{
     Focus, Geom, Inner, Layer, Position, Presentation, RunProps, Selection, ShapeKind, ShapeRef,
-    SlideSize, TableOp, Xfrm, text_ops,
+    SlideSize, TableOp, TextChange, Xfrm, text_ops,
 };
 
 use draw::{
@@ -106,6 +107,12 @@ actions!(
         ToggleBold,
         ToggleItalic,
         ToggleUnderline,
+        LargerFont,
+        SmallerFont,
+        AlignLeft,
+        AlignCenter,
+        AlignRight,
+        AlignJustify,
         NewSlide,
         Duplicate,
         DuplicateSlide,
@@ -195,6 +202,18 @@ fn key_bindings() -> Vec<KeyBinding> {
         "b" => ToggleBold,
         "i" => ToggleItalic,
         "u" => ToggleUnderline,
+        "shift-." => LargerFont,
+        "shift->" => LargerFont,
+        ">" => LargerFont,
+        "]" => LargerFont,
+        "shift-," => SmallerFont,
+        "shift-<" => SmallerFont,
+        "<" => SmallerFont,
+        "[" => SmallerFont,
+        "l" => AlignLeft,
+        "e" => AlignCenter,
+        "r" => AlignRight,
+        "j" => AlignJustify,
         "m" => NewSlide,
         "d" => Duplicate,
         "up" => MoveSlideUp,
@@ -213,6 +232,7 @@ fn key_bindings() -> Vec<KeyBinding> {
         "0" => ZoomFit,
     );
     keys.extend(object_editor::key_bindings());
+    keys.extend(text_menu::key_bindings());
     keys
 }
 
@@ -376,6 +396,9 @@ pub struct SlidesView {
     notes: notes::NotesPane,
     paint_menu: Option<paint_menu::PaintMenu>,
     paint_menu_closed: Option<std::time::Instant>,
+    /// The font, size, text colour or line spacing popover.
+    text_menu: Option<text_menu::TextMenu>,
+    text_menu_closed: Option<(text_menu::TextMenuKind, std::time::Instant)>,
     /// The table / chart data editor.
     object_editor: Option<object_editor::ObjectEditor>,
     /// The Insert Equation popover.
@@ -494,6 +517,8 @@ impl SlidesView {
             notes,
             paint_menu: None,
             paint_menu_closed: None,
+            text_menu: None,
+            text_menu_closed: None,
             object_editor: None,
             equation: None,
             print_layout: slides_pdf::PrintLayout::Slides,
@@ -989,53 +1014,20 @@ impl SlidesView {
         });
     }
 
+    /// Ctrl+B/I/U: the selected text, the text typed next, or all the text
+    /// of the selected shapes.
     fn toggle(&mut self, toggle: Toggle, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(e) = self.editing.clone() else {
-            self.set_status(i18n::t("Select text to format it"), cx);
-            return;
-        };
-        let r = e.at(self.current);
-        if e.sel.is_empty() {
-            let mut props = e
-                .typing_props
-                .clone()
-                .unwrap_or_else(|| self.pres.run_props_at(r, e.sel.head));
-            let on = !self.is_on(toggle);
-            slides_engine::set_toggle(&mut props, toggle, on);
-            if let Some(ed) = &mut self.editing {
-                ed.typing_props = Some(props);
-            }
-            cx.notify();
-            return;
-        }
-        let res = self.pres.toggle(r, e.sel, toggle);
-        if self.report(res, cx).is_some() {
-            self.after_edit(window, cx);
-        }
+        let on = !self.is_on(toggle);
+        self.format_text_doc(TextChange::Toggle(toggle, on), window, cx);
     }
 
     /// Whether `toggle` is on at the caret / for the selected text.
     pub fn is_on(&self, toggle: Toggle) -> bool {
-        let Some(e) = &self.editing else {
-            return false;
-        };
-        let r = e.at(self.current);
-        if e.sel.is_empty()
-            && let Some(props) = &e.typing_props
-        {
-            let Some(shape) = self.pres.shape(r) else {
-                return false;
-            };
-            let run = self
-                .pres
-                .resolve_run(self.current, shape, e.sel.head.para, props);
-            return match toggle {
-                Toggle::Bold => run.bold,
-                Toggle::Italic => run.italic,
-                Toggle::Underline => run.underline,
-            };
-        }
-        self.pres.is_on(r, e.sel, toggle)
+        self.text_look().is_some_and(|l| match toggle {
+            Toggle::Bold => l.bold,
+            Toggle::Italic => l.italic,
+            Toggle::Underline => l.underline,
+        })
     }
 
     fn move_caret(&mut self, pos: Position, extend: bool, cx: &mut Context<Self>) {
@@ -2903,7 +2895,15 @@ impl Render for SlidesView {
             Delete => |v, w, cx| v.delete_key(true, w, cx),
             Newline => |v, w, cx| v.enter(false, w, cx),
             LineBreak => |v, w, cx| v.enter(true, w, cx),
-            Escape => |v, _w, cx| v.escape(cx),
+            Escape => |v, w, cx| {
+                if v.text_menu.is_some() {
+                    v.close_text_menu(w, cx)
+                } else if v.paint_menu.take().is_some() {
+                    cx.notify()
+                } else {
+                    v.escape(cx)
+                }
+            },
             NextShape => |v, w, cx| v.tab(false, w, cx),
             PrevShape => |v, w, cx| v.tab(true, w, cx),
             DemoteList => |v, w, cx| v.list_level(1, w, cx),
@@ -2915,6 +2915,12 @@ impl Render for SlidesView {
             ToggleBold => |v, w, cx| v.toggle(Toggle::Bold, w, cx),
             ToggleItalic => |v, w, cx| v.toggle(Toggle::Italic, w, cx),
             ToggleUnderline => |v, w, cx| v.toggle(Toggle::Underline, w, cx),
+            LargerFont => |v, w, cx| v.format_text_doc(TextChange::SizeStep(true), w, cx),
+            SmallerFont => |v, w, cx| v.format_text_doc(TextChange::SizeStep(false), w, cx),
+            AlignLeft => |v, w, cx| v.set_align_doc(slides_engine::Align::Left, w, cx),
+            AlignCenter => |v, w, cx| v.set_align_doc(slides_engine::Align::Center, w, cx),
+            AlignRight => |v, w, cx| v.set_align_doc(slides_engine::Align::Right, w, cx),
+            AlignJustify => |v, w, cx| v.set_align_doc(slides_engine::Align::Justify, w, cx),
             NewSlide => |v, w, cx| v.new_slide_doc(w, cx),
             Duplicate => |v, w, cx| v.duplicate_doc(w, cx),
             DuplicateSlide => |v, w, cx| v.duplicate_slide_doc(w, cx),
@@ -2963,8 +2969,10 @@ impl Render for SlidesView {
                 }),
             );
         root.child(toolbar::render(self, cx))
+            .child(text_menu::render_bar(self, cx))
             .children(self.render_banner(&t))
             .children(self.render_paint_menu(cx))
+            .children(self.render_text_menu(cx))
             .children(self.render_object_editor(cx))
             .children(self.render_equation())
             .child(

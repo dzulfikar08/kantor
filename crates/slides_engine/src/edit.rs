@@ -490,7 +490,7 @@ impl Presentation {
 
     // ── text ───────────────────────────────────────────────────────────────
 
-    fn edit_text(
+    pub(crate) fn edit_text(
         &mut self,
         r: ShapeRef,
         kind: Kind,

@@ -11,7 +11,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use docs_layout::parley::LineHeight;
-use docs_layout::{Engine, GlyphRun, Marker, PageSetup, PagedDocument, Rgba, RunSource, Span};
+use docs_layout::{
+    Engine, GlyphRun, Marker, PageSetup, PagedDocument, Rgba, RuleRect, RunSource, Span,
+};
 use slides_engine::render::LineSpacing;
 use slides_engine::{Anchor, EMU_PER_PT, EMU_PER_PX, RenderText, Rgb, Xfrm};
 
@@ -22,6 +24,8 @@ pub struct TextLayout {
     pub texts: Vec<String>,
     /// Height of the text.
     pub height: f32,
+    /// Strikethrough lines, ready to fill.
+    pub strikes: Vec<RuleRect>,
 }
 
 /// A laid-out text body placed in its shape.
@@ -92,6 +96,12 @@ pub fn layout_paragraphs(t: &RenderText) -> Vec<docs_layout::Paragraph> {
                     family: Some(docs_engine::font_stack(&r.font)),
                 })
                 .collect();
+            lp.strikes = p
+                .runs
+                .iter()
+                .filter(|r| r.strike)
+                .map(|r| r.range.clone())
+                .collect();
             // Equations: drawn in a box where their linear text starts,
             // the text itself hidden.
             for (range, xml) in &p.maths {
@@ -138,6 +148,7 @@ fn layout_key(paras: &[docs_layout::Paragraph], width: f32) -> u64 {
             (m.style.bold, m.style.italic).hash(&mut h);
         }
         p.maths.hash(&mut h);
+        p.strikes.hash(&mut h);
         for s in &p.spans {
             s.range.hash(&mut h);
             (s.bold, s.italic, s.underline).hash(&mut h);
@@ -216,7 +227,9 @@ impl TextCache {
             .first()
             .and_then(|p| p.lines.last())
             .map_or(0.0, |l| l.top + l.height);
+        let strikes = paged.strike_rules(0, &paras);
         let layout = Rc::new(TextLayout {
+            strikes,
             paged,
             texts: paras.into_iter().map(|p| p.text).collect(),
             height,

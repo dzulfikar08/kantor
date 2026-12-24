@@ -1,11 +1,14 @@
 //! The Fill and Outline popovers: the slide's theme colours (as theme
-//! references, so they follow the theme), no fill / no outline, pattern
+//! references, so they follow the theme), standard colours, any other
+//! typed as `#RRGGBB`, no fill / no outline, pattern
 //! fills (PowerPoint's 48 patterns in two theme colours) and outline
 //! widths.
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, Sizable as _, h_flex, tooltip::Tooltip, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -17,6 +20,7 @@ use slides_engine::{EMU_PER_PT, Emu, Paint};
 
 use crate::SlidesView;
 use crate::draw::hsla;
+use crate::text_menu::{CloseMenu, PickPaint, Swallow, color_choices, parse_hex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PaintKind {
@@ -27,6 +31,9 @@ pub(crate) enum PaintKind {
 pub(crate) struct PaintMenu {
     pub at: Point<Pixels>,
     pub kind: PaintKind,
+    /// Any other colour, typed.
+    input: Entity<InputState>,
+    _sub: Subscription,
 }
 
 type Apply = Box<dyn Fn(&mut SlidesView, &mut Window, &mut Context<SlidesView>)>;
@@ -35,7 +42,7 @@ type Apply = Box<dyn Fn(&mut SlidesView, &mut Window, &mut Context<SlidesView>)>
 const WIDTHS: [f32; 7] = [0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0];
 
 /// A readable name for a theme colour slot.
-fn slot_name(slot: &str) -> String {
+pub(crate) fn slot_name(slot: &str) -> String {
     match slot {
         "bg1" => i18n::t("Background 1").into(),
         "tx1" => i18n::t("Text 1").into(),
@@ -53,6 +60,7 @@ impl SlidesView {
         &mut self,
         kind: PaintKind,
         at: Point<Pixels>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let was = self.paint_menu.take().map(|m| m.kind);
@@ -69,13 +77,43 @@ impl SlidesView {
             self.set_status(msg, cx);
             return;
         }
-        self.paint_menu = Some(PaintMenu { at, kind });
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(i18n::t("Other colour, such as #1A73E8"))
+        });
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            move |this, input, ev: &InputEvent, window, cx| {
+                if !matches!(ev, InputEvent::PressEnter { .. }) {
+                    return;
+                }
+                let Some(c) = parse_hex(&input.read(cx).value()) else {
+                    this.set_status(i18n::t("Type a colour as #RRGGBB"), cx);
+                    return;
+                };
+                match kind {
+                    PaintKind::Fill => this.set_fill_doc(Paint::Rgb(c), window, cx),
+                    PaintKind::Line => this.set_line_doc(Some(Paint::Rgb(c)), None, window, cx),
+                }
+            },
+        );
+        self.paint_menu = Some(PaintMenu {
+            at,
+            kind,
+            input,
+            _sub: sub,
+        });
         cx.notify();
     }
 
     /// Open the Fill (`outline` false) or Outline popover at the canvas's
     /// top right (palette).
-    pub fn open_paint_menu_doc(&mut self, outline: bool, cx: &mut Context<Self>) {
+    pub fn open_paint_menu_doc(
+        &mut self,
+        outline: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let b = self.viewport.get();
         let at = point(b.right() - REM * 15., b.top() + SPACE_4);
         let kind = if outline {
@@ -85,7 +123,7 @@ impl SlidesView {
         };
         self.paint_menu = None;
         self.paint_menu_closed = None;
-        self.toggle_paint_menu(kind, at, cx);
+        self.toggle_paint_menu(kind, at, window, cx);
     }
 
     /// The selected shape, if its fill and outline can be changed.
@@ -136,31 +174,19 @@ impl SlidesView {
             PaintKind::Line => look.line.map(|l| l.0),
         };
 
-        let mut swatches = h_flex().flex_wrap().gap(SPACE_2).px(SPACE_4);
-        for (slot, rgb) in self.pres.theme_colors(self.current) {
-            let v = view.clone();
-            let name = slot_name(slot);
-            let on = current == Some(rgb);
-            swatches = swatches.child(
-                div()
-                    .id(SharedString::from(format!("slides-swatch-{slot}")))
-                    .size(CONTROL_SM)
-                    .rounded(RADIUS_SM)
-                    .border_2()
-                    .border_color(if on { t.accent } else { t.border_strong })
-                    .cursor_pointer()
-                    // The slide's own colour, not a UI colour.
-                    .child(div().size_full().rounded(RADIUS_SM).bg(hsla(rgb)))
-                    .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
-                    .on_click(move |_, window, cx| {
-                        let paint = Paint::Scheme(slot.into());
-                        let _ = v.update(cx, |this, cx| match kind {
-                            PaintKind::Fill => this.set_fill_doc(paint, window, cx),
-                            PaintKind::Line => this.set_line_doc(Some(paint), None, window, cx),
-                        });
-                    }),
-            );
-        }
+        let pick: PickPaint = Rc::new(move |this, paint, window, cx| match kind {
+            PaintKind::Fill => this.set_fill_doc(paint, window, cx),
+            PaintKind::Line => this.set_line_doc(Some(paint), None, window, cx),
+        });
+        let colors = color_choices(
+            "slides-swatch",
+            self.pres.theme_colors(self.current),
+            current,
+            &menu.input,
+            &view,
+            &pick,
+            cx,
+        );
 
         let row = |id: &'static str, label: String, on: bool, run: Apply| {
             let v = view.clone();
@@ -197,17 +223,20 @@ impl SlidesView {
             .shadow(t.shadow(Elevation::Popover))
             .text_size(FONT_SMALL)
             .text_color(t.fg)
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            .key_context(crate::text_menu::KEY_CONTEXT)
+            .on_action(cx.listener(|this, _: &CloseMenu, window, cx| {
                 this.paint_menu = None;
-                this.paint_menu_closed = Some(Instant::now());
+                this.focus(window, cx);
                 cx.notify();
             }))
-            .child(
-                section_label(i18n::t("Theme colours"), cx)
-                    .px(SPACE_4)
-                    .pt(SPACE_2),
-            )
-            .child(swatches);
+            .on_action(cx.listener(|_, _: &Swallow, _, _| {}))
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                this.paint_menu = None;
+                this.paint_menu_closed = Some(Instant::now());
+                this.focus(window, cx);
+                cx.notify();
+            }))
+            .child(colors);
         match kind {
             PaintKind::Fill => {
                 panel = panel.child(row(
@@ -407,9 +436,9 @@ pub(crate) fn paint_button(
     let open = view.paint_menu.as_ref().is_some_and(|m| m.kind == kind);
     icon_button(id, icon, open, cx)
         .tooltip(tip)
-        .on_click(move |ev, _, cx| {
+        .on_click(move |ev, window, cx| {
             let p = ev.position();
             let at = point(p.x - SPACE_7, p.y + SPACE_7);
-            let _ = v.update(cx, |this, cx| this.toggle_paint_menu(kind, at, cx));
+            let _ = v.update(cx, |this, cx| this.toggle_paint_menu(kind, at, window, cx));
         })
 }

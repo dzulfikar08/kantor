@@ -17,6 +17,9 @@ icon_assets!(
         TextAlignCenter,
         TextAlignEnd,
         TextAlignJustify,
+        // Slides formatting row
+        RemoveFormatting,
+        UnfoldVertical,
         Heading1,
         Heading2,
         Heading3,

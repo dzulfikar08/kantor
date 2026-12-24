@@ -616,8 +616,10 @@ impl Builder {
                 prim: Prim::Text(Text { origin, runs }),
             });
         }
-        // Lines equations draw (fraction bars, radicals, boxes).
-        for r in laid.layout.paged.tab_rules(0) {
+        // Lines equations draw (fraction bars, radicals, boxes), and
+        // strikethrough.
+        let rules = laid.layout.paged.tab_rules(0);
+        for r in rules.iter().chain(&laid.layout.strikes) {
             let [x, y, w, h] = r.rect;
             out.push(Item {
                 layer,

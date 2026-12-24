@@ -208,6 +208,16 @@ fn apply_para_style(
     });
 }
 
+/// Whether a run is struck through (`strike`, kept with the attributes
+/// Kantor doesn't model; a double line is drawn as one).
+pub(crate) fn struck(props: &RunProps) -> bool {
+    props
+        .extra
+        .attrs
+        .iter()
+        .any(|(k, v)| k == "strike" && v != "noStrike")
+}
+
 /// A run's formatting from its level style and own properties; `minor`:
 /// the theme's body font.
 pub(crate) fn resolve_with(
@@ -234,6 +244,7 @@ pub(crate) fn resolve_with(
         bold: s.bold.unwrap_or(false),
         italic: s.italic.unwrap_or(false),
         underline: s.underline.unwrap_or(false),
+        strike: struck(props),
         color: s.color.unwrap_or(Rgb([0, 0, 0])),
         font: s
             .font
@@ -354,6 +365,7 @@ pub struct RenderRun {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub strike: bool,
     pub color: Rgb,
     pub font: String,
 }
@@ -588,7 +600,7 @@ impl Presentation {
     }
 
     /// The list style and body properties a slide shape's text inherits.
-    fn text_chain(&self, slide: usize, shape: &Shape) -> (ListStyle, BodyProps) {
+    pub(crate) fn text_chain(&self, slide: usize, shape: &Shape) -> (ListStyle, BodyProps) {
         let master = self.master_of(slide);
         let mut ls = match shape.ph.as_ref().map(Placeholder::ty) {
             Some("title" | "ctrTitle") => master.title_style.clone(),

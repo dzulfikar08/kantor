@@ -1,8 +1,7 @@
 //! The Slides toolbar: slides (new / duplicate / delete), insert (text box,
-//! rectangle, ellipse, picture), B / I / U and lists for the text being
-//! edited, and Present.
+//! rectangle, ellipse, picture), fill and outline, notes, print and
+//! Present. Text formatting has its own row under it (see `text_menu`).
 
-use docs_engine::Toggle;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     Sizable as _,
@@ -21,9 +20,9 @@ use slides_pdf::PrintLayout;
 use crate::SlidesView;
 use crate::paint_menu::PaintKind;
 
-type Run = fn(&mut SlidesView, &mut Window, &mut Context<SlidesView>);
+pub(crate) type Run = fn(&mut SlidesView, &mut Window, &mut Context<SlidesView>);
 
-fn tool(
+pub(crate) fn tool(
     id: &'static str,
     icon: Lucide,
     tip: &'static str,
@@ -42,7 +41,7 @@ fn tool(
         })
 }
 
-fn separator(cx: &App) -> Div {
+pub(crate) fn separator(cx: &App) -> Div {
     div()
         .flex_none()
         .w(px(1.))
@@ -130,48 +129,6 @@ pub(crate) fn render(view: &SlidesView, cx: &mut Context<SlidesView>) -> Div {
         })
         .child(crate::paint_menu::paint_button(view, PaintKind::Fill, cx))
         .child(crate::paint_menu::paint_button(view, PaintKind::Line, cx))
-        .child(separator(cx))
-        .child(tool(
-            "slides-bold",
-            Lucide::Bold,
-            i18n::t("Bold · Ctrl+B"),
-            view.is_on(Toggle::Bold),
-            |v, w, cx| v.toggle_doc(Toggle::Bold, w, cx),
-            cx,
-        ))
-        .child(tool(
-            "slides-italic",
-            Lucide::Italic,
-            i18n::t("Italic · Ctrl+I"),
-            view.is_on(Toggle::Italic),
-            |v, w, cx| v.toggle_doc(Toggle::Italic, w, cx),
-            cx,
-        ))
-        .child(tool(
-            "slides-underline",
-            Lucide::Underline,
-            i18n::t("Underline · Ctrl+U"),
-            view.is_on(Toggle::Underline),
-            |v, w, cx| v.toggle_doc(Toggle::Underline, w, cx),
-            cx,
-        ))
-        .child(separator(cx))
-        .child(tool(
-            "slides-bullets",
-            Lucide::List,
-            i18n::t("Bulleted list · Tab / Shift+Tab change the level"),
-            view.is_list(false),
-            |v, w, cx| v.toggle_list_doc(false, w, cx),
-            cx,
-        ))
-        .child(tool(
-            "slides-numbering",
-            Lucide::ListOrdered,
-            i18n::t("Numbered list"),
-            view.is_list(true),
-            |v, w, cx| v.toggle_list_doc(true, w, cx),
-            cx,
-        ))
         .child(div().flex_1())
         .child(tool(
             "slides-notes",
