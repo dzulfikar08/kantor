@@ -258,17 +258,15 @@ fn main() {
         workspace::init_cloud_panels(cx);
         actions::bind_keys(cx);
 
+        let (window_bounds, display_id) = workspace::placement::opening(cx);
         let options = WindowOptions {
             app_id: Some("kantor".into()),
             titlebar: Some(TitlebarOptions {
                 title: Some("Kantor".into()),
                 ..Default::default()
             }),
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(1280.), px(800.)),
-                cx,
-            ))),
+            window_bounds: Some(window_bounds),
+            display_id,
             window_min_size: Some(size(px(720.), px(480.))),
             ..Default::default()
         };
@@ -287,6 +285,9 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        let _ = window.update(cx, |_, window, _| {
+            workspace::placement::correct_size(window_bounds, window)
+        });
         start_agent_endpoint(window, workspace.clone(), cx);
         open_later_requests(&open_requests, window, workspace.clone(), cx);
         // A downloaded update goes in place when Kantor quits. Cloud

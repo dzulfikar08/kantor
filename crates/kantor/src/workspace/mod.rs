@@ -26,6 +26,7 @@ mod notices;
 mod opening;
 mod palette;
 mod panels;
+pub(crate) mod placement;
 mod read_only;
 mod recovery;
 mod splits;
@@ -189,6 +190,8 @@ pub struct Workspace {
     pending_close: Option<closing::Closing>,
     /// The What's New page and its unread dot (see `whats_new`).
     whats_new: whats_new::WhatsNew,
+    /// Where the window is, for the next start (see `placement`).
+    placement: placement::WindowPlacement,
 }
 
 impl Workspace {
@@ -227,6 +230,7 @@ impl Workspace {
             last_focus: None,
             pending_close: None,
             whats_new: whats_new::WhatsNew::default(),
+            placement: placement::WindowPlacement::default(),
         };
         let ws = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -246,6 +250,7 @@ impl Workspace {
             }),
         });
 
+        this.init_placement(window, cx);
         this.init_history(cx);
 
         // Started for documents (`kantor a.xlsx`, Open With): those open
