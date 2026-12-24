@@ -641,7 +641,7 @@ fn menu_button(
         // A field, so that it still reads as one while its value is blank.
         .when(
             matches!(kind, TextMenuKind::Font | TextMenuKind::Size),
-            |d| d.border_1().border_color(t.border),
+            |d| d.border_1().border_color(t.control_border),
         )
         .hover(|s| s.bg(t.hover))
         .child(content)
