@@ -32,7 +32,7 @@ tempfile = "3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 roxmltree = "0.21"
 # JavaScript macros (kantor_script_js): QuickJS-NG through rquickjs (MIT); no default features.
-rquickjs = { version = "0.14", default-features = false, features = ["std"] }
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # Already in GPUI's tree; Slides builds rotated picture rasters with it.
 image = { version = "0.25", default-features = false }
 imagesize = "0.14"
