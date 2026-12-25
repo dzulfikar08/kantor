@@ -4649,7 +4649,10 @@ mod section_tests {
         let (first, last) = (doc.caret(0, a).unwrap(), doc.caret(0, b).unwrap());
         let shaded = lines
             .iter()
-            .filter(|l| l.top + l.height > first.top + 1.0 && l.top < last.top + 1.0)
+            .filter(|l| {
+                let text = doc.layouts[0].layout.get(l.line).unwrap().text_range();
+                text.start < b && text.end > a
+            })
             .count();
         assert!(shaded >= 2, "wraps");
         assert_eq!(rects.len(), shaded);
