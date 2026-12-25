@@ -173,10 +173,7 @@ impl Presentation {
         let fill = format.fill.clone().filter(|_| has_fill(shape));
         // SmartArt's text is written from its data model: only the look of
         // its shapes is painted.
-        let smartart = !r.is_top()
-            && self
-                .shape((r.0, r.1).into())
-                .is_some_and(Shape::is_graphic_frame);
+        let smartart = !r.is_top() && self.shape((r.0, r.1)).is_some_and(Shape::is_graphic_frame);
         let changes = match &format.text {
             Some(t) if !smartart => t.changes(true),
             _ => Vec::new(),

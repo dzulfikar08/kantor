@@ -65,8 +65,7 @@ impl FunctionDialog {
 
     /// List what matches the category and the text typed.
     fn refilter(&mut self) {
-        let hits =
-            function_help::matching(functions(), self.category, &self.typed, |s| i18n::t_dyn(s));
+        let hits = function_help::matching(functions(), self.category, &self.typed, i18n::t_dyn);
         self.shown = Rc::new(hits);
         self.selected = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
