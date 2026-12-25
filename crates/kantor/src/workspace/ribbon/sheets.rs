@@ -278,7 +278,7 @@ fn alignment() -> Group {
             ),
             lit(
                 icon(Lucide::AlignVerticalJustifyCenter, "Align Middle"),
-                |v, cx| is(v, cx, |s| s.format_on(Format::VAlign(VAlign::Middle), cx)),
+                |v, cx| is(v, cx, |s| s.format_on(Format::VAlign(VAlign::Center), cx)),
             ),
             lit(
                 icon(Lucide::AlignVerticalJustifyEnd, "Align Bottom"),
