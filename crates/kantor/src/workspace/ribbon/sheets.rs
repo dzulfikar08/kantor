@@ -469,22 +469,22 @@ fn formulas(ai: bool) -> Vec<Group> {
         Lucide::Sigma,
         3,
         vec![
+            big(Lucide::Sigma, tk("AutoSum"), "AutoSum"),
+            big(
+                Lucide::SquareFunction,
+                tk("Insert Function…"),
+                "Insert Function…",
+            ),
             menu_btn(
-                Size::Big,
+                Size::Small,
                 Lucide::Sigma,
-                tk("AutoSum"),
+                tk("Other Totals"),
                 &[
-                    "AutoSum",
                     "AutoSum: Average",
                     "AutoSum: Count Numbers",
                     "AutoSum: Max",
                     "AutoSum: Min",
                 ],
-            ),
-            big(
-                Lucide::SquareFunction,
-                tk("Insert Function…"),
-                "Insert Function…",
             ),
         ],
     )];

@@ -564,7 +564,7 @@ fn folds(widths: &[(f32, f32, u8)], width: f32) -> Vec<bool> {
     let mut total: f32 = widths.iter().map(|w| w.0).sum();
     let mut order: Vec<usize> = (0..widths.len()).collect();
     order.sort_by_key(|&i| (widths[i].2, std::cmp::Reverse(i)));
-    for i in order {
+    for &i in &order {
         if total <= width {
             break;
         }
@@ -572,6 +572,14 @@ fn folds(widths: &[(f32, f32, u8)], width: f32) -> Vec<bool> {
         if widths[i].1 < widths[i].0 {
             total -= widths[i].0 - widths[i].1;
             fold[i] = true;
+        }
+    }
+    // Folding a wide group last can leave room for a narrow one again.
+    for &i in order.iter().rev() {
+        let open = total + widths[i].0 - widths[i].1;
+        if fold[i] && open <= width {
+            total = open;
+            fold[i] = false;
         }
     }
     fold
@@ -787,6 +795,8 @@ impl Draw {
             .flex_none()
             .h_auto()
             .p_0()
+            // The component pales a custom colour; "on" must be seen.
+            .when(on, |b| b.bg(self.kind.color(&tok).opacity(0.22)))
             .child(content.relative().child(note_bounds(&bounds)))
             .tip(&tip.0, Some(tip.1));
         if !matches!(act, Act::Menu(_) | Act::AppMenu(_)) {
@@ -1158,6 +1168,7 @@ impl Workspace {
                 .tab_stop(false)
                 .small()
                 .rounded(ButtonRounded::Size(RADIUS_SM))
+                .bg(color)
                 .mr(SPACE_2)
                 .label(t("File"))
         };
@@ -1463,6 +1474,9 @@ mod tests {
         assert_eq!(folds(&w, 500.), [false, false, true, false]);
         assert_eq!(folds(&w, 400.), [false, true, true, false]);
         assert_eq!(folds(&w, 100.), [true, true, true, false]);
+        // The narrow one opens again once the wide one had to fold.
+        let w = [(100., 50., 1), (300., 50., 2)];
+        assert_eq!(folds(&w, 200.), [false, true]);
     }
 
     #[std::prelude::v1::test]

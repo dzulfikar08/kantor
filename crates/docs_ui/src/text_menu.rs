@@ -612,7 +612,7 @@ impl DocsView {
                         false,
                         CharChange::Highlight(None),
                     ));
-                (REM * 11., body)
+                (REM * 13., body)
             }
         };
         let panel = v_flex()

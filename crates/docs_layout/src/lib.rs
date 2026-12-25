@@ -588,6 +588,23 @@ impl Default for Engine {
     }
 }
 
+/// The size of a paragraph's smallest text. Every line is at least as high
+/// as the default style (parley's strut), but Word sizes a line only by the
+/// text on it: with the first run's size there, one large word at the start
+/// spread out the whole paragraph.
+fn least_size(para: &Paragraph) -> f32 {
+    let covered: usize = para.spans.iter().map(|s| s.range.len()).sum();
+    if covered < para.text.len() {
+        // Some text has the paragraph's own size.
+        return para.size_pt;
+    }
+    para.spans
+        .iter()
+        .map(|s| s.size_pt.unwrap_or(para.size_pt))
+        .reduce(f32::min)
+        .unwrap_or(para.size_pt)
+}
+
 /// Push a span's style. `styled` is what its family names (see
 /// [`Engine::style_family`]), `base` the paragraph's own.
 fn push_span(
@@ -981,7 +998,7 @@ impl Engine {
             .layout_cx
             .ranged_builder(&mut self.fonts, &text, 1.0, true);
         push_family_default(&mut b, &para.family, base.as_ref());
-        b.push_default(StyleProperty::FontSize(para.size_pt * PT));
+        b.push_default(StyleProperty::FontSize(least_size(para) * PT));
         b.push_default(StyleProperty::LineHeight(
             para.line_height
                 .unwrap_or(LineHeight::FontSizeRelative(para.line_spacing)),
@@ -4602,6 +4619,39 @@ pub mod sample {
 #[cfg(test)]
 mod section_tests {
     use super::*;
+
+    /// A large first word makes its own line high, not the ones after it.
+    #[test]
+    fn a_large_word_raises_only_its_line() {
+        let mut engine = Engine::new();
+        let mut lines = |first: f32| {
+            let mut p = Paragraph::new("Big ".to_owned() + &"small words ".repeat(40));
+            p.line_height = Some(LineHeight::MetricsRelative(1.0));
+            // As docs_pdf builds it: the paragraph has its first run's size.
+            p.size_pt = first;
+            p.spans.push(Span {
+                size_pt: Some(first),
+                ..Span::new(0..3)
+            });
+            p.spans.push(Span {
+                size_pt: Some(11.0),
+                ..Span::new(3..p.text.len())
+            });
+            let doc = engine.layout_document(std::slice::from_ref(&p), PageSetup::a4());
+            let end = p.text.len() - 1;
+            let last = doc.caret(0, end).unwrap();
+            let before = doc.caret(0, end - 150).unwrap();
+            (
+                doc.caret(0, 0).unwrap().height,
+                last.height,
+                last.top - before.top,
+            )
+        };
+        let (plain, big) = (lines(11.0), lines(28.0));
+        assert!(big.0 > plain.0 * 2.0, "{big:?} {plain:?}");
+        assert!((big.1 - plain.1).abs() < 0.5, "{big:?} {plain:?}");
+        assert!((big.2 - plain.2).abs() < 0.5, "{big:?} {plain:?}");
+    }
 
     #[test]
     fn strikes_become_rules_over_their_glyphs() {

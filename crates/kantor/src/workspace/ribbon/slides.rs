@@ -366,7 +366,7 @@ fn paragraph() -> Group {
 
 fn drawing() -> Group {
     group(
-        tk("Drawing"),
+        tk("Illustrations"),
         Lucide::Shapes,
         4,
         vec![
