@@ -154,7 +154,7 @@ pub(crate) struct Active<'a> {
     pub merged: bool,
 }
 
-fn is_on(format: Format, active: &Active) -> bool {
+pub(crate) fn is_on(format: Format, active: &Active) -> bool {
     let style = active.style;
     match format {
         Format::Bold => style.bold,

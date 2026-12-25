@@ -973,7 +973,6 @@ Sheets · W changes the effect of X on Y: interaction, effects at −1 SD, mean,
 ANOVA	ANOVA
 Accept	Terima
 Arrange	Susun
-AutoSum	AutoSum
 Breaks	Hentian
 CB-SEM	CB-SEM
 Calculation	Perhitungan
@@ -996,7 +995,7 @@ Editing	Pengeditan
 Explore	Eksplorasi
 Finish	Selesaikan
 Footnotes	Catatan Kaki
-Format Painter	Salin Format
+Format Painter	Pewarna Format
 Formulas	Rumus
 From Beginning	Dari Awal
 From This Slide	Dari Slide Ini
@@ -1005,7 +1004,6 @@ Header & Footer	Header & Footer
 Header and Footer	Header dan Footer
 Illustrations	Ilustrasi
 Images	Gambar
-Insert Function…	Sisipkan Fungsi…
 Instrument	Instrumen
 Kantor now has a ribbon, with every command in a tab and labelled. You can go back to the compact toolbar at any time with the arrow at the end of the tabs.	Kantor kini memiliki pita: perintah tersusun dalam tab dan diberi label. Anda dapat kembali ke bilah alat ringkas kapan saja melalui panah di ujung tab.
 Keep the Ribbon	Tetap Gunakan Pita
@@ -1065,3 +1063,24 @@ Workbook Views	Tampilan Buku Kerja
 Write & Insert Fields	Tulis & Sisipkan Bidang
 Increase List Level	Naikkan Tingkat Daftar
 Decrease List Level	Turunkan Tingkat Daftar
+# Ribbon features: fonts, AutoSum, Insert Function, Format Painter
+Font (Sheets)…	Font (Sheets)…
+Sheets · the font of the selected cells	Sheets · font sel yang dipilih
+Font Size (Sheets)…	Ukuran Font (Sheets)…
+Sheets · the font size of the selected cells, in points	Sheets · ukuran font sel yang dipilih, dalam poin
+AutoSum	Jumlah Otomatis
+Sheets · add the numbers above or to the left, or total the selection	Sheets · jumlahkan angka di atas atau di kiri, atau hitung total pilihan
+AutoSum: Average	Jumlah Otomatis: Rata-rata
+Sheets · average the numbers above or to the left, or of the selection	Sheets · rata-rata angka di atas atau di kiri, atau dari pilihan
+AutoSum: Count Numbers	Jumlah Otomatis: Hitung Angka
+Sheets · count the numbers above or to the left, or in the selection	Sheets · hitung banyaknya angka di atas atau di kiri, atau dalam pilihan
+AutoSum: Max	Jumlah Otomatis: Maks
+Sheets · the largest of the numbers above or to the left, or in the selection	Sheets · angka terbesar di atas atau di kiri, atau dalam pilihan
+AutoSum: Min	Jumlah Otomatis: Min
+Sheets · the smallest of the numbers above or to the left, or in the selection	Sheets · angka terkecil di atas atau di kiri, atau dalam pilihan
+Insert Function…	Sisipkan Fungsi…
+Sheets · find a function and start a formula with it	Sheets · cari fungsi dan mulai rumus dengannya
+Format Painter (Sheets)	Pewarna Format (Sheets)
+Sheets · copy the selection's formatting to the next cells selected	Sheets · salin format pilihan ke sel yang dipilih berikutnya
+Format Painter (Slides)	Pewarna Format (Slides)
+Slides · copy the text's or shape's formatting to the next one	Slides · salin format teks atau bentuk ke yang berikutnya

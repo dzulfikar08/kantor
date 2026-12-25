@@ -15,6 +15,7 @@ use gpui_kit::component::{Icon, Sizable as _, h_flex, tooltip::Tooltip, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_ui::components::section_label;
+use kantor_ui::fonts;
 use kantor_ui::i18n::{self, tf, tk};
 use kantor_ui::tokens::Elevation;
 use kantor_ui::{metrics::*, tokens};
@@ -348,11 +349,68 @@ impl SlidesView {
 
     /// Open a formatting popover at the canvas's top left (palette).
     fn open_text_menu(&mut self, kind: TextMenuKind, window: &mut Window, cx: &mut Context<Self>) {
-        let b = self.viewport.get();
-        let at = point(b.left() + SPACE_4, b.top() + SPACE_4);
+        let at = self.text_menu_place();
         self.text_menu = None;
         self.text_menu_closed = None;
         self.toggle_text_menu(kind, at, window, cx);
+    }
+
+    /// The canvas's top left, for popovers opened without a place.
+    fn text_menu_place(&self) -> Point<Pixels> {
+        let b = self.viewport.get();
+        point(b.left() + SPACE_4, b.top() + SPACE_4)
+    }
+
+    fn toggle_text_menu_at(
+        &mut self,
+        kind: TextMenuKind,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = at.unwrap_or_else(|| self.text_menu_place());
+        self.toggle_text_menu(kind, at, window, cx);
+    }
+
+    /// Open the font popover with its top left at `at` (window coordinates;
+    /// `None`: the canvas's top left); close it when it is open.
+    pub fn open_font_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_text_menu_at(TextMenuKind::Font, at, window, cx);
+    }
+
+    /// [`Self::open_font_menu_at`] for the font size.
+    pub fn open_size_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_text_menu_at(TextMenuKind::Size, at, window, cx);
+    }
+
+    /// [`Self::open_font_menu_at`] for the text colour.
+    pub fn open_text_color_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_text_menu_at(TextMenuKind::Color, at, window, cx);
+    }
+
+    /// [`Self::open_font_menu_at`] for the line spacing.
+    pub fn open_spacing_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_text_menu_at(TextMenuKind::Spacing, at, window, cx);
     }
 
     pub fn open_font_menu_doc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -383,7 +441,7 @@ impl SlidesView {
             return;
         };
         let change = match kind {
-            TextMenuKind::Font => matching_fonts(text, cx)
+            TextMenuKind::Font => fonts::matching(text, cx)
                 .into_iter()
                 .next()
                 .map(TextChange::Font),
@@ -441,7 +499,7 @@ impl SlidesView {
         let (width, body) = match menu.kind {
             TextMenuKind::Font => {
                 let filter = menu.input.read(cx).value().to_string();
-                let fonts = Rc::new(matching_fonts(&filter, cx));
+                let fonts = Rc::new(fonts::matching(&filter, cx));
                 let mut body = v_flex().gap(SPACE_2).child(input());
                 if filter.trim().is_empty() {
                     body = body.child(section_label(i18n::t("Theme fonts"), cx).px(SPACE_4));
@@ -596,24 +654,6 @@ impl SlidesView {
                 .child(panel),
         ))
     }
-}
-
-/// Installed fonts whose name has `filter` in it, those starting with it first.
-fn matching_fonts(filter: &str, cx: &App) -> Vec<String> {
-    match_fonts(kantor_ui::fonts::installed(cx), filter)
-}
-
-fn match_fonts(fonts: &[String], filter: &str) -> Vec<String> {
-    let filter = filter.trim().to_lowercase();
-    // Names starting with a dot are the system's own (macOS).
-    let hits = fonts
-        .iter()
-        .filter(|f| !f.starts_with('.') && f.to_lowercase().contains(&filter));
-    let (mut first, rest): (Vec<String>, Vec<String>) = hits
-        .cloned()
-        .partition(|f| f.to_lowercase().starts_with(&filter));
-    first.extend(rest);
-    first
 }
 
 /// A button of the formatting row that opens a popover under itself.
@@ -858,16 +898,5 @@ mod tests {
         assert_eq!(parse_hex("f80"), Some(Rgb([0xFF, 0x88, 0])));
         assert_eq!(parse_hex("+12345"), None);
         assert_eq!(parse_hex("red"), None);
-    }
-
-    #[std::prelude::v1::test]
-    fn fonts_are_filtered() {
-        let fonts = [".SF NS", "Arial", "Noto Sans", "Sans Serif"].map(str::to_owned);
-        assert_eq!(
-            match_fonts(&fonts, ""),
-            ["Arial", "Noto Sans", "Sans Serif"]
-        );
-        assert_eq!(match_fonts(&fonts, "sans"), ["Sans Serif", "Noto Sans"]);
-        assert!(match_fonts(&fonts, "zzz").is_empty());
     }
 }

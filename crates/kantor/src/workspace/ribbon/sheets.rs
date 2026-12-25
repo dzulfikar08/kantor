@@ -5,8 +5,8 @@ use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Window, div};
 use kantor_ui::i18n::tk;
-use sheets_ui::SheetsView;
 use sheets_ui::ribbon::{self as app, Menu};
+use sheets_ui::{Format, HAlign, SheetsView, VAlign};
 
 use super::*;
 
@@ -14,6 +14,14 @@ fn is(view: &DocView, cx: &App, f: impl FnOnce(&SheetsView) -> bool) -> bool {
     match view {
         DocView::Sheets(v) => f(v.read(cx)),
         _ => false,
+    }
+}
+
+/// The active cell's font and size in points, as text.
+fn look(view: &DocView, cx: &App, f: fn((String, f32)) -> String) -> SharedString {
+    match view {
+        DocView::Sheets(v) => v.read(cx).font_look(cx).map(f).unwrap_or_default().into(),
+        _ => SharedString::default(),
     }
 }
 
@@ -62,10 +70,13 @@ pub(super) fn tabs(ai: bool) -> Vec<TabDef> {
         tab(
             tk("Home"),
             vec![
-                clipboard(small(
-                    Lucide::Paintbrush,
-                    tk("Format Painter"),
-                    "Format Painter (Sheets)",
+                clipboard(lit(
+                    small(
+                        Lucide::Paintbrush,
+                        tk("Format Painter"),
+                        "Format Painter (Sheets)",
+                    ),
+                    |v, cx| is(v, cx, |s| s.painter_on()),
                 )),
                 font(),
                 alignment(),
@@ -181,14 +192,46 @@ fn font() -> Group {
         Lucide::Baseline,
         9,
         vec![
+            Item::Combo {
+                id: "ribbon-sheets-font",
+                icon: Lucide::Type,
+                label: tk("Font"),
+                width: 112.,
+                value: |v, cx| look(v, cx, |(font, _)| font),
+                act: Act::At(|v, at, w, cx| {
+                    if let DocView::Sheets(v) = v {
+                        v.update(cx, |v, cx| v.open_font_menu_at(Some(at), w, cx));
+                    }
+                }),
+            },
+            Item::Combo {
+                id: "ribbon-sheets-size",
+                icon: Lucide::ALargeSmall,
+                label: tk("Font size"),
+                width: 46.,
+                value: |v, cx| look(v, cx, |(_, pt)| format!("{pt}")),
+                act: Act::At(|v, at, w, cx| {
+                    if let DocView::Sheets(v) = v {
+                        v.update(cx, |v, cx| v.open_font_size_menu_at(Some(at), w, cx));
+                    }
+                }),
+            },
             icon(Lucide::AArrowUp, "Increase Font Size"),
             icon(Lucide::AArrowDown, "Decrease Font Size"),
         ],
         vec![
-            icon(Lucide::Bold, "Bold"),
-            icon(Lucide::Italic, "Italic"),
-            icon(Lucide::Underline, "Underline"),
-            icon(Lucide::Strikethrough, "Strikethrough"),
+            lit(icon(Lucide::Bold, "Bold"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Bold, cx))
+            }),
+            lit(icon(Lucide::Italic, "Italic"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Italic, cx))
+            }),
+            lit(icon(Lucide::Underline, "Underline"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Underline, cx))
+            }),
+            lit(icon(Lucide::Strikethrough, "Strikethrough"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Strikethrough, cx))
+            }),
             Item::Sep,
             btn(
                 Size::Icon,
@@ -229,18 +272,38 @@ fn alignment() -> Group {
         Lucide::TextAlignStart,
         8,
         vec![
-            icon(Lucide::AlignVerticalJustifyStart, "Align Top"),
-            icon(Lucide::AlignVerticalJustifyCenter, "Align Middle"),
-            icon(Lucide::AlignVerticalJustifyEnd, "Align Bottom"),
+            lit(
+                icon(Lucide::AlignVerticalJustifyStart, "Align Top"),
+                |v, cx| is(v, cx, |s| s.format_on(Format::VAlign(VAlign::Top), cx)),
+            ),
+            lit(
+                icon(Lucide::AlignVerticalJustifyCenter, "Align Middle"),
+                |v, cx| is(v, cx, |s| s.format_on(Format::VAlign(VAlign::Middle), cx)),
+            ),
+            lit(
+                icon(Lucide::AlignVerticalJustifyEnd, "Align Bottom"),
+                |v, cx| is(v, cx, |s| s.format_on(Format::VAlign(VAlign::Bottom), cx)),
+            ),
             Item::Sep,
-            icon(Lucide::TextWrap, "Wrap Text"),
+            lit(icon(Lucide::TextWrap, "Wrap Text"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Wrap, cx))
+            }),
         ],
         vec![
-            icon(Lucide::TextAlignStart, "Align Left"),
-            icon(Lucide::TextAlignCenter, "Align Center"),
-            icon(Lucide::TextAlignEnd, "Align Right"),
+            lit(icon(Lucide::TextAlignStart, "Align Left"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Align(HAlign::Left), cx))
+            }),
+            lit(icon(Lucide::TextAlignCenter, "Align Center"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Align(HAlign::Center), cx))
+            }),
+            lit(icon(Lucide::TextAlignEnd, "Align Right"), |v, cx| {
+                is(v, cx, |s| s.format_on(Format::Align(HAlign::Right), cx))
+            }),
             Item::Sep,
-            icon(Lucide::TableCellsMerge, "Merge & Center / Unmerge"),
+            lit(
+                icon(Lucide::TableCellsMerge, "Merge & Center / Unmerge"),
+                |v, cx| is(v, cx, |s| s.format_on(Format::Merge, cx)),
+            ),
         ],
     )
 }

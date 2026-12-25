@@ -2,8 +2,8 @@
 //! left out: Kantor keeps those but can't edit them yet.
 
 use docs_engine::Toggle;
-use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::{App, Pixels, Point, SharedString, Window};
 use kantor_ui::i18n::tk;
 use slides_ui::SlidesView;
 
@@ -22,15 +22,71 @@ fn align_is(view: &DocView, cx: &App, align: slides_engine::Align) -> bool {
     })
 }
 
+/// What the selected text looks like, as text (blank while it is mixed).
+fn look(
+    view: &DocView,
+    cx: &App,
+    f: fn(slides_engine::TextLook) -> Option<String>,
+) -> SharedString {
+    match view {
+        DocView::Slides(v) => v
+            .read(cx)
+            .text_look()
+            .and_then(f)
+            .unwrap_or_default()
+            .into(),
+        _ => SharedString::default(),
+    }
+}
+
+fn font_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_font_menu_at(Some(at), window, cx));
+    }
+}
+
+fn size_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_size_menu_at(Some(at), window, cx));
+    }
+}
+
+fn color_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_text_color_menu_at(Some(at), window, cx));
+    }
+}
+
+fn spacing_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_spacing_menu_at(Some(at), window, cx));
+    }
+}
+
+fn fill_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_fill_menu_at(Some(at), window, cx));
+    }
+}
+
+fn outline_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Slides(v) = view {
+        v.update(cx, |v, cx| v.open_outline_menu_at(Some(at), window, cx));
+    }
+}
+
 pub(super) fn tabs() -> Vec<TabDef> {
     vec![
         tab(
             tk("Home"),
             vec![
-                clipboard(small(
-                    Lucide::Paintbrush,
-                    tk("Format Painter"),
-                    "Format Painter (Slides)",
+                clipboard(lit(
+                    small(
+                        Lucide::Paintbrush,
+                        tk("Format Painter"),
+                        "Format Painter (Slides)",
+                    ),
+                    |v, cx| is(v, cx, |s| s.painter_on()),
                 )),
                 group(
                     tk("Slides"),
@@ -158,8 +214,18 @@ pub(super) fn tabs() -> Vec<TabDef> {
                     Lucide::PaintBucket,
                     3,
                     vec![
-                        big(Lucide::PaintBucket, tk("Shape Fill…"), "Shape Fill…"),
-                        big(Lucide::PenLine, tk("Shape Outline…"), "Shape Outline…"),
+                        btn(
+                            Size::Big,
+                            Lucide::PaintBucket,
+                            tk("Shape Fill…"),
+                            Act::At(fill_menu),
+                        ),
+                        btn(
+                            Size::Big,
+                            Lucide::PenLine,
+                            tk("Shape Outline…"),
+                            Act::At(outline_menu),
+                        ),
                     ],
                 ),
                 group(
@@ -212,6 +278,26 @@ fn font() -> Group {
         Lucide::Baseline,
         9,
         vec![
+            Item::Combo {
+                id: "ribbon-slides-font",
+                icon: Lucide::Type,
+                label: tk("Font"),
+                width: 112.,
+                value: |v, cx| look(v, cx, |l| l.font),
+                act: Act::At(font_menu),
+            },
+            Item::Combo {
+                id: "ribbon-slides-size",
+                icon: Lucide::ALargeSmall,
+                label: tk("Font size"),
+                width: 46.,
+                value: |v, cx| {
+                    look(v, cx, |l| {
+                        l.size.map(|s| format!("{}", f64::from(s) / 100.))
+                    })
+                },
+                act: Act::At(size_menu),
+            },
             icon(Lucide::AArrowUp, "Larger Font"),
             icon(Lucide::AArrowDown, "Smaller Font"),
             icon(Lucide::RemoveFormatting, "Clear Formatting"),
@@ -229,6 +315,13 @@ fn font() -> Group {
             lit(icon(Lucide::Strikethrough, "Strikethrough"), |v, cx| {
                 is(v, cx, |s| s.text_look().is_some_and(|l| l.strike))
             }),
+            Item::Sep,
+            btn(
+                Size::Icon,
+                Lucide::Baseline,
+                tk("Text Colour…"),
+                Act::At(color_menu),
+            ),
         ],
     )
 }
@@ -246,6 +339,13 @@ fn paragraph() -> Group {
             lit(icon(Lucide::ListOrdered, "Numbered List"), |v, cx| {
                 is(v, cx, |s| s.is_list(true))
             }),
+            Item::Sep,
+            btn(
+                Size::Icon,
+                Lucide::UnfoldVertical,
+                tk("Line Spacing…"),
+                Act::At(spacing_menu),
+            ),
         ],
         vec![
             lit(icon(Lucide::TextAlignStart, "Align Left"), |v, cx| {
@@ -280,8 +380,18 @@ fn drawing() -> Group {
                     Entry::Named(tk("Ellipse"), "Insert Ellipse"),
                 ]),
             ),
-            small(Lucide::PaintBucket, tk("Shape Fill…"), "Shape Fill…"),
-            small(Lucide::PenLine, tk("Shape Outline…"), "Shape Outline…"),
+            btn(
+                Size::Small,
+                Lucide::PaintBucket,
+                tk("Shape Fill…"),
+                Act::At(fill_menu),
+            ),
+            btn(
+                Size::Small,
+                Lucide::PenLine,
+                tk("Shape Outline…"),
+                Act::At(outline_menu),
+            ),
             btn(
                 Size::Small,
                 Lucide::Group,

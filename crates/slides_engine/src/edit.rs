@@ -31,6 +31,63 @@ const SHAREABLE_RELS: [&str; 7] = [
     "video",
 ];
 
+/// What a paint looks like in a slide's theme colours
+/// ([`Presentation::theme_colors`]).
+pub(crate) fn palette_rgb(palette: &[(&str, Rgb)], c: &Paint) -> Option<Rgb> {
+    match c {
+        Paint::None => None,
+        Paint::Rgb(c) => Some(*c),
+        Paint::Pattern { fg, .. } => palette_rgb(palette, fg),
+        Paint::Scheme(n) => palette.iter().find(|(k, _)| k == n).map(|(_, v)| *v),
+    }
+}
+
+/// Give `shape` the fill `fill` (`rgb`: what a paint looks like).
+pub(crate) fn apply_fill(shape: &mut Shape, fill: Paint, rgb: &dyn Fn(&Paint) -> Option<Rgb>) {
+    shape.look.fill = rgb(&fill);
+    // A pattern is drawn from the fill as read (resolved now).
+    if let Paint::Pattern { prst, fg, bg } = &fill {
+        shape.look.fill_as_read = Some(crate::fill::Fill::Pattern(std::sync::Arc::new(
+            crate::fill::PatternFill {
+                prst: prst.clone(),
+                fg: (rgb(fg).unwrap_or(Rgb([0, 0, 0])), 255),
+                bg: (rgb(bg).unwrap_or(Rgb([255, 255, 255])), 255),
+            },
+        )));
+    }
+    shape.paint.fill = Some(fill);
+}
+
+/// Give `shape` an outline colour and/or width (see [`Presentation::set_line`]).
+pub(crate) fn apply_line(
+    shape: &mut Shape,
+    color: Option<Paint>,
+    width: Option<Emu>,
+    rgb: &dyn Fn(&Paint) -> Option<Rgb>,
+) {
+    let color = match (color, shape.look.line) {
+        (Some(c), _) => Some(c),
+        (None, None) => Some(Paint::Scheme("tx1".into())),
+        (None, Some(_)) => shape.paint.line.clone(),
+    };
+    let w = width
+        .or(shape.paint.line_w)
+        .or(shape.look.line.map(|l| l.1))
+        .unwrap_or(12_700);
+    shape.look.line = match &color {
+        Some(Paint::None) => None,
+        Some(c) => rgb(c).map(|c| (c, w)),
+        None => shape.look.line.map(|(c, _)| (c, w)),
+    };
+    if color.is_some() {
+        shape.paint.line = color;
+    }
+    // A new outline is written with the width it's shown with.
+    if width.is_some() || shape.paint.line_w.is_none() {
+        shape.paint.line_w = Some(w);
+    }
+}
+
 /// Width and height in pixels of a PNG or JPEG.
 pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() >= 24 {
@@ -406,15 +463,7 @@ impl Presentation {
         }
         // Theme colours resolved up front (the slide is borrowed mutably below).
         let palette = self.theme_colors(r.0);
-        fn lookup(palette: &[(&str, Rgb)], c: &Paint) -> Option<Rgb> {
-            match c {
-                Paint::None => None,
-                Paint::Rgb(c) => Some(*c),
-                Paint::Pattern { fg, .. } => lookup(palette, fg),
-                Paint::Scheme(n) => palette.iter().find(|(k, _)| k == n).map(|(_, v)| *v),
-            }
-        }
-        let lookup = move |c: &Paint| lookup(&palette, c);
+        let lookup = move |c: &Paint| palette_rgb(&palette, c);
         self.record(Kind::Other, None, focus.clone(), false, |p| {
             let s = p.slide_mut(r.0)?;
             f(s.shape_at_mut(r.1, r.2).context("no such shape")?, &lookup);
@@ -425,18 +474,7 @@ impl Presentation {
     /// Set a shape's fill (`Paint::None` = no fill).
     pub fn set_fill(&mut self, r: impl Into<ShapeRef>, fill: Paint) -> anyhow::Result<()> {
         self.paint_shape(r.into(), |shape, rgb| {
-            shape.look.fill = rgb(&fill);
-            // A pattern is drawn from the fill as read (resolved now).
-            if let Paint::Pattern { prst, fg, bg } = &fill {
-                shape.look.fill_as_read = Some(crate::fill::Fill::Pattern(std::sync::Arc::new(
-                    crate::fill::PatternFill {
-                        prst: prst.clone(),
-                        fg: (rgb(fg).unwrap_or(Rgb([0, 0, 0])), 255),
-                        bg: (rgb(bg).unwrap_or(Rgb([255, 255, 255])), 255),
-                    },
-                )));
-            }
-            shape.paint.fill = Some(fill);
+            apply_fill(shape, fill, rgb);
         })
     }
 
@@ -449,27 +487,7 @@ impl Presentation {
         width: Option<Emu>,
     ) -> anyhow::Result<()> {
         self.paint_shape(r.into(), |shape, rgb| {
-            let color = match (color, shape.look.line) {
-                (Some(c), _) => Some(c),
-                (None, None) => Some(Paint::Scheme("tx1".into())),
-                (None, Some(_)) => shape.paint.line.clone(),
-            };
-            let w = width
-                .or(shape.paint.line_w)
-                .or(shape.look.line.map(|l| l.1))
-                .unwrap_or(12_700);
-            shape.look.line = match &color {
-                Some(Paint::None) => None,
-                Some(c) => rgb(c).map(|c| (c, w)),
-                None => shape.look.line.map(|(c, _)| (c, w)),
-            };
-            if color.is_some() {
-                shape.paint.line = color;
-            }
-            // A new outline is written with the width it's shown with.
-            if width.is_some() || shape.paint.line_w.is_none() {
-                shape.paint.line_w = Some(w);
-            }
+            apply_line(shape, color, width, rgb);
         })
     }
 
