@@ -14,6 +14,15 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-25
+
+### Added
+
+- **Kantor:** Docs, Sheets and Slides now have a ribbon like Microsoft Office: tabs such as Home, Insert and Review with labelled buttons, a Thesis tab in Docs, a Statistics tab in Sheets, and an extra tab while a table, chart or shape is selected. To go back to the small toolbar, use the arrow at the end of the tabs, or press Ctrl+F1 to show only the tabs. The open document's tab now joins the toolbar under it, so you can see at a glance which file you are in.
+- **Docs:** Change the font, size, text colour, highlight and strikethrough of text, clear its formatting, or copy it with Format Painter. Strikethrough, highlight and text shading already in your documents now show on the page and in exported PDFs, and one large word no longer spreads out the other lines of its paragraph.
+- **Sheets:** Choose a font and an exact font size for cells. AutoSum (Alt+=) adds up the numbers above or to the left, or totals a selection, with Average, Count Numbers, Max and Min. Insert Function finds a function by its name or by what it does, and Format Painter copies formatting to the next cells you select.
+- **Slides:** Format Painter copies the formatting of text or a shape to the next one you select.
+
 ## [0.42.1] - 2026-12-24
 
 ### Fixed
@@ -2935,7 +2944,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...v0.43.0
 [0.42.1]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/dzulfikar08/kantor/compare/v0.40.2...v0.41.0

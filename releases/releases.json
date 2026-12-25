@@ -1,6 +1,36 @@
 {
   "releases": [
     {
+      "version": "0.43.0",
+      "date": "2026-12-25",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "Docs, Sheets and Slides now have a ribbon like Microsoft Office: tabs such as Home, Insert and Review with labelled buttons, a Thesis tab in Docs, a Statistics tab in Sheets, and an extra tab while a table, chart or shape is selected. To go back to the small toolbar, use the arrow at the end of the tabs, or press Ctrl+F1 to show only the tabs. The open document's tab now joins the toolbar under it, so you can see at a glance which file you are in.",
+          "id": "Docs, Sheets, dan Slides kini memiliki pita seperti Microsoft Office: tab seperti Beranda, Sisipkan, dan Tinjau dengan tombol berlabel, tab Tugas Akhir di Docs, tab Statistik di Sheets, serta tab tambahan saat tabel, bagan, atau bentuk dipilih. Untuk kembali ke bilah alat kecil, gunakan panah di ujung tab, atau tekan Ctrl+F1 untuk menampilkan tab saja. Tab dokumen yang aktif kini menyatu dengan bilah alat di bawahnya, sehingga Anda langsung tahu berkas mana yang sedang dibuka."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Change the font, size, text colour, highlight and strikethrough of text, clear its formatting, or copy it with Format Painter. Strikethrough, highlight and text shading already in your documents now show on the page and in exported PDFs, and one large word no longer spreads out the other lines of its paragraph.",
+          "id": "Ubah font, ukuran, warna teks, sorotan, dan coretan pada teks, hapus formatnya, atau salin dengan Pewarna Format. Coretan, sorotan, dan arsiran teks yang sudah ada di dokumen Anda kini tampil di halaman dan di PDF hasil ekspor, dan satu kata berukuran besar tidak lagi merenggangkan baris lain dalam paragrafnya."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Choose a font and an exact font size for cells. AutoSum (Alt+=) adds up the numbers above or to the left, or totals a selection, with Average, Count Numbers, Max and Min. Insert Function finds a function by its name or by what it does, and Format Painter copies formatting to the next cells you select.",
+          "id": "Pilih font dan ukuran font yang tepat untuk sel. Jumlah Otomatis (Alt+=) menjumlahkan angka di atas atau di kiri, atau menjumlahkan pilihan, beserta Rata-rata, Hitung Angka, Maks, dan Min. Sisipkan Fungsi mencari fungsi berdasarkan nama atau kegunaannya, dan Pewarna Format menyalin format ke sel yang Anda pilih berikutnya."
+        },
+        {
+          "app": "slides",
+          "type": "feat",
+          "en": "Format Painter copies the formatting of text or a shape to the next one you select.",
+          "id": "Pewarna Format menyalin format teks atau bentuk ke teks atau bentuk yang Anda pilih berikutnya."
+        }
+      ]
+    },
+    {
       "version": "0.42.1",
       "date": "2026-12-24",
       "notes": [
