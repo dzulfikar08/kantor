@@ -10,6 +10,10 @@ use kantor_ui::tokens;
 
 use super::{AppKind, Workspace};
 
+/// Cards per row, and a card's widest size.
+const CARD_COLUMNS: u16 = 3;
+const CARD_WIDTH: Pixels = px(208.);
+
 impl Workspace {
     pub(super) fn render_card(
         &self,
@@ -30,7 +34,7 @@ impl Workspace {
         let entity = cx.entity().downgrade();
         v_flex()
             .id(id)
-            .w(px(208.))
+            .min_w_0()
             .p(SPACE_7)
             .gap(SPACE_4)
             .rounded(RADIUS_XL)
@@ -147,18 +151,30 @@ impl Workspace {
                     ),
             )
             .child(
-                v_flex().gap(SPACE_4).child(create).child(
-                    h_flex()
-                        .gap(SPACE_6)
-                        .flex_wrap()
-                        .justify_center()
-                        .child(docs)
-                        .child(sheets)
-                        .child(slides)
-                        .child(pdf)
-                        .child(notes)
-                        .child(qual),
-                ),
+                // Just as wide as its cards, so the label lines up with the
+                // first one; narrow windows get narrower cards.
+                v_flex()
+                    .w_full()
+                    .max_w(
+                        CARD_WIDTH * f32::from(CARD_COLUMNS)
+                            + SPACE_6 * f32::from(CARD_COLUMNS - 1)
+                            + SPACE_7 * 2.,
+                    )
+                    .px(SPACE_7)
+                    .gap(SPACE_4)
+                    .child(create)
+                    .child(
+                        div()
+                            .grid()
+                            .grid_cols(CARD_COLUMNS)
+                            .gap(SPACE_6)
+                            .child(docs)
+                            .child(sheets)
+                            .child(slides)
+                            .child(pdf)
+                            .child(notes)
+                            .child(qual),
+                    ),
             )
             .child(
                 h_flex()
