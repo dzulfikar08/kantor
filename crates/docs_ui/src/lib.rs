@@ -3551,7 +3551,7 @@ impl Render for DocsView {
             .on_action(
                 cx.listener(|this, _: &fb::FindPrev, w, cx| this.find_next_doc(false, w, cx)),
             )
-            .child(toolbar::render(self, cx))
+            .children(kantor_ui::ribbon::own_toolbar(cx).then(|| toolbar::render(self, cx)))
             .children(self.render_banner(&t))
             .children(self.render_hf_menu(cx))
             .children(self.render_mailings_bar(cx))

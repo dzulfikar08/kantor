@@ -2968,8 +2968,9 @@ impl Render for SlidesView {
                     }
                 }),
             );
-        root.child(toolbar::render(self, cx))
-            .child(text_menu::render_bar(self, cx))
+        let bars = kantor_ui::ribbon::own_toolbar(cx)
+            .then(|| [toolbar::render(self, cx), text_menu::render_bar(self, cx)]);
+        root.children(bars.into_iter().flatten())
             .children(self.render_banner(&t))
             .children(self.render_paint_menu(cx))
             .children(self.render_text_menu(cx))

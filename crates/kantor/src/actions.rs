@@ -33,6 +33,8 @@ actions!(
         ClosePane,
         ToggleSidebar,
         ToggleInspector,
+        /// The ribbon, or only its tabs.
+        ToggleRibbon,
         /// Paparan AI's chat panel.
         ToggleChat,
         SplitRight,
@@ -137,6 +139,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(
             kantor_ui::keys::primary("ctrl-shift-h"),
             GoHome,
+            Some(WORKSPACE_KEYS),
+        ),
+        KeyBinding::new(
+            kantor_ui::keys::primary("ctrl-f1"),
+            ToggleRibbon,
             Some(WORKSPACE_KEYS),
         ),
         KeyBinding::new("escape", Dismiss, Some(PALETTE)),

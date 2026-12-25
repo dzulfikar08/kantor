@@ -10,6 +10,7 @@ use kantor_theme::catalog::{self, Group, ThemeEntry, ThemeId};
 use kantor_ui::components::kbd;
 use kantor_ui::i18n::{self, fill, indonesian, t, t_dyn, tf, tk};
 use kantor_ui::metrics::*;
+use kantor_ui::ribbon::RibbonMode;
 use kantor_ui::tokens;
 use kantor_ui::tokens::Elevation;
 
@@ -23,10 +24,10 @@ use sheets_ui::{
 
 /// A palette command.
 pub(super) struct Command {
-    title: &'static str,
-    detail: &'static str,
-    keys: &'static str,
-    run: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
+    pub(super) title: &'static str,
+    pub(super) detail: &'static str,
+    pub(super) keys: &'static str,
+    pub(super) run: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
 }
 
 pub(super) const COMMANDS: &[Command] = &[
@@ -1557,6 +1558,24 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.toggle_inspector(&ToggleInspector, window, cx),
     },
     Command {
+        title: tk("Show the Ribbon"),
+        detail: tk("Docs, Sheets and Slides: tabs over groups of labelled buttons"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Ribbon, cx),
+    },
+    Command {
+        title: tk("Show Tabs Only"),
+        detail: tk("The ribbon's tabs; a click on one shows its buttons (Ctrl+F1)"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Tabs, cx),
+    },
+    Command {
+        title: tk("Use the Compact Toolbar"),
+        detail: tk("One row of icons in each document instead of the ribbon"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Compact, cx),
+    },
+    Command {
         title: tk("Split Right"),
         detail: tk("New pane beside"),
         keys: "Ctrl \\",
@@ -1693,6 +1712,18 @@ pub(super) const COMMANDS: &[Command] = &[
                 v.toggle_list_doc(docs_engine::ListKind::Numbered, w, cx)
             })
         },
+    },
+    Command {
+        title: tk("Increase List Level"),
+        detail: tk("Docs · lists"),
+        keys: "Tab",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.list_level_doc(1, w, cx)),
+    },
+    Command {
+        title: tk("Decrease List Level"),
+        detail: tk("Docs · lists"),
+        keys: "Shift Tab",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.list_level_doc(-1, w, cx)),
     },
     Command {
         title: tk("Insert Table"),

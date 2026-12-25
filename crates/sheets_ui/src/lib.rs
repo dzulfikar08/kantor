@@ -71,6 +71,7 @@ mod popup_list;
 mod print;
 mod print_preview;
 mod recovery;
+pub mod ribbon;
 mod rich;
 mod row_heights;
 mod row_layout;
@@ -3229,7 +3230,7 @@ impl Render for SheetsView {
                         .child(self.render_stats_output(cx)),
                 )
             })
-            .when(grid_shown, |root| {
+            .when(grid_shown && kantor_ui::ribbon::own_toolbar(cx), |root| {
                 root.child({
                     let style = self.active_style(cx);
                     let merged = {

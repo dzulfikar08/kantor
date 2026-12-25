@@ -23,6 +23,24 @@ pub struct UiState {
     /// Paparan AI's chat panel, docked on the right.
     pub chat_open: bool,
     pub chat_width: f32,
+    /// How Docs, Sheets and Slides show their commands.
+    pub ribbon: RibbonMode,
+    /// The "Kantor has a ribbon now" bar was answered (or never applied:
+    /// Kantor was first installed with the ribbon).
+    pub ribbon_notice_done: bool,
+}
+
+/// How Docs, Sheets and Slides show their commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RibbonMode {
+    /// Tabs over groups of labelled buttons, as in Office.
+    #[default]
+    Ribbon,
+    /// Only the tabs; a click on one shows its groups until used.
+    Tabs,
+    /// One row of icons in each document, as before the ribbon.
+    Compact,
 }
 
 impl Default for UiState {
@@ -35,6 +53,8 @@ impl Default for UiState {
             inspector_history: false,
             chat_open: false,
             chat_width: 380.,
+            ribbon: RibbonMode::default(),
+            ribbon_notice_done: false,
         }
     }
 }
