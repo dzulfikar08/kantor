@@ -194,3 +194,20 @@ fn print_items(menu: PopupMenu, view: &WeakEntity<SlidesView>) -> PopupMenu {
     }
     menu
 }
+
+/// What the app's ribbon shows as switched on.
+impl SlidesView {
+    /// A shape, picture, table or chart is selected.
+    pub fn has_selection(&self) -> bool {
+        self.sel_ref().is_some()
+    }
+
+    /// The selection is a table or a chart whose data can be edited.
+    pub fn can_edit_object(&self) -> bool {
+        self.object_target().is_some()
+    }
+
+    pub fn notes_shown(&self) -> bool {
+        self.notes_open()
+    }
+}

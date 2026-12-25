@@ -317,9 +317,9 @@ impl LayoutCache {
         if !same_lines(&last.body.shaped[i], &shaped) {
             return None;
         }
-        // Struck-through text (tracked deletions) is drawn from the layout
-        // paragraphs, kept when some text is struck through: the body's
-        // list (the caller shares it again).
+        // Struck-through and highlighted text is drawn from the layout
+        // paragraphs, kept when there is some: the body's list (the caller
+        // shares it again).
         if !prev.strikes.is_empty() {
             if last.body.lps.len() <= i {
                 return None;
@@ -330,7 +330,7 @@ impl LayoutCache {
             new_lp.space_before_pt = lps[i].space_before_pt;
             new_lp.space_after_pt = lps[i].space_after_pt;
             lps[i] = new_lp;
-        } else if !new_lp.strikes.is_empty() {
+        } else if new_lp.has_marks() {
             return None;
         }
         prev.paged.layouts[i] = shaped.clone();
@@ -611,8 +611,8 @@ impl Pass<'_> {
 }
 
 /// The first difference between two layouts of one document as drawn:
-/// pages, where every line sits, every glyph, struck-through text, objects,
-/// headers and footers, floating objects. `None`: they draw the same.
+/// pages, where every line sits, every glyph, struck-through and
+/// highlighted text, objects, headers and footers, floating objects. `None`: they draw the same.
 /// (Tests and `kantor docs bench --verify` check quick updates with it.)
 pub fn difference(a: &Layout, b: &Layout) -> Option<String> {
     let (pa, pb) = (&a.paged, &b.paged);
@@ -644,6 +644,9 @@ pub fn difference(a: &Layout, b: &Layout) -> Option<String> {
         }
         if a.strike_rules(page) != b.strike_rules(page) {
             return Some(format!("page {} strikes differ", page + 1));
+        }
+        if a.shade_rects(page) != b.shade_rects(page) {
+            return Some(format!("page {} highlights differ", page + 1));
         }
         if pa.objects(page) != pb.objects(page) {
             return Some(format!("page {} objects differ", page + 1));

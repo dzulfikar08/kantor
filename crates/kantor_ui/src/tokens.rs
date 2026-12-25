@@ -14,8 +14,11 @@ pub struct Tokens {
     pub dark: bool,
     /// Document background.
     pub bg: Hsla,
-    /// Tab strip, sidebar, status bar.
+    /// Ribbon, toolbars, sidebar, status bar.
     pub chrome: Hsla,
+    /// Behind the document tabs, a step darker than `chrome`: the active
+    /// tab is `chrome` and joins the toolbar under it.
+    pub strip: Hsla,
     /// Cards, inputs, table headers.
     pub surface: Hsla,
     /// Menus, dialogs, the command palette.
@@ -189,12 +192,25 @@ impl Tokens {
         // A theme's own UI colours replace the derived ones; menus and
         // dialogs follow its `surface`.
         let chrome = p.ui.chrome.map_or(chrome, c);
+        let chrome_rgb = p.ui.chrome.unwrap_or_else(|| {
+            mix(
+                p.background,
+                p.foreground,
+                if p.dark { 0.03 } else { 0.025 },
+            )
+        });
+        let strip = c(if p.dark {
+            mix(chrome_rgb, 0x000000, 0.45)
+        } else {
+            mix(chrome_rgb, p.foreground, 0.06)
+        });
         let surface = p.ui.surface.map_or(surface, c);
         let elevated = p.ui.surface.map_or(elevated, c);
         Self {
             dark: p.dark,
             bg: c(p.background),
             chrome,
+            strip,
             surface,
             elevated,
             fg: c(p.foreground),
@@ -535,9 +551,11 @@ mod tests {
         assert!(close(rgb_of(t.elevated), 0xffffff));
         assert!(t.chrome.l < t.bg.l && t.grid_header.l < t.bg.l && t.desk.l < t.bg.l);
         assert!(contrast(rgb_of(t.grid_line), 0xffffff) > 1.15);
-        for s in [t.bg, t.chrome, t.surface, t.grid_header, t.desk] {
+        for s in [t.bg, t.chrome, t.strip, t.surface, t.grid_header, t.desk] {
             assert!(contrast(p.foreground, rgb_of(s)) >= 4.5);
         }
+        // The active tab stands out from the strip behind it.
+        assert!(t.strip.l < t.chrome.l);
         assert!(close(rgb_of(t.accent_fg), 0xffffff));
     }
 }

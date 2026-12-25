@@ -1521,112 +1521,154 @@ impl Workspace {
 
     /// The File menu in the tab strip: new, open, open from cloud, save,
     /// sync, cloud accounts.
-    pub(super) fn render_file_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        use gpui_kit::component::button::{Button, ButtonVariants as _};
+    /// The File menu under `trigger` (the tab strip's button, the ribbon's
+    /// File tab).
+    pub(super) fn render_file_menu(
+        &self,
+        trigger: gpui_kit::component::button::Button,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
         let ws = cx.entity().downgrade();
         let cloud_doc = self.focused_is_cloud();
-        Button::new("file-menu")
-            .ghost()
-            .small()
-            .label(tr("File", "Berkas"))
-            .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
-                type Run = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
-                let item = |label: &'static str,
-                            keys: Option<&'static str>,
-                            icon: Option<IconName>,
-                            run: Run| {
-                    let ws = ws.clone();
-                    let it = match keys {
-                        // Label with its shortcut, right-aligned and dim.
-                        Some(k) => PopupMenuItem::element(move |_, cx| {
-                            let t = tokens(cx);
-                            h_flex()
-                                .w_full()
-                                .gap(SPACE_8)
-                                .child(div().flex_1().child(label))
-                                .child(div().text_color(t.fg_dim).child(k))
-                        }),
-                        None => PopupMenuItem::new(label),
-                    }
-                    .on_click(move |_, window, cx| {
-                        let _ = ws.update(cx, |ws, cx| run(ws, window, cx));
-                    });
-                    match icon {
-                        Some(icon) => it.icon(icon),
-                        None => it,
-                    }
-                };
-                let menu = menu
-                    .item(item(
-                        tr("New Spreadsheet", "Spreadsheet Baru"),
-                        Some("Ctrl N"),
-                        None,
-                        |ws, w, cx| ws.new_spreadsheet(&crate::actions::NewSpreadsheet, w, cx),
-                    ))
-                    .item(item(
-                        tr("New Document", "Dokumen Baru"),
-                        Some("Ctrl Shift N"),
-                        None,
-                        |ws, w, cx| ws.new_document(&crate::actions::NewDocument, w, cx),
-                    ))
-                    .item(item(
-                        tr("New Presentation", "Presentasi Baru"),
-                        Some("Ctrl Alt N"),
-                        None,
-                        |ws, w, cx| ws.new_presentation(&crate::actions::NewPresentation, w, cx),
-                    ))
-                    .separator()
-                    .item(item(
-                        tr("Open…", "Buka…"),
-                        Some("Ctrl O"),
-                        Some(IconName::FolderOpen),
-                        |ws, w, cx| ws.open_file(&crate::actions::OpenFile, w, cx),
-                    ))
-                    .item(item(
-                        tr("Open from Cloud…", "Buka dari Cloud…"),
-                        None,
-                        Some(IconName::Cloud),
-                        |ws, w, cx| ws.open_from_cloud(&OpenFromCloud, w, cx),
-                    ))
-                    .separator()
-                    .item(item(
-                        tr("Save", "Simpan"),
-                        Some("Ctrl S"),
-                        None,
-                        |ws, w, cx| ws.with_active(w, cx, |v, w, cx| v.save(w, cx)),
-                    ))
-                    .item(item(
-                        tr("Save As…", "Simpan Sebagai…"),
-                        Some("Ctrl Shift S"),
-                        None,
-                        |ws, w, cx| ws.with_active(w, cx, |v, w, cx| v.save_as(w, cx)),
-                    ))
-                    .item(item(
-                        t("Save to Cloud…"),
-                        None,
-                        Some(IconName::CloudUpload),
-                        |ws, w, cx| ws.save_to_cloud(&SaveToCloud, w, cx),
-                    ));
-                let menu = if cloud_doc {
-                    menu.item(item(
-                        tr("Sync Now", "Sinkronkan Sekarang"),
-                        None,
-                        Some(IconName::RefreshCw),
-                        |ws, w, cx| ws.sync_now(&SyncNow, w, cx),
-                    ))
-                } else {
-                    menu
-                };
-                menu.separator().item(item(
-                    tr("Cloud Accounts…", "Akun Cloud…"),
+        let kind = self.focused_view().map(|v| v.kind());
+        trigger.dropdown_menu(move |menu, _, _| {
+            type Run = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
+            let item = |label: &'static str,
+                        keys: Option<&'static str>,
+                        icon: Option<IconName>,
+                        run: Run| {
+                let ws = ws.clone();
+                let it = match keys {
+                    // Label with its shortcut, right-aligned and dim.
+                    Some(k) => PopupMenuItem::element(move |_, cx| {
+                        let t = tokens(cx);
+                        h_flex()
+                            .w_full()
+                            .gap(SPACE_8)
+                            .child(div().flex_1().child(label))
+                            .child(div().text_color(t.fg_dim).child(k))
+                    }),
+                    None => PopupMenuItem::new(label),
+                }
+                .on_click(move |_, window, cx| {
+                    let _ = ws.update(cx, |ws, cx| run(ws, window, cx));
+                });
+                match icon {
+                    Some(icon) => it.icon(icon),
+                    None => it,
+                }
+            };
+            let menu = menu
+                .item(item(
+                    tr("New Spreadsheet", "Spreadsheet Baru"),
+                    Some("Ctrl N"),
                     None,
-                    None,
-                    |ws, w, cx| ws.open_cloud_accounts(&CloudAccounts, w, cx),
+                    |ws, w, cx| ws.new_spreadsheet(&crate::actions::NewSpreadsheet, w, cx),
                 ))
-            })
+                .item(item(
+                    tr("New Document", "Dokumen Baru"),
+                    Some("Ctrl Shift N"),
+                    None,
+                    |ws, w, cx| ws.new_document(&crate::actions::NewDocument, w, cx),
+                ))
+                .item(item(
+                    tr("New Presentation", "Presentasi Baru"),
+                    Some("Ctrl Alt N"),
+                    None,
+                    |ws, w, cx| ws.new_presentation(&crate::actions::NewPresentation, w, cx),
+                ))
+                .separator()
+                .item(item(
+                    tr("Open…", "Buka…"),
+                    Some("Ctrl O"),
+                    Some(IconName::FolderOpen),
+                    |ws, w, cx| ws.open_file(&crate::actions::OpenFile, w, cx),
+                ))
+                .item(item(
+                    tr("Open from Cloud…", "Buka dari Cloud…"),
+                    None,
+                    Some(IconName::Cloud),
+                    |ws, w, cx| ws.open_from_cloud(&OpenFromCloud, w, cx),
+                ))
+                .separator()
+                .item(item(
+                    tr("Save", "Simpan"),
+                    Some("Ctrl S"),
+                    None,
+                    |ws, w, cx| ws.with_active(w, cx, |v, w, cx| v.save(w, cx)),
+                ))
+                .item(item(
+                    tr("Save As…", "Simpan Sebagai…"),
+                    Some("Ctrl Shift S"),
+                    None,
+                    |ws, w, cx| ws.with_active(w, cx, |v, w, cx| v.save_as(w, cx)),
+                ))
+                .item(item(
+                    t("Save to Cloud…"),
+                    None,
+                    Some(IconName::CloudUpload),
+                    |ws, w, cx| ws.save_to_cloud(&SaveToCloud, w, cx),
+                ));
+            let menu = if cloud_doc {
+                menu.item(item(
+                    tr("Sync Now", "Sinkronkan Sekarang"),
+                    None,
+                    Some(IconName::RefreshCw),
+                    |ws, w, cx| ws.sync_now(&SyncNow, w, cx),
+                ))
+            } else {
+                menu
+            };
+            // What the toolbars' print menus hold.
+            let menu = if kind.is_some() {
+                menu.separator()
+                    .item(item(
+                        t("Version History"),
+                        None,
+                        Some(IconName::RotateCcw),
+                        |ws, _, cx| ws.toggle_version_history(cx),
+                    ))
+                    .separator()
+            } else {
+                menu
+            };
+            let office = matches!(
+                kind,
+                Some(AppKind::Docs | AppKind::Sheets | AppKind::Slides)
+            );
+            let menu = if office {
+                menu.item(item(t("Export as PDF…"), None, None, |ws, w, cx| {
+                    ws.run_command("Export as PDF…", w, cx)
+                }))
+            } else {
+                menu
+            };
+            let menu = if kind.is_some_and(|k| k != AppKind::Qual) {
+                menu.item(item(t("Print…"), Some("Ctrl P"), None, |ws, w, cx| {
+                    ws.print(&crate::actions::Print, w, cx)
+                }))
+            } else {
+                menu
+            };
+            let menu = if kind == Some(AppKind::Slides) {
+                menu.item(item(t("Print Notes Pages…"), None, None, |ws, w, cx| {
+                    ws.run_command("Print Notes Pages…", w, cx)
+                }))
+                .item(item(t("Print Handouts…"), None, None, |ws, w, cx| {
+                    ws.run_command("Print Handouts…", w, cx)
+                }))
+            } else {
+                menu
+            };
+            menu.separator().item(item(
+                tr("Cloud Accounts…", "Akun Cloud…"),
+                None,
+                None,
+                |ws, w, cx| ws.open_cloud_accounts(&CloudAccounts, w, cx),
+            ))
+        })
     }
 
     /// Cloud documents among `closing`'s panes whose saves aren't on the

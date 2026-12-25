@@ -10,6 +10,7 @@ use kantor_theme::catalog::{self, Group, ThemeEntry, ThemeId};
 use kantor_ui::components::kbd;
 use kantor_ui::i18n::{self, fill, indonesian, t, t_dyn, tf, tk};
 use kantor_ui::metrics::*;
+use kantor_ui::ribbon::RibbonMode;
 use kantor_ui::tokens;
 use kantor_ui::tokens::Elevation;
 
@@ -18,15 +19,16 @@ use super::doc::CommonFormat;
 use crate::actions::*;
 use crate::theme;
 use sheets_ui::{
-    BorderPreset, CalcMode, Format, GridCommand, NoteCommand, NumberFormat, TabCommand, VAlign,
+    AutoFn, BorderPreset, CalcMode, Format, GridCommand, NoteCommand, NumberFormat, TabCommand,
+    VAlign,
 };
 
 /// A palette command.
 pub(super) struct Command {
-    title: &'static str,
-    detail: &'static str,
-    keys: &'static str,
-    run: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
+    pub(super) title: &'static str,
+    pub(super) detail: &'static str,
+    pub(super) keys: &'static str,
+    pub(super) run: fn(&mut Workspace, &mut Window, &mut Context<Workspace>),
 }
 
 pub(super) const COMMANDS: &[Command] = &[
@@ -475,6 +477,84 @@ pub(super) const COMMANDS: &[Command] = &[
                 v.format_doc(Format::FontSize(-1), w, cx)
             })
         },
+    },
+    Command {
+        title: tk("Font (Sheets)…"),
+        detail: tk("Sheets · the font of the selected cells"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.open_font_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("Font Size (Sheets)…"),
+        detail: tk("Sheets · the font size of the selected cells, in points"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.open_font_size_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum"),
+        detail: tk("Sheets · add the numbers above or to the left, or total the selection"),
+        keys: "Alt =",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Sum, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Average"),
+        detail: tk("Sheets · average the numbers above or to the left, or of the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.auto_sum_doc(AutoFn::Average, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("AutoSum: Count Numbers"),
+        detail: tk("Sheets · count the numbers above or to the left, or in the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Count, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Max"),
+        detail: tk("Sheets · the largest of the numbers above or to the left, or in the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Max, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Min"),
+        detail: tk(
+            "Sheets · the smallest of the numbers above or to the left, or in the selection",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Min, w, cx))
+        },
+    },
+    Command {
+        title: tk("Insert Function…"),
+        detail: tk("Sheets · find a function and start a formula with it"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.insert_function_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Sheets)"),
+        detail: tk("Sheets · copy the selection's formatting to the next cells selected"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Slides)"),
+        detail: tk("Slides · copy the text's or shape's formatting to the next one"),
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
     },
     Command {
         title: tk("All Borders"),
@@ -1557,6 +1637,24 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.toggle_inspector(&ToggleInspector, window, cx),
     },
     Command {
+        title: tk("Show the Ribbon"),
+        detail: tk("Docs, Sheets and Slides: tabs over groups of labelled buttons"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Ribbon, cx),
+    },
+    Command {
+        title: tk("Show Tabs Only"),
+        detail: tk("The ribbon's tabs; a click on one shows its buttons (Ctrl+F1)"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Tabs, cx),
+    },
+    Command {
+        title: tk("Use the Compact Toolbar"),
+        detail: tk("One row of icons in each document instead of the ribbon"),
+        keys: "",
+        run: |ws, _, cx| ws.set_ribbon_mode(RibbonMode::Compact, cx),
+    },
+    Command {
         title: tk("Split Right"),
         detail: tk("New pane beside"),
         keys: "Ctrl \\",
@@ -1635,6 +1733,70 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.set_style_doc(None, w, cx)),
     },
     Command {
+        title: tk("Font (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_font_menu_at(None, w, cx)),
+    },
+    Command {
+        title: tk("Font Size (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_size_menu_at(None, w, cx)),
+    },
+    Command {
+        title: tk("Text Colour (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_docs(window, cx, |v, w, cx| {
+                v.open_text_color_menu_at(None, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Highlight…"),
+        detail: tk("Docs · a colour behind the selected text"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_docs(window, cx, |v, w, cx| v.open_highlight_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("Strikethrough (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.toggle_strike_doc(w, cx)),
+    },
+    Command {
+        title: tk("Larger Font (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "Ctrl Shift >",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.step_size_doc(true, w, cx)),
+    },
+    Command {
+        title: tk("Smaller Font (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "Ctrl Shift <",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.step_size_doc(false, w, cx)),
+    },
+    Command {
+        title: tk("Clear Formatting (Docs)"),
+        detail: tk("Docs · back to the formatting of the text's style"),
+        keys: if cfg!(target_os = "macos") {
+            "⌃Space"
+        } else {
+            "Ctrl Space"
+        },
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.clear_formatting_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Docs)"),
+        detail: tk("Docs · copy the formatting here to the text selected next"),
+        keys: "Ctrl Shift C",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
+    },
+    Command {
         title: tk("Justify"),
         detail: tk("Docs · paragraphs"),
         keys: "Ctrl J",
@@ -1693,6 +1855,18 @@ pub(super) const COMMANDS: &[Command] = &[
                 v.toggle_list_doc(docs_engine::ListKind::Numbered, w, cx)
             })
         },
+    },
+    Command {
+        title: tk("Increase List Level"),
+        detail: tk("Docs · lists"),
+        keys: "Tab",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.list_level_doc(1, w, cx)),
+    },
+    Command {
+        title: tk("Decrease List Level"),
+        detail: tk("Docs · lists"),
+        keys: "Shift Tab",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.list_level_doc(-1, w, cx)),
     },
     Command {
         title: tk("Insert Table"),

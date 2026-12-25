@@ -178,6 +178,7 @@ Indonesian side; changing the English key breaks the lookup.
 | Bold / Italic / Underline | Tebal / Miring / Garis Bawah | MS |
 | Strikethrough | Coretan | Chosen by the maintainer (matches MS Office) |
 | Text Colour | Warna Teks | |
+| Format Painter | Pewarna Format | MS |
 | Fill | Isian | MS "Isian" |
 | Fill Colour | Warna Isian | |
 | Border(s) | Batas | MS "Batas"; All/Outside/No Borders = Semua/Batas Luar/Tanpa Batas |
@@ -281,6 +282,8 @@ Indonesian side; changing the English key breaks the lookup.
 | Grand total | Total keseluruhan | MS |
 | Sum / Count / Average | Jumlah / Hitungan / Rata-rata | MS status bar |
 | Points (pt) | Poin | |
+| AutoSum | Jumlah Otomatis | MS |
+| Insert Function | Sisipkan Fungsi | MS |
 
 ### Docs
 

@@ -1,19 +1,56 @@
 //! Tab strip (doubles as the titlebar) and status bar.
 
-use gpui_kit::component::{IconName, h_flex};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_theme::catalog::ThemeId;
 use kantor_ui::components::{IconButtonExt as _, dot, icon_button, kbd};
 use kantor_ui::i18n;
 use kantor_ui::metrics::*;
+use kantor_ui::ribbon::RibbonMode;
 use kantor_ui::tokens;
 
-use super::Workspace;
+use super::{AppKind, Workspace};
 use crate::actions::*;
 
 /// Below this window width the tab strip drops its text labels.
 const COMPACT_WINDOW: Pixels = px(900.);
+
+/// A tab of the strip. The active one is a tab of `surface`, the colour of
+/// what is under the strip: rounded at the top, open at the bottom.
+fn strip_tab(
+    tab: Stateful<Div>,
+    active: bool,
+    surface: Hsla,
+    t: &kantor_ui::Tokens,
+) -> Stateful<Div> {
+    let tab = tab
+        .flex_none()
+        .self_end()
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .border_color(gpui_kit::transparent_black())
+        .border_l_1()
+        .border_r_1();
+    if active {
+        tab.h(TAB_ACTIVE_HEIGHT)
+            .rounded_t(RADIUS_LG)
+            .border_t_1()
+            .border_color(t.border_strong)
+            .bg(surface)
+            .text_color(t.fg)
+    } else {
+        // Centred where the active tab's text is.
+        let hover = t.hover;
+        tab.h(TAB_HEIGHT)
+            .mb((TAB_ACTIVE_HEIGHT - TAB_HEIGHT) / 2.)
+            .rounded(RADIUS_MD)
+            .text_color(t.fg_muted)
+            .hover(move |s| s.bg(hover))
+    }
+}
 
 impl Workspace {
     pub(super) fn render_tab_strip(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -34,20 +71,9 @@ impl Workspace {
         let home = {
             let entity = entity.clone();
             let selected = self.active.is_none();
-            div()
-                .id("tab-home")
-                .flex_none()
-                .size(TAB_HEIGHT)
-                .flex()
-                .items_center()
+            strip_tab(div().id("tab-home"), selected, t.bg, &t)
+                .w(TAB_ACTIVE_HEIGHT)
                 .justify_center()
-                .rounded(RADIUS_MD)
-                .cursor_pointer()
-                .when_else(
-                    selected,
-                    |d| d.bg(t.bg).border_1().border_color(t.border_strong),
-                    |d| d.hover(|s| s.bg(t.hover)),
-                )
                 .child(img(self.logo.clone()).size(ICON_LG + SPACE_1))
                 .on_click(move |_, window, cx| {
                     let _ = entity.update(cx, |ws, cx| ws.go_home(&GoHome, window, cx));
@@ -70,30 +96,13 @@ impl Workspace {
             let group = SharedString::from(format!("tab-{}", tab.id));
             let (on_select, on_close) = (entity.clone(), entity.clone());
             tabs.push(
-                div()
-                    .id(("tab", tab.id as usize))
+                strip_tab(div().id(("tab", tab.id as usize)), selected, t.chrome, &t)
                     .group(group.clone())
-                    .flex_none()
-                    .h(TAB_HEIGHT)
                     .pl(SPACE_5)
-                    .pr(SPACE_2)
-                    .flex()
-                    .items_center()
+                    .pr(SPACE_3)
                     .gap(SPACE_3)
-                    .rounded(RADIUS_MD)
                     .text_size(FONT_SMALL)
                     .font_weight(FontWeight::MEDIUM)
-                    .cursor_pointer()
-                    .when_else(
-                        selected,
-                        |d| {
-                            d.bg(t.bg)
-                                .border_1()
-                                .border_color(t.border_strong)
-                                .text_color(t.fg)
-                        },
-                        |d| d.text_color(t.fg_muted).hover(|s| s.bg(t.hover)),
-                    )
                     .child(dot(if dirty { t.warning } else { app_color }))
                     .child(
                         div()
@@ -213,7 +222,49 @@ impl Workspace {
             })
         };
 
-        let file_menu = self.render_file_menu(cx);
+        // The ribbon has its own File tab.
+        let has_ribbon = self.ribbon_height().is_some();
+        let file_menu = (!has_ribbon).then(|| {
+            let trigger = Button::new("file-menu")
+                .ghost()
+                .small()
+                .label(i18n::t("File"))
+                .dropdown_caret(true);
+            self.render_file_menu(trigger, cx)
+        });
+        // Word's quick access: Save, Undo, Redo.
+        let quick = has_ribbon.then(|| {
+            use gpui_kit::assets::IconName as Lucide;
+            let button = |id, icon: Lucide, title: &'static str, keys| {
+                let entity = entity.clone();
+                icon_button(id, icon, false, cx)
+                    .tip(i18n::t_dyn(title), Some(keys))
+                    .on_click(move |_, window, cx| {
+                        let _ = entity.update(cx, |ws, cx| ws.run_command(title, window, cx));
+                    })
+            };
+            [
+                button("quick-save", Lucide::Save, "Save", "Ctrl S"),
+                button("quick-undo", Lucide::Undo2, "Undo", "Ctrl Z"),
+                button("quick-redo", Lucide::Redo2, "Redo", "Ctrl Shift Z"),
+            ]
+        });
+        // From the compact toolbar, a way to the ribbon.
+        let show_ribbon = self
+            .focused_view()
+            .is_some_and(|v| {
+                !has_ribbon && matches!(v.kind(), AppKind::Docs | AppKind::Sheets | AppKind::Slides)
+            })
+            .then(|| {
+                icon_button(
+                    "show-ribbon",
+                    gpui_kit::assets::IconName::PanelTop,
+                    false,
+                    cx,
+                )
+                .tip(i18n::t("Show the Ribbon"), Some("Ctrl F1"))
+                .on_click(cx.listener(|ws, _, _, cx| ws.set_ribbon_mode(RibbonMode::Ribbon, cx)))
+            });
 
         let palette_hint = div()
             .id("palette-hint")
@@ -234,30 +285,47 @@ impl Workspace {
                 let _ = entity.update(cx, |ws, cx| ws.toggle_palette(&TogglePalette, window, cx));
             });
 
-        h_flex()
+        div()
             .size_full()
-            .px(SPACE_4)
-            .gap(SPACE_2)
-            .bg(t.chrome)
-            .border_b_1()
-            .border_color(t.border)
-            .children(sidebar_toggle)
-            .child(home)
+            .relative()
+            .bg(t.strip)
+            // The strip's lower edge; the active tab is drawn over it, so
+            // the tab and the toolbar under it are one surface.
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(1.))
+                    .bg(t.border),
+            )
             .child(
                 h_flex()
-                    .id("tab-list")
-                    .flex_1()
-                    .min_w_0()
+                    .size_full()
+                    .px(SPACE_4)
                     .gap(SPACE_2)
-                    .overflow_x_scroll()
-                    .children(tabs)
-                    .child(new_tab),
+                    .children(sidebar_toggle)
+                    .children(quick.into_iter().flatten())
+                    .child(home)
+                    .child(
+                        h_flex()
+                            .id("tab-list")
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .gap(SPACE_1)
+                            .overflow_x_scroll()
+                            .children(tabs)
+                            .child(new_tab),
+                    )
+                    .when(in_doc, |d| d.child(split_right).child(split_down))
+                    .child(inspector_toggle)
+                    .child(chat_toggle)
+                    .children(show_ribbon)
+                    .children(file_menu)
+                    .child(palette_hint),
             )
-            .when(in_doc, |d| d.child(split_right).child(split_down))
-            .child(inspector_toggle)
-            .child(chat_toggle)
-            .child(file_menu)
-            .child(palette_hint)
     }
 
     pub(super) fn render_status_bar(&mut self, cx: &mut Context<Self>) -> Div {

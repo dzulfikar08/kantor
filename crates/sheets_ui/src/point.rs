@@ -209,8 +209,28 @@ impl SheetsView {
         let input = self.active_input(window, cx);
         let state = input.read(cx);
         let caret = point.span.end..point.span.end;
-        (state.value().as_ref() == point.text && state.selected_range() == caret)
+        let sel = state.selected_range();
+        // The caret after it, or all of it selected (AutoSum's guess).
+        (state.value().as_ref() == point.text && (sel == caret || sel == point.span))
             .then(|| point.clone())
+    }
+
+    /// Take `range`, at `span` of the edit's text, as just pointed at: a
+    /// click or an arrow then replaces it.
+    pub(crate) fn offer_reference(
+        &mut self,
+        range: CellRange,
+        span: Range<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        self.point = Some(PointRef {
+            text: self.cell_input.read(cx).value().to_string(),
+            span,
+            sheet: self.edit_sheet,
+            anchor: (range.top, range.left),
+            end: (range.bottom, range.right),
+        });
+        cx.notify();
     }
 
     /// Where a pointed reference would go: over the live one, or at the caret

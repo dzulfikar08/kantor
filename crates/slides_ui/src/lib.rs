@@ -30,6 +30,7 @@ mod equation;
 pub use draw::{Painted, Painter, View as SceneView, paint_items};
 mod find;
 mod fit;
+mod format_painter;
 mod groups;
 mod input;
 mod notes;
@@ -369,6 +370,8 @@ pub struct SlidesView {
     drag: Option<Drag>,
     /// Live position of a shape being dragged (committed on mouse up).
     preview: Option<(usize, Inner, Xfrm)>,
+    /// What the Format Painter copied, while it waits for its target.
+    painting: Option<format_painter::Painting>,
     /// Live positions of several shapes being dragged together.
     preview_many: Vec<(usize, Xfrm)>,
     /// Live column widths of a table whose border is being dragged.
@@ -395,7 +398,7 @@ pub struct SlidesView {
     find: find::SlidesFind,
     notes: notes::NotesPane,
     paint_menu: Option<paint_menu::PaintMenu>,
-    paint_menu_closed: Option<std::time::Instant>,
+    paint_menu_closed: Option<(paint_menu::PaintKind, std::time::Instant)>,
     /// The font, size, text colour or line spacing popover.
     text_menu: Option<text_menu::TextMenu>,
     text_menu_closed: Option<(text_menu::TextMenuKind, std::time::Instant)>,
@@ -500,6 +503,7 @@ impl SlidesView {
             viewport: Rc::default(),
             drag: None,
             preview: None,
+            painting: None,
             preview_many: Vec::new(),
             preview_cols: None,
             preview_rows: None,
@@ -2029,6 +2033,9 @@ impl SlidesView {
             return;
         }
         let p = ev.position;
+        if self.painter_press(p, window, cx) {
+            return;
+        }
         if let Some(r) = self.rotate_handle_at(p)
             && let Some(orig) = self.item_xfrm(r)
         {
@@ -2400,6 +2407,11 @@ impl SlidesView {
     fn on_mouse_up(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         let drag = self.drag.take();
         self.hover_cursor = self.cursor_at(ev.position);
+        if self.editing.is_some() && self.painter_on() && matches!(drag, None | Some(Drag::Text)) {
+            self.painter_release(window, cx);
+            cx.notify();
+            return;
+        }
         if let Some((shape, widths)) = self.preview_cols.take() {
             let res = self
                 .pres
@@ -2512,7 +2524,7 @@ impl SlidesView {
             Some(Drag::ColBorder { .. }) => CursorStyle::ResizeLeftRight,
             Some(Drag::RowBorder { .. }) => CursorStyle::ResizeUpDown,
             Some(Drag::Text) => CursorStyle::IBeam,
-            _ => self.hover_cursor,
+            _ => self.painting_cursor().unwrap_or(self.hover_cursor),
         }
     }
 
@@ -2900,7 +2912,7 @@ impl Render for SlidesView {
                     v.close_text_menu(w, cx)
                 } else if v.paint_menu.take().is_some() {
                     cx.notify()
-                } else {
+                } else if !v.stop_painting(cx) {
                     v.escape(cx)
                 }
             },
@@ -2968,8 +2980,9 @@ impl Render for SlidesView {
                     }
                 }),
             );
-        root.child(toolbar::render(self, cx))
-            .child(text_menu::render_bar(self, cx))
+        let bars = kantor_ui::ribbon::own_toolbar(cx)
+            .then(|| [toolbar::render(self, cx), text_menu::render_bar(self, cx)]);
+        root.children(bars.into_iter().flatten())
             .children(self.render_banner(&t))
             .children(self.render_paint_menu(cx))
             .children(self.render_text_menu(cx))

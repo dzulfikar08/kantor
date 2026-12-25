@@ -356,3 +356,14 @@ fn print_button(cx: &mut Context<DocsView>) -> impl IntoElement {
             )
         })
 }
+
+/// What the app's ribbon shows as switched on.
+impl DocsView {
+    pub fn tracking_changes(&self) -> bool {
+        self.doc.track_changes()
+    }
+
+    pub fn mailings_open(&self) -> bool {
+        self.mailings.is_some()
+    }
+}

@@ -239,6 +239,11 @@ pub struct Paragraph {
     /// Byte ranges drawn struck through (tracked deletions): see
     /// [`PagedDocument::strike_rules`].
     pub strikes: Vec<Range<usize>>,
+    /// Byte ranges formatted as struck through, once (`false`) or twice.
+    pub struck: Vec<(Range<usize>, bool)>,
+    /// Byte ranges with a colour behind them (highlight, shading): see
+    /// [`PagedDocument::shade_rects`].
+    pub shades: Vec<(Range<usize>, Rgba)>,
     /// Custom tab stops, measured from the column's left edge (px).
     pub tabs: Vec<TabStop>,
     /// Default tab stops every this many px after the custom ones (Word:
@@ -403,6 +408,8 @@ impl Paragraph {
             keep_next: false,
             locale: None,
             strikes: Vec::new(),
+            struck: Vec::new(),
+            shades: Vec::new(),
             tabs: Vec::new(),
             default_tab: 12.7 * MM,
             decimal: '.',
@@ -414,6 +421,13 @@ impl Paragraph {
             hidden: Vec::new(),
             maths: Vec::new(),
         }
+    }
+
+    /// Whether something is drawn over or behind its text from the
+    /// paragraph itself ([`PagedDocument::strike_rules`],
+    /// [`PagedDocument::shade_rects`]).
+    pub fn has_marks(&self) -> bool {
+        !(self.strikes.is_empty() && self.struck.is_empty() && self.shades.is_empty())
     }
 
     /// Whether byte `at` is in a hidden range.
@@ -572,6 +586,23 @@ impl Default for Engine {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The size of a paragraph's smallest text. Every line is at least as high
+/// as the default style (parley's strut), but Word sizes a line only by the
+/// text on it: with the first run's size there, one large word at the start
+/// spread out the whole paragraph.
+fn least_size(para: &Paragraph) -> f32 {
+    let covered: usize = para.spans.iter().map(|s| s.range.len()).sum();
+    if covered < para.text.len() {
+        // Some text has the paragraph's own size.
+        return para.size_pt;
+    }
+    para.spans
+        .iter()
+        .map(|s| s.size_pt.unwrap_or(para.size_pt))
+        .reduce(f32::min)
+        .unwrap_or(para.size_pt)
 }
 
 /// Push a span's style. `styled` is what its family names (see
@@ -967,7 +998,7 @@ impl Engine {
             .layout_cx
             .ranged_builder(&mut self.fonts, &text, 1.0, true);
         push_family_default(&mut b, &para.family, base.as_ref());
-        b.push_default(StyleProperty::FontSize(para.size_pt * PT));
+        b.push_default(StyleProperty::FontSize(least_size(para) * PT));
         b.push_default(StyleProperty::LineHeight(
             para.line_height
                 .unwrap_or(LineHeight::FontSizeRelative(para.line_spacing)),
@@ -3673,12 +3704,80 @@ impl PagedDocument {
         out
     }
 
-    /// Strikethrough lines on a page for the paragraphs' `strikes`
-    /// (`paras` are the paragraphs the document was laid out from), in the
-    /// text's colour, ready to fill.
+    /// Whether page `page` has a line of a paragraph for which `test` holds.
+    fn page_has(
+        &self,
+        page: usize,
+        paras: &[Paragraph],
+        test: impl Fn(&Paragraph) -> bool,
+    ) -> bool {
+        self.pages
+            .get(page)
+            .is_some_and(|p| p.lines.iter().any(|l| paras.get(l.para).is_some_and(&test)))
+    }
+
+    /// The colours behind text on a page (highlight, shading) for the
+    /// paragraphs' `shades`, as tall as their lines, ready to fill under
+    /// the text.
+    pub fn shade_rects(&self, page: usize, paras: &[Paragraph]) -> Vec<RuleRect> {
+        let mut out = Vec::new();
+        let Some(pg) = self.pages.get(page) else {
+            return out;
+        };
+        for pl in &pg.lines {
+            let Some(p) = paras.get(pl.para).filter(|p| !p.shades.is_empty()) else {
+                continue;
+            };
+            let layout = &self.layouts[pl.para].layout;
+            let Some(line) = layout.get(pl.line) else {
+                continue;
+            };
+            let on_line = line.text_range();
+            // Not past the text: the break ending the line, the spaces a
+            // wrapped line ends with.
+            let shown = p.text.get(on_line.clone()).unwrap_or_default();
+            let shown = shown.trim_end_matches(['\u{2028}', '\n', PAGE_BREAK, COLUMN_BREAK]);
+            let shown = if pl.line + 1 < layout.len() {
+                shown.trim_end_matches(' ')
+            } else {
+                shown
+            };
+            let line_end = on_line.start + shown.len();
+            for (r, color) in &p.shades {
+                let (a, b) = (r.start.max(on_line.start), r.end.min(line_end));
+                if a >= b {
+                    continue;
+                }
+                let sel = parley::Selection::new(
+                    Cursor::from_byte_index(layout, a, Affinity::Downstream),
+                    Cursor::from_byte_index(layout, b, Affinity::Upstream),
+                );
+                for (bb, k) in sel.geometry(layout) {
+                    if k == pl.line && bb.x1 > bb.x0 {
+                        out.push(RuleRect {
+                            rect: [
+                                pl.dx + bb.x0 as f32,
+                                pl.top,
+                                (bb.x1 - bb.x0) as f32,
+                                pl.height,
+                            ],
+                            color: *color,
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Strikethrough lines on a page for the paragraphs' `strikes` and
+    /// `struck` (`paras` are the paragraphs the document was laid out
+    /// from), in the text's colour, ready to fill.
     pub fn strike_rules(&self, page: usize, paras: &[Paragraph]) -> Vec<RuleRect> {
         let mut out = Vec::new();
-        if !paras.iter().any(|p| !p.strikes.is_empty()) {
+        if !self.page_has(page, paras, |p| {
+            !(p.strikes.is_empty() && p.struck.is_empty())
+        }) {
             return out;
         }
         for run in self.glyph_runs(page) {
@@ -3688,7 +3787,12 @@ impl PagedDocument {
             let Some(p) = paras.get(run.para) else {
                 continue;
             };
-            for s in &p.strikes {
+            let ranges = p
+                .strikes
+                .iter()
+                .map(|r| (r, false))
+                .chain(p.struck.iter().map(|(r, double)| (r, *double)));
+            for (s, double) in ranges {
                 let mut x0 = f32::MAX;
                 let mut x1 = f32::MIN;
                 for g in &run.glyphs {
@@ -3700,10 +3804,13 @@ impl PagedDocument {
                 if x1 > x0 {
                     let thick = (run.font_size / 16.0).max(1.0);
                     let y = run.baseline - run.font_size * 0.28 - thick / 2.0;
-                    out.push(RuleRect {
-                        rect: [x0, y, x1 - x0, thick],
-                        color: run.color,
-                    });
+                    let lines: &[f32] = if double { &[-thick, thick] } else { &[0.0] };
+                    for dy in lines {
+                        out.push(RuleRect {
+                            rect: [x0, y + dy, x1 - x0, thick],
+                            color: run.color,
+                        });
+                    }
                 }
             }
         }
@@ -4513,6 +4620,39 @@ pub mod sample {
 mod section_tests {
     use super::*;
 
+    /// A large first word makes its own line high, not the ones after it.
+    #[test]
+    fn a_large_word_raises_only_its_line() {
+        let mut engine = Engine::new();
+        let mut lines = |first: f32| {
+            let mut p = Paragraph::new("Big ".to_owned() + &"small words ".repeat(40));
+            p.line_height = Some(LineHeight::MetricsRelative(1.0));
+            // As docs_pdf builds it: the paragraph has its first run's size.
+            p.size_pt = first;
+            p.spans.push(Span {
+                size_pt: Some(first),
+                ..Span::new(0..3)
+            });
+            p.spans.push(Span {
+                size_pt: Some(11.0),
+                ..Span::new(3..p.text.len())
+            });
+            let doc = engine.layout_document(std::slice::from_ref(&p), PageSetup::a4());
+            let end = p.text.len() - 1;
+            let last = doc.caret(0, end).unwrap();
+            let before = doc.caret(0, end - 150).unwrap();
+            (
+                doc.caret(0, 0).unwrap().height,
+                last.height,
+                last.top - before.top,
+            )
+        };
+        let (plain, big) = (lines(11.0), lines(28.0));
+        assert!(big.0 > plain.0 * 2.0, "{big:?} {plain:?}");
+        assert!((big.1 - plain.1).abs() < 0.5, "{big:?} {plain:?}");
+        assert!((big.2 - plain.2).abs() < 0.5, "{big:?} {plain:?}");
+    }
+
     #[test]
     fn strikes_become_rules_over_their_glyphs() {
         let mut engine = Engine::new();
@@ -4530,6 +4670,59 @@ mod section_tests {
             doc.strike_rules(0, &[Paragraph::new("keep gone keep")])
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn struck_formatting_is_drawn_once_or_twice() {
+        let mut engine = Engine::new();
+        let mut p = Paragraph::new("one two three");
+        p.struck = vec![(0..3, false), (4..7, true)];
+        let paras = std::slice::from_ref(&p);
+        let doc = engine.layout_document(paras, PageSetup::a4());
+        let rules = doc.strike_rules(0, paras);
+        assert_eq!(rules.len(), 3, "{rules:?}");
+        assert_eq!(rules[1].rect[0], rules[2].rect[0]);
+        assert!(rules[2].rect[1] >= rules[1].rect[1] + rules[1].rect[3]);
+        assert!(p.strikes.is_empty() && p.has_marks());
+    }
+
+    #[test]
+    fn shades_fill_their_text_line_by_line() {
+        let mut engine = Engine::new();
+        let mut p = Paragraph::new("alpha beta gamma ".repeat(30));
+        let (a, b) = (6, 400);
+        p.shades = vec![(a..b, Rgba([255, 255, 0, 255]))];
+        let paras = std::slice::from_ref(&p);
+        let doc = engine.layout_document(paras, PageSetup::a4());
+        let rects = doc.shade_rects(0, paras);
+        let lines = &doc.pages[0].lines;
+        let (first, last) = (doc.caret(0, a).unwrap(), doc.caret(0, b).unwrap());
+        let shaded = lines
+            .iter()
+            .filter(|l| {
+                let text = doc.layouts[0].layout.get(l.line).unwrap().text_range();
+                text.start < b && text.end > a
+            })
+            .count();
+        assert!(shaded >= 2, "wraps");
+        assert_eq!(rects.len(), shaded);
+        assert!((rects[0].rect[0] - first.x).abs() < 1.0);
+        let end = rects[shaded - 1].rect;
+        assert!((end[0] + end[2] - last.x).abs() < 1.0, "{end:?} {last:?}");
+        // No gap between the lines, and none past the margin.
+        for (r, l) in rects.iter().zip(lines) {
+            assert_eq!((r.rect[1], r.rect[3]), (l.top, l.height));
+            assert!(r.rect[0] + r.rect[2] <= l.x + l.width + 1.0);
+        }
+        assert!(doc.shade_rects(0, &[Paragraph::new("x")]).is_empty());
+        // A line break isn't shaded; the text after it is.
+        let mut p = Paragraph::new("ab\u{2028}cd");
+        p.shades = vec![(0..p.text.len(), Rgba([0, 255, 0, 255]))];
+        let paras = std::slice::from_ref(&p);
+        let doc = engine.layout_document(paras, PageSetup::a4());
+        let rects = doc.shade_rects(0, paras);
+        assert_eq!(rects.len(), 2, "{rects:?}");
+        assert!((rects[1].rect[0] - doc.caret(0, 5).unwrap().x).abs() < 1.0);
     }
 
     #[test]

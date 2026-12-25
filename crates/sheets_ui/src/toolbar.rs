@@ -154,7 +154,7 @@ pub(crate) struct Active<'a> {
     pub merged: bool,
 }
 
-fn is_on(format: Format, active: &Active) -> bool {
+pub(crate) fn is_on(format: Format, active: &Active) -> bool {
     let style = active.style;
     match format {
         Format::Bold => style.bold,
@@ -192,7 +192,7 @@ fn separator(cx: &App) -> Div {
 }
 
 /// Menu entries that set a number format, with the current one checked.
-fn number_items(
+pub(crate) fn number_items(
     mut menu: PopupMenu,
     current: NumberFormat,
     view: &WeakEntity<SheetsView>,
@@ -208,12 +208,12 @@ fn number_items(
     menu
 }
 
-fn number_label(current: NumberFormat) -> SharedString {
+pub(crate) fn number_label(current: NumberFormat) -> SharedString {
     i18n::t_dyn(current.label()).to_owned().into()
 }
 
 /// Menu entries for the border presets.
-fn border_items(mut menu: PopupMenu, view: &WeakEntity<SheetsView>) -> PopupMenu {
+pub(crate) fn border_items(mut menu: PopupMenu, view: &WeakEntity<SheetsView>) -> PopupMenu {
     for (preset, label, icon) in BORDERS {
         let view = view.clone();
         menu = menu.item(
@@ -227,7 +227,7 @@ fn border_items(mut menu: PopupMenu, view: &WeakEntity<SheetsView>) -> PopupMenu
 
 /// Which colour a swatch popover sets.
 #[derive(Clone, Copy)]
-enum Paint {
+pub(crate) enum Paint {
     Fill,
     Text,
 }
@@ -243,7 +243,11 @@ impl Paint {
 
 /// A toolbar button that opens a swatch popover. The icon carries a bar of
 /// the active cell's colour.
-fn color_button(paint: Paint, current: Option<Hsla>, cx: &mut Context<SheetsView>) -> Popover {
+pub(crate) fn color_button(
+    paint: Paint,
+    current: Option<Hsla>,
+    cx: &mut Context<SheetsView>,
+) -> Popover {
     let (id, icon, label, none) = match paint {
         Paint::Fill => (
             "fmt-fill",

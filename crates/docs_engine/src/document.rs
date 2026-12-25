@@ -1008,9 +1008,15 @@ impl Document {
     /// Whether every character in the selection (or the caret's formatting)
     /// has `toggle` on.
     pub fn is_on(&self, sel: Selection, toggle: Toggle) -> bool {
+        self.all_runs(sel, |r| toggle.get(r))
+    }
+
+    /// Whether `test` holds for all the selected text (or for text typed at
+    /// the caret).
+    pub(crate) fn all_runs(&self, sel: Selection, test: impl Fn(&ResolvedRun) -> bool) -> bool {
         let (start, end) = sel.ordered();
         if start == end {
-            return toggle.get(&self.resolved_at(start));
+            return test(&self.resolved_at(start));
         }
         let mut any = false;
         for i in start.para..=end.para {
@@ -1024,7 +1030,7 @@ impl Document {
             for (range, run) in p.run_ranges() {
                 if range.end > a && range.start < b {
                     any = true;
-                    if !toggle.get(&self.resolve_run(p, &run.props)) {
+                    if !test(&self.resolve_run(p, &run.props)) {
                         return false;
                     }
                 }

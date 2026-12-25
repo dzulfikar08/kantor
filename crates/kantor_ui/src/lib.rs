@@ -21,6 +21,7 @@ pub mod office_password;
 pub mod overlay;
 pub mod perf;
 pub mod read_only;
+pub mod ribbon;
 pub mod spelling;
 pub mod tokens;
 pub mod widget_strings;

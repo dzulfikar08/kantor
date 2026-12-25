@@ -23,6 +23,7 @@ pub mod edit;
 pub mod equation;
 pub mod fill;
 pub mod find;
+pub mod format_painter;
 pub mod frame;
 pub mod geom;
 pub mod group;
@@ -55,6 +56,7 @@ pub use fill::{
     LineJoin, LineStyle, PatternFill, PictureLook,
 };
 pub use find::TextMatch;
+pub use format_painter::{ShapeFormat, TextFormat};
 pub use frame::{Frame, FrameContent};
 pub use group::{Inner, Placed};
 pub use history::Focus;

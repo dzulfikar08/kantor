@@ -20,6 +20,9 @@ use crate::{CellRange, MAX_COLS, MAX_ROWS, Workbook};
 /// whole-row styles are not exposed yet).
 pub const MAX_STYLED_CELLS: u64 = 250_000;
 
+/// Excel's largest font size, in points.
+pub const MAX_FONT_SIZE: i32 = 409;
+
 /// Smallest column width / row height we store, in pixels.
 const MIN_SIZE: f64 = 4.0;
 
@@ -464,7 +467,7 @@ impl BorderPreset {
 }
 
 /// One formatting change, applied to a whole range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StyleChange {
     Bold(bool),
     Italic(bool),
@@ -481,6 +484,11 @@ pub enum StyleChange {
     FontColor(Option<Rgb>),
     /// Grow (or shrink) every cell's font by this many points.
     FontSizeDelta(i32),
+    /// The font size in whole points (IronCalc keeps no halves), up to
+    /// [`MAX_FONT_SIZE`].
+    FontSize(i32),
+    /// The font family (at most 31 characters, as in Excel).
+    FontName(Arc<str>),
 }
 
 impl StyleChange {
@@ -507,6 +515,13 @@ impl StyleChange {
             Self::Fill(c) => ("fill.fg_color", color(c)),
             Self::FontColor(c) => ("font.color", color(c)),
             Self::FontSizeDelta(d) => ("font.size_delta", d.to_string().into()),
+            Self::FontSize(s) => {
+                if !(1..=MAX_FONT_SIZE).contains(&s) {
+                    bail!("a font size is 1 to {MAX_FONT_SIZE} points");
+                }
+                ("font.size", s.to_string().into())
+            }
+            Self::FontName(name) => ("font.name", name.to_string().into()),
         })
     }
 }
@@ -849,6 +864,54 @@ mod tests {
 
         assert!(wb.set_column_width(0, 0, MAX_COLS, 10.0).is_err());
         assert!(wb.set_row_height(0, 3, 2, 10.0).is_err());
+    }
+
+    #[test]
+    fn font_name_and_size_round_trip_and_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("font.xlsx");
+        let mut wb = Workbook::new_empty().unwrap();
+        wb.set_input(0, 0, 0, "x").unwrap();
+        let base = wb.cell_style(0, 0, 0);
+        assert_eq!(base.font_name, None);
+        // Cells that differ all get the same size.
+        wb.set_range_style(0, a1(), StyleChange::FontSizeDelta(3))
+            .unwrap();
+        let r = CellRange::from_corners((0, 0), (1, 1));
+        wb.set_range_style(0, r, StyleChange::FontName("Courier New".into()))
+            .unwrap();
+        wb.set_range_style(0, r, StyleChange::FontSize(28)).unwrap();
+        wb.save_as(&path).unwrap();
+        for wb in [&wb, &Workbook::open(&path).unwrap()] {
+            for (row, col) in [(0, 0), (1, 1)] {
+                let s = wb.cell_style(0, row, col);
+                assert_eq!(s.font_name.as_deref(), Some("Courier New"));
+                assert_eq!(s.font_size, 28);
+            }
+            assert_eq!(wb.cell_style(0, 2, 0).font_size, base.font_size);
+            // The row has no height of its own: the grid fits it to the font.
+            assert!(!wb.row_spec(0).rows.iter().any(|r| r.custom));
+            let fit = wb.row_fit_cells(0, 0);
+            assert!(fit.iter().any(|c| c.style.font_size == 28));
+        }
+        assert!(wb.undo().unwrap());
+        assert_eq!(wb.cell_style(0, 0, 0).font_size, base.font_size + 3);
+        assert_eq!(wb.cell_style(0, 1, 1).font_size, base.font_size);
+        assert!(wb.undo().unwrap());
+        assert_eq!(wb.cell_style(0, 1, 1).font_name, None);
+
+        // The workbook's own font is the default again, by its name.
+        let own = wb.default_font_name();
+        wb.set_range_style(0, r, StyleChange::FontName(own.into()))
+            .unwrap();
+        assert_eq!(wb.cell_style(0, 0, 0).font_name, None);
+        for bad in [
+            StyleChange::FontSize(0),
+            StyleChange::FontSize(410),
+            StyleChange::FontName("".into()),
+        ] {
+            assert!(wb.set_range_style(0, r, bad).is_err());
+        }
     }
 
     #[test]

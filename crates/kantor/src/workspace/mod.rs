@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! ┌ sidebar ┬ tab strip (38): [K] [budget.xlsx +1 ×] [+]   [⎸⎸] [▭] [ⓘ] [Ctrl K] ┐
-//! │ (248)   │ split panes (each a document, cached)          │ inspector (300) │
+//! │ (248)   │ ribbon (122) of the focused document                              │
+//! │         │ split panes (each a document, cached)          │ inspector (300) │
 //! └ status bar (26): ● Sheets · B7 · Saved ──────────────── vantablack · v0.0.1 ┘
 //! ```
 //!
@@ -29,6 +30,7 @@ mod panels;
 pub(crate) mod placement;
 mod read_only;
 mod recovery;
+mod ribbon;
 mod splits;
 mod update;
 mod whats_new;
@@ -142,6 +144,7 @@ struct Chrome {
     status: Entity<CachedView<Workspace>>,
     sidebar: Entity<CachedView<Workspace>>,
     inspector: Entity<CachedView<Workspace>>,
+    ribbon: Entity<CachedView<Workspace>>,
     /// The command palette, redrawn on its own while typing (see
     /// `Workspace::notify_palette`) so a letter doesn't redraw the chrome.
     palette: Entity<CachedView<Workspace>>,
@@ -192,6 +195,8 @@ pub struct Workspace {
     whats_new: whats_new::WhatsNew,
     /// Where the window is, for the next start (see `placement`).
     placement: placement::WindowPlacement,
+    /// The ribbon's chosen tabs (see `ribbon`).
+    ribbon: ribbon::Ribbon,
 }
 
 impl Workspace {
@@ -231,7 +236,9 @@ impl Workspace {
             pending_close: None,
             whats_new: whats_new::WhatsNew::default(),
             placement: placement::WindowPlacement::default(),
+            ribbon: ribbon::Ribbon::default(),
         };
+        this.init_ribbon(had_state, cx);
         let ws = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             ws.update(cx, |ws, cx| ws.should_close_window(window, cx))
@@ -244,6 +251,7 @@ impl Workspace {
             status: CachedView::new(cx, |ws, _, cx| ws.render_status_bar(cx).into_any_element()),
             sidebar: CachedView::new(cx, |ws, _, cx| ws.render_sidebar(cx).into_any_element()),
             inspector: CachedView::new(cx, |ws, _, cx| ws.render_inspector(cx).into_any_element()),
+            ribbon: CachedView::new(cx, |ws, window, cx| ws.render_ribbon(window, cx)),
             palette: CachedView::manual(cx, |ws, _, cx| {
                 ws.render_palette(cx)
                     .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
@@ -1210,6 +1218,7 @@ impl Render for Workspace {
                 c.status.clone(),
                 c.sidebar.clone(),
                 c.inspector.clone(),
+                c.ribbon.clone(),
             )
         });
         let drag_cursor = match &self.drag {
@@ -1263,6 +1272,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::go_home))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_inspector))
+            .on_action(cx.listener(Self::toggle_ribbon))
             .on_action(cx.listener(Self::split_right))
             .on_action(cx.listener(Self::split_down))
             .on_action(cx.listener(Self::quit))
@@ -1288,8 +1298,14 @@ impl Render for Workspace {
         // Under gpui-kit's menus: nothing beside an open menu hovers.
         root = root.children(kantor_ui::overlay::menu_shield(window));
 
+        let ribbon_notice = self.render_ribbon_notice(cx);
+        let close_peek = self.ribbon_peeking().then(|| {
+            cx.listener(|ws, _: &MouseDownEvent, _, cx: &mut Context<Self>| {
+                ws.close_ribbon_peek(cx)
+            })
+        });
         let drop_target = self.render_drop_target(cx);
-        let Some((tabs, status, sidebar, inspector)) = chrome else {
+        let Some((tabs, status, sidebar, inspector, ribbon)) = chrome else {
             return root.child(content).children(cloud_panel).child(drop_target);
         };
         let column = v_flex()
@@ -1306,10 +1322,17 @@ impl Render for Workspace {
                         .clone(),
                 ),
             )
+            .children(
+                self.ribbon_height()
+                    .map(|h| ribbon.cached(div().flex_none().w_full().h(h).style().clone())),
+            )
+            .children(ribbon_notice)
             .child(
                 h_flex()
                     .flex_1()
                     .min_h_0()
+                    // A click on the document closes groups opened over it.
+                    .when_some(close_peek, |d, close| d.capture_any_mouse_down(close))
                     .child(div().flex_1().min_w_0().h_full().child(content))
                     .when(self.ui.inspector_open, |d| {
                         d.child(

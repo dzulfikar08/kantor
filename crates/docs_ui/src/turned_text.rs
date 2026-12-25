@@ -49,9 +49,15 @@ struct LRun {
     underlines: Vec<[P; 4]>,
 }
 
+/// A filled rectangle in the text's own frame, `[x, y, w, h]`.
+pub type FlatRect = ([f32; 4], [u8; 4]);
+
 /// Turned text ready to raster (see the module docs).
 pub struct TurnedText {
     runs: Vec<LRun>,
+    /// Rectangles under the glyphs (highlight) and over them (strike).
+    under: Vec<([P; 4], [u8; 4])>,
+    over: Vec<([P; 4], [u8; 4])>,
     /// Own frame → slide px.
     t: Affine,
     /// Where the raster lands, `[x, y, w, h]` slide px.
@@ -71,9 +77,35 @@ impl Drop for TurnedText {
 impl TurnedText {
     /// `text` drawn through `t` (not upright); `None` if it shows nothing.
     pub fn new(text: &Text, t: &Affine) -> Option<Self> {
+        Self::with_rects(text, t, &[], &[])
+    }
+
+    /// [`Self::new`] with rectangles under and over the glyphs (from the
+    /// text's origin).
+    pub fn with_rects(
+        text: &Text,
+        t: &Affine,
+        under: &[FlatRect],
+        over: &[FlatRect],
+    ) -> Option<Self> {
         let o = text.origin;
         let mut lo = (f32::MAX, f32::MAX);
         let mut hi = (f32::MIN, f32::MIN);
+        for ([x, y, w, h], _) in under.iter().chain(over) {
+            lo = (lo.0.min(o.x + x), lo.1.min(o.y + y));
+            hi = (hi.0.max(o.x + x + w), hi.1.max(o.y + y + h));
+        }
+        let corners_of = |rects: &[FlatRect]| {
+            rects
+                .iter()
+                .map(|([x, y, w, h], c)| {
+                    let (x0, y0) = (o.x + x, o.y + y);
+                    let (x1, y1) = (x0 + w, y0 + h);
+                    ([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)], *c)
+                })
+                .collect::<Vec<_>>()
+        };
+        let (under, over) = (corners_of(under), corners_of(over));
         let runs: Vec<LRun> = text
             .runs
             .iter()
@@ -124,6 +156,8 @@ impl TurnedText {
         let y1 = corners.iter().map(|c| c.y).fold(f32::MIN, f32::max) + 1.0;
         Some(Self {
             runs,
+            under,
+            over,
             t: *t,
             bounds: [x0, y0, x1 - x0, y1 - y0],
             cache: RefCell::default(),
@@ -167,6 +201,24 @@ impl TurnedText {
             .t
             .then(Affine::translate(-bx, -by))
             .then(Affine::scale(k, k));
+        let quad = |out: &mut Vec<u8>, corners: &[P; 4], color: [u8; 4]| {
+            let q: Vec<P> = corners.iter().map(|c| device.apply(*c)).collect();
+            let path = format!(
+                "M {} {} L {} {} L {} {} L {} {} Z",
+                q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y
+            );
+            let (mask, at) = Mask::new(path.as_str()).render();
+            blend(
+                out,
+                (w, h),
+                &mask,
+                (at.left, at.top, at.width, at.height),
+                color,
+            );
+        };
+        for (corners, color) in &self.under {
+            quad(&mut out, corners, *color);
+        }
         let mut ctx = ScaleContext::new();
         for run in &self.runs {
             let color = run.color.0;
@@ -206,20 +258,11 @@ impl TurnedText {
                 }
             }
             for u in &run.underlines {
-                let q: Vec<P> = u.iter().map(|c| device.apply(*c)).collect();
-                let path = format!(
-                    "M {} {} L {} {} L {} {} L {} {} Z",
-                    q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y
-                );
-                let (mask, at) = Mask::new(path.as_str()).render();
-                blend(
-                    &mut out,
-                    (w, h),
-                    &mask,
-                    (at.left, at.top, at.width, at.height),
-                    color,
-                );
+                quad(&mut out, u, color);
             }
+        }
+        for (corners, color) in &self.over {
+            quad(&mut out, corners, *color);
         }
         Some((out, w, h))
     }
@@ -301,6 +344,30 @@ mod tests {
             [0, 0, 255, 255],
         );
         assert_eq!(&out[..4], &[255, 0, 0, 255]);
+    }
+
+    /// Highlight fills under turned text, a strike over it.
+    #[std::prelude::v1::test]
+    fn rects_are_drawn_with_the_text() {
+        let text = Text {
+            origin: pt(10.0, 10.0),
+            runs: Vec::new(),
+        };
+        let quarter = Affine::rotate(std::f32::consts::FRAC_PI_2);
+        let t = TurnedText::with_rects(
+            &text,
+            &quarter,
+            &[([0.0, 0.0, 40.0, 10.0], [255, 255, 0, 255])],
+            &[([0.0, 4.0, 40.0, 2.0], [255, 0, 0, 255])],
+        )
+        .unwrap();
+        let (px_, w, h) = t.raster(1.0).unwrap();
+        assert!(h > 2 * w, "turned: {w} × {h}");
+        // BGRA.
+        let count = |c: [u8; 4]| px_.chunks(4).filter(|p| *p == c).count();
+        let (yellow, red) = (count([0, 255, 255, 255]), count([0, 0, 255, 255]));
+        assert!(yellow > 200 && red > 30, "{yellow} {red}");
+        assert!(TurnedText::new(&text, &quarter).is_none());
     }
 
     /// The fixture's "Rotated text" slide: 4 turned boxes, 3 vertical

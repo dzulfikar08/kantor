@@ -47,6 +47,9 @@ pub enum TextChange {
     Align(Align),
     /// 1/1000 % of a line (100 000 = single).
     LineSpacing(u32),
+    /// Take over another run's character formatting (the Format Painter,
+    /// see [`crate::format_painter`]); language and links stay the text's own.
+    Like(Box<RunProps>),
 }
 
 impl TextChange {
@@ -113,6 +116,45 @@ struct Plan {
     shown_font: Option<String>,
 }
 
+/// The attributes of `a:rPr` that Clear and [`TextChange::Like`] replace.
+fn is_char_attr(name: &str) -> bool {
+    matches!(
+        name,
+        "u" | "strike" | "baseline" | "cap" | "spc" | "kern" | "normalizeH"
+    )
+}
+
+/// The children of `a:rPr` after its fill that are formatting: links, the
+/// direction and extensions aren't.
+const CHAR_ELEMENTS: [&str; 11] = [
+    "latin",
+    "ea",
+    "cs",
+    "sym",
+    "highlight",
+    "effectLst",
+    "effectDag",
+    "uLnTx",
+    "uLn",
+    "uFillTx",
+    "uFill",
+];
+
+/// The rest of `a:rPr`'s children, which stay with their text.
+const OWN_ELEMENTS: [&str; 4] = ["hlinkClick", "hlinkMouseOver", "rtl", "extLst"];
+
+/// Take a run's own formatting off, but not its language and links.
+fn clear_run(p: &mut RunProps) {
+    let mut extra = std::mem::take(&mut p.extra);
+    extra.attrs.retain(|(k, _)| !is_char_attr(k));
+    extra.pre.clear();
+    extra.post = strip_elements(&extra.post, &CHAR_ELEMENTS);
+    *p = RunProps {
+        extra,
+        ..RunProps::default()
+    };
+}
+
 /// Change a run's formatting; `inherited` is the size it has without its own.
 fn change_run(p: &mut RunProps, change: &TextChange, inherited: u32, plan: &Plan) {
     match change {
@@ -141,38 +183,24 @@ fn change_run(p: &mut RunProps, change: &TextChange, inherited: u32, plan: &Plan
             p.shown_color = plan.shown_color;
         }
         TextChange::Color(_) => clear_color(p),
-        TextChange::Clear => {
-            let mut extra = std::mem::take(&mut p.extra);
-            extra.attrs.retain(|(k, _)| {
-                !matches!(
-                    k.as_str(),
-                    "u" | "strike" | "baseline" | "cap" | "spc" | "kern" | "normalizeH"
-                )
-            });
-            extra.pre.clear();
-            // Links, the direction and extensions stay.
-            extra.post = strip_elements(
-                &extra.post,
-                &[
-                    "latin",
-                    "ea",
-                    "cs",
-                    "sym",
-                    "highlight",
-                    "effectLst",
-                    "effectDag",
-                    "uLnTx",
-                    "uLn",
-                    "uFillTx",
-                    "uFill",
-                ],
-            );
-            *p = RunProps {
-                extra,
-                ..RunProps::default()
-            };
+        TextChange::Clear => clear_run(p),
+        TextChange::Like(like) => {
+            clear_run(p);
+            let own = std::mem::take(&mut p.extra);
+            *p = (**like).clone();
+            p.extra.attrs.retain(|(k, _)| is_char_attr(k));
+            p.extra.attrs.extend(own.attrs);
+            // Formatting comes before links and the direction in `a:rPr`.
+            p.extra.post = strip_elements(&p.extra.post, &OWN_ELEMENTS) + &own.post;
         }
         TextChange::Align(_) | TextChange::LineSpacing(_) => {}
+    }
+}
+
+/// Apply `changes` in order, each with its plan.
+fn change_all(paras: &mut [TextPara], sel: Selection, changes: &[TextChange], plans: &[Plan]) {
+    for (change, plan) in changes.iter().zip(plans) {
+        change_paras(paras, sel, change, plan);
     }
 }
 
@@ -250,6 +278,91 @@ impl Presentation {
         Some(ls)
     }
 
+    fn plans(&self, r: ShapeRef, changes: &[TextChange]) -> Option<Vec<Plan>> {
+        changes.iter().map(|c| self.plan(r, c)).collect()
+    }
+
+    /// Apply `changes` to all of `r`'s text inside an edit already being
+    /// recorded; a shape with no text (or text Kantor can't edit) stays.
+    pub(crate) fn format_all_text(
+        &mut self,
+        r: ShapeRef,
+        changes: &[TextChange],
+    ) -> anyhow::Result<()> {
+        let plans = self.plans(r, changes).context("no such shape")?;
+        let body = self
+            .slide_mut(r.0)?
+            .shape_at_mut(r.1, r.2)
+            .and_then(|s| s.text.as_mut());
+        if let Some(body) = body.filter(|b| b.locked.is_none()) {
+            let all = Selection {
+                anchor: docs_engine::Position::default(),
+                head: text_ops::end(&body.paras),
+            };
+            change_all(&mut body.paras, all, changes, &plans);
+        }
+        Ok(())
+    }
+
+    /// The character formatting text at `sel`'s start has, with what it
+    /// inherits made its own, so other text can take it over
+    /// ([`TextChange::Like`]). Colours and fonts of the theme stay theme
+    /// references. `typing`: formatting chosen at the caret.
+    pub(crate) fn run_like(
+        &self,
+        r: ShapeRef,
+        sel: Selection,
+        typing: Option<&RunProps>,
+    ) -> Option<RunProps> {
+        let ls = self.text_levels(r)?;
+        let blank = [TextPara::new("")];
+        let paras = self
+            .text_paras(r)
+            .filter(|p| !p.is_empty())
+            .unwrap_or(&blank);
+        let (a, b) = sel.ordered();
+        let (a, b) = (text_ops::clamp(paras, a), text_ops::clamp(paras, b));
+        let para = &paras[a.para];
+        let mut p = match typing {
+            Some(t) if a == b => t.clone(),
+            // The selection's first character, not the one before it.
+            _ => {
+                let first = para
+                    .run_ranges()
+                    .find(|(range, _)| a != b && (range.contains(&a.offset)));
+                first.map_or_else(|| para.props_at(a.offset), |(_, run)| run.props.clone())
+            }
+        };
+        let level = &ls.0[para.props.level.min(8) as usize];
+        let theme = &self.master_of(r.0).theme;
+        let run = resolve_with(theme.minor_font.as_deref(), level, &p, 1.0);
+        p.bold = Some(run.bold);
+        p.italic = Some(run.italic);
+        if !p.shown_underline {
+            p.underline = Some(run.underline);
+        }
+        p.size = Some(p.size.or(level.size).unwrap_or(1800));
+        if p.shown_font.is_none() {
+            let face = self
+                .theme_fonts(r.0)
+                .into_iter()
+                .rev()
+                .find(|(_, name)| *name == run.font)
+                .map_or_else(|| run.font.clone(), |(face, _)| face.to_owned());
+            set_typeface(&mut p, Some(&face));
+            p.shown_font = Some(run.font);
+        }
+        // A fill of its own is in `color` or `extra.pre`; a table cell's
+        // inherited colour comes from its table style, which isn't known.
+        let own = p.color.or(p.shown_color).is_some() || p.extra.pre.contains("Fill");
+        if !own && r.cell_at().is_none() {
+            let paint = TextChange::Color(self.theme_paint(r.0, run.color));
+            let plan = self.plan(r, &paint)?;
+            change_run(&mut p, &paint, 0, &plan);
+        }
+        Some(p)
+    }
+
     fn plan(&self, r: ShapeRef, change: &TextChange) -> Option<Plan> {
         let ls = self.text_levels(r)?;
         Some(Plan {
@@ -305,16 +418,25 @@ impl Presentation {
         targets: &[(ShapeRef, Selection)],
         change: &TextChange,
     ) -> anyhow::Result<()> {
-        let plans: Vec<Plan> = targets
+        self.format_text_with(targets, std::slice::from_ref(change))
+    }
+
+    /// [`Self::format_text`] with several changes, still one undo step.
+    pub fn format_text_with(
+        &mut self,
+        targets: &[(ShapeRef, Selection)],
+        changes: &[TextChange],
+    ) -> anyhow::Result<()> {
+        let plans: Vec<Vec<Plan>> = targets
             .iter()
-            .map(|(r, _)| self.plan(*r, change))
+            .map(|(r, _)| self.plans(*r, changes))
             .collect::<Option<_>>()
             .context("no such shape")?;
         match targets {
             [] => Ok(()),
             &[(r, sel)] => {
                 self.edit_text(r, Kind::Other, sel, true, |paras| {
-                    change_paras(paras, sel, change, &plans[0]);
+                    change_all(paras, sel, changes, &plans[0]);
                     sel
                 })?;
                 Ok(())
@@ -329,7 +451,7 @@ impl Presentation {
                     let mut paras = self
                         .text_paras(*r)
                         .map_or_else(|| vec![TextPara::new("")], <[TextPara]>::to_vec);
-                    change_paras(&mut paras, *sel, change, plan);
+                    change_all(&mut paras, *sel, changes, plan);
                     ops.push(TableOp::Paras { row, col, paras });
                 }
                 self.edit_table(first.0, first.1, &ops)
@@ -346,7 +468,7 @@ impl Presentation {
                         if let Some(why) = &body.locked {
                             bail!("This text can't be edited yet: it has {why}");
                         }
-                        change_paras(&mut body.paras, *sel, change, plan);
+                        change_all(&mut body.paras, *sel, changes, plan);
                     }
                     Ok(((), focus()))
                 })

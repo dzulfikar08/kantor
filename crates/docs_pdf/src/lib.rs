@@ -66,7 +66,8 @@ pub struct PageScene {
     /// Page size, px.
     pub width: f32,
     pub height: f32,
-    /// Filled rectangles (table borders), `[x, y, w, h]`.
+    /// Filled rectangles (cell shading, table borders, highlight, leaders,
+    /// strikethrough), `[x, y, w, h]`, drawn in order under the text.
     pub rules: Vec<([f32; 4], Rgba)>,
     pub pictures: Vec<Picture>,
     /// Inline pictures' outlines, drawn over them.
@@ -224,13 +225,16 @@ pub fn field_pages(doc: &Document, engine: &mut Engine) -> Box<dyn docs_engine::
 }
 
 /// Add what `paged`'s page `page` draws to `out`, moved by (`dx`, `dy`).
-/// `paras` are the paragraphs `paged` was laid out from; pictures come
-/// from `doc` (the document or the header's own part).
+/// `paras` are the paragraphs `paged` was laid out from, `marked` their
+/// layout paragraphs when some text is struck through or highlighted (else
+/// empty); pictures come from `doc` (the document or the header's own
+/// part).
 #[allow(clippy::too_many_arguments)]
 fn add_page(
     out: &mut PageScene,
     doc: &Document,
     paras: &[docs_engine::Paragraph],
+    marked: &[docs_layout::Paragraph],
     paged: &PagedDocument,
     page: usize,
     (dx, dy): (f32, f32),
@@ -244,7 +248,9 @@ fn add_page(
             .rules
             .iter()
             .cloned()
+            .chain(paged.shade_rects(page, marked))
             .chain(paged.tab_rules(page))
+            .chain(paged.strike_rules(page, marked))
             .map(|r| {
                 (
                     [r.rect[0] + dx, r.rect[1] + dy, r.rect[2], r.rect[3]],
@@ -412,6 +418,7 @@ fn float_scene(
             &mut out.content,
             l.doc(doc),
             &l.paras,
+            &l.strikes,
             &l.paged,
             0,
             (*x, *y),
@@ -419,12 +426,6 @@ fn float_scene(
             l.key() + 1,
             painter,
         );
-        out.content
-            .rules
-            .extend(l.strike_rules().into_iter().map(|r| {
-                let [rx, ry, w, h] = r.rect;
-                ([rx + x, ry + y, w, h], r.color)
-            }));
     }
     out
 }
@@ -452,6 +453,7 @@ pub fn scene_of(
                     &mut out,
                     f.layout.doc(doc),
                     &f.layout.paras,
+                    &f.layout.strikes,
                     &f.layout.paged,
                     0,
                     (f.x, f.y),
@@ -459,16 +461,12 @@ pub fn scene_of(
                     f.layout.key() + 1,
                     painter,
                 );
-                out.rules
-                    .extend(f.layout.strike_rules().into_iter().map(|r| {
-                        let [x, y, w, h] = r.rect;
-                        ([x + f.x, y + f.y, w, h], r.color)
-                    }));
             }
             add_page(
                 &mut out,
                 doc,
                 doc.paragraphs(),
+                strikes,
                 paged,
                 page,
                 (0.0, 0.0),
@@ -476,14 +474,6 @@ pub fn scene_of(
                 0,
                 painter,
             );
-            if !strikes.is_empty() {
-                out.rules.extend(
-                    paged
-                        .strike_rules(page, strikes)
-                        .into_iter()
-                        .map(|r| (r.rect, r.color)),
-                );
-            }
             for it in float_items.get(page).into_iter().flatten() {
                 let mut scenes = vec![float_scene(doc, it, painter, &mut pictures)];
                 // A chart's labels, each turned on its own.
@@ -493,6 +483,7 @@ pub fn scene_of(
                         &mut fs.content,
                         l.layout.doc(doc),
                         &l.layout.paras,
+                        &l.layout.strikes,
                         &l.layout.paged,
                         0,
                         (l.x, l.y),
@@ -513,6 +504,7 @@ pub fn scene_of(
                         &mut fs.content,
                         b.layout.doc(doc),
                         &b.layout.paras,
+                        &b.layout.strikes,
                         &b.layout.paged,
                         0,
                         (b.x, b.y),
@@ -520,12 +512,6 @@ pub fn scene_of(
                         b.layout.key() + 1,
                         painter,
                     );
-                    fs.content
-                        .rules
-                        .extend(b.layout.strike_rules().into_iter().map(|r| {
-                            let [rx, ry, w, h] = r.rect;
-                            ([rx + b.x, ry + b.y, w, h], r.color)
-                        }));
                     if b.turn != 0.0 {
                         let [x, y, w, h] = b.rect;
                         fs.content_turn = Some((b.turn, [x + w / 2.0, y + h / 2.0]));

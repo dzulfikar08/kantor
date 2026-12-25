@@ -43,6 +43,13 @@ pub const ICON_LG: Pixels = px(16.);
 pub const TITLE_BAR_HEIGHT: Pixels = px(38.);
 pub const STATUS_BAR_HEIGHT: Pixels = px(26.);
 pub const TAB_HEIGHT: Pixels = px(28.);
+/// The active document tab: from here down to the toolbar it joins.
+pub const TAB_ACTIVE_HEIGHT: Pixels = px(32.);
+/// The ribbon: its row of tabs, and the groups of buttons under it.
+pub const RIBBON_TABS_HEIGHT: Pixels = px(30.);
+pub const RIBBON_BODY_HEIGHT: Pixels = px(92.);
+/// The room in a group for buttons: three small ones, or one big one.
+pub const RIBBON_CONTENT_HEIGHT: Pixels = px(68.);
 /// Text only truncates inside a known width, so tab titles get a fixed one.
 pub const TAB_TITLE_WIDTH: Pixels = px(150.);
 pub const ROW_HEIGHT: Pixels = px(28.);
