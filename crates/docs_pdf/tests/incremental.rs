@@ -3,7 +3,7 @@
 //! took the quick path (one paragraph's layout replaced) or not. Both
 //! layouts use the same fonts, so this holds whatever fonts are installed.
 
-use docs_engine::{Document, ListKind, Position, Selection};
+use docs_engine::{CharChange, Document, ListKind, Position, Rgb, Selection};
 use docs_layout::Engine;
 use docs_pdf::LayoutCache;
 use docs_pdf::cache::{Outcome, difference};
@@ -150,6 +150,49 @@ fn edits_relay_out_as_a_full_layout_does() {
         c.relayout(&doc, &format!("tracked backspace {k}"));
     }
     assert!(c.quick >= 100, "only {} quick updates", c.quick);
+}
+
+/// Struck-through and highlighted text while typing around and in it.
+#[test]
+fn marked_text_relays_out_as_a_full_layout_does() {
+    let mut doc = long_document();
+    let mut c = Check::new(&doc);
+    let sel = |para: usize, a: usize, b: usize| Selection {
+        anchor: Position::new(para, a),
+        head: Position::new(para, b),
+    };
+    let yellow = CharChange::Highlight(Some(Rgb([255, 255, 0])));
+    doc.change_chars(sel(2, 2, 12), &yellow);
+    c.relayout(&doc, "the first highlight");
+    doc.change_chars(sel(45, 1, 9), &CharChange::Strike(true));
+    c.relayout(&doc, "a strikethrough");
+    let marked = |l: &docs_pdf::Layout| {
+        (0..l.paged.pages.len()).fold((0, 0), |(h, s), p| {
+            (h + l.shade_rects(p).len(), s + l.strike_rules(p).len())
+        })
+    };
+    let (h, s) = marked(c.laid.as_ref().unwrap());
+    assert!(h > 0 && s > 0, "{h} {s}");
+    let quick = c.quick;
+    for para in [2, 45, 60] {
+        let mut at = Position::new(para, 6);
+        for k in 0..12 {
+            at = doc.insert_text(Selection::caret(at), "i", None).head;
+            c.relayout(&doc, &format!("typing {k} in paragraph {para}"));
+        }
+    }
+    assert!(c.quick > quick, "typing in marked text is quick");
+    let len = doc.paragraph(2).text.len();
+    doc.change_chars(sel(2, 0, len), &CharChange::Highlight(None));
+    c.relayout(&doc, "the highlight taken off");
+    let len = doc.paragraph(45).text.len();
+    doc.change_chars(sel(45, 0, len), &CharChange::Clear);
+    c.relayout(&doc, "the strikethrough cleared");
+    assert_eq!(marked(c.laid.as_ref().unwrap()), (0, 0));
+    for k in 0..3 {
+        doc.undo();
+        c.relayout(&doc, &format!("undo {k}"));
+    }
 }
 
 /// A paragraph growing by a line moves the pages after it only up to a

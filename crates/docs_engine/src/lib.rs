@@ -16,6 +16,7 @@
 
 pub mod address;
 pub mod agent;
+pub mod char_format;
 pub mod citations;
 pub mod cite_edit;
 mod code_track;
@@ -57,6 +58,7 @@ mod track;
 mod track_table;
 pub mod xml;
 
+pub use char_format::{CharChange, CharLook, PaintFormat};
 pub use citations::{Bibliography, Citation, CiteAt, CiteItem, CiteSource};
 pub use cite_edit::{CitePrefs, PrefsFrom, RefreshReport};
 pub use columns::{COLUMN_BREAK, Column, ColumnPreset, Columns, ColumnsApply};

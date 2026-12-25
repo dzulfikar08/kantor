@@ -131,38 +131,6 @@ fn plain_bullet(ch: char, font: Option<&str>) -> Option<char> {
     })
 }
 
-/// The 16 colours `w:highlight` can name.
-const HIGHLIGHTS: [(&str, [u8; 3]); 16] = [
-    ("black", [0, 0, 0]),
-    ("blue", [0, 0, 255]),
-    ("cyan", [0, 255, 255]),
-    ("green", [0, 255, 0]),
-    ("magenta", [255, 0, 255]),
-    ("red", [255, 0, 0]),
-    ("yellow", [255, 255, 0]),
-    ("white", [255, 255, 255]),
-    ("darkBlue", [0, 0, 128]),
-    ("darkCyan", [0, 128, 128]),
-    ("darkGreen", [0, 128, 0]),
-    ("darkMagenta", [128, 0, 128]),
-    ("darkRed", [128, 0, 0]),
-    ("darkYellow", [128, 128, 0]),
-    ("darkGray", [128, 128, 128]),
-    ("lightGray", [192, 192, 192]),
-];
-
-fn highlight_name(rgb: [u8; 3]) -> &'static str {
-    let dist = |c: [u8; 3]| {
-        (0..3)
-            .map(|i| (i32::from(c[i]) - i32::from(rgb[i])).pow(2))
-            .sum::<i32>()
-    };
-    HIGHLIGHTS
-        .iter()
-        .min_by_key(|(_, c)| dist(*c))
-        .map_or("yellow", |(n, _)| n)
-}
-
 fn hex(rgb: [u8; 3]) -> String {
     format!("{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
 }
@@ -344,7 +312,11 @@ impl<'a> Writer<'a> {
         if c.highlight != base.highlight
             && let Some(rgb) = self.rgb(c.highlight)
         {
-            let _ = write!(s, "<w:highlight w:val=\"{}\"/>", highlight_name(rgb));
+            let _ = write!(
+                s,
+                "<w:highlight w:val=\"{}\"/>",
+                crate::char_format::highlight_name(crate::Rgb(rgb))
+            );
         }
         if c.ul != base.ul {
             let _ = write!(s, "<w:u w:val=\"{}\"/>", c.ul.unwrap_or("none"));
@@ -1205,7 +1177,7 @@ mod tests {
     use super::*;
 
     #[std::prelude::v1::test]
-    fn ids_bullets_and_highlights() {
+    fn ids_and_bullets() {
         assert_eq!(style_id("heading 1"), "Heading1");
         assert_eq!(style_id("my body-text"), "MyBodyText");
         assert_eq!(heading_level("Heading 3"), Some(3));
@@ -1213,8 +1185,6 @@ mod tests {
         assert_eq!(plain_bullet('\u{F0B7}', None), Some('\u{2022}'));
         assert_eq!(plain_bullet('\u{B7}', Some("Symbol")), Some('\u{2022}'));
         assert_eq!(plain_bullet('o', Some("Courier New")), None);
-        assert_eq!(highlight_name([255, 255, 0]), "yellow");
-        assert_eq!(highlight_name([0, 250, 10]), "green");
         assert_eq!(esc("a<\u{1}&\"b"), "a&lt;&amp;&quot;b");
     }
 }

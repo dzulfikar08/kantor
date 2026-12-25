@@ -44,6 +44,7 @@ mod ruler;
 mod spell;
 mod tab_menu;
 mod table_menu;
+mod text_menu;
 mod thesis;
 mod toolbar;
 pub mod turned_text;
@@ -74,6 +75,7 @@ pub use mailings::{DocsEvent, Finish as MergeFinish};
 pub use ruler::{ruler_visible, set_ruler_visible, toggle_ruler};
 pub use thesis::DefenseRequest;
 
+pub use docs_engine::CharLook;
 pub use docs_engine::Toggle as DocsToggle;
 
 /// Key context of the document view.
@@ -138,6 +140,10 @@ actions!(
         ToggleBold,
         ToggleItalic,
         ToggleUnderline,
+        LargerFont,
+        SmallerFont,
+        ClearFormatting,
+        FormatPainter,
         StyleNormal,
         StyleHeading1,
         StyleHeading2,
@@ -235,6 +241,8 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-enter", LineBreak, c),
         KeyBinding::new("tab", Tab, c),
         KeyBinding::new("shift-tab", BackTab, c),
+        // (Ctrl on macOS too, as in Word: Cmd+Space is Spotlight's.)
+        KeyBinding::new("ctrl-space", ClearFormatting, c),
         KeyBinding::new("f9", UpdateFields, c),
         // Keys a popover's text box doesn't use stay out of the page (an
         // Enter there would also split the paragraph).
@@ -266,6 +274,14 @@ fn key_bindings() -> Vec<KeyBinding> {
         "b" => ToggleBold,
         "i" => ToggleItalic,
         "u" => ToggleUnderline,
+        // Both spellings of the shifted keys.
+        "shift-." => LargerFont,
+        "shift->" => LargerFont,
+        ">" => LargerFont,
+        "shift-," => SmallerFont,
+        "shift-<" => SmallerFont,
+        "<" => SmallerFont,
+        "shift-c" => FormatPainter,
         "alt-0" => StyleNormal,
         "alt-1" => StyleHeading1,
         "alt-2" => StyleHeading2,
@@ -295,6 +311,7 @@ fn key_bindings() -> Vec<KeyBinding> {
         "shift-8" => ToggleBullets,
         "*" => ToggleBullets,
     );
+    keys.extend(text_menu::key_bindings());
     keys
 }
 
@@ -351,7 +368,8 @@ struct Laid {
     furniture: Vec<Vec<docs_pdf::Placed>>,
     /// Per page: its floating objects (back to front).
     floats: Vec<Vec<docs_pdf::FloatItem>>,
-    /// Layout paragraphs when some text is struck through (else empty).
+    /// Layout paragraphs when some text is struck through or highlighted
+    /// (else empty).
     strikes: Arc<Vec<docs_layout::Paragraph>>,
     boxes: Rc<PageBoxes>,
     /// Where the header, footer or note being edited is drawn (`None`:
@@ -566,6 +584,14 @@ pub struct DocsView {
     /// The Table Properties / Split Cells popover.
     table_menu: Option<table_menu::TableMenu>,
     split_menu: Option<table_menu::SplitMenu>,
+    /// The font, size, text colour or highlight popover, and which was last
+    /// closed by a click outside, when.
+    text_menu: Option<text_menu::TextMenu>,
+    text_menu_closed: Option<(text_menu::TextMenuKind, std::time::Instant)>,
+    /// Format Painter: what the next selection gets.
+    brush: Option<docs_engine::PaintFormat>,
+    /// The last [`DocsView::char_look`] and what it was of.
+    look_memo: RefCell<Option<text_menu::LookMemo>>,
     /// The caret in a field's code shown in the text.
     code_inline: Option<code_inline::InlineCode>,
     engine: Rc<RefCell<Engine>>,
@@ -714,6 +740,10 @@ impl DocsView {
             tab_menu: None,
             table_menu: None,
             split_menu: None,
+            text_menu: None,
+            text_menu_closed: None,
+            brush: None,
+            look_memo: RefCell::default(),
             code_inline: None,
             engine,
             bridge,
@@ -2702,6 +2732,16 @@ fn paint_misspelled(
     }
 }
 
+/// The part of `a` in `b` (`[x, y, w, h]`).
+fn overlap(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
+    let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
+    let (x1, y1) = (
+        (a[0] + a[2]).min(b[0] + b[2]),
+        (a[1] + a[3]).min(b[1] + b[3]),
+    );
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+}
+
 fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let paged = &f.laid.paged;
     let g = Geometry {
@@ -2761,6 +2801,54 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
             g.page_to_screen(page, r[0] + r[2], r[1] + r[3]),
         )
     };
+    // Colours behind text, on whole device pixels: no seams between lines.
+    let scale = window.scale_factor();
+    let shade = |window: &mut Window, page: usize, r: [f32; 4], color: Hsla| {
+        let b = rect(page, r);
+        let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
+        let snapped = Bounds::from_corners(
+            point(snap(b.left()), snap(b.top())),
+            point(snap(b.right()), snap(b.bottom())),
+        );
+        window.paint_quad(fill(snapped, color));
+    };
+    // The same in a header, note or text box: drawn after the selection and
+    // the find matches, which show again on top while it's edited.
+    let shade_story = |window: &mut Window,
+                       page: usize,
+                       l: &docs_pdf::StoryLayout,
+                       (x, y): (f32, f32),
+                       ink: f32| {
+        let edited = laid
+            .part
+            .iter()
+            .flatten()
+            .any(|p| std::ptr::eq(&*p.layout, l));
+        for s in l.shade_rects() {
+            let [sx, sy, w, h] = s.rect;
+            let r = [sx + x, sy + y, w, h];
+            shade(window, page, r, layout_color(s.color).opacity(ink));
+            if !edited {
+                continue;
+            }
+            let tints = found
+                .iter()
+                .map(|(p, r, current)| {
+                    let c = if *current {
+                        f.t.find_match_current
+                    } else {
+                        f.t.find_match
+                    };
+                    (*p, *r, c)
+                })
+                .chain(selection.iter().map(|(p, r)| (*p, *r, f.t.paper_selection)));
+            for (_, tint, color) in tints.filter(|t| t.0 == page) {
+                if let Some(both) = overlap(r, tint) {
+                    window.paint_quad(fill(rect(page, both), color));
+                }
+            }
+        }
+    };
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
         // Pages not laid out yet (a long document just opened): paper
         // with the outline of text, until they are.
@@ -2794,19 +2882,20 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 |window: &mut Window, l: &docs_pdf::StoryLayout, (x, y): (f32, f32)| {
                     let mut bridge = f.bridge.borrow_mut();
                     let first = l.paged.pages.first().map_or(&[][..], |p| &p.rules[..]);
-                    for rule in first
-                        .iter()
-                        .cloned()
-                        .chain(l.paged.tab_rules(0))
-                        .chain(l.strike_rules())
-                    {
-                        let mut r = rule.rect;
-                        r[0] += x;
-                        r[1] += y;
-                        r[2] = r[2].max(1.0 / z);
-                        r[3] = r[3].max(1.0 / z);
-                        window.paint_quad(fill(rect(page, r), layout_color(rule.color)));
-                    }
+                    let draw = |window: &mut Window, rules: Vec<docs_layout::RuleRect>| {
+                        for rule in rules {
+                            let mut r = rule.rect;
+                            r[0] += x;
+                            r[1] += y;
+                            r[2] = r[2].max(1.0 / z);
+                            r[3] = r[3].max(1.0 / z);
+                            window.paint_quad(fill(rect(page, r), layout_color(rule.color)));
+                        }
+                    };
+                    draw(window, first.to_vec());
+                    shade_story(window, page, l, (x, y), 1.0);
+                    draw(window, l.paged.tab_rules(0));
+                    draw(window, l.strike_rules());
                     let runs = l.paged.glyph_runs(0);
                     paint_runs(
                         window,
@@ -2821,6 +2910,24 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                     );
                 };
             floats::paint_floats(f, &g, page, true, window, &mut text_box);
+            // Cell shading and table borders (document content: the file's
+            // colours), then highlighted text; the selection and other
+            // marks show over them.
+            for rule in &paged.pages[page].rules {
+                let mut r = rule.rect;
+                // At least one device pixel at any zoom.
+                r[2] = r[2].max(1.0 / z);
+                r[3] = r[3].max(1.0 / z);
+                window.paint_quad(fill(rect(page, r), layout_color(rule.color)));
+            }
+            for s in paged.shade_rects(page, &f.laid.strikes) {
+                shade(
+                    window,
+                    page,
+                    s.rect,
+                    layout_color(s.color).opacity(body_ink),
+                );
+            }
             // Merge fields: Word's grey shading.
             for (a, b) in &f.merge_marks {
                 let rects = paged.selection_rects_on(
@@ -2856,14 +2963,6 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
             for (_, r) in selection.iter().filter(|(p, _)| *p == page) {
                 window.paint_quad(fill(rect(page, *r), f.t.paper_selection));
             }
-            // Table borders (document content: the file's colours).
-            for rule in &paged.pages[page].rules {
-                let mut r = rule.rect;
-                // At least one device pixel at any zoom.
-                r[2] = r[2].max(1.0 / z);
-                r[3] = r[3].max(1.0 / z);
-                window.paint_quad(fill(rect(page, r), layout_color(rule.color)));
-            }
             // Tab leaders (dot leaders in a table of contents) and bar tabs.
             for rule in paged.tab_rules(page) {
                 let mut r = rule.rect;
@@ -2878,7 +2977,7 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 let r = [x, y, (1.0f32).max(1.0 / z), h];
                 window.paint_quad(fill(rect(page, r), f.t.paper_ink.opacity(0.55)));
             }
-            // Tracked deletions: struck through in the author's colour.
+            // Struck-through text; tracked deletions in the author's colour.
             if !f.laid.strikes.is_empty() {
                 for rule in paged.strike_rules(page, &f.laid.strikes) {
                     let mut r = rule.rect;
@@ -2974,6 +3073,20 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 } else {
                     0.7
                 };
+                let first = l.paged.pages.first().map_or(&[][..], |p| &p.rules[..]);
+                let draw = |window: &mut Window, rules: Vec<docs_layout::RuleRect>| {
+                    for rule in rules {
+                        let mut r = rule.rect;
+                        r[0] += placed.x;
+                        r[1] += placed.y;
+                        r[2] = r[2].max(1.0 / z);
+                        r[3] = r[3].max(1.0 / z);
+                        let color = layout_color(rule.color).opacity(ink);
+                        window.paint_quad(fill(rect(page, r), color));
+                    }
+                };
+                draw(window, first.to_vec());
+                shade_story(window, page, l, (placed.x, placed.y), ink);
                 for o in l.paged.objects(0) {
                     if let Some(pic) = f.hf_images.get(&(l.key(), o.para, o.index)) {
                         let at = |[x, y, w, h]: [f32; 4]| [x + placed.x, y + placed.y, w, h];
@@ -2981,20 +3094,8 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                         floats::paint_inline(window, &g, page, pic, at(o.rect), at(o.whole), off);
                     }
                 }
-                let first = l.paged.pages.first().map_or(&[][..], |p| &p.rules[..]);
-                for rule in first
-                    .iter()
-                    .cloned()
-                    .chain(l.paged.tab_rules(0))
-                    .chain(l.strike_rules())
-                {
-                    let mut r = rule.rect;
-                    r[0] += placed.x;
-                    r[1] += placed.y;
-                    r[2] = r[2].max(1.0 / z);
-                    r[3] = r[3].max(1.0 / z);
-                    window.paint_quad(fill(rect(page, r), layout_color(rule.color).opacity(ink)));
-                }
+                draw(window, l.paged.tab_rules(0));
+                draw(window, l.strike_rules());
                 let runs = l.paged.glyph_runs(0);
                 paint_runs(
                     window,
@@ -3337,15 +3438,31 @@ impl Render for DocsView {
             .min_h_0()
             .relative()
             .overflow_hidden()
-            .cursor(CursorStyle::IBeam)
+            .cursor(if self.brush.is_some() {
+                CursorStyle::Crosshair
+            } else {
+                CursorStyle::IBeam
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, window, cx| {
-                    this.dragging = false;
+                    let dragged = std::mem::take(&mut this.dragging);
                     this.float_mouse_up(window, cx);
+                    if dragged {
+                        this.paint_brush(window, cx);
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, window, cx| {
+                    if this.dragging && this.brush.is_some() {
+                        this.dragging = false;
+                        this.paint_brush(window, cx);
+                    }
                 }),
             )
             .on_scroll(cx.listener(Self::on_scroll))
@@ -3416,6 +3533,15 @@ impl Render for DocsView {
                 cx.notify()
             },
             Collapse => |this, w, cx| {
+                if this.text_menu.is_some() {
+                    this.close_text_menu(w, cx);
+                    return;
+                }
+                if this.brush.take().is_some() {
+                    this.status = SharedString::default();
+                    cx.notify();
+                    return;
+                }
                 // Address Block / Greeting Line / Match Fields: Cancel.
                 if let Some(m) = &mut this.mailings
                     && let Some(d) = m.dialog.take()
@@ -3516,6 +3642,10 @@ impl Render for DocsView {
             ToggleBold => |this, w, cx| this.toggle(Toggle::Bold, w, cx),
             ToggleItalic => |this, w, cx| this.toggle(Toggle::Italic, w, cx),
             ToggleUnderline => |this, w, cx| this.toggle(Toggle::Underline, w, cx),
+            LargerFont => |this, w, cx| this.step_size_doc(true, w, cx),
+            SmallerFont => |this, w, cx| this.step_size_doc(false, w, cx),
+            ClearFormatting => |this, w, cx| this.clear_formatting_doc(w, cx),
+            FormatPainter => |this, w, cx| this.format_painter_doc(w, cx),
             StyleNormal => |this, w, cx| this.set_style_doc(None, w, cx),
             StyleHeading1 => |this, w, cx| this.set_style_doc(Some("Heading1"), w, cx),
             StyleHeading2 => |this, w, cx| this.set_style_doc(Some("Heading2"), w, cx),
@@ -3571,6 +3701,7 @@ impl Render for DocsView {
             .children(self.render_tab_menu(cx))
             .children(self.render_table_menu(cx))
             .children(self.render_split_menu(cx))
+            .children(self.render_text_menu(cx))
             .children(self.render_text_box_menu(cx))
             .children(self.render_field_menu(cx))
             .children(self.render_cite_menu(cx))

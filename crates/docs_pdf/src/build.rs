@@ -179,9 +179,22 @@ pub fn layout_paragraph(
         let r = doc.resolve_run(p, &run.props);
         // Tracked changes: the author's colour, insertions underlined,
         // deletions struck through (as Word shows "All Markup").
+        let deleted = run
+            .rev
+            .as_ref()
+            .is_some_and(|rev| rev.kind == docs_engine::RevKind::Delete);
+        if (r.strike || r.double_strike) && !deleted {
+            lp.struck.push((range.clone(), r.double_strike));
+        }
+        if let Some(c) = r.highlight.or(r.shade).map(rgba) {
+            match lp.shades.last_mut() {
+                Some((last, was)) if *was == c && last.end == range.start => last.end = range.end,
+                _ => lp.shades.push((range.clone(), c)),
+            }
+        }
         let (color, underline) = match &run.rev {
             Some(rev) => {
-                if rev.kind == docs_engine::RevKind::Delete {
+                if deleted {
                     lp.strikes.push(range.clone());
                 }
                 (

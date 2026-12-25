@@ -2,7 +2,7 @@
 
 use docs_engine::{Align, ListKind, Toggle};
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{App, Pixels, Point, Window};
+use gpui_kit::{App, Pixels, Point, SharedString, Window};
 use kantor_ui::i18n::tk;
 
 use super::*;
@@ -21,6 +21,38 @@ fn is(view: &DocView, cx: &App, f: impl FnOnce(&docs_ui::DocsView) -> bool) -> b
 fn table_picker(view: &DocView, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
     if let DocView::Docs(v) = view {
         v.update(cx, |v, cx| v.toggle_table_picker(at, cx));
+    }
+}
+
+/// What the selected text looks like, as text (blank while it is mixed).
+fn look(view: &DocView, cx: &App, f: fn(docs_ui::CharLook) -> Option<String>) -> SharedString {
+    doc(view, cx, |d| f(d.char_look()))
+        .flatten()
+        .unwrap_or_default()
+        .into()
+}
+
+fn font_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Docs(v) = view {
+        v.update(cx, |v, cx| v.open_font_menu_at(Some(at), window, cx));
+    }
+}
+
+fn size_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Docs(v) = view {
+        v.update(cx, |v, cx| v.open_size_menu_at(Some(at), window, cx));
+    }
+}
+
+fn color_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Docs(v) = view {
+        v.update(cx, |v, cx| v.open_text_color_menu_at(Some(at), window, cx));
+    }
+}
+
+fn highlight_menu(view: &DocView, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    if let DocView::Docs(v) = view {
+        v.update(cx, |v, cx| v.open_highlight_menu_at(Some(at), window, cx));
     }
 }
 
@@ -106,10 +138,13 @@ pub(super) fn tabs(ai: bool) -> Vec<TabDef> {
         tab(
             tk("Home"),
             vec![
-                clipboard(small(
-                    Lucide::Paintbrush,
-                    tk("Format Painter"),
-                    "Format Painter (Docs)",
+                clipboard(lit(
+                    small(
+                        Lucide::Paintbrush,
+                        tk("Format Painter"),
+                        "Format Painter (Docs)",
+                    ),
+                    |v, cx| is(v, cx, |d| d.painter_on()),
                 )),
                 font(),
                 paragraph(),
@@ -304,7 +339,27 @@ fn font() -> Group {
         tk("Font"),
         Lucide::Baseline,
         9,
-        vec![],
+        vec![
+            Item::Combo {
+                id: "ribbon-docs-font",
+                icon: Lucide::Type,
+                label: tk("Font"),
+                width: 118.,
+                value: |v, cx| look(v, cx, |l| l.font),
+                act: Act::At(font_menu),
+            },
+            Item::Combo {
+                id: "ribbon-docs-size",
+                icon: Lucide::ALargeSmall,
+                label: tk("Font size"),
+                width: 46.,
+                value: |v, cx| look(v, cx, |l| l.size_pt.map(|s| format!("{s}"))),
+                act: Act::At(size_menu),
+            },
+            icon(Lucide::AArrowUp, "Larger Font (Docs)"),
+            icon(Lucide::AArrowDown, "Smaller Font (Docs)"),
+            icon(Lucide::RemoveFormatting, "Clear Formatting (Docs)"),
+        ],
         vec![
             lit(icon(Lucide::Bold, "Bold"), |v, cx| {
                 is(v, cx, |d| d.is_on(Toggle::Bold))
@@ -315,6 +370,23 @@ fn font() -> Group {
             lit(icon(Lucide::Underline, "Underline"), |v, cx| {
                 is(v, cx, |d| d.is_on(Toggle::Underline))
             }),
+            lit(
+                icon(Lucide::Strikethrough, "Strikethrough (Docs)"),
+                |v, cx| is(v, cx, |d| d.char_look().strike),
+            ),
+            Item::Sep,
+            btn(
+                Size::Icon,
+                Lucide::Highlighter,
+                tk("Highlight…"),
+                Act::At(highlight_menu),
+            ),
+            btn(
+                Size::Icon,
+                Lucide::Baseline,
+                tk("Text Colour…"),
+                Act::At(color_menu),
+            ),
         ],
     )
 }
