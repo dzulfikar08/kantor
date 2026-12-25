@@ -3073,13 +3073,6 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 } else {
                     0.7
                 };
-                for o in l.paged.objects(0) {
-                    if let Some(pic) = f.hf_images.get(&(l.key(), o.para, o.index)) {
-                        let at = |[x, y, w, h]: [f32; 4]| [x + placed.x, y + placed.y, w, h];
-                        let off = (placed.x, placed.y);
-                        floats::paint_inline(window, &g, page, pic, at(o.rect), at(o.whole), off);
-                    }
-                }
                 let first = l.paged.pages.first().map_or(&[][..], |p| &p.rules[..]);
                 let draw = |window: &mut Window, rules: Vec<docs_layout::RuleRect>| {
                     for rule in rules {
@@ -3094,6 +3087,13 @@ fn paint_frame(f: &Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut 
                 };
                 draw(window, first.to_vec());
                 shade_story(window, page, l, (placed.x, placed.y), ink);
+                for o in l.paged.objects(0) {
+                    if let Some(pic) = f.hf_images.get(&(l.key(), o.para, o.index)) {
+                        let at = |[x, y, w, h]: [f32; 4]| [x + placed.x, y + placed.y, w, h];
+                        let off = (placed.x, placed.y);
+                        floats::paint_inline(window, &g, page, pic, at(o.rect), at(o.whole), off);
+                    }
+                }
                 draw(window, l.paged.tab_rules(0));
                 draw(window, l.strike_rules());
                 let runs = l.paged.glyph_runs(0);

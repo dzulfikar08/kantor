@@ -182,9 +182,11 @@ fn marked_text_relays_out_as_a_full_layout_does() {
         }
     }
     assert!(c.quick > quick, "typing in marked text is quick");
-    doc.change_chars(sel(2, 0, 20), &CharChange::Highlight(None));
+    let len = doc.paragraph(2).text.len();
+    doc.change_chars(sel(2, 0, len), &CharChange::Highlight(None));
     c.relayout(&doc, "the highlight taken off");
-    doc.change_chars(sel(45, 0, 30), &CharChange::Clear);
+    let len = doc.paragraph(45).text.len();
+    doc.change_chars(sel(45, 0, len), &CharChange::Clear);
     c.relayout(&doc, "the strikethrough cleared");
     assert_eq!(marked(c.laid.as_ref().unwrap()), (0, 0));
     for k in 0..3 {
