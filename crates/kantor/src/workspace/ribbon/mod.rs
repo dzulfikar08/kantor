@@ -287,7 +287,12 @@ fn all_tabs(kind: AppKind, ai: bool) -> Option<Vec<TabDef>> {
 /// Setup…", told apart by the app their detail starts with.
 fn command(title: &str, kind: AppKind) -> Option<&'static Command> {
     let hits = || COMMANDS.iter().filter(|c| c.title == title);
-    let of = |c: &Command, k: AppKind| c.detail.starts_with(k.name());
+    // "Docs" or "Docs · …", but not "Docs, Slides · …", which is for both.
+    let of = |c: &Command, k: AppKind| {
+        c.detail
+            .strip_prefix(k.name())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(" ·"))
+    };
     hits().find(|c| of(c, kind)).or_else(|| {
         hits().find(|c| {
             ![AppKind::Docs, AppKind::Sheets, AppKind::Slides]
