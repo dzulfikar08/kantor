@@ -1350,7 +1350,7 @@ impl Workspace {
                 .border_color(tok.border)
                 .text_size(FONT_SMALL)
                 .child(div().flex_1().min_w_0().child(t(
-                    "Kantor now has a ribbon, with every command in a tab and labelled. You can go back to the compact toolbar at any time with the arrow at the end of the tabs.",
+                    "Kantor now has a ribbon: labelled buttons, sorted into tabs. You can go back to the compact toolbar at any time with the arrow at the end of the tabs.",
                 )))
                 .child(
                     Button::new("ribbon-notice-compact")
