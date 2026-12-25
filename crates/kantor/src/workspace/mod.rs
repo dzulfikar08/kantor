@@ -1298,6 +1298,12 @@ impl Render for Workspace {
         // Under gpui-kit's menus: nothing beside an open menu hovers.
         root = root.children(kantor_ui::overlay::menu_shield(window));
 
+        let ribbon_notice = self.render_ribbon_notice(cx);
+        let close_peek = self.ribbon_peeking().then(|| {
+            cx.listener(|ws, _: &MouseDownEvent, _, cx: &mut Context<Self>| {
+                ws.close_ribbon_peek(cx)
+            })
+        });
         let drop_target = self.render_drop_target(cx);
         let Some((tabs, status, sidebar, inspector, ribbon)) = chrome else {
             return root.child(content).children(cloud_panel).child(drop_target);
@@ -1320,17 +1326,13 @@ impl Render for Workspace {
                 self.ribbon_height()
                     .map(|h| ribbon.cached(div().flex_none().w_full().h(h).style().clone())),
             )
-            .children(self.render_ribbon_notice(cx))
+            .children(ribbon_notice)
             .child(
                 h_flex()
                     .flex_1()
                     .min_h_0()
                     // A click on the document closes groups opened over it.
-                    .when(self.ribbon_peeking(), |d| {
-                        d.capture_any_mouse_down(
-                            cx.listener(|ws, _: &MouseDownEvent, _, cx| ws.close_ribbon_peek(cx)),
-                        )
-                    })
+                    .when_some(close_peek, |d, close| d.capture_any_mouse_down(close))
                     .child(div().flex_1().min_w_0().h_full().child(content))
                     .when(self.ui.inspector_open, |d| {
                         d.child(
