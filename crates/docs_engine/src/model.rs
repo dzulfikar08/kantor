@@ -125,7 +125,8 @@ pub struct RunProps {
     pub color: Option<Rgb>,
     /// Character style id (`w:rStyle`).
     pub style: Option<String>,
-    /// Kept verbatim (not used by styles or layout).
+    /// Kept verbatim. Strikethrough, highlight and shading are read from
+    /// here when formatting is resolved (see [`crate::char_format`]).
     pub extras: Extras,
 }
 
@@ -677,14 +678,19 @@ impl Paragraph {
 
     /// Change the formatting of every run in `range`.
     pub fn format(&mut self, range: Range<usize>, f: &impl Fn(&mut RunProps)) {
+        self.format_runs(range, &|run| f(&mut run.props));
+    }
+
+    /// [`Self::format`] with the run (to leave some out).
+    pub(crate) fn format_runs(&mut self, range: Range<usize>, f: &impl Fn(&mut Run)) {
         if self.text.is_empty() {
-            f(&mut self.runs[0].props);
+            f(&mut self.runs[0]);
             return;
         }
         let a = self.split_run_at(range.start);
         let b = self.split_run_at(range.end);
         for run in &mut self.runs[a..b] {
-            f(&mut run.props);
+            f(run);
         }
         self.normalize();
     }

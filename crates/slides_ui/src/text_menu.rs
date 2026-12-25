@@ -600,20 +600,7 @@ impl SlidesView {
 
 /// Installed fonts whose name has `filter` in it, those starting with it first.
 fn matching_fonts(filter: &str, cx: &App) -> Vec<String> {
-    match_fonts(kantor_ui::fonts::installed(cx), filter)
-}
-
-fn match_fonts(fonts: &[String], filter: &str) -> Vec<String> {
-    let filter = filter.trim().to_lowercase();
-    // Names starting with a dot are the system's own (macOS).
-    let hits = fonts
-        .iter()
-        .filter(|f| !f.starts_with('.') && f.to_lowercase().contains(&filter));
-    let (mut first, rest): (Vec<String>, Vec<String>) = hits
-        .cloned()
-        .partition(|f| f.to_lowercase().starts_with(&filter));
-    first.extend(rest);
-    first
+    kantor_ui::fonts::matching(kantor_ui::fonts::installed(cx), filter)
 }
 
 /// A button of the formatting row that opens a popover under itself.
@@ -858,16 +845,5 @@ mod tests {
         assert_eq!(parse_hex("f80"), Some(Rgb([0xFF, 0x88, 0])));
         assert_eq!(parse_hex("+12345"), None);
         assert_eq!(parse_hex("red"), None);
-    }
-
-    #[std::prelude::v1::test]
-    fn fonts_are_filtered() {
-        let fonts = [".SF NS", "Arial", "Noto Sans", "Sans Serif"].map(str::to_owned);
-        assert_eq!(
-            match_fonts(&fonts, ""),
-            ["Arial", "Noto Sans", "Sans Serif"]
-        );
-        assert_eq!(match_fonts(&fonts, "sans"), ["Sans Serif", "Noto Sans"]);
-        assert!(match_fonts(&fonts, "zzz").is_empty());
     }
 }

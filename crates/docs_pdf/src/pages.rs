@@ -62,17 +62,22 @@ pub struct StoryLayout {
     /// Height of its content, px.
     pub height: f32,
     /// The layout paragraphs, kept only when some text is struck through
-    /// (tracked deletions).
+    /// (tracked deletions, formatting) or has a colour behind it.
     pub strikes: Arc<Vec<docs_layout::Paragraph>>,
 }
 
 impl StoryLayout {
-    /// Strikethrough lines for its tracked deletions (its own coordinates).
+    /// Its strikethrough lines (its own coordinates).
     pub fn strike_rules(&self) -> Vec<RuleRect> {
         if self.strikes.is_empty() {
             return Vec::new();
         }
         self.paged.strike_rules(0, &self.strikes)
+    }
+
+    /// The colours behind its text (its own coordinates).
+    pub fn shade_rects(&self) -> Vec<RuleRect> {
+        self.paged.shade_rects(0, &self.strikes)
     }
 
     pub fn text(&self, para: usize) -> &str {
@@ -163,8 +168,9 @@ pub struct Layout {
     /// Per page: its floating objects (body, header and footer), in
     /// z-order (lowest first).
     pub floats: Vec<Vec<FloatItem>>,
-    /// The layout paragraphs, kept only when some text is struck through
-    /// (tracked deletions; see [`PagedDocument::strike_rules`]).
+    /// The layout paragraphs, kept only when some text is struck through or
+    /// has a colour behind it (see [`PagedDocument::strike_rules`] and
+    /// [`PagedDocument::shade_rects`]).
     pub strikes: Arc<Vec<docs_layout::Paragraph>>,
 }
 
@@ -175,6 +181,11 @@ impl Layout {
             return Vec::new();
         }
         self.paged.strike_rules(page, &self.strikes)
+    }
+
+    /// The colours behind text on a page (highlight, shading).
+    pub fn shade_rects(&self, page: usize) -> Vec<docs_layout::RuleRect> {
+        self.paged.shade_rects(page, &self.strikes)
     }
 }
 
@@ -278,7 +289,7 @@ fn lay_story(
     if let Some(last) = lps.last() {
         height += last.space_after_pt * docs_layout::PT;
     }
-    let strikes = if lps.iter().any(|p| !p.strikes.is_empty()) {
+    let strikes = if lps.iter().any(docs_layout::Paragraph::has_marks) {
         Arc::new(lps)
     } else {
         Arc::default()
@@ -1102,7 +1113,7 @@ pub(crate) fn lay_out_body(
     drop(t);
     let t = span("docs headers+footers");
     let lps = Arc::new(lps);
-    let strikes = if lps.iter().any(|p| !p.strikes.is_empty()) {
+    let strikes = if lps.iter().any(docs_layout::Paragraph::has_marks) {
         lps.clone()
     } else {
         Arc::default()

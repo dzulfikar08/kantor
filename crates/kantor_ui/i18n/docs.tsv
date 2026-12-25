@@ -249,6 +249,17 @@ Font: Not Bold	Font: Tidak Tebal
 Font: Italic	Font: Miring
 Font: Not Italic	Font: Tidak Miring
 No underline	Tanpa garis bawah
+No strikethrough	Tanpa coretan
+No highlight	Tanpa sorotan
+Type a size from 1 to 1638 points	Ketik ukuran dari 1 sampai 1638 poin
+Format Painter: select the text to format, or press Esc to cancel	Salin Format: pilih teks yang akan diformat, atau tekan Esc untuk membatalkan
+Bright Green	Hijau Terang
+Turquoise	Pirus
+Teal	Hijau Kebiruan
+Violet	Lembayung
+Dark Yellow	Kuning Tua
+Dark Gray	Abu-abu Tua
+Light Gray	Abu-abu Muda
 Font: (Default)	Font: (Bawaan)
 Font: {} pt	Font: {} pt
 Font size: (Default)	Ukuran font: (Bawaan)

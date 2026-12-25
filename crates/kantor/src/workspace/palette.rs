@@ -1635,6 +1635,70 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.set_style_doc(None, w, cx)),
     },
     Command {
+        title: tk("Font (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_font_menu_at(None, w, cx)),
+    },
+    Command {
+        title: tk("Font Size (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.open_size_menu_at(None, w, cx)),
+    },
+    Command {
+        title: tk("Text Colour (Docs)…"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_docs(window, cx, |v, w, cx| {
+                v.open_text_color_menu_at(None, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("Highlight…"),
+        detail: tk("Docs · a colour behind the selected text"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_docs(window, cx, |v, w, cx| v.open_highlight_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("Strikethrough (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.toggle_strike_doc(w, cx)),
+    },
+    Command {
+        title: tk("Larger Font (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "Ctrl Shift >",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.step_size_doc(true, w, cx)),
+    },
+    Command {
+        title: tk("Smaller Font (Docs)"),
+        detail: tk("Docs · the selected text, or the text typed next"),
+        keys: "Ctrl Shift <",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.step_size_doc(false, w, cx)),
+    },
+    Command {
+        title: tk("Clear Formatting (Docs)"),
+        detail: tk("Docs · back to the formatting of the text's style"),
+        keys: if cfg!(target_os = "macos") {
+            "⌃Space"
+        } else {
+            "Ctrl Space"
+        },
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.clear_formatting_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Docs)"),
+        detail: tk("Docs · copy the formatting here to the text selected next"),
+        keys: "Ctrl Shift C",
+        run: |ws, window, cx| ws.with_docs(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
+    },
+    Command {
         title: tk("Justify"),
         detail: tk("Docs · paragraphs"),
         keys: "Ctrl J",

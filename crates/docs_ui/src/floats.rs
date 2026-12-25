@@ -1748,12 +1748,17 @@ fn turned_text(
     let t = Affine::translate(-cx, -cy)
         .then(Affine::rotate(deg.to_radians()))
         .then(Affine::translate(cx, cy));
-    crate::turned_text::TurnedText::new(
+    let flat = |rects: Vec<docs_layout::RuleRect>| -> Vec<crate::turned_text::FlatRect> {
+        rects.into_iter().map(|r| (r.rect, r.color.0)).collect()
+    };
+    crate::turned_text::TurnedText::with_rects(
         &Text {
             origin: p(x, y),
             runs,
         },
         &t,
+        &flat(l.shade_rects()),
+        &flat(l.strike_rules()),
     )
 }
 

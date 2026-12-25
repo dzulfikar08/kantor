@@ -21,6 +21,9 @@ pub enum FormatItem {
     Bold(bool),
     Italic(bool),
     Underline(bool),
+    /// Struck through (once or twice): formatting, not a tracked deletion.
+    Strike(bool),
+    Highlight(bool),
     /// A font face (`None`: back to the style's).
     Font(Option<String>),
     /// Font size in half-points (`None`: back to the style's).
@@ -274,7 +277,7 @@ impl Document {
     /// plain style are the same) and keep the same extras.
     fn same_run(&self, p: &Paragraph, a: &RunProps, b: &RunProps) -> bool {
         a == b
-            || (a.extras == b.extras
+            || (same_extras(a, b)
                 && a.style == b.style
                 && self.resolve_run(p, a) == self.resolve_run(p, b))
     }
@@ -293,6 +296,14 @@ impl Document {
         }
         if on(was.underline) != on(now.underline) {
             out.push(FormatItem::Underline(on(now.underline)));
+        }
+        let marks = [&was, &now].map(crate::char_format::Marks::of);
+        if marks[0].struck() != marks[1].struck() {
+            out.push(FormatItem::Strike(marks[1].struck()));
+        }
+        let lit = marks.map(|m| m.highlight.flatten());
+        if lit[0] != lit[1] {
+            out.push(FormatItem::Highlight(lit[1].is_some()));
         }
         if was.fonts != now.fonts {
             let face = now
@@ -362,6 +373,19 @@ impl Document {
         }
         out
     }
+}
+
+/// The same kept elements, but for the size of Arabic and Hebrew text
+/// (`w:szCs`), which follows the size.
+fn same_extras(a: &RunProps, b: &RunProps) -> bool {
+    let kept = |p: &RunProps| {
+        p.extras
+            .iter()
+            .filter(|x| element_name(x) != "szCs")
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    kept(a) == kept(b)
 }
 
 fn has_changed(was: &ParaProps, now: &ParaProps, name: &str) -> bool {

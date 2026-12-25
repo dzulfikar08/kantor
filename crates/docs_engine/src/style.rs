@@ -6,6 +6,7 @@
 //! formatting. Toggle-property XOR and conditional table formatting
 //! (first row, banding) aren't modelled.
 
+use crate::char_format::Marks;
 use crate::model::{
     Align, Fonts, Indent, LineRule, LineSpacing, NumRef, ParaProps, Paragraph, Rgb, RunProps,
 };
@@ -54,6 +55,12 @@ pub struct ResolvedRun {
     pub italic: bool,
     pub underline: bool,
     pub color: Rgb,
+    /// Struck through once (`w:strike`), twice (`w:dstrike`).
+    pub strike: bool,
+    pub double_strike: bool,
+    pub highlight: Option<Rgb>,
+    /// The text's own shading (`w:shd`), under a highlight.
+    pub shade: Option<Rgb>,
 }
 
 /// Effective line spacing.
@@ -336,16 +343,21 @@ impl StyleSheet {
         table_style: Option<&str>,
     ) -> ResolvedRun {
         let mut r = self.default_run.clone();
+        let mut marks = Marks::of(&r);
+        let mut take = |p: &RunProps| {
+            r.overlay(p);
+            marks.overlay(p);
+        };
         for s in self.chain_from(table_style.and_then(|t| self.get(t))) {
-            r.overlay(&s.run);
+            take(&s.run);
         }
         for s in self.chain(para.props.style.as_deref()) {
-            r.overlay(&s.run);
+            take(&s.run);
         }
         for s in self.chain_from(run.style.as_deref().and_then(|c| self.get(c))) {
-            r.overlay(&s.run);
+            take(&s.run);
         }
-        r.overlay(run);
+        take(run);
         let font = match (&r.fonts.ascii, r.fonts.ascii_theme.as_deref()) {
             (_, Some(t)) if t.starts_with("major") => self.major_font.clone(),
             (_, Some(t)) if t.starts_with("minor") => self.minor_font.clone(),
@@ -359,6 +371,10 @@ impl StyleSheet {
             italic: r.italic.unwrap_or(false),
             underline: r.underline.unwrap_or(false),
             color: r.color.unwrap_or(Rgb([0, 0, 0])),
+            strike: marks.strike.unwrap_or(false),
+            double_strike: marks.double_strike.unwrap_or(false),
+            highlight: marks.highlight.flatten(),
+            shade: marks.shade.flatten(),
         }
     }
 }
