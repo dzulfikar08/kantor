@@ -48,7 +48,7 @@ pub fn installed(cx: &App) -> &'static [String] {
 
 /// The `fonts` whose name has `filter` in it, those starting with it first
 /// (font lists with a search box).
-pub fn match_fonts(fonts: &[String], filter: &str) -> Vec<String> {
+pub fn matching(fonts: &[String], filter: &str) -> Vec<String> {
     let filter = filter.trim().to_lowercase();
     // Names starting with a dot are the system's own (macOS).
     let hits = fonts
