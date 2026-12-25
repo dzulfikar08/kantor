@@ -2384,3 +2384,133 @@ Ordinal indicators (WLSMV): metric holds loadings and thresholds equal. Each mod
 Metric (equal loadings and thresholds)	Metrik (loading dan threshold sama)
 A latent interaction measured by double-mean-centred product indicators (matched pairs when both constructs have as many indicators)	Interaksi laten yang diukur dengan indikator produk yang dipusatkan dua kali (pasangan sepadan bila kedua konstruk memiliki jumlah indikator yang sama)
 CB-SEM measures it by double-mean-centred products of the two constructs' indicators (Lin et al., 2010): matched pairs when both have as many indicators, else every pair with the errors of products that share an indicator correlated.	CB-SEM mengukurnya dengan produk indikator kedua konstruk yang dipusatkan dua kali (Lin dkk., 2010): pasangan sepadan bila jumlah indikatornya sama, selain itu semua pasangan dengan error produk yang memakai indikator yang sama dikorelasikan.
+# Fonts, AutoSum, Insert Function, Format Painter
+Math & Trig	Matematika & Trigonometri
+Statistical	Statistik
+Logical	Logika
+Date & Time	Tanggal & Waktu
+Lookup & Reference	Pencarian & Referensi
+Financial	Keuangan
+Insert Function	Sisipkan Fungsi
+Search for a function	Cari fungsi
+No function matches	Tidak ada fungsi yang cocok
+AutoSum found no numbers in or next to the selection	Jumlah Otomatis tidak menemukan angka di dalam atau di sebelah pilihan
+Totals written to {}	Total ditulis ke {}
+Type a size from 1 to {} points	Ketik ukuran dari 1 sampai {} poin
+{} (workbook default)	{} (bawaan buku kerja)
+Format Painter: select the cells to format (Escape to cancel)	Pewarna Format: pilih sel yang akan diformat (Escape untuk membatalkan)
+Formatting applied to {}	Format diterapkan ke {}
+# What functions do (Insert Function)
+Adds numbers, cells and ranges	Menjumlahkan angka, sel dan rentang
+Adds the cells that meet a condition	Menjumlahkan sel yang memenuhi satu syarat
+Adds the cells that meet several conditions	Menjumlahkan sel yang memenuhi beberapa syarat
+Multiplies matching cells of ranges and adds the products	Mengalikan sel yang sepadan dari beberapa rentang lalu menjumlahkan hasilnya
+Totals a list, leaving out rows a filter hides	Menghitung total daftar tanpa baris yang disembunyikan filter
+Multiplies numbers	Mengalikan angka
+Rounds a number to a number of digits	Membulatkan angka ke sejumlah digit
+Rounds a number up, away from zero	Membulatkan angka ke atas, menjauhi nol
+Rounds a number down, towards zero	Membulatkan angka ke bawah, mendekati nol
+Rounds a number to the nearest multiple	Membulatkan angka ke kelipatan terdekat
+Rounds a number up to a multiple	Membulatkan angka ke atas ke suatu kelipatan
+Rounds a number down to a multiple	Membulatkan angka ke bawah ke suatu kelipatan
+Rounds a number down to a whole number	Membulatkan angka ke bawah ke bilangan bulat
+Cuts a number off without rounding it	Memotong angka tanpa membulatkannya
+Gives a number without its sign	Memberikan angka tanpa tandanya
+Gives the remainder of a division	Memberikan sisa pembagian
+Raises a number to a power	Memangkatkan angka
+Gives the square root of a number	Memberikan akar kuadrat angka
+Raises e to a power	Memangkatkan e
+Gives the natural logarithm of a number	Memberikan logaritma natural angka
+Gives the logarithm of a number to a base	Memberikan logaritma angka dengan basis tertentu
+Gives the base-10 logarithm of a number	Memberikan logaritma basis 10 angka
+Gives the number pi	Memberikan bilangan pi
+Gives the sine of an angle in radians	Memberikan sinus sudut dalam radian
+Gives the cosine of an angle in radians	Memberikan kosinus sudut dalam radian
+Gives the tangent of an angle in radians	Memberikan tangen sudut dalam radian
+Gives a random number from 0 to 1	Memberikan angka acak dari 0 sampai 1
+Gives a random whole number between two numbers	Memberikan bilangan bulat acak di antara dua angka
+Gives a list of numbers in sequence	Memberikan daftar angka berurutan
+Gives the average of numbers	Memberikan rata-rata angka
+Averages the cells that meet a condition	Merata-ratakan sel yang memenuhi satu syarat
+Averages the cells that meet several conditions	Merata-ratakan sel yang memenuhi beberapa syarat
+Counts the cells that hold numbers	Menghitung sel yang berisi angka
+Counts the cells that aren't empty	Menghitung sel yang tidak kosong
+Counts the empty cells of a range	Menghitung sel kosong dalam rentang
+Counts the cells that meet a condition	Menghitung sel yang memenuhi satu syarat
+Counts the rows that meet several conditions	Menghitung baris yang memenuhi beberapa syarat
+Gives the largest number	Memberikan angka terbesar
+Gives the smallest number	Memberikan angka terkecil
+Gives the largest number that meets conditions	Memberikan angka terbesar yang memenuhi syarat
+Gives the smallest number that meets conditions	Memberikan angka terkecil yang memenuhi syarat
+Gives the middle number	Memberikan nilai tengah
+Gives the number that occurs most often	Memberikan angka yang paling sering muncul
+Gives the k-th largest number	Memberikan angka terbesar ke-k
+Gives the k-th smallest number	Memberikan angka terkecil ke-k
+Gives the rank of a number in a list	Memberikan peringkat angka dalam daftar
+Gives the standard deviation of a sample	Memberikan simpangan baku sampel
+Gives the standard deviation of a whole population	Memberikan simpangan baku seluruh populasi
+Gives the variance of a sample	Memberikan varians sampel
+Gives the k-th percentile of a range	Memberikan persentil ke-k dari rentang
+Gives a quartile of a range	Memberikan kuartil dari rentang
+Gives the correlation of two ranges	Memberikan korelasi dua rentang
+Gives one value when a condition is true and another when it isn't	Memberikan satu nilai bila syarat benar dan nilai lain bila salah
+Gives the value of the first condition that is true	Memberikan nilai dari syarat pertama yang benar
+Gives TRUE when every condition is true	Memberikan TRUE bila semua syarat benar
+Gives TRUE when any condition is true	Memberikan TRUE bila salah satu syarat benar
+Turns TRUE into FALSE and FALSE into TRUE	Mengubah TRUE menjadi FALSE dan FALSE menjadi TRUE
+Gives another value when a formula has an error	Memberikan nilai lain bila rumus menghasilkan kesalahan
+Gives another value when a formula gives #N/A	Memberikan nilai lain bila rumus menghasilkan #N/A
+Gives the result that goes with a matching value	Memberikan hasil yang sesuai dengan nilai yang cocok
+Joins texts and ranges into one text	Menggabungkan teks dan rentang menjadi satu teks
+Joins texts with a separator between them	Menggabungkan teks dengan pemisah di antaranya
+Gives the first characters of a text	Memberikan karakter pertama teks
+Gives the last characters of a text	Memberikan karakter terakhir teks
+Gives characters from the middle of a text	Memberikan karakter dari tengah teks
+Counts the characters of a text	Menghitung karakter teks
+Takes extra spaces out of a text	Menghapus spasi berlebih dari teks
+Turns a text into capital letters	Mengubah teks menjadi huruf besar
+Turns a text into small letters	Mengubah teks menjadi huruf kecil
+Gives every word a capital letter	Memberi huruf besar di awal setiap kata
+Replaces text by other text	Mengganti teks dengan teks lain
+Replaces characters at a position	Mengganti karakter pada posisi tertentu
+Gives where a text starts in another (capitals matter)	Memberikan posisi awal teks di dalam teks lain (membedakan huruf besar/kecil)
+Gives where a text starts in another	Memberikan posisi awal teks di dalam teks lain
+Turns a number into text with a number format	Mengubah angka menjadi teks dengan format angka
+Turns a text into a number	Mengubah teks menjadi angka
+Gives today's date	Memberikan tanggal hari ini
+Gives the date and time now	Memberikan tanggal dan waktu sekarang
+Makes a date from a year, month and day	Membuat tanggal dari tahun, bulan dan hari
+Gives the year of a date	Memberikan tahun dari tanggal
+Gives the month of a date, 1 to 12	Memberikan bulan dari tanggal, 1 sampai 12
+Gives the day of the month of a date	Memberikan hari dalam bulan dari tanggal
+Gives the day of the week as a number	Memberikan hari dalam minggu sebagai angka
+Counts the days between two dates	Menghitung hari di antara dua tanggal
+Counts the days, months or years between two dates	Menghitung hari, bulan atau tahun di antara dua tanggal
+Gives the date a number of months later	Memberikan tanggal sejumlah bulan kemudian
+Gives the last day of a month	Memberikan hari terakhir suatu bulan
+Counts the working days between two dates	Menghitung hari kerja di antara dua tanggal
+Gives the date a number of working days later	Memberikan tanggal sejumlah hari kerja kemudian
+Finds a value in a range and gives the matching cell of another	Mencari nilai dalam rentang dan memberikan sel yang sepadan dari rentang lain
+Finds a value in a table's first column and gives a cell of its row	Mencari nilai di kolom pertama tabel dan memberikan sel dari barisnya
+Finds a value in a table's first row and gives a cell of its column	Mencari nilai di baris pertama tabel dan memberikan sel dari kolomnya
+Gives the cell at a row and column of a range	Memberikan sel pada baris dan kolom tertentu dari rentang
+Gives the position of a value in a range	Memberikan posisi nilai dalam rentang
+Gives the rows of a range that meet a condition	Memberikan baris rentang yang memenuhi syarat
+Gives a range sorted	Memberikan rentang yang sudah diurutkan
+Gives each value of a range once	Memberikan setiap nilai rentang satu kali
+Gives a range moved from a cell	Memberikan rentang yang digeser dari suatu sel
+Turns a text such as "A1" into a reference	Mengubah teks seperti "A1" menjadi referensi
+Gives the row number of a cell	Memberikan nomor baris sel
+Gives the column number of a cell	Memberikan nomor kolom sel
+Gives the payment of a loan per period	Memberikan angsuran pinjaman per periode
+Gives what future payments are worth today	Memberikan nilai pembayaran mendatang pada hari ini
+Gives what an investment will be worth	Memberikan nilai investasi di masa depan
+Gives the net present value of cash flows	Memberikan nilai kini bersih dari arus kas
+Gives the rate of return of cash flows	Memberikan tingkat pengembalian dari arus kas
+Gives the interest rate per period	Memberikan suku bunga per periode
+Gives the number of payments of a loan	Memberikan jumlah angsuran pinjaman
+Tells whether a cell is empty	Memeriksa apakah sel kosong
+Tells whether a value is a number	Memeriksa apakah nilai adalah angka
+Tells whether a value is text	Memeriksa apakah nilai adalah teks
+Tells whether a value is an error	Memeriksa apakah nilai adalah kesalahan
+Tells whether a value is #N/A	Memeriksa apakah nilai adalah #N/A

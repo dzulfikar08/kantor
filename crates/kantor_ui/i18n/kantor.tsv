@@ -969,3 +969,24 @@ Mediation (PROCESS Model 4)…	Mediasi (PROCESS Model 4)…
 Sheets · X → M → Y: direct, indirect and total effects with bootstrap confidence intervals	Sheets · X → M → Y: efek langsung, tidak langsung dan total dengan interval kepercayaan bootstrap
 Moderation (PROCESS Model 1)…	Moderasi (PROCESS Model 1)…
 Sheets · W changes the effect of X on Y: interaction, effects at −1 SD, mean, +1 SD, Johnson-Neyman	Sheets · W mengubah pengaruh X terhadap Y: interaksi, efek pada −1 SD, rata-rata, +1 SD, Johnson-Neyman
+# Ribbon features: fonts, AutoSum, Insert Function, Format Painter
+Font (Sheets)…	Font (Sheets)…
+Sheets · the font of the selected cells	Sheets · font sel yang dipilih
+Font Size (Sheets)…	Ukuran Font (Sheets)…
+Sheets · the font size of the selected cells, in points	Sheets · ukuran font sel yang dipilih, dalam poin
+AutoSum	Jumlah Otomatis
+Sheets · add the numbers above or to the left, or total the selection	Sheets · jumlahkan angka di atas atau di kiri, atau hitung total pilihan
+AutoSum: Average	Jumlah Otomatis: Rata-rata
+Sheets · average the numbers above or to the left, or of the selection	Sheets · rata-rata angka di atas atau di kiri, atau dari pilihan
+AutoSum: Count Numbers	Jumlah Otomatis: Hitung Angka
+Sheets · count the numbers above or to the left, or in the selection	Sheets · hitung banyaknya angka di atas atau di kiri, atau dalam pilihan
+AutoSum: Max	Jumlah Otomatis: Maks
+Sheets · the largest of the numbers above or to the left, or in the selection	Sheets · angka terbesar di atas atau di kiri, atau dalam pilihan
+AutoSum: Min	Jumlah Otomatis: Min
+Sheets · the smallest of the numbers above or to the left, or in the selection	Sheets · angka terkecil di atas atau di kiri, atau dalam pilihan
+Insert Function…	Sisipkan Fungsi…
+Sheets · find a function and start a formula with it	Sheets · cari fungsi dan mulai rumus dengannya
+Format Painter (Sheets)	Pewarna Format (Sheets)
+Sheets · copy the selection's formatting to the next cells selected	Sheets · salin format pilihan ke sel yang dipilih berikutnya
+Format Painter (Slides)	Pewarna Format (Slides)
+Slides · copy the text's or shape's formatting to the next one	Slides · salin format teks atau bentuk ke yang berikutnya

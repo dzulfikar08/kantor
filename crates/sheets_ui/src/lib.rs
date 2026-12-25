@@ -58,7 +58,11 @@ mod drawings;
 mod dv_ui;
 mod filter_menu;
 mod find;
+mod font_ui;
+mod format_painter;
+mod function_help;
 mod grid_ops;
+mod insert_function;
 mod look;
 mod macros_ui;
 mod move_chart_ui;
@@ -133,7 +137,7 @@ use cell_editor::{CellEditor, EditMode};
 pub use grid_ops::GridCommand;
 use grid_ops::{GridDrag, Header, Span};
 use look::Content;
-pub use sheets_engine::CalcMode;
+pub use sheets_engine::{AutoFn, CalcMode};
 pub use sheets_engine::{BorderPreset, HAlign, NumberFormat, Rgb, VAlign};
 
 actions!(
@@ -375,6 +379,7 @@ pub fn init(cx: &mut App) {
     cell_editor::bind_keys(cx);
     point::bind_keys(cx);
     find::bind_keys(KEY_CONTEXT, cx);
+    insert_function::bind_keys(cx);
     grid_ops::bind_keys(cx);
     calc::bind_keys(cx);
     pivot::bind_keys(cx);
@@ -1647,6 +1652,13 @@ pub struct SheetsView {
     macro_editor: Option<vba_editor::MacroEditor>,
     /// The zoom slider and the Zoom dialog ([`zoom`]).
     zoom: zoom::ZoomState,
+    /// The font and font size popovers ([`font_ui`]).
+    font_menu: font_ui::FontMenus,
+    /// The Insert Function dialog ([`insert_function`]).
+    function_dialog: Option<insert_function::FunctionDialog>,
+    /// What the Format Painter copied, while it waits for cells
+    /// ([`format_painter`]).
+    painting: Option<sheets_engine::FormatClip>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -1746,6 +1758,9 @@ impl SheetsView {
             macros_dialog: None,
             macro_editor: None,
             zoom: Default::default(),
+            font_menu: Default::default(),
+            function_dialog: None,
+            painting: None,
             _subscriptions: subscriptions,
         };
         this.select_cell(0, 0, cx);
@@ -1906,6 +1921,7 @@ impl SheetsView {
             return; // leave shortcuts alone
         }
         match ks.key.as_str() {
+            "enter" if self.painter_on() => self.paint_selection(window, cx),
             "enter" | "f2" => self.start_edit(None, window, cx),
             // Backspace clears a range at once; on one cell it clears and edits.
             "backspace" if !self.range(cx).is_single() => self.clear_selected(window, cx),
@@ -1928,6 +1944,7 @@ impl SheetsView {
         if self.blocked(cx) {
             return;
         }
+        self.painting = None;
         let (row, col) = self.selected;
         self.edit_mode = if initial.is_some() {
             EditMode::Enter
@@ -3187,6 +3204,9 @@ impl Render for SheetsView {
             .on_action(cx.listener(Self::save))
             .on_action(cx.listener(Self::save_as))
             .on_action(cx.listener(|this, _: &ShowMacros, w, cx| this.macros_doc(w, cx)))
+            .on_action(cx.listener(|this, _: &insert_function::AutoSum, w, cx| {
+                this.auto_sum_doc(AutoFn::Sum, w, cx)
+            }))
             .on_action(
                 cx.listener(|this, _: &vba_editor::ToggleMacroEditor, w, cx| {
                     this.toggle_macro_editor(w, cx)
@@ -3352,12 +3372,22 @@ impl Render for SheetsView {
                                 this.reset_grid_drag(cx);
                             }))
                             .capture_any_mouse_up(cx.listener(|this, _, window, cx| {
+                                this.painter_mouse_up(window, cx);
                                 this.dragging = false;
                                 this.point_dragging = false;
                                 this.end_grid_drag(window, cx);
                                 this.row_resize_end(window, cx);
                             }))
                             .on_key_down(cx.listener(Self::on_grid_key))
+                            // Before the table's own Escape.
+                            .capture_action(cx.listener(
+                                |this, _: &gpui_kit::base::actions::Cancel, _, cx| {
+                                    if this.stop_painting(cx) {
+                                        cx.stop_propagation();
+                                    }
+                                },
+                            ))
+                            .when(self.painter_on(), |d| d.cursor(CursorStyle::Crosshair))
                             .relative()
                             // Before the table: its body takes wheel events
                             // in the capture phase (gpui-kit's scroll
@@ -3397,6 +3427,8 @@ impl Render for SheetsView {
             .children(self.render_find_bar(cx))
             .children(self.render_row_height_prompt(cx))
             .children(self.render_zoom_dialog(cx))
+            .children(self.render_function_dialog(cx))
+            .children(self.render_font_menu(cx))
             .children(self.render_alert(cx))
             .children(self.render_sort_panel(cx))
             .children(self.render_custom_lists(cx))

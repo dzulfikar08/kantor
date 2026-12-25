@@ -18,7 +18,8 @@ use super::doc::CommonFormat;
 use crate::actions::*;
 use crate::theme;
 use sheets_ui::{
-    BorderPreset, CalcMode, Format, GridCommand, NoteCommand, NumberFormat, TabCommand, VAlign,
+    AutoFn, BorderPreset, CalcMode, Format, GridCommand, NoteCommand, NumberFormat, TabCommand,
+    VAlign,
 };
 
 /// A palette command.
@@ -475,6 +476,84 @@ pub(super) const COMMANDS: &[Command] = &[
                 v.format_doc(Format::FontSize(-1), w, cx)
             })
         },
+    },
+    Command {
+        title: tk("Font (Sheets)…"),
+        detail: tk("Sheets · the font of the selected cells"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.open_font_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("Font Size (Sheets)…"),
+        detail: tk("Sheets · the font size of the selected cells, in points"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.open_font_size_menu_at(None, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum"),
+        detail: tk("Sheets · add the numbers above or to the left, or total the selection"),
+        keys: "Alt =",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Sum, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Average"),
+        detail: tk("Sheets · average the numbers above or to the left, or of the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| {
+                v.auto_sum_doc(AutoFn::Average, w, cx)
+            })
+        },
+    },
+    Command {
+        title: tk("AutoSum: Count Numbers"),
+        detail: tk("Sheets · count the numbers above or to the left, or in the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Count, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Max"),
+        detail: tk("Sheets · the largest of the numbers above or to the left, or in the selection"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Max, w, cx))
+        },
+    },
+    Command {
+        title: tk("AutoSum: Min"),
+        detail: tk(
+            "Sheets · the smallest of the numbers above or to the left, or in the selection",
+        ),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.auto_sum_doc(AutoFn::Min, w, cx))
+        },
+    },
+    Command {
+        title: tk("Insert Function…"),
+        detail: tk("Sheets · find a function and start a formula with it"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.insert_function_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Sheets)"),
+        detail: tk("Sheets · copy the selection's formatting to the next cells selected"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
+    },
+    Command {
+        title: tk("Format Painter (Slides)"),
+        detail: tk("Slides · copy the text's or shape's formatting to the next one"),
+        keys: "",
+        run: |ws, window, cx| ws.with_slides(window, cx, |v, w, cx| v.format_painter_doc(w, cx)),
     },
     Command {
         title: tk("All Borders"),

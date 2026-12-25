@@ -46,6 +46,25 @@ pub fn installed(cx: &App) -> &'static [String] {
     FONTS.get_or_init(|| cx.text_system().all_font_names())
 }
 
+/// Installed fonts whose name has `filter` in it, those starting with it
+/// first (the font popovers).
+pub fn matching(filter: &str, cx: &App) -> Vec<String> {
+    matching_in(installed(cx), filter)
+}
+
+fn matching_in(fonts: &[String], filter: &str) -> Vec<String> {
+    let filter = filter.trim().to_lowercase();
+    // Names starting with a dot are the system's own (macOS).
+    let hits = fonts
+        .iter()
+        .filter(|f| !f.starts_with('.') && f.to_lowercase().contains(&filter));
+    let (mut first, rest): (Vec<String>, Vec<String>) = hits
+        .cloned()
+        .partition(|f| f.to_lowercase().starts_with(&filter));
+    first.extend(rest);
+    first
+}
+
 fn first_installed(installed: &[String], prefs: &[&str]) -> Option<String> {
     pick(installed, prefs, |_| true)
 }
@@ -150,5 +169,16 @@ mod tests {
         if has("Inter") && inter_var {
             assert!(bold_is_own_face(&ts, "Inter"));
         }
+    }
+
+    #[std::prelude::v1::test]
+    fn fonts_are_filtered() {
+        let fonts = [".SF NS", "Arial", "Noto Sans", "Sans Serif"].map(str::to_owned);
+        assert_eq!(
+            matching_in(&fonts, ""),
+            ["Arial", "Noto Sans", "Sans Serif"]
+        );
+        assert_eq!(matching_in(&fonts, "sans"), ["Sans Serif", "Noto Sans"]);
+        assert!(matching_in(&fonts, "zzz").is_empty());
     }
 }

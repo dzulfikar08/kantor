@@ -232,34 +232,8 @@ impl Workbook {
     ) -> Result<()> {
         check(src)?;
         check(dst)?;
-        let e = |e: String| anyhow!("{e}");
-        let mut styles = Vec::with_capacity(src.rows_count() as usize);
-        for r in src.top..=src.bottom {
-            let mut row = Vec::with_capacity(src.cols_count() as usize);
-            for c in src.left..=src.right {
-                row.push(
-                    self.model
-                        .get_cell_style(src_sheet, r as i32 + 1, c as i32 + 1)
-                        .map_err(e)?,
-                );
-            }
-            styles.push(row);
-        }
-        self.model.set_selected_sheet(dst_sheet).map_err(e)?;
-        self.model
-            .set_selected_cell(dst.top as i32 + 1, dst.left as i32 + 1)
-            .map_err(e)?;
-        self.model
-            .set_selected_range(
-                dst.top as i32 + 1,
-                dst.left as i32 + 1,
-                dst.bottom as i32 + 1,
-                dst.right as i32 + 1,
-            )
-            .map_err(e)?;
-        self.model.on_paste_styles(&styles).map_err(e)?;
-        self.history.edited();
-        Ok(())
+        let clip = self.format_clip(src_sheet, src)?;
+        self.paste_clip(dst_sheet, dst, &clip)
     }
 
     /// Remove the formats of `range` (Clear Formats). One undo step.

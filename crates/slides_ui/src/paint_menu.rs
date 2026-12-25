@@ -66,9 +66,10 @@ impl SlidesView {
         let was = self.paint_menu.take().map(|m| m.kind);
         let just_closed = self
             .paint_menu_closed
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(250));
-        self.paint_menu_closed = None;
-        if was == Some(kind) || (was.is_none() && just_closed) {
+            .take()
+            .is_some_and(|(k, t)| k == kind && t.elapsed() < Duration::from_millis(250));
+        if was == Some(kind) || just_closed {
+            self.focus(window, cx);
             cx.notify();
             return;
         }
@@ -114,8 +115,7 @@ impl SlidesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let b = self.viewport.get();
-        let at = point(b.right() - REM * 15., b.top() + SPACE_4);
+        let at = self.paint_menu_place();
         let kind = if outline {
             PaintKind::Line
         } else {
@@ -124,6 +124,36 @@ impl SlidesView {
         self.paint_menu = None;
         self.paint_menu_closed = None;
         self.toggle_paint_menu(kind, at, window, cx);
+    }
+
+    /// Where the popovers open without a place of their own: the canvas's
+    /// top right.
+    fn paint_menu_place(&self) -> Point<Pixels> {
+        let b = self.viewport.get();
+        point(b.right() - REM * 15., b.top() + SPACE_4)
+    }
+
+    /// Open the Fill popover with its top left at `at` (window coordinates;
+    /// `None`: over the canvas); close it when it is open.
+    pub fn open_fill_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = at.unwrap_or_else(|| self.paint_menu_place());
+        self.toggle_paint_menu(PaintKind::Fill, at, window, cx);
+    }
+
+    /// [`Self::open_fill_menu_at`] for the Outline popover.
+    pub fn open_outline_menu_at(
+        &mut self,
+        at: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = at.unwrap_or_else(|| self.paint_menu_place());
+        self.toggle_paint_menu(PaintKind::Line, at, window, cx);
     }
 
     /// The selected shape, if its fill and outline can be changed.
@@ -231,8 +261,9 @@ impl SlidesView {
             }))
             .on_action(cx.listener(|_, _: &Swallow, _, _| {}))
             .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                this.paint_menu = None;
-                this.paint_menu_closed = Some(Instant::now());
+                if let Some(m) = this.paint_menu.take() {
+                    this.paint_menu_closed = Some((m.kind, Instant::now()));
+                }
                 this.focus(window, cx);
                 cx.notify();
             }))
