@@ -14,6 +14,14 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-12-26
+
+### Fixed
+
+- **Kantor:** On the Home page, the app cards now sit in two even rows of three, with the Create label lined up above them instead of at the edge of the window.
+- **Kantor:** Chinese, Japanese and Korean characters no longer show as boxes when another installed font has them. This was common with simplified Chinese on Windows, in Docs, Slides and exported PDFs. The East Asian font and language set in a document are now used too.
+- **Kantor:** After a restart of the computer, the tabs of every open Kantor window come back, not only those of the last window. The window title always names the document in front, new files are offered the Documents folder when you save them, and choosing Quit Kantor from the command palette asks about unsaved changes first. On Windows, uninstalling while Kantor is open now asks you to close it instead of leaving half of it behind.
+
 ## [0.43.0] - 2026-12-25
 
 ### Added
@@ -2944,7 +2952,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...HEAD
+[0.43.1]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...v0.43.0
 [0.42.1]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...v0.42.1
 [0.42.0]: https://github.com/dzulfikar08/kantor/compare/v0.41.0...v0.42.0
