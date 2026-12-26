@@ -1017,10 +1017,10 @@ mod tests {
             "العربية हिन्दी Ελληνικά",
             "🎉㊗\u{FE0F}",
         ] {
-            assert_eq!(pick(text, STACK), [], "{text}");
+            assert!(pick(text, STACK).is_empty(), "{text}");
         }
         // Nor text whose own font has it.
-        assert_eq!(pick("テスト", "\"Yu Gothic\", Carlito"), []);
+        assert!(pick("テスト", "\"Yu Gothic\", Carlito").is_empty());
         // Names with a comma, and generic families, survive.
         let got = pick("销", "'A, b', Calibri, sans-serif");
         assert_eq!(

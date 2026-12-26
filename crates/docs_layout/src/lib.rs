@@ -763,7 +763,7 @@ impl Engine {
             .and_then(|f| self.style_family(f));
         let own = EastAsian::default();
         let hint = style.map_or(&own, |s| &s.east_asian);
-        let list = match (&styled, style.and_then(|s| s.family.as_deref()), &base) {
+        let list: &str = match (&styled, style.and_then(|s| s.family.as_deref()), &base) {
             (Some(s), ..) => &s.family,
             (None, Some(f), _) => f,
             (None, None, Some(b)) => &b.family,
@@ -1032,7 +1032,7 @@ impl Engine {
         } else {
             let own = EastAsian::default();
             let default = base.as_ref().map_or(&para.family, |s| &s.family);
-            let mut parts = vec![Part {
+            let mut parts = vec![FontPart {
                 range: 0..text.len(),
                 family: default,
                 hint: &own,
