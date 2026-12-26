@@ -1046,8 +1046,7 @@ impl DocsView {
     // ── state changes ──────────────────────────────────────────────────────
 
     /// After an edit: new selection, re-layout, reveal the caret.
-    fn edited(&mut self, sel: Selection, window: &mut Window, cx: &mut Context<Self>) {
-        let was_dirty_title = self.title(cx);
+    fn edited(&mut self, sel: Selection, _: &mut Window, cx: &mut Context<Self>) {
         self.sel = self.doc.clamp_selection(sel);
         self.goal_x = None;
         if self.mailings.as_ref().is_some_and(|m| m.preview) {
@@ -1063,10 +1062,6 @@ impl DocsView {
         self.spell.typing = true;
         self.reveal_caret.set(true);
         self.status = SharedString::default();
-        if self.title(cx) != was_dirty_title {
-            let _t = docs_layout::perf::span("docs title after edit");
-            self.update_title(window, cx);
-        }
         cx.notify();
     }
 
@@ -1596,11 +1591,6 @@ impl DocsView {
         format!("{dirty}{} — Kantor Docs", self.name())
     }
 
-    fn update_title(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.title(cx);
-        window.set_window_title(&title);
-    }
-
     /// Give keyboard focus to the page.
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
@@ -1858,7 +1848,7 @@ impl DocsView {
             .source_path()
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let name = if self.doc.source_path().is_none() {
             self.name()
@@ -1897,7 +1887,7 @@ impl DocsView {
             .source_path()
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let name = std::path::Path::new(&self.name())
             .with_extension("pdf")
@@ -1993,12 +1983,7 @@ impl DocsView {
         .detach();
     }
 
-    fn after_save(
-        &mut self,
-        result: anyhow::Result<()>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn after_save(&mut self, result: anyhow::Result<()>, _: &mut Window, cx: &mut Context<Self>) {
         if result.is_ok() {
             self.disk_guard = None;
         }
@@ -2006,7 +1991,6 @@ impl DocsView {
             Ok(()) => tf("Saved {}", &[&self.main_doc().title()]).into(),
             Err(err) => tf("Save failed: {}", &[&format!("{err:#}")]).into(),
         };
-        self.update_title(window, cx);
         cx.notify();
     }
 

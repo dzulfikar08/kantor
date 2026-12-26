@@ -1036,12 +1036,7 @@ impl NotesView {
         Ok(())
     }
 
-    fn after_save(
-        &mut self,
-        result: anyhow::Result<()>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn after_save(&mut self, result: anyhow::Result<()>, _: &mut Window, cx: &mut Context<Self>) {
         if result.is_ok() {
             self.disk_guard = None;
             self.disk_news = None;
@@ -1051,8 +1046,6 @@ impl NotesView {
             Ok(()) => tf("Saved {}", &[&self.doc_name(cx)]).into(),
             Err(err) => tf("Save failed: {}", &[&format!("{err:#}")]).into(),
         };
-        let title = self.title(cx);
-        window.set_window_title(&title);
         cx.notify();
     }
 
@@ -1073,7 +1066,7 @@ impl NotesView {
         let dir = self
             .dir()
             .map(Path::to_path_buf)
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let name = self.doc_name(cx);
         let path = cx.prompt_for_new_path(&dir, Some(&name));

@@ -1455,7 +1455,7 @@ impl PlsView {
     // ------------------------------------------------------- the files
 
     fn save_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = kantor_core::dirs::user_home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let dir = kantor_core::dirs::new_files_dir().unwrap_or_else(|| PathBuf::from("."));
         let name = format!("{}.json", self.diagram.name());
         let path = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn_in(window, async move |this, cx| {
@@ -1497,7 +1497,7 @@ impl PlsView {
             self.say(t("Calculate the model first"), true, cx);
             return;
         };
-        let dir = kantor_core::dirs::user_home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let dir = kantor_core::dirs::new_files_dir().unwrap_or_else(|| PathBuf::from("."));
         let stem = self.diagram.name().to_owned();
         let name = match (ext, indonesian) {
             ("docx", true) => format!("{stem} - laporan.docx"),

@@ -18,6 +18,7 @@ pub mod fonts;
 pub mod fsx;
 pub mod fuzzy;
 pub mod layout;
+pub mod open_windows;
 pub mod placement;
 pub mod recovery;
 pub mod releases;

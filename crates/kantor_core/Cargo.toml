@@ -12,6 +12,8 @@ app-store = []
 
 [dependencies]
 anyhow.workspace = true
+# The Documents folder of each OS (already in the tree through gpui).
+dirs = "6"
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,4 +1,5 @@
-//! The saved workspace: open tabs (with their split layouts), panel sizes.
+//! The saved workspace: panel sizes, recent files. The open tabs (with their
+//! split layouts) are kept per window, see [`crate::open_windows`].
 //!
 //! Stored as JSON in `$XDG_STATE_HOME/kantor/workspace.json`. Written atomically on
 //! quit; a missing or corrupt file means "start fresh" (it is not overwritten
@@ -10,6 +11,7 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{Layout, PaneId};
+use crate::open_windows::WindowTabs;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -85,9 +87,10 @@ pub struct TabState {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Session {
-    pub tabs: Vec<TabState>,
-    /// Index into `tabs`; `None` = Home.
-    pub active: Option<usize>,
+    /// The open tabs as Kantor up to 0.43 saved them. Read once after an
+    /// update, written empty.
+    #[serde(flatten)]
+    pub legacy: WindowTabs,
     pub ui: UiState,
     /// Most recently opened files, newest first.
     pub recent: Vec<PathBuf>,
@@ -161,21 +164,23 @@ mod tests {
 
         let layout = Layout::Leaf(1).split(1, 2, Axis::Horizontal).unwrap();
         let s = Session {
-            tabs: vec![TabState {
-                layout,
-                focused: 2,
-                panes: vec![
-                    PaneState {
-                        id: 1,
-                        path: "/a.xlsx".into(),
-                    },
-                    PaneState {
-                        id: 2,
-                        path: "/b.xlsx".into(),
-                    },
-                ],
-            }],
-            active: Some(0),
+            legacy: WindowTabs {
+                tabs: vec![TabState {
+                    layout,
+                    focused: 2,
+                    panes: vec![
+                        PaneState {
+                            id: 1,
+                            path: "/a.xlsx".into(),
+                        },
+                        PaneState {
+                            id: 2,
+                            path: "/b.xlsx".into(),
+                        },
+                    ],
+                }],
+                active: Some(0),
+            },
             ui: UiState {
                 sidebar_open: true,
                 ..UiState::default()
@@ -184,6 +189,10 @@ mod tests {
         };
         s.save_to(&path).unwrap();
         assert_eq!(Session::load_from(&path), s);
+        // As Kantor 0.43 wrote it.
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(json["tabs"].is_array() && json["active"] == 0);
 
         std::fs::write(&path, "{ not json").unwrap();
         assert_eq!(Session::load_from(&path), Session::default());

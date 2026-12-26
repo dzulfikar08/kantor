@@ -838,10 +838,9 @@ impl SlidesView {
         }
     }
 
-    fn after_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn after_edit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.status = SharedString::default();
         self.spell.typing = true;
-        self.update_title(window, cx);
         cx.notify();
     }
 
@@ -1741,11 +1740,6 @@ impl SlidesView {
         format!("{dirty}{} — Kantor Slides", self.name())
     }
 
-    fn update_title(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.title(cx);
-        window.set_window_title(&title);
-    }
-
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
     }
@@ -1849,7 +1843,7 @@ impl SlidesView {
             .source_path()
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let name = std::path::Path::new(&self.name())
             .with_extension("pdf")
@@ -1977,7 +1971,7 @@ impl SlidesView {
             .source_path()
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."));
         let name = if self.pres.source_path().is_none() {
             self.name()
@@ -2006,12 +2000,7 @@ impl SlidesView {
         })
     }
 
-    fn after_save(
-        &mut self,
-        result: anyhow::Result<()>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn after_save(&mut self, result: anyhow::Result<()>, _: &mut Window, cx: &mut Context<Self>) {
         if result.is_ok() {
             self.disk_guard = None;
         }
@@ -2019,7 +2008,6 @@ impl SlidesView {
             Ok(()) => tf("Saved {}", &[&self.pres.title()]).into(),
             Err(err) => tf("Save failed: {}", &[&format!("{err:#}")]).into(),
         };
-        self.update_title(window, cx);
         cx.notify();
     }
 

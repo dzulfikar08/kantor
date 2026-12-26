@@ -28,7 +28,7 @@ impl QualView {
             .as_deref()
             .and_then(Path::parent)
             .map(Path::to_path_buf)
-            .or_else(kantor_core::dirs::user_home_dir)
+            .or_else(kantor_core::dirs::new_files_dir)
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
@@ -38,12 +38,7 @@ impl QualView {
         Ok(())
     }
 
-    fn after_save(
-        &mut self,
-        result: anyhow::Result<()>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn after_save(&mut self, result: anyhow::Result<()>, _: &mut Window, cx: &mut Context<Self>) {
         if result.is_ok() {
             self.disk_guard = None;
         }
@@ -55,8 +50,6 @@ impl QualView {
             )
             .into(),
         };
-        let title = self.title(cx);
-        window.set_window_title(&title);
         cx.notify();
     }
 

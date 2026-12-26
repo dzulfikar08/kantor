@@ -221,6 +221,10 @@ Filename: "{app}\kantor.exe"; Flags: nowait; Check: RelaunchAfterUpdate
 [Code]
 const
   SYNCHRONIZE = $00100000;
+  GENERIC_WRITE = $40000000;
+  FILE_SHARE_ALL = 7;
+  OPEN_EXISTING = 3;
+  ERROR_SHARING_VIOLATION = 32;
 
 function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
   external 'OpenProcess@kernel32.dll stdcall';
@@ -228,6 +232,9 @@ function WaitForSingleObject(hHandle: THandle; dwMilliseconds: DWORD): DWORD;
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(hObject: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+function CreateFile(lpFileName: string; dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+  dwCreationDisposition, dwFlagsAndAttributes: DWORD; hTemplateFile: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
 
 function RelaunchAfterUpdate(): Boolean;
 begin
@@ -298,8 +305,59 @@ begin
     AddToPath(ExpandConstant('{app}'));
 end;
 
+{ Is this installed kantor.exe running? Windows refuses to open a running
+  program for writing. Unlike a mutex (AppMutex), this ignores a portable
+  Kantor running from another folder and leaves Setup alone: the in-app
+  updater runs Setup silently, where AppMutex would make it give up. }
+function KantorRunning(): Boolean;
+var
+  Exe: string;
+  H: THandle;
+  Attempt: Integer;
+begin
+  Result := False;
+  Exe := ExpandConstant('{app}\kantor.exe');
+  if not FileExists(Exe) then
+    exit;
+  { A few tries: a virus scanner may hold the file for a moment, and a
+    Kantor just closed takes one to end. }
+  for Attempt := 1 to 10 do
+  begin
+    H := CreateFile(Exe, GENERIC_WRITE, FILE_SHARE_ALL, 0, OPEN_EXISTING, 0, 0);
+    if H <> THandle(-1) then
+    begin
+      CloseHandle(H);
+      Result := False;
+      exit;
+    end;
+    Result := DLLGetLastError = ERROR_SHARING_VIOLATION;
+    if not Result then
+      exit;
+    Sleep(300);
+  end;
+end;
+
+{ Never remove Kantor from under its open windows, and never close them:
+  they may hold unsaved work. A silent uninstall stops with a non-zero exit
+  code and everything still in place. }
+procedure WaitUntilKantorIsClosed();
+begin
+  while KantorRunning() do
+  begin
+    Log('Kantor is running: not uninstalling');
+    if UninstallSilent() or
+       (MsgBox('Kantor is still running.' + #13#10#13#10 +
+               'Save your work and close all Kantor windows, then click Retry. ' +
+               'If no window is open, an AI agent or a terminal may be using Kantor.',
+               mbError, MB_RETRYCANCEL) <> IDRETRY) then
+      Abort;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+    WaitUntilKantorIsClosed();
   if CurUninstallStep = usPostUninstall then
     RemoveFromPath(ExpandConstant('{app}'));
 end;

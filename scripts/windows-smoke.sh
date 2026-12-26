@@ -4,9 +4,10 @@
 # On a Windows runner (Git Bash): install Kantor silently with the installer,
 # check what it registered, run the command line (kantor.com): a
 # conversion, docs and slides builds, start the app and talk to it over MCP, take a screenshot, check
-# the portable zip, then uninstall silently and check nothing is left.
+# the window title and that every window's tabs come back after a kill, check the portable zip, try to
+# uninstall while Kantor runs, then uninstall silently and check nothing is left.
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n '2,7p' "$0" >&2; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,8p' "$0" >&2; exit 2; }
 setup="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 zip="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 version="$3"
@@ -107,8 +108,72 @@ reply="$(printf '%s\n' \
   | "$app/kantor.com" mcp --no-launch)"
 echo "$reply"
 echo "$reply" | grep '"id":1' | grep -q '"isError":false' || fail "MCP list_documents failed against the running app"
-taskkill /IM kantor.exe /F || true
+stop_kantor() { # as a restart of the computer ends it: nothing is closed
+  taskkill /IM kantor.exe /F || true
+  for _ in $(seq 1 20); do
+    tasklist /FI "IMAGENAME eq kantor.exe" | grep -qi kantor.exe || break
+    sleep 1
+  done
+  rm -f "$run"/kantor-*.port
+}
+stop_kantor
 wait "$pid" 2>/dev/null || true
+
+echo "── window title, and the tabs of two windows after a kill"
+open_list() { # what the newest window has open, over MCP
+  printf '%s\n' \
+    '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_documents","arguments":{}}}' \
+    | "$app/kantor.com" mcp --no-launch | grep '"id":1' || true
+}
+wait_windows() { # COUNT: that many running Kantors have their endpoint
+  for _ in $(seq 1 60); do
+    [ "$(ls "$run"/kantor-*.port 2>/dev/null | wc -l)" -ge "$1" ] && return
+    sleep 1
+  done
+  fail "$1 Kantor window(s) did not open within 60 s"
+}
+"$app/kantor.exe" "$(cygpath -w "$work/book.xlsx")" "$(cygpath -w "$work/doc.docx")" "$(cygpath -w "$work/deck.pptx")" &
+wait_windows 1
+# Until the workbook, opened first, has long finished loading behind the others.
+sleep 10
+title="$(powershell -NoProfile -Command "(Get-Process kantor | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle" | tr -d '\r')"
+echo "title: $title"
+case "$title" in *deck.pptx*) ;; *) fail "deck.pptx is in front, but the window is called '$title'" ;; esac
+"$app/kantor.exe" "$(cygpath -w "$work/book.pdf")" &
+wait_windows 2
+sleep 5
+stop_kantor
+"$app/kantor.exe" &
+wait_windows 1
+sleep 5
+restored="$(open_list)"
+echo "$restored"
+for f in book.xlsx doc.docx deck.pptx book.pdf; do
+  case "$restored" in *"$f"*) ;; *) fail "$f did not come back after Kantor was killed with two windows open" ;; esac
+done
+
+echo "── silent uninstall while Kantor runs: refused, nothing removed"
+uninstall_key='HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E4B1C52-8F0A-4C1E-9D7B-4B3A2F6C9E11}_is1'
+code=0
+"$app/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$(cygpath -w "$work/uninstall-running.log")" || code=$?
+echo "exit code $code"
+sleep 3
+tail -5 "$work/uninstall-running.log" || true
+[ "$code" -ne 0 ] || fail "uninstalling a running Kantor reported success"
+for f in kantor.exe kantor.com unins000.exe unins000.dat; do
+  test -f "$app/$f" || fail "$f was removed although Kantor is running"
+done
+reg query "$uninstall_key" /v DisplayVersion >/dev/null || fail "the uninstall entry was removed although Kantor is running"
+tasklist /FI "IMAGENAME eq kantor.exe" | grep -qi kantor.exe || fail "the uninstaller ended the running Kantor"
+
+echo "── silent update while another window is open"
+# As the in-app updater runs it (its own process has quit by then).
+"$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP- /WAITPID=0 "/LOG=$(cygpath -w "$work/update.log")" \
+  || { tail -20 "$work/update.log"; fail "the silent update exited $?"; }
+expect_version "kantor.com --version after the update" "$("$app/kantor.com" --version)"
+stop_kantor
 
 echo "── portable zip"
 mkdir -p "$work/portable"

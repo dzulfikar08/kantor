@@ -164,8 +164,8 @@ impl Workspace {
             .overflow_hidden()
             .flex()
             .flex_col()
-            .capture_any_mouse_down(cx.listener(move |ws, _: &MouseDownEvent, window, cx| {
-                ws.focus_pane(pane, window, cx);
+            .capture_any_mouse_down(cx.listener(move |ws, _: &MouseDownEvent, _, cx| {
+                ws.focus_pane(pane, cx);
             }))
             .children(banner)
             .children(history_bar)

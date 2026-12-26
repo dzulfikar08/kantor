@@ -45,6 +45,7 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use kantor_core::layout::{Axis, Layout, PaneId, Path as LayoutPath};
+use kantor_core::open_windows::{self, OpenWindow, WindowTabs};
 use kantor_core::session::{PaneState, Session, TabState, UiState};
 use kantor_ui::i18n::{t, tf};
 use kantor_ui::metrics::*;
@@ -170,6 +171,10 @@ pub struct Workspace {
     save_wait: u64,
     logo: Arc<Image>,
     focus: FocusHandle,
+    /// The title the window has (see `show_title`).
+    window_title: String,
+    /// This window's record of its tabs, for the next start.
+    open_window: Option<OpenWindow>,
     chrome: Option<Chrome>,
     ui: UiState,
     recent: Vec<PathBuf>,
@@ -199,6 +204,20 @@ pub struct Workspace {
     ribbon: ribbon::Ribbon,
 }
 
+/// Register this window, and with `restore` get the tabs to bring back.
+fn register_window(restore: bool, legacy: WindowTabs) -> (Option<OpenWindow>, WindowTabs) {
+    let Some(dir) = open_windows::windows_dir() else {
+        return (None, legacy);
+    };
+    match OpenWindow::start(&dir, restore, legacy.clone()) {
+        Ok((window, last)) => (Some(window), last),
+        Err(err) => {
+            log::warn!("open tabs won't be remembered: {}: {err}", dir.display());
+            (None, legacy)
+        }
+    }
+}
+
 impl Workspace {
     pub fn new(
         app: Option<AppKind>,
@@ -210,6 +229,10 @@ impl Workspace {
         // Before anything saves the session: did Kantor run here before?
         let had_state = kantor_core::session::session_path().is_some_and(|p| p.exists());
         let session = Session::load();
+        // Started for documents (`kantor a.xlsx`, Open With): those open
+        // instead of the last session's tabs.
+        let for_documents = app.is_some() || files.iter().any(|f| AppKind::for_path(f).is_some());
+        let (open_window, last) = register_window(!for_documents, session.legacy.clone());
         let mut this = Self {
             docs: HashMap::new(),
             tabs: Vec::new(),
@@ -223,6 +246,8 @@ impl Workspace {
             save_wait: 0,
             logo: Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO_SVG.to_vec())),
             focus: cx.focus_handle(),
+            window_title: String::new(),
+            open_window,
             chrome: None,
             ui: session.ui.clone(),
             recent: session.recent.clone(),
@@ -261,16 +286,13 @@ impl Workspace {
         this.init_placement(window, cx);
         this.init_history(cx);
 
-        // Started for documents (`kantor a.xlsx`, Open With): those open
-        // instead of the last session's tabs.
-        let for_documents = app.is_some() || files.iter().any(|f| AppKind::for_path(f).is_some());
         if !for_documents {
-            this.restore_tabs(&session, window, cx);
+            this.restore_tabs(&last, window, cx);
         }
         match app {
             Some(app) if files.is_empty() => this.launch(app, None, window, cx),
             _ if files.is_empty() || !for_documents => {
-                let active = session.active.filter(|&i| i < this.tabs.len());
+                let active = last.active.filter(|&i| i < this.tabs.len());
                 this.activate(active, window, cx);
             }
             _ => {}
@@ -693,27 +715,33 @@ impl Workspace {
         Some(self.docs.get(&tab.focused)?.view.clone())
     }
 
+    /// Keep the window's title that of the focused document. Only the
+    /// workspace sets it: a view can't tell whether it is in front, and one
+    /// that finished opening behind another tab once put its name there.
+    fn show_title(&mut self, window: &mut Window, cx: &App) {
+        let title = self
+            .focused_view()
+            .map_or_else(|| "Kantor".to_owned(), |view| view.title(cx));
+        if title != self.window_title {
+            window.set_window_title(&title);
+            self.window_title = title;
+        }
+    }
+
     /// Show tab `ix` (or Home) and focus its focused pane.
     fn activate(&mut self, ix: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.whats_new.open = false;
         self.active = ix.filter(|&i| i < self.tabs.len());
         match self.focused_view() {
-            Some(view) => {
-                let title = view.title(cx);
-                window.set_window_title(&title);
-                view.focus(window, cx);
-            }
-            None => {
-                window.set_window_title("Kantor");
-                window.focus(&self.focus, cx);
-            }
+            Some(view) => view.focus(window, cx),
+            None => window.focus(&self.focus, cx),
         }
         self.persist(cx);
         cx.notify();
     }
 
     /// Make `pane` the focused pane of the active tab (clicked into).
-    fn focus_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    fn focus_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
         let Some(tab) = self.active.and_then(|i| self.tabs.get_mut(i)) else {
             return;
         };
@@ -721,10 +749,6 @@ impl Workspace {
             return;
         }
         tab.focused = pane;
-        if let Some(view) = self.focused_view() {
-            let title = view.title(cx);
-            window.set_window_title(&title);
-        }
         cx.notify();
     }
 
@@ -1106,8 +1130,8 @@ impl Workspace {
 
     // ── session ────────────────────────────────────────────────────────────
 
-    fn restore_tabs(&mut self, session: &Session, window: &mut Window, cx: &mut Context<Self>) {
-        for saved in &session.tabs {
+    fn restore_tabs(&mut self, last: &WindowTabs, window: &mut Window, cx: &mut Context<Self>) {
+        for saved in &last.tabs {
             let mut ids = HashMap::new();
             for p in &saved.panes {
                 let path = cloud::migrated_path(&p.path);
@@ -1139,6 +1163,16 @@ impl Workspace {
 
     /// Save open tabs (saved files only), panel sizes and recent files.
     fn persist(&self, cx: &App) {
+        self.persist_window(false, cx);
+    }
+
+    /// [`Self::persist`] as the user closes the window: its tabs come back
+    /// only if no other window stays open (see `kantor_core::open_windows`).
+    fn persist_closed(&self, cx: &App) {
+        self.persist_window(true, cx);
+    }
+
+    fn persist_window(&self, closed: bool, cx: &App) {
         let mut tabs = Vec::new();
         let mut active = None;
         for (ti, tab) in self.tabs.iter().enumerate() {
@@ -1171,9 +1205,19 @@ impl Workspace {
             tabs.iter()
                 .flat_map(|t| t.panes.iter().map(|p| p.path.as_path())),
         );
+        if let Some(record) = &self.open_window {
+            let tabs = WindowTabs { tabs, active };
+            let saved = if closed {
+                record.close(&tabs)
+            } else {
+                record.save(&tabs)
+            };
+            if let Err(err) = saved {
+                log::warn!("saving the open tabs: {err}");
+            }
+        }
         let session = Session {
-            tabs,
-            active,
+            legacy: WindowTabs::default(),
             ui: self.ui.clone(),
             recent: self.recent.clone(),
         };
@@ -1197,6 +1241,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _span = kantor_ui::perf::span("workspace");
         window.set_rem_size(REM);
+        self.show_title(window, cx);
         let focused = window.focused(cx);
         if focused != self.last_focus {
             self.last_focus = focused;

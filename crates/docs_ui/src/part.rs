@@ -516,7 +516,7 @@ impl DocsView {
         part: Document,
         target: PartTarget,
         page: usize,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.float_sel = None;
@@ -535,13 +535,13 @@ impl DocsView {
         self.sel = Selection::default();
         self.relayout();
         self.refresh_find(cx);
-        self.update_title(window, cx);
+        cx.notify();
     }
 
     /// Stop editing the header, footer or note and go back to the body:
     /// what changed becomes one undo step. Returns whether a part was
     /// being edited.
-    pub(crate) fn leave_part(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn leave_part(&mut self, _: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(s) = self.part.take() else {
             return false;
         };
@@ -559,7 +559,6 @@ impl DocsView {
         self.refresh_find(cx);
         self.refresh_spelling(cx);
         self.status = SharedString::default();
-        self.update_title(window, cx);
         cx.notify();
         true
     }
