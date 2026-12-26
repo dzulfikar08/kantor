@@ -49,13 +49,28 @@ pub fn home_dir() -> Option<PathBuf> {
 /// The user's own home folder, also in the sandboxed store build (where
 /// [`home_dir`] is the container). For reading what the sandbox lets every
 /// app read there, such as `~/Library/Fonts`.
-/// Save panels for untitled documents start here.
 pub fn user_home_dir() -> Option<PathBuf> {
     if crate::SANDBOXED {
         Some(real_home(&env_dir("HOME")?))
     } else {
         home_dir()
     }
+}
+
+/// Where save panels start for documents that have no folder yet: the
+/// user's Documents folder (on Windows wherever it was moved to, such as
+/// OneDrive; on Linux as xdg-user-dirs has it), else their home.
+pub fn new_files_dir() -> Option<PathBuf> {
+    let home = user_home_dir();
+    if crate::SANDBOXED {
+        // The app can't look there itself; the save panel can.
+        return Some(home?.join("Documents"));
+    }
+    existing_or_home(dirs::document_dir(), home)
+}
+
+fn existing_or_home(documents: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    documents.filter(|d| d.is_dir()).or(home)
 }
 
 /// An `XDG_*` base directory, unless sandboxed (see the module docs).
@@ -234,6 +249,22 @@ mod tests {
         // Another app's container isn't ours.
         let other = "/Users/ana/Library/Containers/com.example.other/Data";
         assert_eq!(real_home(Path::new(other)), Path::new(other));
+    }
+
+    #[test]
+    fn new_files_go_to_documents() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().to_path_buf();
+        let documents = home.join("OneDrive").join("Documents");
+        let pick = || existing_or_home(Some(documents.clone()), Some(home.clone()));
+        assert_eq!(pick(), Some(home.clone()), "no such folder");
+        std::fs::create_dir_all(&documents).unwrap();
+        assert_eq!(pick(), Some(documents.clone()));
+        assert_eq!(existing_or_home(None, Some(home.clone())), Some(home));
+        if cfg!(windows) {
+            let dir = new_files_dir().unwrap();
+            assert!(dir.ends_with("Documents"), "{}", dir.display());
+        }
     }
 
     #[test]

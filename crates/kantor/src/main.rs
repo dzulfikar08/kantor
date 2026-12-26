@@ -436,6 +436,36 @@ fn start_agent_endpoint(window: AnyWindowHandle, workspace: Entity<Workspace>, c
 
 #[cfg(test)]
 mod tests {
+    /// Only the workspace names the window: it knows which document is in
+    /// front. A document that finished opening behind another tab used to
+    /// put its own name there (`kantor a.xlsx b.docx c.pptx` showed the
+    /// presentation under "a.xlsx").
+    #[std::prelude::v1::test]
+    fn documents_leave_the_window_title_alone() {
+        fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    rust_files(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(crates).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().ends_with("_ui") {
+                rust_files(&entry.path().join("src"), &mut files);
+            }
+        }
+        assert!(files.len() > 50, "found {}", files.len());
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(!text.contains("set_window_title"), "{}", file.display());
+        }
+    }
+
     /// Every subcommand `main` dispatches is in `kantor_console::COMMANDS`,
     /// so `kantor.com` on Windows waits for it instead of opening the app
     /// detached (which dropped `docs` and `slides` until 0.40.1).

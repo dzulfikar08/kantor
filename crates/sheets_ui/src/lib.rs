@@ -2779,9 +2779,9 @@ impl SheetsView {
         format!("{dirty}{} — Kantor Sheets", self.doc_name(cx))
     }
 
+    /// The document may have changed: the workspace shows its new title.
     fn update_title(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.title(cx);
-        window.set_window_title(&title);
+        cx.notify();
         // Edits, undos and redos end here: macro events look at them
         // (nothing to do, and no cost, without handlers).
         if self.macros.wants_after_edit() {
@@ -2923,7 +2923,7 @@ impl SheetsView {
                 .source_path()
                 .and_then(|p| p.parent())
                 .map(|p| p.to_path_buf())
-                .or_else(kantor_core::dirs::user_home_dir)
+                .or_else(kantor_core::dirs::new_files_dir)
                 .unwrap_or_else(|| PathBuf::from("."));
             let mut name = if book.source_path().is_none() {
                 self.name(book)

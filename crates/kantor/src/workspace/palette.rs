@@ -3462,7 +3462,7 @@ pub(super) const COMMANDS: &[Command] = &[
         title: tk("Quit Kantor"),
         detail: "",
         keys: "Ctrl Q",
-        run: |_, _, cx| cx.quit(),
+        run: |ws, window, cx| ws.request_quit(window, cx),
     },
 ];
 

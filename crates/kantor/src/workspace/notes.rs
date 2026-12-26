@@ -32,7 +32,7 @@ fn source(view: &Entity<NotesView>, cx: &App) -> Source {
     let dir = v
         .dir()
         .map(Path::to_path_buf)
-        .or_else(kantor_core::dirs::user_home_dir)
+        .or_else(kantor_core::dirs::new_files_dir)
         .unwrap_or_else(|| PathBuf::from("."));
     Source {
         text: v.editor().text().to_owned(),

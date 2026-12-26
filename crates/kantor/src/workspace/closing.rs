@@ -201,7 +201,7 @@ impl Workspace {
         if self.dirty_views(Closing::Quit, cx).is_empty()
             && self.unsynced_cloud(Closing::Quit).is_empty()
         {
-            self.persist(cx);
+            self.persist_closed(cx);
             self.save_placement(window, cx);
             self.recovery_quit();
             self.cloud_quit();
@@ -269,7 +269,7 @@ impl Workspace {
                 }
             }
             Closing::Quit => {
-                self.persist(cx);
+                self.persist_closed(cx);
                 self.save_placement(window, cx);
                 self.recovery_quit();
                 self.cloud_quit();
@@ -278,10 +278,16 @@ impl Workspace {
             Closing::Restart => {
                 self.persist(cx);
                 self.save_placement(window, cx);
+                // The new Kantor starts while this one is still quitting.
+                if let Some(record) = &mut self.open_window {
+                    record.hand_over();
+                }
                 if self.apply_update_and_relaunch(cx) {
                     self.recovery_quit();
                     self.cloud_quit();
                     cx.quit();
+                } else if let Some(record) = &mut self.open_window {
+                    record.take_back();
                 }
             }
         }

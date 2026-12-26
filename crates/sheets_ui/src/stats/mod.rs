@@ -654,7 +654,7 @@ impl SheetsView {
                         .unwrap_or_default(),
                 ),
                 None => (
-                    kantor_core::dirs::user_home_dir().unwrap_or_else(|| PathBuf::from(".")),
+                    kantor_core::dirs::new_files_dir().unwrap_or_else(|| PathBuf::from(".")),
                     String::new(),
                 ),
             }
