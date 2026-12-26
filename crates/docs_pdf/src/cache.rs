@@ -65,6 +65,7 @@ pub fn layout_key(p: &docs_layout::Paragraph, width: f32) -> u64 {
         s.size_pt.map(f32::to_bits).hash(&mut h);
         s.color.hash(&mut h);
         s.family.hash(&mut h);
+        s.east_asian.hash(&mut h);
     }
     h.finish()
 }

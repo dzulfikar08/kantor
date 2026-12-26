@@ -235,6 +235,7 @@ pub(crate) fn resolve_with(
         underline: props.underline.or(props.shown_underline.then_some(true)),
         color: props.color.or(props.shown_color),
         font: props.shown_font.clone(),
+        ea_font: own_ea_font(props),
         para: ParaStyle::default(),
     };
     s.overlay(&explicit);
@@ -250,7 +251,37 @@ pub(crate) fn resolve_with(
             .font
             .or_else(|| minor.map(str::to_owned))
             .unwrap_or_else(|| "Calibri".into()),
+        ea_font: s.ea_font,
+        lang: east_asian_lang(props),
     }
+}
+
+/// The East Asian font a run names itself (`a:ea`, kept as XML). A theme
+/// reference is what the text inherits anyway.
+fn own_ea_font(props: &RunProps) -> Option<String> {
+    let (_, el) = props.extra.post.split_once("<a:ea ")?;
+    let el = el.split_once('>')?.0;
+    let (_, face) = el.split_once("typeface=\"")?;
+    let face = face.split_once('"')?.0;
+    (!face.is_empty() && !face.starts_with('+')).then(|| {
+        face.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+    })
+}
+
+/// The East Asian language of a run: PowerPoint writes it in `lang` or,
+/// next to a Latin one, in `altLang`.
+fn east_asian_lang(props: &RunProps) -> Option<String> {
+    ["lang", "altLang"].iter().find_map(|name| {
+        let (_, v) = props.extra.attrs.iter().find(|(k, _)| k == name)?;
+        ["zh", "ja", "ko"]
+            .iter()
+            .any(|l| v.starts_with(l))
+            .then(|| v.clone())
+    })
 }
 
 /// The paragraphs of a text body with list style `ls` (`minor`: the
@@ -368,6 +399,9 @@ pub struct RenderRun {
     pub strike: bool,
     pub color: Rgb,
     pub font: String,
+    /// The font and language given for the East Asian characters.
+    pub ea_font: Option<String>,
+    pub lang: Option<String>,
 }
 
 /// Line spacing of a paragraph.

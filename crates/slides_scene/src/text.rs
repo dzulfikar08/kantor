@@ -42,6 +42,13 @@ fn rgba(c: Rgb, alpha: u8) -> Rgba {
     Rgba([r, g, b, alpha])
 }
 
+fn east_asian(r: &slides_engine::RenderRun) -> docs_layout::EastAsian {
+    docs_layout::EastAsian {
+        font: r.ea_font.clone(),
+        lang: r.lang.clone(),
+    }
+}
+
 /// Layout paragraphs for a resolved text body.
 pub fn layout_paragraphs(t: &RenderText) -> Vec<docs_layout::Paragraph> {
     // Prompts are the placeholder's own colour, faded to a muted grey.
@@ -75,6 +82,7 @@ pub fn layout_paragraphs(t: &RenderText) -> Vec<docs_layout::Paragraph> {
                     size_pt: Some(m.size_pt),
                     color: Some(rgba(m.color, alpha)),
                     family: Some(docs_engine::font_stack(&m.font)),
+                    east_asian: east_asian(&p.base),
                 },
             });
             lp.align = match p.align {
@@ -94,6 +102,7 @@ pub fn layout_paragraphs(t: &RenderText) -> Vec<docs_layout::Paragraph> {
                     size_pt: Some(r.size_pt),
                     color: Some(rgba(r.color, alpha)),
                     family: Some(docs_engine::font_stack(&r.font)),
+                    east_asian: east_asian(r),
                 })
                 .collect();
             lp.strikes = p
@@ -145,6 +154,7 @@ fn layout_key(paras: &[docs_layout::Paragraph], width: f32) -> u64 {
             m.style.size_pt.map(f32::to_bits).hash(&mut h);
             m.style.color.hash(&mut h);
             m.style.family.hash(&mut h);
+            m.style.east_asian.hash(&mut h);
             (m.style.bold, m.style.italic).hash(&mut h);
         }
         p.maths.hash(&mut h);
@@ -155,6 +165,7 @@ fn layout_key(paras: &[docs_layout::Paragraph], width: f32) -> u64 {
             s.size_pt.map(f32::to_bits).hash(&mut h);
             s.color.hash(&mut h);
             s.family.hash(&mut h);
+            s.east_asian.hash(&mut h);
         }
     }
     h.finish()

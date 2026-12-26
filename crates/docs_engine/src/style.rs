@@ -99,6 +99,9 @@ pub struct StyleSheet {
     /// Theme fonts (`theme1.xml`): headings (major) and body (minor).
     pub major_font: String,
     pub minor_font: String,
+    /// The theme's East Asian fonts, where it names any (`a:ea`).
+    pub major_ea_font: Option<String>,
+    pub minor_ea_font: Option<String>,
 }
 
 impl Default for StyleSheet {
@@ -109,6 +112,8 @@ impl Default for StyleSheet {
             styles: Vec::new(),
             major_font: "Calibri Light".into(),
             minor_font: "Calibri".into(),
+            major_ea_font: None,
+            minor_ea_font: None,
         }
     }
 }
@@ -189,6 +194,8 @@ impl StyleSheet {
             ],
             major_font: "Calibri Light".into(),
             minor_font: "Calibri".into(),
+            major_ea_font: None,
+            minor_ea_font: None,
         }
     }
 
@@ -379,6 +386,50 @@ impl StyleSheet {
     }
 }
 
+impl StyleSheet {
+    /// The font (`w:rFonts w:eastAsia`, or the theme's) and language
+    /// (`w:lang w:eastAsia`) of the East Asian characters of `run` in
+    /// `para` (inside a table with `table_style`), where the document
+    /// gives them.
+    pub fn east_asian(
+        &self,
+        para: &Paragraph,
+        run: &RunProps,
+        table_style: Option<&str>,
+    ) -> (Option<String>, Option<String>) {
+        let mut fonts = crate::model::Fonts::default();
+        let mut lang = None;
+        let mut take = |p: &RunProps| {
+            fonts.overlay(&p.fonts);
+            for x in p.extras.iter() {
+                if crate::model::element_name(x) == "lang"
+                    && let Some(l) =
+                        crate::xml::parse(x).and_then(|e| e.attr("eastAsia").map(str::to_owned))
+                {
+                    lang = Some(l);
+                }
+            }
+        };
+        take(&self.default_run);
+        for s in self.chain_from(table_style.and_then(|t| self.get(t))) {
+            take(&s.run);
+        }
+        for s in self.chain(para.props.style.as_deref()) {
+            take(&s.run);
+        }
+        for s in self.chain_from(run.style.as_deref().and_then(|c| self.get(c))) {
+            take(&s.run);
+        }
+        take(run);
+        let font = match fonts.east_asia_theme.as_deref() {
+            Some(t) if t.starts_with("major") => self.major_ea_font.clone(),
+            Some(_) => self.minor_ea_font.clone(),
+            None => fonts.east_asia,
+        };
+        (font.filter(|f| !f.is_empty()), lang)
+    }
+}
+
 /// Whether and in which language a run's text is spell checked.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Proofing {
@@ -501,6 +552,33 @@ mod tests {
         };
         let r = s.resolve_run(&p, &run);
         assert_eq!((r.size_pt, r.bold, r.font.as_str()), (20.0, true, "Arial"));
+    }
+
+    #[test]
+    fn east_asian_font_and_language() {
+        let mut s = StyleSheet::builtin();
+        let p = Paragraph::new("中文");
+        let of = |s: &StyleSheet, run: &RunProps| s.east_asian(&p, run, None);
+        s.default_run.fonts.east_asia = None;
+        s.default_run.fonts.east_asia_theme = Some("minorEastAsia".into());
+        s.default_run
+            .extras
+            .push(r#"<w:lang w:val="en-US" w:eastAsia="ja-JP"/>"#);
+        // The theme's font, when it names one.
+        let plain = RunProps::default();
+        assert_eq!(of(&s, &plain), (None, Some("ja-JP".into())));
+        s.minor_ea_font = Some("Meiryo".into());
+        assert_eq!(of(&s, &plain).0.as_deref(), Some("Meiryo"));
+        // The run's own font and language replace them.
+        let mut run = RunProps {
+            fonts: Fonts {
+                east_asia: Some("SimSun".into()),
+                ..Fonts::default()
+            },
+            ..RunProps::default()
+        };
+        run.extras.push(r#"<w:lang w:eastAsia="zh-CN"/>"#);
+        assert_eq!(of(&s, &run), (Some("SimSun".into()), Some("zh-CN".into())));
     }
 
     #[test]

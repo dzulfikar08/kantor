@@ -16,6 +16,7 @@
 //! break) as a hard line break followed by a new page, U+FFFC (an object)
 //! as a zero-width space with the object's box at the same offset.
 
+mod east_asian;
 mod float;
 pub mod instance;
 pub mod perf;
@@ -24,6 +25,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+pub use east_asian::{EastAsian, EastAsianFonts, FontPart, is_east_asian};
 use float::free_segments;
 pub use float::{
     AnchorAt, FloatPos, FloatRefH, FloatRefV, FloatSide, FloatSpec, FloatWrap, PlacedFloat,
@@ -136,6 +138,8 @@ pub struct Span {
     pub color: Option<Rgba>,
     /// CSS-style family list, if different from the paragraph's.
     pub family: Option<String>,
+    /// The document's font and language for its East Asian characters.
+    pub east_asian: EastAsian,
 }
 
 impl Span {
@@ -148,6 +152,7 @@ impl Span {
             size_pt: None,
             color: None,
             family: None,
+            east_asian: EastAsian::default(),
         }
     }
 }
@@ -540,6 +545,7 @@ pub struct Engine {
     /// Family lists naming a style ("Plus Jakarta Sans ExtraBold"), see
     /// [`Engine::style_family`].
     styled: HashMap<String, Option<StyledFamily>>,
+    east_asian: EastAsianFonts,
 }
 
 /// A family name that names a style of another family, the way Windows
@@ -668,6 +674,17 @@ fn push_family_default(
     }
 }
 
+/// Put ranges of text in family lists of their own
+/// ([`EastAsianFonts::pick`]).
+pub fn push_families(b: &mut parley::RangedBuilder<'_, Rgba>, lists: Vec<(Range<usize>, String)>) {
+    for (range, list) in lists {
+        b.push(
+            StyleProperty::FontFamily(FontFamily::Source(list.into())),
+            range,
+        );
+    }
+}
+
 impl Engine {
     pub fn new() -> Self {
         Self::with_fonts(FontContext::new())
@@ -680,6 +697,7 @@ impl Engine {
             fonts,
             layout_cx: LayoutContext::new(),
             styled: HashMap::new(),
+            east_asian: EastAsianFonts::default(),
         }
     }
 
@@ -743,6 +761,20 @@ impl Engine {
         let styled = style
             .and_then(|s| s.family.as_deref())
             .and_then(|f| self.style_family(f));
+        let own = EastAsian::default();
+        let hint = style.map_or(&own, |s| &s.east_asian);
+        let list: &str = match (&styled, style.and_then(|s| s.family.as_deref()), &base) {
+            (Some(s), ..) => &s.family,
+            (None, Some(f), _) => f,
+            (None, None, Some(b)) => &b.family,
+            (None, None, None) => family,
+        };
+        let part = FontPart {
+            range: 0..text.len(),
+            family: list,
+            hint,
+        };
+        let east_asian = self.east_asian.pick(&mut self.fonts, text, &[part]);
         let mut b = self
             .layout_cx
             .ranged_builder(&mut self.fonts, text, 1.0, true);
@@ -752,6 +784,7 @@ impl Engine {
         if let Some(s) = style {
             push_span(&mut b, s, 0..text.len(), styled.as_ref(), base.as_ref());
         }
+        push_families(&mut b, east_asian);
         let mut layout = b.build(text);
         layout.break_all_lines(None);
         layout.align(Alignment::Start, AlignmentOptions::default());
@@ -994,6 +1027,26 @@ impl Engine {
             .iter()
             .map(|s| s.family.as_deref().and_then(|f| self.style_family(f)))
             .collect();
+        let east_asian = if text.is_ascii() {
+            Vec::new()
+        } else {
+            let own = EastAsian::default();
+            let default = base.as_ref().map_or(&para.family, |s| &s.family);
+            let mut parts = vec![FontPart {
+                range: 0..text.len(),
+                family: default,
+                hint: &own,
+            }];
+            parts.extend(para.spans.iter().zip(&styled).map(|(s, styled)| FontPart {
+                range: s.range.clone(),
+                family: match styled {
+                    Some(f) => &f.family,
+                    None => s.family.as_deref().unwrap_or(default),
+                },
+                hint: &s.east_asian,
+            }));
+            self.east_asian.pick(&mut self.fonts, &text, &parts)
+        };
         let mut b = self
             .layout_cx
             .ranged_builder(&mut self.fonts, &text, 1.0, true);
@@ -1016,6 +1069,7 @@ impl Engine {
                 base.as_ref(),
             );
         }
+        push_families(&mut b, east_asian);
         for (at, _) in para.text.char_indices().filter(|(_, c)| *c == '\t') {
             b.push(StyleProperty::FontSize(0.01), at..at + 1);
         }

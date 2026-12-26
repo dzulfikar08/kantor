@@ -2380,9 +2380,10 @@ fn parse_styles(src: &str, sheet: &mut StyleSheet) {
 }
 
 /// Theme fonts: `(major, minor)` Latin typefaces.
-fn parse_theme_fonts(src: &str) -> (Option<String>, Option<String>) {
+fn parse_theme_fonts(src: &str) -> [Option<String>; 4] {
     let mut r = quick_xml::Reader::from_str(src);
-    let (mut major, mut minor) = (None, None);
+    // Latin major and minor, then East Asian ones.
+    let mut out = [const { None }; 4];
     let mut slot = 0; // 1 = majorFont, 2 = minorFont
     loop {
         match r.read_event() {
@@ -2391,12 +2392,13 @@ fn parse_theme_fonts(src: &str) -> (Option<String>, Option<String>) {
                 b"minorFont" => slot = 2,
                 _ => {}
             },
-            Ok(Event::Empty(e)) if e.local_name().as_ref() == b"latin" => {
-                let face = attr(&e, b"typeface").filter(|f| !f.is_empty());
-                match slot {
-                    1 if major.is_none() => major = face,
-                    2 if minor.is_none() => minor = face,
-                    _ => {}
+            Ok(Event::Empty(e))
+                if slot > 0 && matches!(e.local_name().as_ref(), b"latin" | b"ea") =>
+            {
+                let ea = e.local_name().as_ref() == b"ea";
+                let to = &mut out[slot - 1 + if ea { 2 } else { 0 }];
+                if to.is_none() {
+                    *to = attr(&e, b"typeface").filter(|f| !f.is_empty());
                 }
             }
             Ok(Event::End(e)) if matches!(e.local_name().as_ref(), b"majorFont" | b"minorFont") => {
@@ -2406,7 +2408,7 @@ fn parse_theme_fonts(src: &str) -> (Option<String>, Option<String>) {
             _ => {}
         }
     }
-    (major, minor)
+    out
 }
 
 /// `w:compatSetting w:name="compatibilityMode"` from settings.xml.
@@ -2458,9 +2460,11 @@ pub fn read(bytes: Vec<u8>) -> anyhow::Result<Read> {
     if let Some(name) = part("/theme")
         && let Some(src) = zip_text(&mut zip, &name)?
     {
-        let (major, minor) = parse_theme_fonts(&src);
+        let [major, minor, major_ea, minor_ea] = parse_theme_fonts(&src);
         styles.major_font = major.unwrap_or(styles.major_font);
         styles.minor_font = minor.unwrap_or(styles.minor_font);
+        styles.major_ea_font = major_ea;
+        styles.minor_ea_font = minor_ea;
     }
     let mut numbering_part = None;
     let mut numbering = Numbering::default();

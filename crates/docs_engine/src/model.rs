@@ -74,6 +74,12 @@ impl Fonts {
         if o.ascii_theme.is_some() && o.ascii.is_none() {
             self.ascii = None;
         }
+        if o.east_asia.is_some() && o.east_asia_theme.is_none() {
+            self.east_asia_theme = None;
+        }
+        if o.east_asia_theme.is_some() && o.east_asia.is_none() {
+            self.east_asia = None;
+        }
     }
 }
 

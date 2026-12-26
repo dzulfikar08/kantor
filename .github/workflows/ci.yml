@@ -169,6 +169,13 @@ jobs:
           cache-on-failure: true
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
+      # The runner has fewer fonts than a normal PC: say which East Asian ones it has and what
+      # the layout did with them.
+      - name: East Asian fonts on this machine
+        shell: pwsh
+        run: |
+          Get-ChildItem C:\Windows\Fonts | Where-Object Name -Match '^(msyh|msjh|simsun|simhei|deng|yugoth|meiryo|msgothic|malgun|mingliu)' | ForEach-Object Name
+          cargo test -p docs_layout --lib system_fonts_draw -- --nocapture
 
   release-notes:
     # changes/README.md: a branch that changes the app adds a note in changes/.
