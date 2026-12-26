@@ -259,6 +259,9 @@ struct Families {
     lang: Option<Lang>,
 }
 
+/// The language a text is in, and the one its script gives away.
+type Languages = (Option<Lang>, Option<Lang>);
+
 /// Neighbouring East Asian characters in one [`FontPart`].
 struct Piece {
     range: Range<usize>,
@@ -270,29 +273,18 @@ struct Piece {
 
 /// Picks fonts for East Asian text. Keeps what it learns about the
 /// installed fonts, so keep it next to the [`FontContext`] it is used with.
+#[derive(Default)]
 pub struct EastAsianFonts {
-    /// Whether the system's fallback goes before the well-known fonts.
-    system_first: bool,
+    /// Whether the system's fallback goes before the well-known fonts;
+    /// `None`: on macOS, where CoreText goes by the user's own languages.
+    system_first: Option<bool>,
     lists: HashMap<String, Arc<Families>>,
     /// Families by language preferred and script, best first.
-    preferred: HashMap<(Option<Lang>, Option<Lang>), Arc<[FamilyId]>>,
+    preferred: HashMap<Languages, Arc<[FamilyId]>>,
     faces: HashMap<FamilyId, Vec<QueryFont>>,
     /// Every installed family with East Asian characters, by name (built
     /// when a character is in none of the usual fonts).
     installed: Option<Arc<[FamilyId]>>,
-}
-
-impl Default for EastAsianFonts {
-    fn default() -> Self {
-        Self {
-            // CoreText goes by the user's own languages.
-            system_first: cfg!(target_os = "macos"),
-            lists: HashMap::new(),
-            preferred: HashMap::new(),
-            faces: HashMap::new(),
-            installed: None,
-        }
-    }
 }
 
 impl EastAsianFonts {
@@ -442,7 +434,8 @@ impl EastAsianFonts {
     ) -> Vec<FamilyId> {
         // Not for traditional Chinese: fontique can't use macOS's PingFang
         // and answers with the simplified Heiti SC.
-        let system_first = self.system_first && lang != Some(Lang::Hant);
+        let system_first =
+            self.system_first.unwrap_or(cfg!(target_os = "macos")) && lang != Some(Lang::Hant);
         let (mut out, system): (Vec<FamilyId>, Vec<FamilyId>) = {
             let known = self.preferred(fonts, lang, script);
             let system = system_fallbacks(fonts, lang, script);
@@ -772,7 +765,7 @@ mod tests {
 
     fn windows() -> Engine {
         let mut e = Engine::with_fonts(fonts(WINDOWS, "Yu Gothic"));
-        e.east_asian.system_first = false;
+        e.east_asian.system_first = Some(false);
         e
     }
 
@@ -968,7 +961,7 @@ mod tests {
     #[test]
     fn the_systems_choice_comes_first_only_where_it_has_the_text() {
         let mut e = windows();
-        e.east_asian.system_first = true;
+        e.east_asian.system_first = Some(true);
         for (text, want) in [
             ("中文", "Kantor Han Ja"),
             ("中文 销售报告", "Kantor Han Sc"),
