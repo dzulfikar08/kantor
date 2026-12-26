@@ -15,11 +15,22 @@ pub struct Theme {
     colors: HashMap<String, Rgb>,
     pub major_font: Option<String>,
     pub minor_font: Option<String>,
+    /// The East Asian fonts (`a:ea`), where the theme names any.
+    pub major_ea_font: Option<String>,
+    pub minor_ea_font: Option<String>,
     /// The format scheme's fill, line and background fill styles (raw XML
     /// of each entry; `phClr` is resolved when a shape style refers to one).
     fill_styles: Vec<String>,
     line_styles: Vec<String>,
     bg_fill_styles: Vec<String>,
+}
+
+/// The typeface of an element's `a:ea`.
+fn ea_typeface(n: Node) -> Option<String> {
+    child(n, NS_A, "ea")
+        .and_then(|e| e.attribute("typeface"))
+        .filter(|f| !f.is_empty())
+        .map(str::to_owned)
 }
 
 impl Theme {
@@ -61,10 +72,12 @@ impl Theme {
                 t.major_font = path(n, &[(NS_A, "latin")])
                     .and_then(|l| l.attribute("typeface"))
                     .map(str::to_owned);
+                t.major_ea_font = ea_typeface(n);
             } else if is(n, NS_A, "minorFont") {
                 t.minor_font = path(n, &[(NS_A, "latin")])
                     .and_then(|l| l.attribute("typeface"))
                     .map(str::to_owned);
+                t.minor_ea_font = ea_typeface(n);
             }
         }
         t
@@ -368,6 +381,8 @@ pub struct LevelStyle {
     pub color: Option<Rgb>,
     /// Typeface, theme references resolved.
     pub font: Option<String>,
+    /// The East Asian typeface, theme references resolved.
+    pub ea_font: Option<String>,
     /// Indents, spacing and bullets.
     pub para: ParaStyle,
 }
@@ -377,7 +392,7 @@ impl LevelStyle {
         macro_rules! take {
             ($($f:ident),*) => {$( if o.$f.is_some() { self.$f = o.$f.clone(); } )*};
         }
-        take!(align, size, bold, italic, underline, color, font);
+        take!(align, size, bold, italic, underline, color, font, ea_font);
         self.para.overlay(&o.para);
     }
 }
@@ -510,6 +525,13 @@ pub fn run_style(rpr: Node, cx: &ColorCtx, s: &mut LevelStyle) {
     if let Some(f) = child(rpr, NS_A, "latin").and_then(|l| l.attribute("typeface")) {
         s.font = cx.theme.font(f);
     }
+    if let Some(f) = ea_typeface(rpr) {
+        s.ea_font = match f.as_str() {
+            "+mj-ea" => cx.theme.major_ea_font.clone(),
+            "+mn-ea" => cx.theme.minor_ea_font.clone(),
+            _ => Some(f),
+        };
+    }
 }
 
 #[cfg(test)]
@@ -532,8 +554,10 @@ mod tests {
             <a:clrScheme name="x"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>
             <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme>
             <a:fontScheme name="x"><a:majorFont><a:latin typeface="Calibri Light"/></a:majorFont>
-            <a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"#,
+            <a:minorFont><a:latin typeface="Calibri"/><a:ea typeface="Meiryo"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"#,
         );
+        assert_eq!(theme.minor_ea_font.as_deref(), Some("Meiryo"));
+        assert_eq!(theme.major_ea_font, None);
         let map = ClrMap::default();
         let cx = ColorCtx {
             theme: &theme,

@@ -211,6 +211,7 @@ fn paragraphs(text: &str, font: &TextFont, align: HAlign) -> Vec<docs_layout::Pa
                 size_pt: Some(font.size_pt),
                 color: Some(font.color),
                 family: Some(docs_engine::font_stack(&font.face)),
+                east_asian: docs_layout::EastAsian::default(),
             }];
             p
         })

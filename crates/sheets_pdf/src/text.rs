@@ -11,7 +11,7 @@ use docs_layout::parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout,
     LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty,
 };
-use docs_layout::{PositionedGlyph, Rgba};
+use docs_layout::{EastAsian, EastAsianFonts, FontPart, PositionedGlyph, Rgba, push_families};
 use docs_pdf::TextRun;
 
 /// Points to px (the unit `docs_pdf` runs are in).
@@ -80,6 +80,7 @@ pub struct Shaper {
     cache: HashMap<(FontKey, Box<str>), Arc<Line>>,
     /// Single printable ASCII characters, for [`Shaper::line`]'s fast path.
     chars: HashMap<(FontKey, u8), Arc<Line>>,
+    east_asian: EastAsianFonts,
 }
 
 /// One-line texts kept at most; the cache starts over beyond.
@@ -103,6 +104,7 @@ impl Shaper {
             layout: LayoutContext::new(),
             cache: HashMap::new(),
             chars: HashMap::new(),
+            east_asian: EastAsianFonts::default(),
         }
     }
 
@@ -113,6 +115,13 @@ impl Shaper {
         width: Option<f32>,
         justify: bool,
     ) -> Layout<Rgba> {
+        let hint = EastAsian::default();
+        let part = FontPart {
+            range: 0..text.len(),
+            family: &font.family,
+            hint: &hint,
+        };
+        let east_asian = self.east_asian.pick(&mut self.fonts, text, &[part]);
         let mut b = self.layout.ranged_builder(&mut self.fonts, text, 1.0, true);
         b.push_default(StyleProperty::FontFamily(FontFamily::Source(
             font.family.as_ref().into(),
@@ -126,6 +135,7 @@ impl Shaper {
         if font.italic {
             b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
+        push_families(&mut b, east_asian);
         let mut layout = b.build(text);
         layout.break_all_lines(width.map(|w| w * PX));
         let align = if justify {
@@ -266,6 +276,20 @@ impl Shaper {
         spans: &[Span],
         width: f32,
     ) -> Block {
+        let hint = EastAsian::default();
+        let part = |range: Range<usize>, font: &FontKey| (range, font.family.clone());
+        let families: Vec<(Range<usize>, Arc<str>)> = std::iter::once(part(0..text.len(), base))
+            .chain(spans.iter().map(|s| part(s.range.clone(), &s.font)))
+            .collect();
+        let parts: Vec<FontPart<'_>> = families
+            .iter()
+            .map(|(range, family)| FontPart {
+                range: range.clone(),
+                family,
+                hint: &hint,
+            })
+            .collect();
+        let east_asian = self.east_asian.pick(&mut self.fonts, text, &parts);
         let mut b = self.layout.ranged_builder(&mut self.fonts, text, 1.0, true);
         b.push_default(StyleProperty::FontFamily(FontFamily::Source(
             base.family.as_ref().into(),
@@ -295,6 +319,7 @@ impl Shaper {
                 b.push(StyleProperty::Underline(true), r.clone());
             }
         }
+        push_families(&mut b, east_asian);
         let mut layout = b.build(text);
         layout.break_all_lines(Some(width.max(1.0) * PX));
         layout.align(Alignment::Start, AlignmentOptions::default());

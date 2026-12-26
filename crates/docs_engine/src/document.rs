@@ -800,6 +800,12 @@ impl Document {
         self.styles.resolve_run_with(p, run, self.table_style_of(p))
     }
 
+    /// The font and language the document gives the East Asian characters
+    /// of `run` in `p`.
+    pub fn east_asian(&self, p: &Paragraph, run: &RunProps) -> (Option<String>, Option<String>) {
+        self.styles.east_asian(p, run, self.table_style_of(p))
+    }
+
     /// How paragraph `i`'s text is spell checked: byte ranges with their
     /// [`Proofing`], neighbours with the same one merged. Pictures and
     /// tracked deletions are skipped.

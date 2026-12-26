@@ -640,6 +640,35 @@ mod tests {
         }
     }
 
+    /// The East Asian font and language reach the renderer: the run's own
+    /// `a:ea`, else the theme's; `lang`, or `altLang` next to a Latin one.
+    #[test]
+    fn east_asian_font_and_language_are_resolved() {
+        let (mut p, r) = deck("中文");
+        let run = |p: &Presentation| {
+            let shape = &p.slides()[0].shapes[0];
+            let props = p.text_paras(r).unwrap()[0].runs[0].props.clone();
+            p.resolve_run(0, shape, 0, &props)
+        };
+        assert_eq!(run(&p).ea_font, None);
+        p.format_text(&[all(&p, r)], &TextChange::Font("SimSun".into()))
+            .unwrap();
+        let mut props = p.text_paras(r).unwrap()[0].runs[0].props.clone();
+        props.extra.post =
+            "<a:latin typeface=\"Arial\"/><a:ea typeface=\"A &amp; B\" charset=\"-122\"/>".into();
+        props.extra.attrs = vec![
+            ("lang".into(), "en-US".into()),
+            ("altLang".into(), "zh-CN".into()),
+        ];
+        let shape = &p.slides()[0].shapes[0];
+        let got = p.resolve_run(0, shape, 0, &props);
+        assert_eq!(got.ea_font.as_deref(), Some("A & B"));
+        assert_eq!(got.lang.as_deref(), Some("zh-CN"));
+        // A theme reference is the inherited font.
+        props.extra.post = "<a:ea typeface=\"+mn-ea\"/>".into();
+        assert_eq!(p.resolve_run(0, shape, 0, &props).ea_font, None);
+    }
+
     #[test]
     fn theme_colours_and_fonts_stay_references() {
         let (mut p, r) = deck("text");

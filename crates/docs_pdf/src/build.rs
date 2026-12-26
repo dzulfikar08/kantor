@@ -172,6 +172,20 @@ pub fn layout_paragraph(
         Align::Right => docs_layout::Align::End,
         Align::Justify => docs_layout::Align::Justify,
     };
+    // What the document says about East Asian characters, where there are
+    // any (the marker's are in the first run's formatting).
+    let wanted = p
+        .text
+        .chars()
+        .chain(marker.unwrap_or_default().chars())
+        .any(docs_layout::is_east_asian);
+    let east_asian = |run: &docs_engine::Run| {
+        if !wanted {
+            return docs_layout::EastAsian::default();
+        }
+        let (font, lang) = doc.east_asian(p, &run.props);
+        docs_layout::EastAsian { font, lang }
+    };
     for (range, run) in p.run_ranges() {
         if range.is_empty() {
             continue;
@@ -212,6 +226,7 @@ pub fn layout_paragraph(
             size_pt: Some(r.size_pt),
             color: Some(color),
             family: Some(font_stack(&r.font)),
+            east_asian: east_asian(run),
         });
     }
     if let Some(text) = marker.filter(|m| !m.is_empty()) {
@@ -230,6 +245,7 @@ pub fn layout_paragraph(
                 size_pt: Some(first.size_pt),
                 color: Some(rgba(first.color)),
                 family: Some(font_stack(level_font.as_deref().unwrap_or(&first.font))),
+                east_asian: east_asian(&p.runs[0]),
                 ..Span::new(0..0)
             },
         });
