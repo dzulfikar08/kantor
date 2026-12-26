@@ -93,7 +93,7 @@ impl OpenWindow {
     ) -> io::Result<(Self, WindowTabs)> {
         fs::create_dir_all(dir)?;
         let _turn = wait_for_turn(dir);
-        let (open, mut gone) = scan(dir)?;
+        let Found { open, mut gone } = scan(dir)?;
         if !legacy.tabs.is_empty() {
             gone.push((
                 String::new(),
@@ -216,9 +216,16 @@ impl OpenWindow {
     }
 }
 
-/// The records of open windows, and those (with their ids) of windows that
-/// are gone. An unreadable record counts as empty.
-fn scan(dir: &Path) -> io::Result<(Vec<Record>, Vec<(String, Record)>)> {
+/// What [`scan`] found.
+#[derive(Default)]
+struct Found {
+    open: Vec<Record>,
+    /// Windows that are gone, with their ids.
+    gone: Vec<(String, Record)>,
+}
+
+/// The records in `dir`. An unreadable one counts as empty.
+fn scan(dir: &Path) -> io::Result<Found> {
     let mut ids = BTreeSet::new();
     for entry in fs::read_dir(dir)?.flatten() {
         let path = entry.path();
@@ -230,7 +237,7 @@ fn scan(dir: &Path) -> io::Result<(Vec<Record>, Vec<(String, Record)>)> {
             ids.insert(stem.to_owned());
         }
     }
-    let (mut open, mut gone) = (Vec::new(), Vec::new());
+    let mut found = Found::default();
     for id in ids {
         let record = fs::read(dir.join(format!("{id}.json")))
             .ok()
@@ -240,12 +247,12 @@ fn scan(dir: &Path) -> io::Result<(Vec<Record>, Vec<(String, Record)>)> {
         // is how Kantor always behaved.
         let is_open = matches!(try_lock(&dir.join(format!("{id}.lock"))), Ok(None));
         if is_open {
-            open.push(record);
+            found.open.push(record);
         } else {
-            gone.push((id, record));
+            found.gone.push((id, record));
         }
     }
-    Ok((open, gone))
+    Ok(found)
 }
 
 /// One window with the tabs of all of `records`: the oldest window's first,
