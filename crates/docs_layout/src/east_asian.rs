@@ -831,7 +831,7 @@ mod tests {
         p
     }
 
-    fn pairs<'a>(v: &'a [(String, String)]) -> Vec<(&'a str, &'a str)> {
+    fn pairs(v: &[(String, String)]) -> Vec<(&str, &str)> {
         v.iter().map(|(a, b)| (&a[..], &b[..])).collect()
     }
 
