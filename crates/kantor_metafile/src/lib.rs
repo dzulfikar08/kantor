@@ -93,6 +93,21 @@ impl Picture {
         self.has_text
     }
 
+    /// The picture as an SVG `symbol` named `id`, to be placed (stretched to
+    /// any size) with `use` in another document.
+    pub fn symbol(&self, id: &str) -> Option<String> {
+        let (head, body) = self.svg.split_once('>')?;
+        let body = body.strip_suffix("</svg>")?;
+        let view = head.split_once("viewBox=\"")?.1.split_once('"')?.0;
+        // Names inside must not meet another symbol's.
+        let body = body
+            .replace("id=\"", &format!("id=\"{id}-"))
+            .replace("url(#", &format!("url(#{id}-"));
+        Some(format!(
+            "<symbol id=\"{id}\" viewBox=\"{view}\" preserveAspectRatio=\"none\">{body}</symbol>"
+        ))
+    }
+
     /// Rasterised, its longer side at most `max_side` pixels (twice the
     /// natural size when that fits, for sharp zooming and printing).
     pub fn png(&self, max_side: u32) -> Option<Vec<u8>> {
@@ -213,14 +228,15 @@ fn rasterise(svg: &str, w: u32, h: u32, text: bool) -> Option<Vec<u8>> {
 /// the SVG beside it, as Office does).
 pub fn svg_to_png(svg: &[u8], max_side: u32) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(svg).ok()?;
-    let tree = parse(text, true)?;
+    let has_text = text.contains("<text");
+    let tree = parse(text, has_text)?;
     let (w, h) = (tree.size().width() as f64, tree.size().height() as f64);
     if !(w > 0.0 && h > 0.0) {
         return None;
     }
     let k = max_side.max(1) as f64 / w.max(h);
     let (pw, ph) = ((w * k).round().max(1.0), (h * k).round().max(1.0));
-    rasterise(text, pw as u32, ph as u32, true)
+    rasterise(text, pw as u32, ph as u32, has_text)
 }
 
 /// Play a WMF, EMF or PICT into SVG.

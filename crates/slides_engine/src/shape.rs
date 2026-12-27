@@ -649,9 +649,11 @@ fn parse_para(p: Node, cx: &ParseCtx, locked: &mut Option<String>) -> TextPara {
                 if c.tag_name().name() == "fld" && locked.is_none() {
                     *locked = Some("fields (slide numbers, dates)".into());
                 }
-                let props = child(c, NS_A, "rPr")
+                let mut props = child(c, NS_A, "rPr")
                     .map(|r| run_props(r, cx))
                     .unwrap_or_default();
+                props.shown_number = c.tag_name().name() == "fld"
+                    && c.attribute("type").is_some_and(|t| t == "slidenum");
                 let t: String = child(c, NS_A, "t")
                     .map(|t| {
                         t.descendants()

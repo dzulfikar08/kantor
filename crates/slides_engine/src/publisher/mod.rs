@@ -20,9 +20,10 @@
 //! ([`flow`]); that needs the app's text measure
 //! ([`crate::smartart_fit::set_text_measure`]), else sizes are estimated.
 //!
-//! Not read: border art, form controls, embedded fonts, and files of
+//! Not read: form controls, embedded fonts, and files of
 //! Publisher 2000 and older (whose format is another one).
 
+mod border;
 mod contents;
 mod escher;
 mod flow;
@@ -38,7 +39,7 @@ use crate::ppt::draw::{self, Props};
 use crate::ppt::{CLR_MAP, CT, DECL, GRP, Imported, NS, REL, esc, is_compound_file, rels_xml};
 use crate::render::LineSpacing;
 use contents::Contents;
-use escher::{Rect, Shape};
+use escher::{Part, Rect, Shape};
 use flow::{Bullet, Par, Run};
 use quill::{List, Quill, Spacing, TextPara};
 
@@ -108,6 +109,7 @@ pub fn convert_streams(
         quill: &quill,
         drawings: &drawings,
         blips: escher::pictures(delay),
+        art: HashMap::new(),
         boxes: HashMap::new(),
         media: Vec::new(),
         by_picture: HashMap::new(),
@@ -127,11 +129,16 @@ struct Placed {
     text: Vec<Par>,
 }
 
+/// Place in the box (EMU), and the names of the PNG and the SVG.
+type DrawnStrip = (Rect, String, String);
+
 struct Import<'p, 'a> {
     doc: &'p Contents,
     quill: &'p Quill,
     drawings: &'p escher::Drawings<'a>,
     blips: Vec<crate::ppt::rec::Rec<'a>>,
+    /// Border art already drawn: where its strips go, their PNG and SVG.
+    art: HashMap<String, Option<Vec<DrawnStrip>>>,
     /// Laid-out text by shape number.
     boxes: HashMap<u32, Vec<Placed>>,
     media: Vec<(String, Vec<u8>)>,
@@ -158,10 +165,21 @@ impl<'a> Import<'_, 'a> {
     // ── text ───────────────────────────────────────────────────────────
 
     fn par(&self, p: &TextPara) -> Par {
+        self.par_in(p, false)
+    }
+
+    /// A paragraph. One that names no style has the first, but in a table
+    /// only for its letters: Publisher leaves out that style's spacing.
+    fn par_in(&self, p: &TextPara, in_table: bool) -> Par {
         let props = &p.props;
         let i = props.style.unwrap_or(0) as usize;
         let none = quill::Para::default();
-        let base = self.quill.para_styles.get(i).unwrap_or(&none);
+        let base = self
+            .quill
+            .para_styles
+            .get(i)
+            .filter(|_| !in_table || props.style.is_some())
+            .unwrap_or(&none);
         let plain = quill::Char::default();
         let cs = self.quill.char_styles.get(i).unwrap_or(&plain);
         let pt = |v: Option<i32>, d: Option<i32>| v.or(d).unwrap_or(0) as f32 / 12_700.0;
@@ -280,7 +298,7 @@ impl<'a> Import<'_, 'a> {
             for seq in &chain {
                 let s = shapes[seq];
                 let info = &self.doc.shapes[seq];
-                let m = s.insets();
+                let m = self.text_insets(s);
                 let [l, t, r, b] = s.rect;
                 let area = [l + m[0], t + m[1], r - m[2], b - m[3]];
                 if area[2] - area[0] < 12_700.0 || area[3] - area[1] < 12_700.0 {
@@ -625,7 +643,103 @@ impl<'a> Import<'_, 'a> {
         self.next_id
     }
 
+    /// The border art around `s`, and whether its pictures are spaced.
+    fn art_of(&self, s: &Shape) -> Option<(usize, bool)> {
+        let info = self.doc.shapes.get(&s.seq)?;
+        let shown = !s.is_group && s.props.flag(0x1FF, 3) == Some(true);
+        Some((info.border_art.filter(|_| shown)?, info.art_spaced))
+    }
+
+    /// The margins of a text box: text stays inside border art.
+    fn text_insets(&self, s: &Shape) -> [f64; 4] {
+        let [w, h] = [s.rect[2] - s.rect[0], s.rect[3] - s.rect[1]];
+        let art = self
+            .art_of(s)
+            .and_then(|_| s.props.get(0x1CB))
+            .map_or(0.0, |t| (t as f64).min(w.min(h) / 4.0));
+        s.insets().map(|m| m + art)
+    }
+
+    /// A shape, with its border art around it.
     fn shape(&mut self, s: &Shape<'a>) -> String {
+        let Some((n, spaced)) = self.art_of(s) else {
+            return self.plain_shape(s, s.insets());
+        };
+        // The art is in place of the line.
+        let mut bare = s.clone();
+        let line = bare.props.map.entry(0x1FF).or_insert((0, &[]));
+        line.0 = (line.0 | 1 << 19) & !(1 << 3);
+        let mut out = self.plain_shape(&bare, self.text_insets(s));
+        match self.border_art(s, n, spaced) {
+            Some(xml) => out.push_str(&xml),
+            None if self.notes.iter().any(|n| n == BORDER_ART) => {}
+            None => self.notes.push(BORDER_ART.into()),
+        }
+        out
+    }
+
+    fn border_art(&mut self, s: &Shape<'a>, n: usize, spaced: bool) -> Option<String> {
+        let p = &s.props;
+        let art = self.doc.border_art.get(n)?;
+        let [l, t, r, b] = s.rect;
+        let (w, h) = (r - l, b - t);
+        let thick = p.get(0x1CB).unwrap_or(9525) as f64;
+        // Without colours of its own, the art keeps the design's.
+        let ink = self
+            .color(p.get(0x1C2).unwrap_or(u32::MAX), Some(p))
+            .map(|ink| {
+                let paper = p.get(0x1C0).and_then(|c| self.color(c, Some(p)));
+                (ink, paper.unwrap_or([255; 3]))
+            });
+        let key = format!("{n} {w} {h} {thick} {spaced} {ink:?}");
+        if !self.art.contains_key(&key) {
+            let strips = border::strips(art, (w, h), thick, spaced, ink);
+            let drawn = strips.and_then(|strips| {
+                strips
+                    .into_iter()
+                    .map(|s| {
+                        let long = (s.rect[2] - s.rect[0]).max(s.rect[3] - s.rect[1]);
+                        // 300 dots an inch.
+                        let px = (long / 914_400.0 * 300.0).clamp(16.0, 4096.0);
+                        let png = kantor_metafile::svg_to_png(s.svg.as_bytes(), px as u32)?;
+                        let n = self.media.len() + 1;
+                        let names = (format!("image{n}.png"), format!("image{}.svg", n + 1));
+                        self.media.push((names.0.clone(), png));
+                        self.media.push((names.1.clone(), s.svg.into_bytes()));
+                        Some((s.rect, names.0, names.1))
+                    })
+                    .collect::<Option<Vec<_>>>()
+            });
+            self.art.insert(key.clone(), drawn);
+        }
+        let strips = self.art.get(&key)?.clone()?;
+        let group = self.id();
+        let mut kids = String::new();
+        for (at, png, svg) in strips {
+            let id = self.id();
+            let png = self.rel("image", format!("../media/{png}"));
+            let svg = self.rel("image", format!("../media/{svg}"));
+            let (off, ext) = off_ext([at[0] + l, at[1] + t, at[2] + l, at[3] + t], "");
+            kids.push_str(&format!(
+                "<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"Picture {}\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>\
+                 <p:blipFill><a:blip r:embed=\"{png}\"><a:extLst><a:ext uri=\"{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}\">\
+                 <asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"{svg}\"/></a:ext></a:extLst></a:blip>\
+                 <a:stretch><a:fillRect/></a:stretch></p:blipFill>\
+                 <p:spPr><a:xfrm>{off}{ext}</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
+                id - 1
+            ));
+        }
+        let (off, ext) = off_ext(s.rect, "");
+        let (choff, chext) = off_ext(s.rect, "ch");
+        Some(format!(
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{group}\" name=\"Border {}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\
+             <p:grpSpPr><a:xfrm{}>{off}{ext}{choff}{chext}</a:xfrm></p:grpSpPr>{kids}</p:grpSp>",
+            group - 1,
+            turns(s)
+        ))
+    }
+
+    fn plain_shape(&mut self, s: &Shape<'a>, insets: [f64; 4]) -> String {
         if s.is_group {
             let id = self.id();
             let kids: String = s.kids.iter().map(|k| self.shape(k)).collect();
@@ -640,9 +754,6 @@ impl<'a> Import<'_, 'a> {
         }
         let p = &s.props;
         let info = self.doc.shapes.get(&s.seq);
-        if info.is_some_and(|i| i.border_art) && !self.notes.iter().any(|n| n == BORDER_ART) {
-            self.notes.push(BORDER_ART.into());
-        }
         if let Some(t) = info.and_then(|i| i.table.as_ref()) {
             return self.table(s, t);
         }
@@ -694,7 +805,7 @@ impl<'a> Import<'_, 'a> {
         let empty = fill == "<a:noFill/>" && line.contains("noFill");
         let body = if whole {
             let anchor = info.map_or(0, |i| i.anchor);
-            let ins = s.insets().map(|v| v as i64);
+            let ins = insets.map(|v| v as i64);
             format!(
                 "<p:txBody>{}<a:lstStyle/>{}</p:txBody>",
                 body_pr(ins, anchor, p.get(0x88).unwrap_or(0)),
@@ -781,6 +892,7 @@ impl<'a> Import<'_, 'a> {
     fn table(&mut self, s: &Shape<'a>, t: &contents::Table) -> String {
         let id = self.id();
         let (rows, cols) = (t.rows.len(), t.cols.len());
+        let (t_rows, t_cols) = (&t.rows, &t.cols);
         let info = self.doc.shapes.get(&s.seq);
         // The table's story, cut into its cells.
         let mut texts: Vec<Vec<Par>> = Vec::new();
@@ -792,7 +904,7 @@ impl<'a> Import<'_, 'a> {
             let mut cell = Vec::new();
             for p in story {
                 at += p.units;
-                cell.push(self.par(p));
+                cell.push(self.par_in(p, true));
                 if ends.get(texts.len()).is_none_or(|e| at >= *e) {
                     texts.push(std::mem::take(&mut cell));
                 }
@@ -800,7 +912,12 @@ impl<'a> Import<'_, 'a> {
         }
         // Which cell covers each slot.
         let mut grid: Vec<Option<usize>> = vec![None; rows * cols];
-        for (i, [r0, r1, c0, c1]) in t.cells.iter().map(|c| c.map(|v| v as usize)).enumerate() {
+        for (i, [r0, r1, c0, c1]) in t
+            .cells
+            .iter()
+            .map(|c| c.span.map(|v| v as usize))
+            .enumerate()
+        {
             if r1 < rows && c1 < cols && r0 <= r1 && c0 <= c1 {
                 for r in r0..=r1 {
                     for c in c0..=c1 {
@@ -811,7 +928,50 @@ impl<'a> Import<'_, 'a> {
         }
         // Row heights may have been stretched with the table.
         let (off, ext) = off_ext(s.rect, "");
-        let fill = self.fill(&s.props);
+        // Lines by the grid line they are on, and the cells' own fills.
+        let mut across: Vec<Option<String>> = vec![None; (rows + 1) * cols];
+        let mut down: Vec<Option<String>> = vec![None; rows * (cols + 1)];
+        let mut fills: HashMap<usize, String> = HashMap::new();
+        let drawings = self.drawings;
+        for (part, p) in drawings.tables.get(&s.seq).into_iter().flatten() {
+            match part {
+                Part::Cell(i) => {
+                    let f = self.fill(p);
+                    fills.insert(*i, f);
+                }
+                Part::Line(at) => {
+                    let w = p.get(0x1CB).unwrap_or(9525).min(20_116_800);
+                    let color = self.hex(p, 0x181);
+                    let Some(color) = color.filter(|_| w > 0 && p.flag(0x1BF, 4) == Some(true))
+                    else {
+                        continue;
+                    };
+                    let line = Some(format!(
+                        " w=\"{w}\"><a:solidFill><a:srgbClr val=\"{color}\"/></a:solidFill>"
+                    ));
+                    let [r0, c0, r1, c1] = at.map(|v| v as usize);
+                    if r0 == r1 && r0 <= rows {
+                        for c in c0..c1.min(cols) {
+                            across[r0 * cols + c] = line.clone();
+                        }
+                    } else if c0 == c1 && c0 <= cols {
+                        for r in r0..r1.min(rows) {
+                            down[r * (cols + 1) + c0] = line.clone();
+                        }
+                    }
+                }
+            }
+        }
+        // One side of a cell. Where only part of it has a line, the cells
+        // on the other side draw that part.
+        let edge = |mut lines: Vec<&Option<String>>, outer: bool| -> Option<String> {
+            lines.dedup();
+            match lines[..] {
+                [l] => l.clone(),
+                _ if outer => lines.into_iter().flatten().next().cloned(),
+                _ => None,
+            }
+        };
         let grid_xml: String = t
             .cols
             .iter()
@@ -821,9 +981,10 @@ impl<'a> Import<'_, 'a> {
         for (r, h) in t.rows.iter().enumerate() {
             body.push_str(&format!("<a:tr h=\"{h}\">"));
             for c in 0..cols {
-                let cell = grid[r * cols + c].map(|i| (i, t.cells[i].map(|v| v as usize)));
+                let cell = grid[r * cols + c].map(|i| (i, t.cells[i].span.map(|v| v as usize)));
                 let mut attrs = String::new();
                 let mut text = None;
+                let mut borders = String::new();
                 if let Some((i, [r0, r1, c0, c1])) = cell {
                     if (r, c) == (r0, c0) {
                         if c1 > c0 {
@@ -833,6 +994,18 @@ impl<'a> Import<'_, 'a> {
                             attrs.push_str(&format!(" rowSpan=\"{}\"", r1 - r0 + 1));
                         }
                         text = texts.get(i);
+                        let v = |c: usize| (r0..=r1).map(|r| &down[r * (cols + 1) + c]).collect();
+                        let h = |r: usize| (c0..=c1).map(|c| &across[r * cols + c]).collect();
+                        for (tag, line) in [
+                            ("lnL", edge(v(c0), c0 == 0)),
+                            ("lnR", edge(v(c1 + 1), c1 + 1 == cols)),
+                            ("lnT", edge(h(r0), r0 == 0)),
+                            ("lnB", edge(h(r1 + 1), r1 + 1 == rows)),
+                        ] {
+                            if let Some(l) = line {
+                                borders.push_str(&format!("<a:{tag}{l}</a:{tag}>"));
+                            }
+                        }
                     }
                     if c > c0 {
                         attrs.push_str(" hMerge=\"1\"");
@@ -841,12 +1014,55 @@ impl<'a> Import<'_, 'a> {
                         attrs.push_str(" vMerge=\"1\"");
                     }
                 }
-                let text = text.map_or_else(|| paras_xml(&[]), |t| paras_xml(t));
-                let m = s.insets().map(|v| v as i64);
+                let own = cell.map(|(i, _)| t.cells[i]).unwrap_or_default();
+                // An empty cell mustn't make its row grow: Publisher's row
+                // heights already fit the text.
+                let room = (*h as f32 - (own.margins[2] + own.margins[3]) as f32) / 12_700.0;
+                let blank = |t: &[Par]| {
+                    t.iter()
+                        .flat_map(|p| &p.runs)
+                        .all(|r| r.text.trim().is_empty())
+                };
+                let text = match text {
+                    Some(t) if !blank(t) => {
+                        // Fonts here may be a little wider or taller; a
+                        // cell must still fit the rows it had.
+                        let [r0, r1, c0, c1] = cell.map_or([r, r, c, c], |(_, s)| s);
+                        let sum = |v: &[u32]| v.iter().map(|v| *v as f64).sum::<f64>();
+                        let m = own.margins.map(|m| m as f64);
+                        let w = sum(&t_cols[c0..=c1]) - m[0] - m[1];
+                        let h = sum(&t_rows[r0..=r1]) - m[2] - m[3] + ROW_SLACK;
+                        let (mut fitted, rest) = flow::fit(t, &[[0.0, 0.0, w, h]]);
+                        match fitted.pop() {
+                            Some(f) if rest.is_empty() && w > 0.0 => paras_xml(&f),
+                            _ => paras_xml(t),
+                        }
+                    }
+                    _ => {
+                        let mut p = text
+                            .and_then(|t| t.first().cloned())
+                            .unwrap_or_else(|| self.par_in(&TextPara::default(), true));
+                        p.before_pt = 0.0;
+                        p.after_pt = 0.0;
+                        p.line = None;
+                        for r in &mut p.runs {
+                            r.size_pt = r.size_pt.min((room / 1.3).max(1.0));
+                        }
+                        paras_xml(&[p])
+                    }
+                };
+                let anchor = match own.anchor {
+                    1 => " anchor=\"ctr\"",
+                    2 => " anchor=\"b\"",
+                    _ => "",
+                };
+                let fill = cell.and_then(|(i, _)| fills.get(&i));
+                let fill = fill.map_or("<a:noFill/>", |f| f);
+                let m = own.margins;
                 body.push_str(&format!(
                     "<a:tc{attrs}><a:txBody><a:bodyPr/><a:lstStyle/>{text}</a:txBody>\
-                     <a:tcPr marL=\"{}\" marR=\"{}\" marT=\"{}\" marB=\"{}\">{fill}</a:tcPr></a:tc>",
-                    m[0], m[2], m[1], m[3]
+                     <a:tcPr marL=\"{}\" marR=\"{}\" marT=\"{}\" marB=\"{}\"{anchor}>{borders}{fill}</a:tcPr></a:tc>",
+                    m[0], m[1], m[2], m[3]
                 ));
             }
             body.push_str("</a:tr>");
@@ -1026,6 +1242,7 @@ impl<'a> Import<'_, 'a> {
             ),
             ("xml", "application/xml"),
             ("png", "image/png"),
+            ("svg", "image/svg+xml"),
             ("jpeg", "image/jpeg"),
             ("bmp", "image/bmp"),
             ("tiff", "image/tiff"),
@@ -1068,6 +1285,10 @@ impl<'a> Import<'_, 'a> {
 
 /// The text size (EMU) Publisher leaves out: 12 pt.
 const DEFAULT_SIZE: u32 = 152_400;
+
+/// How much taller than its row (EMU) a cell's text may measure before it
+/// is made smaller.
+const ROW_SLACK: f64 = 25_400.0;
 
 const BORDER_ART: &str = "decorative border art left out";
 
@@ -1242,6 +1463,14 @@ fn par_xml(p: &Par) -> String {
         )
     };
     for r in p.runs.iter().filter(|r| !r.text.is_empty()) {
+        if r.page_number {
+            s.push_str(&format!(
+                "<a:fld id=\"{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}\" type=\"slidenum\">{}<a:t>{}</a:t></a:fld>",
+                rpr(r, "rPr"),
+                esc(&r.text)
+            ));
+            continue;
+        }
         for (i, t) in r.text.split('\u{2028}').enumerate() {
             if i > 0 {
                 s.push_str(&format!("<a:br>{}</a:br>", rpr(r, "rPr")));
@@ -1260,4 +1489,39 @@ fn par_xml(p: &Par) -> String {
     }
     s.push_str("</a:p>");
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Page numbers stay fields, so that each page shows its own.
+    #[test]
+    fn page_numbers_are_fields() {
+        let run = |text: &str, page_number| Run {
+            text: text.into(),
+            size_pt: 10.0,
+            bold: false,
+            italic: false,
+            underline: false,
+            color: [0; 3],
+            font: "Arial".into(),
+            script: 0,
+            caps: false,
+            small_caps: false,
+            page_number,
+        };
+        let xml = par_xml(&Par {
+            runs: vec![run("Page ", false), run("1", true)],
+            align: Align::Left,
+            line: None,
+            before_pt: 0.0,
+            after_pt: 0.0,
+            left_pt: 0.0,
+            first_pt: 0.0,
+            bullet: None,
+        });
+        assert!(xml.contains("<a:t>Page </a:t></a:r><a:fld "), "{xml}");
+        assert!(xml.contains("type=\"slidenum\">"));
+    }
 }

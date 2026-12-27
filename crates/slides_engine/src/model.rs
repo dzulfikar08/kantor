@@ -282,6 +282,9 @@ pub struct RunProps {
     /// Display only (WordArt): the letters' outline, colour and EMU width
     /// (`a:ln`, kept in `extra`).
     pub shown_line: Option<(Rgb, Emu)>,
+    /// Display only: a slide number field (`a:fld`). On masters and layouts
+    /// its text isn't the number of the slide shown.
+    pub shown_number: bool,
 }
 
 /// Paragraph formatting (`a:pPr`).

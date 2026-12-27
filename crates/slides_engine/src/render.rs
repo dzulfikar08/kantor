@@ -478,6 +478,29 @@ impl RenderShape<'_> {
     }
 }
 
+/// Show `number` in the slide number fields of `body`, drawn as `t`.
+fn number_fields(body: &TextBody, t: &mut RenderText, number: usize) {
+    for (p, shown) in body.paras.iter().zip(&mut t.paras) {
+        if !p.runs.iter().any(|r| r.props.shown_number && r.len > 0) || !p.maths.is_empty() {
+            continue;
+        }
+        let number = number.to_string();
+        let old = std::mem::take(&mut shown.text);
+        let mut runs = shown.runs.iter_mut();
+        for (range, run) in p.run_ranges().filter(|(r, _)| !r.is_empty()) {
+            let start = shown.text.len();
+            shown.text.push_str(if run.props.shown_number {
+                &number
+            } else {
+                &old[range]
+            });
+            if let Some(r) = runs.next() {
+                r.range = start..shown.text.len();
+            }
+        }
+    }
+}
+
 /// Text goes in the geometry's text rectangle (`a:rect`: the inside of a
 /// star, a callout's balloon...); the insets apply inside it.
 fn apply_text_rect(t: &mut RenderText, shape: &Shape, xfrm: &Xfrm) {
@@ -790,6 +813,9 @@ impl Presentation {
     ) -> Option<RenderText> {
         shape.text.as_ref().filter(|t| !t.is_empty())?;
         let mut t = self.render_text(slide, shape, false)?;
+        if let Some(body) = &shape.text {
+            number_fields(body, &mut t, slide + 1);
+        }
         if !text_box {
             apply_text_rect(&mut t, shape, xfrm);
         }
@@ -939,8 +965,10 @@ impl Presentation {
 
     /// Text of a master/layout decoration (non-placeholder) shape.
     fn decoration_text(&self, slide: usize, shape: &Shape) -> Option<RenderText> {
-        shape.text.as_ref().filter(|t| !t.is_empty())?;
-        self.render_text(slide, shape, false)
+        let body = shape.text.as_ref().filter(|t| !t.is_empty())?;
+        let mut t = self.render_text(slide, shape, false)?;
+        number_fields(body, &mut t, slide + 1);
+        Some(t)
     }
 }
 
@@ -957,6 +985,36 @@ mod tests {
         assert_eq!(auto_number("romanLcPeriod", 14), "xiv.");
         assert_eq!(auto_number("romanUcPlain", 1999), "MCMXCIX");
         assert_eq!(auto_number("circleNumDbPlain", 2), "2.");
+    }
+
+    #[test]
+    fn number_fields_show_the_slide_they_are_on() {
+        let run = |len, shown_number| crate::Run {
+            len,
+            props: RunProps {
+                shown_number,
+                ..RunProps::default()
+            },
+        };
+        let body = TextBody::new(vec![crate::TextPara {
+            text: "Page ‹#› of 20".into(),
+            runs: vec![run(5, false), run("‹#›".len(), true), run(6, false)],
+            ..crate::TextPara::default()
+        }]);
+        let paras = render_paras_with(None, &body, &ListStyle::default(), 1.0, None, false);
+        let mut t = RenderText {
+            paras,
+            insets: [0; 4],
+            anchor: Anchor::Top,
+            wrap: true,
+            prompt: false,
+            vert: Vert::default(),
+        };
+        number_fields(&body, &mut t, 12);
+        let p = &t.paras[0];
+        assert_eq!(p.text, "Page 12 of 20");
+        let ranges: Vec<_> = p.runs.iter().map(|r| r.range.clone()).collect();
+        assert_eq!(ranges, [0..5, 5..7, 7..13]);
     }
 
     #[test]

@@ -123,6 +123,7 @@ mod chunk {
     pub const TABLE: u32 = 0x10;
     pub const SHAPES: [u32; 4] = [0x01, 0x20, 0x30, 0x31];
     pub const PAGE: u32 = 0x43;
+    pub const BORDER_ART: u32 = 0x46;
     pub const DOCUMENT: u32 = 0x44;
     pub const PALETTE: u32 = 0x5C;
     pub const CELLS: u32 = 0x63;
@@ -150,7 +151,10 @@ pub(super) struct ShapeInfo {
     pub wraps: Vec<u32>,
     /// 0 top, 1 middle, 2 bottom.
     pub anchor: u32,
-    pub border_art: bool,
+    /// Which of the document's border art runs around the shape, and
+    /// whether its pictures keep their length (with space between them).
+    pub border_art: Option<usize>,
+    pub art_spaced: bool,
     pub table: Option<Table>,
 }
 
@@ -158,8 +162,31 @@ pub(super) struct ShapeInfo {
 pub(super) struct Table {
     pub cols: Vec<u32>,
     pub rows: Vec<u32>,
+    pub cells: Vec<Cell>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Cell {
     /// First and last row, first and last column.
-    pub cells: Vec<[u32; 4]>,
+    pub span: [u32; 4],
+    /// Left, right, top, bottom (EMU).
+    pub margins: [u32; 4],
+    /// 0 top, 1 middle, 2 bottom.
+    pub anchor: u32,
+}
+
+/// A border art design. Sizes are for art as thick as `thickness`.
+#[derive(Clone, Debug, Default)]
+pub(super) struct BorderArt {
+    pub thickness: f64,
+    /// The length of the tiles along the top and bottom, and along the
+    /// sides (a kilometre long: one, stretched).
+    pub tile_w: f64,
+    pub tile_h: f64,
+    /// Metafiles.
+    pub pictures: Vec<Vec<u8>>,
+    /// The pictures clockwise from the top left corner.
+    pub sides: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -171,6 +198,7 @@ pub(super) struct Contents {
     pub masters: HashMap<u32, Page>,
     pub shapes: HashMap<u32, ShapeInfo>,
     pub palette: Vec<[u8; 3]>,
+    pub border_art: Vec<BorderArt>,
 }
 
 pub(super) fn read(buf: &[u8]) -> Option<Contents> {
@@ -268,6 +296,12 @@ pub(super) fn read(buf: &[u8]) -> Option<Contents> {
         out.palette.insert(0, [0, 0, 0]);
     }
 
+    for (_, c) in of(chunk::BORDER_ART) {
+        for list in Blocks::sized(buf, c.offset).filter(|b| b.ty == 0xA0) {
+            out.border_art.extend(list.kids().map(|e| border_art(&e)));
+        }
+    }
+
     for ty in chunk::SHAPES {
         for (id, c) in of(ty) {
             out.shapes.insert(id, shape(buf, c.offset));
@@ -285,7 +319,8 @@ fn shape(buf: &[u8], at: usize) -> ShapeInfo {
     let mut s = ShapeInfo::default();
     for b in Blocks::sized(buf, at) {
         match b.id {
-            0x09 => s.border_art = true,
+            0x07 => s.art_spaced = true,
+            0x09 => s.border_art = Some(b.val as usize),
             0x27 => s.story = Some(b.val),
             0x28 => s.link = b.val,
             0x35 => s.anchor = b.val,
@@ -294,6 +329,34 @@ fn shape(buf: &[u8], at: usize) -> ShapeInfo {
         }
     }
     s
+}
+
+fn border_art(b: &Block) -> BorderArt {
+    let mut art = BorderArt::default();
+    let mut offsets = Vec::new();
+    for k in b.kids() {
+        match k.id {
+            0x04 => art.thickness = k.val as f64,
+            0x05 => art.tile_w = k.val as f64,
+            0x06 => art.tile_h = k.val as f64,
+            0x08 => offsets.extend(k.kids().map(|o| o.val)),
+            0x0A => art.pictures.extend(
+                k.kids()
+                    .filter_map(|p| p.kids().find(|i| i.id == 1))
+                    .map(|i| i.data.to_vec()),
+            ),
+            _ => {}
+        }
+    }
+    // The pictures are stored in the order of their offsets, each once.
+    let mut sorted = offsets.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    art.sides = offsets
+        .iter()
+        .map(|o| sorted.binary_search(o).unwrap_or(usize::MAX))
+        .collect();
+    art
 }
 
 fn table(buf: &[u8], at: usize, chunks: &HashMap<u32, Chunk>) -> Option<Table> {
@@ -323,10 +386,13 @@ fn table(buf: &[u8], at: usize, chunks: &HashMap<u32, Chunk>) -> Option<Table> {
     let c = chunks.get(&cells?).filter(|c| c.ty == chunk::CELLS)?;
     for list in Blocks::sized(buf, c.offset).filter(|b| b.id == 2) {
         for e in list.kids().filter(|k| k.id == 0) {
-            let mut cell = [0u32; 4];
+            let mut cell = Cell::default();
             for k in e.kids() {
-                if let Some(v) = (k.id as usize).checked_sub(1).and_then(|i| cell.get_mut(i)) {
-                    *v = k.val;
+                match k.id {
+                    1..=4 => cell.span[k.id as usize - 1] = k.val,
+                    0x07 => cell.anchor = k.val & 0xFF,
+                    0x0A..=0x0D => cell.margins[k.id as usize - 0x0A] = k.val.min(5_000_000),
+                    _ => {}
                 }
             }
             t.cells.push(cell);

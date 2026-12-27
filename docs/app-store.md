@@ -223,7 +223,10 @@ all of it, so the App Store copy is distributed by the copyright holder, who isn
 bound by the AGPL's terms for their own code; the source stays public under the AGPL.
 This holds only while every line is the author's: outside contributions would need a
 contributor licence agreement (or copyright assignment) that allows distribution on
-the App Store, before they are merged. Third-party crates keep their own permissive
+the App Store, before they are merged. The Publisher reader
+(`crates/slides_engine/src/publisher`, except `flow.rs`) follows libmspub and is under
+the MPL-2.0, which allows this as long as those files stay public with their notices
+(`NOTICE`). Third-party crates keep their own permissive
 licences (`THIRD_PARTY_LICENSES.txt` is in the app bundle).
 
 ## Checking on a real Mac (after CI builds it)

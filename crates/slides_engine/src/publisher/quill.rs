@@ -297,7 +297,9 @@ fn char_props(blocks: Blocks) -> Char {
     let mut p = Char::default();
     for b in blocks {
         match b.id {
-            0x00 => p.page_number = b.val == 0xFF05,
+            0x00 => p.page_number = b.val & 0xFF == 5,
+            // Another page's number ("continued from page #"): not known here.
+            0x22 => p.page_number &= b.val == u32::MAX,
             0x02 => p.bold = true,
             0x03 => p.italic = true,
             0x0C => p.size = Some(b.val),

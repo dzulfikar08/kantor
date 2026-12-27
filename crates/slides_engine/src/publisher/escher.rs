@@ -26,6 +26,17 @@ pub(super) struct Shape<'a> {
     pub rect: Rect,
     pub kids: Vec<Shape<'a>>,
     pub is_group: bool,
+    /// The table this is a line or a cell of, and which.
+    part: Option<(u32, Part)>,
+}
+
+/// Tables keep their lines and cell colours as shapes of their own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Part {
+    /// Along these grid lines: from row and column to row and column.
+    Line([u32; 4]),
+    /// The look of a cell, by its number.
+    Cell(usize),
 }
 
 #[derive(Default)]
@@ -33,6 +44,8 @@ pub(super) struct Drawings<'a> {
     /// Top-level shapes of every page, bottom to top.
     pub shapes: Vec<Shape<'a>>,
     pub backgrounds: Vec<Shape<'a>>,
+    /// The lines and cells of tables, by the table's number.
+    pub tables: HashMap<u32, Vec<(Part, Props<'a>)>>,
     /// Which picture of the delay stream each BStore entry is.
     pub pictures: Vec<Option<usize>>,
 }
@@ -130,8 +143,16 @@ pub(super) fn read<'a>(stream: &'a [u8], page: (i64, i64)) -> Drawings<'a> {
                     match k.ty {
                         rt::SPGR_CONTAINER => {
                             for s in k.children().skip(1) {
-                                if let Some(s) = cx.shape(&s, None, 0) {
-                                    out.shapes.push(s);
+                                match cx.shape(&s, None, 0) {
+                                    Some(Shape {
+                                        part: Some((table, part)),
+                                        props,
+                                        ..
+                                    }) => {
+                                        out.tables.entry(table).or_default().push((part, props));
+                                    }
+                                    Some(s) => out.shapes.push(s),
+                                    None => {}
                                 }
                             }
                         }
@@ -186,6 +207,15 @@ impl<'a> Cx<'_, 'a> {
                 }
                 rt::CLIENT_ANCHOR => {
                     let v = values(&c);
+                    if let Some(table) = v.get(&0x6802) {
+                        let at = |id| v.get(&id).copied().unwrap_or(0);
+                        let part = match v.get(&0x2001) {
+                            Some(_) => Part::Line([0x2004, 0x2005, 0x2006, 0x2007].map(at)),
+                            None => Part::Cell(at(0x2003) as usize),
+                        };
+                        s.part = Some((*table, part));
+                        continue;
+                    }
                     let at = |id| v.get(&id).copied().unwrap_or(0) as i32 as f64;
                     let (cx, cy) = self.centre;
                     s.rect = arrange([
@@ -211,6 +241,16 @@ impl<'a> Cx<'_, 'a> {
                 }
                 _ => {}
             }
+        }
+        if s.part.is_some() {
+            // The document's defaults are for shapes, not for table lines.
+            s.props = Props::default();
+            for c in own.children() {
+                if matches!(c.ty, rt::FOPT | rt::SECONDARY_FOPT | rt::TERTIARY_FOPT) {
+                    read_props(&mut s.props, &c);
+                }
+            }
+            return Some(s);
         }
         // Shapes turned near a quarter have the turned bounds.
         let turn = s.rotation();
@@ -288,6 +328,60 @@ impl Shape<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rec(ver: u16, ty: u16, data: &[u8]) -> Vec<u8> {
+        let mut v = ver.to_le_bytes().to_vec();
+        v.extend(ty.to_le_bytes());
+        v.extend((data.len() as u32).to_le_bytes());
+        v.extend(data);
+        v
+    }
+
+    #[test]
+    fn table_lines_and_cells_go_to_their_table() {
+        let shape = |anchor: &[(u16, u32)]| {
+            let mut a = 0u32.to_le_bytes().to_vec();
+            for (k, v) in anchor {
+                a.extend(k.to_le_bytes());
+                a.extend(v.to_le_bytes());
+            }
+            // Its fill is the line's colour.
+            let mut fopt = 0x181u16.to_le_bytes().to_vec();
+            fopt.extend(0x00FFu32.to_le_bytes());
+            let mut d = rec(0x13, rt::FOPT, &fopt);
+            d.extend(rec(0, rt::CLIENT_ANCHOR, &a));
+            rec(0xF, rt::SP_CONTAINER, &d)
+        };
+        let mut group = rec(0xF, rt::SP_CONTAINER, &[]);
+        // Along the second grid line, across columns 2 and 3; a cell; and a
+        // shape on the page.
+        group.extend(shape(&[
+            (0x2001, 1),
+            (0x6802, 7),
+            (0x2004, 1),
+            (0x2005, 1),
+            (0x2006, 1),
+            (0x2007, 3),
+        ]));
+        group.extend(shape(&[(0x6802, 7), (0x2003, 4)]));
+        group.extend(shape(&[(0x2001, 10), (0x2002, 20)]));
+        let drawing = rec(0xF, rt::SPGR_CONTAINER, &group);
+        // The document's shapes have 2 pt lines; table lines don't.
+        let mut width = 0x1CBu16.to_le_bytes().to_vec();
+        width.extend(25_400u32.to_le_bytes());
+        let mut stream = rec(0xF, rt::DGG_CONTAINER, &rec(0x13, rt::FOPT, &width));
+        stream.extend([0; 4]);
+        stream.extend(rec(0xF, rt::DG_CONTAINER, &drawing));
+        stream.extend([0; 4]);
+        let d = read(&stream, (1000, 1000));
+        assert_eq!(d.shapes.len(), 1);
+        assert_eq!(d.shapes[0].props.get(0x1CB), Some(25_400));
+        let parts = &d.tables[&7];
+        assert_eq!(parts[0].0, Part::Line([1, 1, 1, 3]));
+        assert_eq!(parts[1].0, Part::Cell(4));
+        assert_eq!(parts[0].1.get(0x181), Some(0xFF));
+        assert_eq!(parts[0].1.get(0x1CB), None);
+    }
 
     #[test]
     fn boolean_sets_merge_only_used_flags() {
