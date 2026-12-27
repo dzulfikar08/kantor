@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-27
+
+### Added
+
+- **Slides:** Slides can open Microsoft Publisher files (`.pub`, Publisher 2002 and later): each page becomes a slide, with its pictures, shapes, columns, linked text boxes, tables, border art, page numbers and text around pictures. Save writes a `.pptx` copy, and `kantor convert` makes a PDF. WordArt text is now drawn in its shape, and slide numbers on a layout show the slide's own number.
+
 ## [0.43.1] - 2026-12-26
 
 ### Fixed
@@ -2952,7 +2958,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...HEAD
+[0.44.0]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...v0.44.0
 [0.43.1]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...v0.43.0
 [0.42.1]: https://github.com/dzulfikar08/kantor/compare/v0.42.0...v0.42.1

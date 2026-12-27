@@ -12,8 +12,8 @@ Kantor for macOS comes in two builds from the same source:
 | `kantor` command line, `kantor mcp` | yes | `kantor mcp` only (see below) |
 | PKCS #11 token modules | yes | no: tokens through the keychain |
 
-Bundle id `com.dzulfikar.kantor`, team `F6Q6UFUK69`, free, no in-app purchases,
-no account. Both builds can't be installed side by side under the same name: the
+Bundle id `com.dzulfikar.kantor`, team `F6Q6UFUK69`, app id 6852782307, paid up front
+(US$29.99, the same as on the site), no in-app purchases, no account. Both builds can't be installed side by side under the same name: the
 store copy replaces `/Applications/Kantor.app`.
 
 ## What the `app-store` feature changes, and why
@@ -191,7 +191,7 @@ Secrets in the `release` environment: `APPLE_DISTRIBUTION_P12_BASE64`,
 
 ## App Review notes (paste into App Store Connect)
 
-> Kantor is a free office suite (spreadsheets, documents, presentations, PDF). It needs
+> Kantor is an office suite (spreadsheets, documents, presentations, PDF), paid once. It needs
 > no account and has no in-app purchases; all office features work offline on local files.
 > Optional AI assistance works with the user's own API key or a local Ollama, or with a
 > Paparan AI account (the developer's AI service) signed in from AI Settings; the app

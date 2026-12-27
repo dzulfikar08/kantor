@@ -11,6 +11,9 @@ const dist = join(root, "dist");
 const SITE = "https://kantor.paparanai.id";
 const GH = "https://github.com/dzulfikar08/kantor";
 const DL = `${GH}/releases/latest/download`;
+// The Kantor product on Polar (organisation Joyo Digitama Solusi). After paying, Polar sends the
+// buyer to /thanks/, which has the downloads.
+const BUY = "https://buy.polar.sh/polar_cl_Qz1IGroq9QK6CPca8I2e4tQT9SvzWOxWnzPqv237hMe";
 // Flip to true for the first release that has Kantor-Setup-{x64,arm64}.exe and
 // Kantor-{x64,arm64}.zip (release.yml), then rebuild and redeploy. Until then the Windows card
 // says "not available yet" and Windows visitors are pointed at the other downloads.
@@ -231,7 +234,6 @@ function withWindows(t) {
     title: t.win.title,
     lede: t.win.lede,
     facts: [...t.facts.slice(0, -1), t.win.fact],
-    ctaMobileNote: t.win.ctaMobileNote,
   };
 }
 
@@ -297,27 +299,10 @@ function footer(t, other, langPath = other.path) {
   </footer>`;
 }
 
-function page(t, other) {
-  if (WINDOWS_RELEASED) t = withWindows(t);
-  const url = SITE + t.path;
-  const ogImage = `${SITE}${img("og.png")}`;
-  // Text the script needs for the states it switches between.
+// Text the script needs for the states it switches between.
+function scriptText(t) {
   const i18n = {
     lang: t.lang,
-    ctaChoose: t.ctaChoose,
-    ctaMac: t.ctaMac,
-    ctaMacMeta: t.ctaMacMeta,
-    ctaLinux: t.ctaLinux,
-    ctaLinuxMetaX64: t.ctaLinuxMetaX64,
-    ctaLinuxMetaArm: t.ctaLinuxMetaArm,
-    ctaWindows: t.ctaWindows,
-    ctaWindowsNote: t.ctaWindowsNote,
-    windows: WINDOWS_RELEASED,
-    ctaWin: t.win.cta,
-    ctaWinMeta: t.win.ctaMeta,
-    ctaWinMetaArm: t.win.ctaMetaArm,
-    ctaMobile: t.ctaMobile,
-    ctaMobileNote: t.ctaMobileNote,
     verLoading: t.verLoading,
     verOk: t.verOk,
     verNotes: t.verNotes,
@@ -327,9 +312,82 @@ function page(t, other) {
     copied: t.linux.copied,
     copy: t.linux.copy,
     copyFail: t.linux.copyFail,
-    dl: DL,
   };
+  return `<script type="application/json" id="i18n">${JSON.stringify(i18n).replace(/</g, "\\u003c")}</script>`;
+}
 
+// Where Polar sends buyers: the downloads. Not linked from the site and not for search engines.
+function thanksPage(t, other) {
+  const path = (x) => (x.lang === "id" ? "/id/thanks/" : "/thanks/");
+  return `<!doctype html>
+<html lang="${t.lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>${t.thanks.title}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${css}">
+  <script src="${js}" defer></script>
+  ${scriptText(t)}
+</head>
+<body>
+  ${topBar(t, other, t.path, path(other))}
+
+  <main id="main">
+    <section class="download" aria-labelledby="h1">
+      <div class="wrap">
+        <div class="dl-head">
+          <h1 id="h1">${t.thanks.h1}</h1>
+          <p>${t.thanks.text}</p>
+          <p>${t.thanks.help}</p>
+          <p class="version" id="version" role="status" aria-live="polite"></p>
+        </div>
+        <div class="platforms" id="platforms">
+          <article class="platform" id="p-mac" data-os="mac" aria-labelledby="mac-h">
+            <p class="yours" hidden>${t.yourComputer}</p>
+            <h3 id="mac-h">${t.mac.name}</h3>
+            <p class="req">${t.mac.req}</p>
+            <a class="btn btn-primary" href="${DL}/Kantor.dmg" data-asset="Kantor.dmg"><span class="btn-label">${t.mac.button}</span></a>
+            <p class="asset-note" data-for="Kantor.dmg" hidden></p>
+            <ol class="steps">${t.mac.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+          </article>
+          <article class="platform" id="p-linux" data-os="linux" aria-labelledby="linux-h">
+            <p class="yours" hidden>${t.yourComputer}</p>
+            <h3 id="linux-h">${t.linux.name}</h3>
+            <p class="req">${t.linux.req}</p>
+            <div class="btn-row">
+              <a class="btn btn-primary" id="linux-x64" href="${DL}/Kantor-x86_64.AppImage" data-asset="Kantor-x86_64.AppImage"><span class="btn-label">${t.linux.buttonX64}</span><span class="btn-meta">${t.linux.buttonX64Meta}</span></a>
+              <a class="btn btn-secondary" id="linux-arm" href="${DL}/Kantor-aarch64.AppImage" data-asset="Kantor-aarch64.AppImage"><span class="btn-label">${t.linux.buttonArm}</span><span class="btn-meta">${t.linux.buttonArmMeta}</span></a>
+            </div>
+            <p class="asset-note" data-for="Kantor-x86_64.AppImage Kantor-aarch64.AppImage" hidden></p>
+            <ol class="steps">${t.linux.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+            <div class="term">
+              <h4>${t.linux.termH}</h4>
+              <p>${t.linux.termText}</p>
+              <div class="cmd">
+                <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/dzulfikar08/kantor/main/scripts/install.sh | sh</code>
+                <button class="copy" type="button" data-copy="install-cmd" hidden>${t.linux.copy}</button>
+              </div>
+              <p class="copy-status" role="status" aria-live="polite"></p>
+            </div>
+          </article>
+          ${windowsCard(t)}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  ${footer(t, other, path(other))}
+</body>
+</html>
+`;
+}
+
+function page(t, other) {
+  if (WINDOWS_RELEASED) t = withWindows(t);
+  const url = SITE + t.path;
+  const ogImage = `${SITE}${img("og.png")}`;
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -365,7 +423,7 @@ function page(t, other) {
   <meta name="twitter:image:alt" content="${esc(t.ogAlt)}">
   <link rel="stylesheet" href="${css}">
   <script src="${js}" defer></script>
-  <script type="application/json" id="i18n">${JSON.stringify(i18n).replace(/</g, "\\u003c")}</script>
+  ${scriptText(t)}
 </head>
 <body>
   ${topBar(t, other, "")}
@@ -376,9 +434,9 @@ function page(t, other) {
         <h1 id="h1">${t.h1}</h1>
         <p class="lede">${t.lede}</p>
         <div class="cta" id="cta">
-          <a class="btn btn-primary" id="cta-main" href="#download"><span class="btn-label">${t.ctaChoose}</span></a>
-          <a class="cta-other" id="cta-other" href="#download" hidden>${t.ctaOtherFiles}</a>
-          <p class="cta-meta" id="cta-meta"></p>
+          <a class="btn btn-primary" href="${BUY}"><span class="btn-label">${t.buyCta}</span></a>
+          <a class="cta-other" href="#download">${t.buyOther}</a>
+          <p class="cta-meta">${t.buyMeta}</p>
         </div>
       </div>
       <div class="hero-aside">
@@ -432,40 +490,15 @@ function page(t, other) {
     <section class="download" id="download" aria-labelledby="dl-h" tabindex="-1">
       <div class="wrap">
         <div class="dl-head">
-          <h2 id="dl-h">${t.dlH2}</h2>
-          <p>${t.dlIntro}</p>
-          <p class="version" id="version" role="status" aria-live="polite"></p>
+          <h2 id="dl-h">${t.buyH2}</h2>
+          <p>${t.buyIntro}</p>
         </div>
-        <div class="platforms" id="platforms">
-          <article class="platform" id="p-mac" data-os="mac" aria-labelledby="mac-h">
-            <p class="yours" hidden>${t.yourComputer}</p>
-            <h3 id="mac-h">${t.mac.name}</h3>
-            <p class="req">${t.mac.req}</p>
-            <a class="btn btn-primary" href="${DL}/Kantor.dmg" data-asset="Kantor.dmg"><span class="btn-label">${t.mac.button}</span></a>
-            <p class="asset-note" data-for="Kantor.dmg" hidden></p>
-            <ol class="steps">${t.mac.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
-          </article>
-          <article class="platform" id="p-linux" data-os="linux" aria-labelledby="linux-h">
-            <p class="yours" hidden>${t.yourComputer}</p>
-            <h3 id="linux-h">${t.linux.name}</h3>
-            <p class="req">${t.linux.req}</p>
-            <div class="btn-row">
-              <a class="btn btn-primary" id="linux-x64" href="${DL}/Kantor-x86_64.AppImage" data-asset="Kantor-x86_64.AppImage"><span class="btn-label">${t.linux.buttonX64}</span><span class="btn-meta">${t.linux.buttonX64Meta}</span></a>
-              <a class="btn btn-secondary" id="linux-arm" href="${DL}/Kantor-aarch64.AppImage" data-asset="Kantor-aarch64.AppImage"><span class="btn-label">${t.linux.buttonArm}</span><span class="btn-meta">${t.linux.buttonArmMeta}</span></a>
-            </div>
-            <p class="asset-note" data-for="Kantor-x86_64.AppImage Kantor-aarch64.AppImage" hidden></p>
-            <ol class="steps">${t.linux.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
-            <div class="term">
-              <h4>${t.linux.termH}</h4>
-              <p>${t.linux.termText}</p>
-              <div class="cmd">
-                <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/dzulfikar08/kantor/main/scripts/install.sh | sh</code>
-                <button class="copy" type="button" data-copy="install-cmd" hidden>${t.linux.copy}</button>
-              </div>
-              <p class="copy-status" role="status" aria-live="polite"></p>
-            </div>
-          </article>
-          ${windowsCard(t)}
+        <div class="buy">
+          <p class="buy-price">${t.buyPrice}</p>
+          <p class="req">${t.buyPriceNote}</p>
+          <ul class="buy-list">${t.buyList.map((l) => `<li>${l}</li>`).join("")}</ul>
+          <a class="btn btn-primary" href="${BUY}"><span class="btn-label">${t.buyButton}</span></a>
+          <p class="req">${t.buyAfter}</p>
         </div>
         <div class="licence" id="licence">
           <h3>${t.licH3}</h3>
@@ -504,6 +537,10 @@ function page(t, other) {
 
 writeFileSync(join(dist, "index.html"), page(en, id));
 writeFileSync(join(dist, "id", "index.html"), page(id, en));
+for (const [t, other, dir] of [[en, id, ["thanks"]], [id, en, ["id", "thanks"]]]) {
+  mkdirSync(join(dist, ...dir), { recursive: true });
+  writeFileSync(join(dist, ...dir, "index.html"), thanksPage(t, other));
+}
 
 // Cloudflare Pages serves 404.html for unknown paths (without it, it would serve the home page).
 writeFileSync(

@@ -407,6 +407,19 @@ h2 {
 }
 .dl-head p { margin-top: 0.5rem; color: var(--fg-muted); }
 .dl-head .version { color: var(--fg); min-height: 1.55em; }
+.buy {
+  margin-top: 1.5rem;
+  max-width: 34rem;
+  padding: 1.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+.buy-price { font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
+.buy .req { margin-top: 0.35rem; color: var(--fg-muted); font-size: 0.95rem; }
+.buy-list { margin: 1.25rem 0; padding-left: 1.2rem; }
+.buy-list li + li { margin-top: 0.4rem; }
+.buy .btn + .req { margin-top: 1rem; }
 .licence { margin-top: clamp(2rem, 5vw, 3rem); }
 .licence h3 { font-size: 1.2rem; font-weight: 650; }
 .licence .more { margin-top: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
