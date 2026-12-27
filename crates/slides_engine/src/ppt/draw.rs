@@ -8,8 +8,8 @@ use super::{Ctx, Doc, MU_EMU, Media, esc};
 
 /// Shape properties (OfficeArtFOPT): value and complex data per property id.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Props<'a> {
-    map: HashMap<u16, (u32, &'a [u8])>,
+pub(crate) struct Props<'a> {
+    pub(crate) map: HashMap<u16, (u32, &'a [u8])>,
 }
 
 impl<'a> Props<'a> {
@@ -76,8 +76,8 @@ pub(super) struct Shape<'a> {
     pub is_group: bool,
 }
 
-pub(super) const F_FLIP_H: u32 = 0x40;
-pub(super) const F_FLIP_V: u32 = 0x80;
+pub(crate) const F_FLIP_H: u32 = 0x40;
+pub(crate) const F_FLIP_V: u32 = 0x80;
 pub(super) const F_HAVE_MASTER: u32 = 0x20;
 pub(super) const F_BACKGROUND: u32 = 0x400;
 pub(super) const F_DELETED: u32 = 0x8;
@@ -212,7 +212,7 @@ pub(super) fn index_props<'a>(shapes: &[Shape<'a>], out: &mut HashMap<u32, Props
 }
 
 /// The DrawingML preset for an MSOSPT shape type.
-pub(super) fn preset(kind: u16) -> Option<&'static str> {
+pub(crate) fn preset(kind: u16) -> Option<&'static str> {
     Some(match kind {
         1 => "rect",
         2 => "roundRect",
@@ -933,7 +933,7 @@ fn mso_array(d: &[u8]) -> Option<(usize, usize, &[u8])> {
 }
 
 /// `a:custGeom` from pVertices / pSegmentInfo.
-fn custom_geometry(p: &Props) -> Option<String> {
+pub(crate) fn custom_geometry(p: &Props) -> Option<String> {
     let (n, size, data) = mso_array(p.data(0x145)?)?;
     let mut pts = Vec::new();
     for i in 0..n {

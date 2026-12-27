@@ -132,6 +132,8 @@ fn main() {
         eprintln!("{}", store_cli_refusal(&cmd));
         std::process::exit(2);
     }
+    // A Publisher import lays text out as it reads, in the CLI too.
+    slides_engine::smartart_fit::set_text_measure(slides_scene::text::text_extent);
     if std::env::args_os().nth(1).is_some_and(|a| a == "pdf") {
         std::process::exit(cli::pdf::main(std::env::args_os().skip(2).collect()));
     }

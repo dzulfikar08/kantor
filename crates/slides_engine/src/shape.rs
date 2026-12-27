@@ -520,6 +520,50 @@ fn is_in(n: Node, ns: &str, names: &[&str]) -> bool {
     n.is_element() && n.tag_name().namespace() == Some(ns) && names.contains(&n.tag_name().name())
 }
 
+/// Text warps (ST_TextShapeType, without `textNoShape`).
+const WARPS: [&str; 40] = [
+    "textPlain",
+    "textStop",
+    "textTriangle",
+    "textTriangleInverted",
+    "textChevron",
+    "textChevronInverted",
+    "textRingInside",
+    "textRingOutside",
+    "textArchUp",
+    "textArchDown",
+    "textCircle",
+    "textButton",
+    "textArchUpPour",
+    "textArchDownPour",
+    "textCirclePour",
+    "textButtonPour",
+    "textCurveUp",
+    "textCurveDown",
+    "textCanUp",
+    "textCanDown",
+    "textWave1",
+    "textWave2",
+    "textDoubleWave1",
+    "textWave4",
+    "textInflate",
+    "textDeflate",
+    "textInflateBottom",
+    "textDeflateBottom",
+    "textInflateTop",
+    "textDeflateTop",
+    "textDeflateInflate",
+    "textDeflateInflateDeflate",
+    "textFadeRight",
+    "textFadeLeft",
+    "textFadeUp",
+    "textFadeDown",
+    "textSlantUp",
+    "textSlantDown",
+    "textCascadeUp",
+    "textCascadeDown",
+];
+
 /// Body properties (`a:bodyPr`).
 pub(crate) fn body_props(n: Node) -> BodyProps {
     let mut b = BodyProps::default();
@@ -542,6 +586,9 @@ pub(crate) fn body_props(n: Node) -> BodyProps {
     } else {
         None
     };
+    b.warp = child(n, NS_A, "prstTxWarp")
+        .and_then(|w| w.attribute("prst"))
+        .and_then(|w| WARPS.iter().find(|k| **k == w).copied());
     let fit = child(n, NS_A, "normAutofit");
     b.font_scale = fit
         .and_then(|a| attr_i64(a, "fontScale"))
@@ -602,9 +649,11 @@ fn parse_para(p: Node, cx: &ParseCtx, locked: &mut Option<String>) -> TextPara {
                 if c.tag_name().name() == "fld" && locked.is_none() {
                     *locked = Some("fields (slide numbers, dates)".into());
                 }
-                let props = child(c, NS_A, "rPr")
+                let mut props = child(c, NS_A, "rPr")
                     .map(|r| run_props(r, cx))
                     .unwrap_or_default();
+                props.shown_number = c.tag_name().name() == "fld"
+                    && c.attribute("type").is_some_and(|t| t == "slidenum");
                 let t: String = child(c, NS_A, "t")
                     .map(|t| {
                         t.descendants()
@@ -828,6 +877,9 @@ fn run_props(r: Node, cx: &ParseCtx) -> RunProps {
                 }
             }
         } else if in_a && name == "ln" && !seen_fill {
+            p.shown_line = child(c, NS_A, "solidFill")
+                .and_then(|f| cx.colors.fill(f))
+                .map(|rgb| (rgb, attr_i64(c, "w").unwrap_or(9525).max(0)));
             p.extra.pre.push_str(raw(src, c));
         } else {
             if in_a && name == "latin" {

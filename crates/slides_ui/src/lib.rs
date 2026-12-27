@@ -1988,6 +1988,7 @@ impl SlidesView {
             if path.extension().is_none()
                 || slides_engine::ppt::is_legacy_path(&path)
                 || slides_engine::odp::is_odp_path(&path)
+                || slides_engine::publisher::is_publisher_path(&path)
             {
                 path.set_extension("pptx");
             }

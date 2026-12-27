@@ -28,6 +28,8 @@ fn main() -> anyhow::Result<()> {
     let stem = input
         .file_stem()
         .map_or("deck".into(), |s| s.to_string_lossy().into_owned());
+    // A .pub import lays its text out while reading.
+    slides_engine::smartart_fit::set_text_measure(slides_scene::text::text_extent);
     let t0 = Instant::now();
     let pres = slides_engine::Presentation::open(&input)?;
     let mut engine = slides_scene::Engine::new();

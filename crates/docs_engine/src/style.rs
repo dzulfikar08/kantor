@@ -511,8 +511,12 @@ pub fn font_stack(font: &str) -> String {
         s.push_str(", ");
         s.push_str(sub);
     }
+    for like in kantor_core::fonts::look_alikes(font) {
+        s.push_str(", ");
+        s.push_str(like);
+    }
     s.push_str(
-        ", Carlito, Liberation Sans, Noto Sans, Noto Sans CJK SC, Noto Sans Arabic, sans-serif",
+        ", Carlito, Liberation Sans, Noto Sans, Noto Sans CJK SC, Noto Sans Arabic, Arial, sans-serif",
     );
     s
 }

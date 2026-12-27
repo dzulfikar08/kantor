@@ -33,6 +33,12 @@ Kantor includes code from these projects, under their own licences:
     crates/kantor_spell/dict/LICENSE-id_ID.txt. Modified by Kantor (encoding line,
     904 rare entries removed, 2026-11-13/14): see crates/kantor_spell/dict/README.md.
 
+* libmspub (https://github.com/LibreOffice/libmspub), Copyright the libmspub contributors
+  (Brennan Vincent, Fridrich Strba, David Tardon and others), MPL-2.0. The Publisher file
+  format readers in crates/slides_engine/src/publisher (mod.rs, contents.rs, quill.rs,
+  escher.rs) are ported from its knowledge of the format, and stay under the MPL-2.0
+  (https://mozilla.org/MPL/2.0/).
+
 * STIX Two Math (https://github.com/stipub/stixfonts), Copyright 2001-2021 The STIX Fonts
   Project Authors, with Reserved Font Name "TM Math". SIL Open Font License 1.1, bundled
   unmodified as crates/kantor_math/fonts/STIXTwoMath-Regular.ttf (the copy Google Fonts

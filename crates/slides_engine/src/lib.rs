@@ -10,7 +10,8 @@
 //! - [`render`]: what to draw, with layout/master/theme inheritance;
 //!   [`fill`]: gradients, picture fills and line formatting for display.
 //! - [`geom`]: shape outlines (preset and custom DrawingML geometry).
-//! - [`ppt`]: PowerPoint 97-2003 import (read as an equivalent `.pptx`).
+//! - [`ppt`]: PowerPoint 97-2003 import (read as an equivalent `.pptx`);
+//!   [`publisher`]: Microsoft Publisher import, the same way.
 
 pub mod agent;
 pub mod anim;
@@ -33,6 +34,7 @@ pub mod odp;
 pub mod omml;
 pub mod ppt;
 pub mod presentation;
+pub mod publisher;
 pub mod render;
 mod sections;
 mod shape;

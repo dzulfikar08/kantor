@@ -446,9 +446,18 @@ impl Presentation {
             p.import_notes = imported.notes;
             return Ok(p);
         }
-        if crate::ppt::is_legacy_path(path) || crate::ppt::is_compound_file(&bytes) {
-            let imported = crate::ppt::convert(&bytes)
-                .with_context(|| format!("{} can't be opened", path.display()))?;
+        if crate::ppt::is_legacy_path(path)
+            || crate::publisher::is_publisher_path(path)
+            || crate::ppt::is_compound_file(&bytes)
+        {
+            let imported = if crate::publisher::is_publisher(&bytes)
+                || crate::publisher::is_publisher_path(path)
+            {
+                crate::publisher::convert(&bytes)
+            } else {
+                crate::ppt::convert(&bytes)
+            }
+            .with_context(|| format!("{} can't be opened", path.display()))?;
             let mut p = Self::from_bytes(imported.pptx)
                 .with_context(|| format!("{} can't be opened", path.display()))?;
             p.source = Some(path.to_path_buf());
@@ -766,7 +775,9 @@ impl Presentation {
     ) -> anyhow::Result<Self> {
         let mut p = Self::from_bytes(bytes).context("reading the recovery copy")?;
         // An imported .ppt stays an import: Save still asks for a .pptx.
-        if original.as_deref().is_some_and(crate::ppt::is_legacy_path) {
+        if original.as_deref().is_some_and(|p| {
+            crate::ppt::is_legacy_path(p) || crate::publisher::is_publisher_path(p)
+        }) {
             p.source = original;
         } else {
             p.path = original;
@@ -846,7 +857,7 @@ impl Presentation {
 
     /// Save to `path` (refuses to overwrite the original when content would be lost).
     pub fn save_as(&mut self, path: &Path) -> anyhow::Result<()> {
-        if crate::ppt::is_legacy_path(path) {
+        if crate::ppt::is_legacy_path(path) || crate::publisher::is_publisher_path(path) {
             bail!(
                 "Kantor saves presentations as .pptx; choose a name ending in .pptx instead of {}",
                 path.file_name()
