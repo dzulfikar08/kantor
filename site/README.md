@@ -31,6 +31,14 @@ card gets the installer buttons and steps (EN and ID), Windows visitors get the 
 main button (the Arm one on Arm PCs), and the title, lede and facts say "Windows, Mac and Linux".
 Preview without changing the file: `KANTOR_SITE_WINDOWS=1 node site/build.mjs`.
 
+## Buying
+
+The home page sells Kantor (US$29.99, one payment): its buttons go to a Polar checkout link (`BUY`
+in `build.mjs`; organisation Joyo Digitama Solusi, product Kantor). After paying, Polar sends the
+buyer to `/thanks/`, which has the downloads (the newest GitHub release); the address is also in
+the product's benefit note. `/thanks/` is `noindex` and not linked. The builds on GitHub stay free.
+Change the price in Polar, in `src/strings.mjs` and in App Store Connect together.
+
 ## Layout
 
 ```
@@ -46,13 +54,11 @@ tools/             how the screenshots and the OG card are made (see below)
 
 ## What the script does
 
-Everything works without JavaScript: the main button then reads "Choose your download" and
-jumps to the download section. With JavaScript:
+Everything works without JavaScript. With JavaScript:
 
-- **Which computer.** `navigator.userAgentData` (and its `architecture` hint on Chromium), else
-  the user agent. Mac gets `Kantor.dmg`; Linux gets the x86_64 or aarch64 AppImage; Windows and
-  phones get a plain note and a link to the download section. The visitor's platform card is
-  moved first in the DOM (so tab order matches what you see) and labelled.
+- **Which computer** (`/thanks/` only). `navigator.userAgentData` (and its `architecture` hint on
+  Chromium), else the user agent. The visitor's platform card is moved first in the DOM (so tab
+  order matches what you see) and labelled.
 - **Latest version.** Fetches `api.github.com/repos/dzulfikar08/kantor/releases/latest` (cached
   in `sessionStorage` for 10 minutes, 8 s timeout). Shows tag and date; on an error or rate
   limit it says it couldn't check, and the buttons keep their `releases/latest/download/…`

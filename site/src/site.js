@@ -1,5 +1,5 @@
-// Kantor download site: pick the right download, show the latest version,
-// screenshot tabs and the copy button. Everything works without this script;
+// Kantor site: screenshot tabs; on the download page also the right download,
+// the latest version and the copy button. Everything works without this script;
 // it only fills in details.
 (() => {
   "use strict";
@@ -40,40 +40,6 @@
     return { os: "other" };
   }
 
-  function setCta(info) {
-    const main = $("#cta-main");
-    const label = $(".btn-label", main);
-    const meta = $("#cta-meta");
-    const other = $("#cta-other");
-    if (info.os === "mac") {
-      main.href = `${t.dl}/Kantor.dmg`;
-      main.dataset.asset = "Kantor.dmg";
-      label.textContent = t.ctaMac;
-      meta.textContent = t.ctaMacMeta;
-      other.hidden = false;
-    } else if (info.os === "linux") {
-      const file = info.arm ? "Kantor-aarch64.AppImage" : "Kantor-x86_64.AppImage";
-      main.href = `${t.dl}/${file}`;
-      main.dataset.asset = file;
-      label.textContent = t.ctaLinux;
-      meta.textContent = info.arm ? t.ctaLinuxMetaArm : t.ctaLinuxMetaX64;
-      other.hidden = false;
-    } else if (info.os === "windows" && t.windows) {
-      const file = info.arm ? "Kantor-Setup-arm64.exe" : "Kantor-Setup-x64.exe";
-      main.href = `${t.dl}/${file}`;
-      main.dataset.asset = file;
-      label.textContent = t.ctaWin;
-      meta.textContent = info.arm ? t.ctaWinMetaArm : t.ctaWinMeta;
-      other.hidden = false;
-    } else if (info.os === "windows") {
-      label.textContent = t.ctaWindows;
-      meta.textContent = t.ctaWindowsNote;
-    } else if (info.os === "mobile") {
-      label.textContent = t.ctaMobile;
-      meta.textContent = t.ctaMobileNote;
-    }
-  }
-
   // Put the visitor's platform first in the DOM, so visual and tab order match.
   function markPlatform(info) {
     const box = $("#platforms");
@@ -97,13 +63,6 @@
       arm.classList.replace("btn-secondary", "btn-primary");
       arm.parentElement.prepend(arm);
     }
-  }
-
-  // Files the latest release doesn't have yet; the hero button falls back to the list.
-  const missing = new Set();
-  function heroFallback() {
-    const main = $("#cta-main");
-    if (main.dataset.asset && missing.has(main.dataset.asset)) main.href = "#download";
   }
 
   // ---------- Latest release ----------
@@ -170,10 +129,8 @@
         if (absent.length) {
           note.innerHTML = fill(t.assetMissing, { tag: escapeHtml(r.tag), url: escapeHtml(r.url) });
           note.hidden = false;
-          absent.forEach((f) => missing.add(f));
         }
       }
-      heroFallback();
     } catch (_) {
       el.textContent = t.verError;
     } finally {
@@ -231,10 +188,9 @@
 
   initTabs();
   initCopy();
-  showVersion();
-  detect().then((info) => {
-    setCta(info);
-    markPlatform(info);
-    heroFallback();
-  });
+  // Only the page with the downloads needs these.
+  if ($("#platforms")) {
+    showVersion();
+    detect().then(markPlatform);
+  }
 })();

@@ -9,11 +9,11 @@ export const en = {
   locale: "en_US",
   title: "Kantor: Sheets, Docs and Slides for Mac and Linux",
   description:
-    "A small, fast office suite that opens and saves Word, Excel and PowerPoint files. Works offline, no account. Free and open source.",
+    "A small, fast office suite that opens and saves Word, Excel and PowerPoint files. Opens Microsoft Publisher files too. Works offline, no account. Pay once.",
   ogAlt: "Kantor icon next to a sales report open in Kantor Sheets",
   skip: "Skip to content",
   navLabel: "Main",
-  navDownload: "Download",
+  navDownload: "Buy",
   navLimits: "What's missing",
   navSource: "GitHub",
   switchLang: "Bahasa Indonesia",
@@ -23,21 +23,13 @@ export const en = {
   h1: "Sheets, Docs and Slides that open your Office files",
   lede:
     "Kantor is a small, fast office app for Mac and Linux. Open a Word document, an Excel sheet or a PowerPoint deck, edit it, and save it back in the same format. It works offline and needs no account.",
-  facts: ["Free and open source", "About 65 MB", "Mac and Linux"],
+  facts: ["$29.99 once, no subscription", "About 65 MB", "Mac and Linux"],
+  buyCta: "Buy Kantor, $29.99",
+  buyMeta: "One payment. For Windows, Mac and Linux.",
+  buyOther: "What you get",
   preview:
     'Early preview: Kantor is new and some things are still missing. <a href="#limits">Read the list</a> before you rely on it for important work.',
 
-  ctaChoose: "Choose your download",
-  ctaMac: "Download for Mac",
-  ctaMacMeta: "Kantor.dmg, for macOS 11 or later (Apple Silicon or Intel)",
-  ctaLinux: "Download for Linux",
-  ctaLinuxMetaX64: "Kantor-x86_64.AppImage, for most PCs (Intel or AMD)",
-  ctaLinuxMetaArm: "Kantor-aarch64.AppImage, for ARM computers",
-  ctaOtherFiles: "Other downloads",
-  ctaWindows: "See the Mac and Linux downloads",
-  ctaWindowsNote: "Kantor isn't available for Windows yet.",
-  ctaMobile: "See the downloads",
-  ctaMobileNote: "Kantor is a desktop app for Mac and Linux. Open this page on your computer to download it.",
 
   shotsLabel: "Screenshots of Kantor",
   shots: {
@@ -73,14 +65,15 @@ export const en = {
     },
     slides: {
       name: "Slides",
-      formats: [".pptx", ".ppt", ".odp"],
-      text: "Presentations with text, shapes and pictures you can move and resize, tables and chart data you can edit, equations typed in LaTeX, speaker notes, and a full-screen slide show. Opens .ppt and .odp files too, and saves as .pptx.",
+      formats: [".pptx", ".ppt", ".odp", ".pub"],
+      text: "Presentations with text, shapes and pictures you can move and resize, tables and chart data you can edit, equations typed in LaTeX, speaker notes, and a full-screen slide show. Opens .ppt, .odp and Microsoft Publisher .pub files too, and saves as .pptx.",
     },
   },
   keepH3: "Saving doesn't throw away what Kantor can't show yet",
   keepText:
     "If a file holds something Kantor doesn't understand yet, such as an Excel form control, Kantor leaves it as it was and writes it back when you save. When it can't do that safely, it saves to a new file or tells you what will be left out.",
   more: [
+    ["Microsoft Publisher files", "Publisher is gone, your .pub files aren't. Kantor opens files made with Publisher 2002 and later: each page becomes a slide, with its pictures, tables, border art, columns, linked text boxes and WordArt. Save it as PowerPoint or PDF; the .pub file is never changed. Kantor doesn't write .pub files, files from Publisher 98 and 2000 can't be opened, and fonts you don't have are replaced with similar ones."],
     ["Print and export to PDF", "Docs and Slides save a PDF that looks like what you see on screen, and print it through your PDF viewer; Slides also prints notes pages and handouts. Sheets prints pages the way Excel does: paper size including F4, fit to width, print titles, headers and footers."],
     ["Read and organize PDFs", "Open .pdf files in Kantor: scroll, zoom, find and copy text, follow links and print. Drag thumbnails to reorder pages, rotate or delete them, insert pages from other PDFs or pictures, combine and split files, add page numbers or a watermark, and save. Highlight and comment, fill in forms, add a company stamp or your signature, or sign digitally with your own certificate (.p12/.pfx file, USB token or smart card). With your provider account, add an e-meterai (VIDA, Mekari Sign) or a certified electronic signature (Xignature). Do it to a whole folder at once with Batch: stamp, fill forms from a spreadsheet, number pages, then sign every file digitally with one password. Password-protected PDFs stay protected, and digitally signed ones stay valid."],
     ["Offline, no account", "Your files stay on your computer. There is nothing to sign up for."],
@@ -109,12 +102,29 @@ export const en = {
     ],
   ],
 
+  buyH2: "Buy Kantor",
+  buyIntro: "Pay once and it's yours. No subscription and no account.",
+  buyPrice: "$29.99",
+  buyPriceNote: "One payment per person. Tax is added at checkout where it applies.",
+  buyList: [
+    "The Windows, Mac and Linux apps, on all your own computers",
+    "Updates included: Kantor offers each new version by itself",
+    "At home and at work",
+    "Help by email from the person who makes Kantor",
+  ],
+  buyButton: "Buy Kantor",
+  buyAfter: "Pay by card on Polar, our payment partner. You get the downloads right after paying, and a receipt by email.",
+  thanks: {
+    title: "Download Kantor",
+    h1: "Thank you for buying Kantor",
+    text: "Download it below. Keep this page's address for your other computers; it's in your receipt email too.",
+    help: 'Something doesn\'t work? Write to <a href="mailto:hi@paparanai.id?subject=Kantor">hi@paparanai.id</a>.',
+  },
   dlH2: "Download Kantor",
-  dlIntro: "Free, with no account and no trial period.",
-  licH3: "Free for everyone, at work too",
+  licH3: "Good to know",
   lic: [
-    ["Kantor is free", "For students, households, companies and government offices alike, on as many computers as you like. Its source is open under the AGPL-3.0 licence, which lets anyone use Kantor for any purpose, at work included."],
-    ["What you can pay for", "Only <a href=\"#paparan\">Paparan AI</a>, if you want it: credits for decks, documents and workbooks made with AI. The rest of Kantor has no price and no paid edition."],
+    ["Open source", "Kantor's source code and its builds are on <a href=\"" + GH + "\">GitHub</a>, under the AGPL-3.0 licence. Buying here gets you the app ready to install, with help, and pays for the work on it."],
+    ["Paid apart", "<a href=\"#paparan\">Paparan AI</a>, only if you want it: credits for decks, documents and workbooks made with AI. Nothing else costs extra."],
     ["Business licence", "For organisations whose policy doesn't allow AGPL software, or that want to change Kantor and give it to others without publishing their changes. It comes with an invoice and a written agreement. Write to <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
   ],
   verLoading: "Checking the latest version…",
@@ -163,10 +173,6 @@ export const en = {
     title: "Kantor: Sheets, Docs and Slides for Windows, Mac and Linux",
     lede: "Kantor is a small, fast office app for Windows, Mac and Linux. Open a Word document, an Excel sheet or a PowerPoint deck, edit it, and save it back in the same format. It works offline and needs no account.",
     fact: "Windows, Mac and Linux",
-    cta: "Download for Windows",
-    ctaMeta: "Kantor-Setup-x64.exe, for Windows 10 and 11",
-    ctaMetaArm: "Kantor-Setup-arm64.exe, for Windows on Arm",
-    ctaMobileNote: "Kantor is a desktop app for Windows, Mac and Linux. Open this page on your computer to download it.",
     req: "Windows 10 or 11. No administrator rights needed.",
     buttonX64: "Download for most PCs",
     buttonX64Meta: "x64, Intel or AMD",
@@ -185,7 +191,7 @@ export const en = {
   thesis: {
     h2: "For your thesis: SPSS-style statistics and PLS-SEM in Sheets, citations and equations in Docs",
     lede:
-      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model in PLS-SEM or AMOS-style CB-SEM, next to the survey data, code your interview transcripts, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX, format the whole thesis to your campus's guide, and turn it into your defense slides. All of it is part of the free app and works offline on Windows, Mac and Linux.",
+      "Run the tests your results chapter needs, from validity and reliability to regression, or the structural model in PLS-SEM or AMOS-style CB-SEM, next to the survey data, code your interview transcripts, keep your Zotero or Mendeley citations working while you write, and type your equations in LaTeX, format the whole thesis to your campus's guide, and turn it into your defense slides. All of it is part of the app and works offline on Windows, Mac and Linux.",
     statsShot: "stats",
     statsShotAlt: "Kantor Sheets on its Output tab. On the left, the output contents list five runs: validity, reliability, descriptives, classical assumption tests and linear regression. On the right, an SPSS-style Coefficients table for Y with B, Std. Error, Beta, t, Sig., Tolerance and VIF for the constant and predictors X1, X2 and X3, all significant with VIF near 1. Below it, an interpretation box gives the regression equation and, with green check marks, says the F and t tests are significant, R Square 0.465 means 46.5% of Y is explained, and there is no multicollinearity or autocorrelation.",
     statsShotCaption:
@@ -331,7 +337,7 @@ export const en = {
     privacy:
       "Paparan AI gets only what each step of a job needs, such as text from your files and pictures of the pages it checks, and doesn't keep your documents. The job's files stay in a folder on your computer.",
     free:
-      "Kantor stays free without it. Its built-in AI tools also run with your own key for an OpenAI-compatible service, or with Ollama on your own computer.",
+      "Kantor works fully without it. Its built-in AI tools also run with your own key for an OpenAI-compatible service, or with Ollama on your own computer.",
     more: "Plans, your account and more about Paparan AI",
   },
 
@@ -388,11 +394,11 @@ export const id = {
   locale: "id_ID",
   title: "Kantor: Sheets, Docs, dan Slides untuk Mac dan Linux",
   description:
-    "Aplikasi perkantoran yang ringan dan cepat untuk membuka dan menyimpan file Word, Excel, dan PowerPoint. Bisa tanpa internet, tanpa akun. Gratis dan open source.",
+    "Aplikasi perkantoran yang ringan dan cepat untuk membuka dan menyimpan file Word, Excel, dan PowerPoint. Bisa juga membuka file Microsoft Publisher. Tanpa internet, tanpa akun. Bayar sekali.",
   ogAlt: "Ikon Kantor di samping laporan penjualan yang dibuka di Kantor Sheets",
   skip: "Langsung ke isi",
   navLabel: "Utama",
-  navDownload: "Unduh",
+  navDownload: "Beli",
   navLimits: "Yang belum ada",
   navSource: "GitHub",
   switchLang: "English",
@@ -402,21 +408,13 @@ export const id = {
   h1: "Sheets, Docs, dan Slides untuk file Office Anda",
   lede:
     "Kantor adalah aplikasi perkantoran yang ringan dan cepat untuk Mac dan Linux. Buka dokumen Word, lembar Excel, atau presentasi PowerPoint, edit, lalu simpan lagi dalam format yang sama. Bisa dipakai tanpa internet dan tanpa akun.",
-  facts: ["Gratis dan open source", "Sekitar 65 MB", "Mac dan Linux"],
+  facts: ["US$29,99 sekali bayar, tanpa langganan", "Sekitar 65 MB", "Mac dan Linux"],
+  buyCta: "Beli Kantor, US$29,99",
+  buyMeta: "Sekali bayar. Untuk Windows, Mac, dan Linux.",
+  buyOther: "Yang Anda dapatkan",
   preview:
     'Versi awal: Kantor masih baru dan beberapa hal belum ada. <a href="#limits">Baca daftarnya</a> sebelum memakainya untuk pekerjaan penting.',
 
-  ctaChoose: "Pilih file unduhan",
-  ctaMac: "Unduh untuk Mac",
-  ctaMacMeta: "Kantor.dmg, untuk macOS 11 ke atas (Apple Silicon atau Intel)",
-  ctaLinux: "Unduh untuk Linux",
-  ctaLinuxMetaX64: "Kantor-x86_64.AppImage, untuk kebanyakan PC (Intel atau AMD)",
-  ctaLinuxMetaArm: "Kantor-aarch64.AppImage, untuk komputer ARM",
-  ctaOtherFiles: "Unduhan lain",
-  ctaWindows: "Lihat unduhan untuk Mac dan Linux",
-  ctaWindowsNote: "Kantor belum tersedia untuk Windows.",
-  ctaMobile: "Lihat unduhan",
-  ctaMobileNote: "Kantor adalah aplikasi desktop untuk Mac dan Linux. Buka halaman ini di komputer untuk mengunduhnya.",
 
   shotsLabel: "Tangkapan layar Kantor",
   shots: {
@@ -452,14 +450,15 @@ export const id = {
     },
     slides: {
       name: "Slides",
-      formats: [".pptx", ".ppt", ".odp"],
-      text: "Presentasi dengan teks, bentuk, dan gambar yang bisa dipindah dan diubah ukurannya, tabel dan data grafik yang bisa diedit, persamaan yang diketik dengan LaTeX, catatan pembicara, dan tayangan layar penuh. Bisa membuka file .ppt dan .odp, lalu menyimpannya sebagai .pptx.",
+      formats: [".pptx", ".ppt", ".odp", ".pub"],
+      text: "Presentasi dengan teks, bentuk, dan gambar yang bisa dipindah dan diubah ukurannya, tabel dan data grafik yang bisa diedit, persamaan yang diketik dengan LaTeX, catatan pembicara, dan tayangan layar penuh. Bisa membuka file .ppt, .odp, dan .pub dari Microsoft Publisher, lalu menyimpannya sebagai .pptx.",
     },
   },
   keepH3: "Menyimpan tidak membuang yang belum bisa ditampilkan Kantor",
   keepText:
     "Kalau file berisi sesuatu yang belum dipahami Kantor, misalnya kontrol formulir di Excel, Kantor membiarkannya apa adanya dan menuliskannya kembali saat Anda menyimpan. Kalau itu tidak bisa dilakukan dengan aman, Kantor menyimpan ke file baru atau memberi tahu bagian mana yang tidak ikut tersimpan.",
   more: [
+    ["File Microsoft Publisher", "Publisher sudah tidak ada, tetapi file .pub Anda masih ada. Kantor membuka file dari Publisher 2002 ke atas: setiap halaman menjadi satu slide, lengkap dengan gambar, tabel, bingkai hias, kolom, kotak teks bertaut, dan WordArt. Simpan sebagai PowerPoint atau PDF; file .pub-nya tidak pernah diubah. Kantor tidak menulis file .pub, file dari Publisher 98 dan 2000 tidak bisa dibuka, dan font yang tidak Anda punya diganti dengan yang mirip."],
     ["Cetak dan ekspor ke PDF", "Docs dan Slides menyimpan PDF yang sama dengan tampilan di layar dan mencetaknya lewat penampil PDF; Slides juga bisa mencetak halaman catatan dan handout. Sheets mencetak halaman seperti Excel: ukuran kertas termasuk F4, muat selebar halaman, judul cetak, header, dan footer."],
     ["Baca dan atur PDF", "Buka berkas .pdf di Kantor: gulir, perbesar, cari dan salin teks, ikuti tautan, dan cetak. Seret gambar mini untuk menyusun ulang halaman, putar atau hapus, sisipkan halaman dari PDF lain atau gambar, gabungkan dan pisahkan berkas, tambahkan nomor halaman atau tanda air, lalu simpan. Sorot dan beri komentar, isi formulir, bubuhkan stempel perusahaan atau tanda tangan Anda, atau tanda tangani secara digital dengan sertifikat Anda sendiri (berkas .p12/.pfx, token USB, atau kartu pintar). Dengan akun penyedia Anda, bubuhkan e-meterai (VIDA, Mekari Sign) atau tanda tangan elektronik tersertifikasi (Xignature). Lakukan sekaligus untuk satu folder dengan Batch: stempel, isi formulir dari spreadsheet, beri nomor halaman, lalu tanda tangani setiap berkas secara digital dengan satu kata sandi. PDF yang dilindungi kata sandi tetap terlindungi, dan PDF bertanda tangan digital tetap sah."],
     ["Tanpa internet, tanpa akun", "File Anda tetap di komputer Anda. Tidak perlu mendaftar apa pun."],
@@ -488,12 +487,29 @@ export const id = {
     ],
   ],
 
+  buyH2: "Beli Kantor",
+  buyIntro: "Bayar sekali, jadi milik Anda. Tanpa langganan dan tanpa akun.",
+  buyPrice: "US$29,99",
+  buyPriceNote: "Satu pembayaran per orang. Pajak ditambahkan saat pembayaran bila berlaku.",
+  buyList: [
+    "Aplikasi untuk Windows, Mac, dan Linux, di semua komputer Anda sendiri",
+    "Termasuk pembaruan: Kantor menawarkan sendiri setiap versi baru",
+    "Untuk di rumah dan untuk bekerja",
+    "Bantuan lewat email dari pembuat Kantor",
+  ],
+  buyButton: "Beli Kantor",
+  buyAfter: "Bayar dengan kartu lewat Polar, mitra pembayaran kami. Unduhan langsung tersedia setelah membayar, dan tanda terimanya dikirim lewat email.",
+  thanks: {
+    title: "Unduh Kantor",
+    h1: "Terima kasih sudah membeli Kantor",
+    text: "Unduh di bawah ini. Simpan alamat halaman ini untuk komputer Anda yang lain; alamatnya juga ada di email tanda terima.",
+    help: 'Ada yang tidak berfungsi? Tulis ke <a href="mailto:hi@paparanai.id?subject=Kantor">hi@paparanai.id</a>.',
+  },
   dlH2: "Unduh Kantor",
-  dlIntro: "Gratis, tanpa akun dan tanpa masa percobaan.",
-  licH3: "Gratis untuk semua, juga untuk bekerja",
+  licH3: "Perlu diketahui",
   lic: [
-    ["Kantor gratis", "Untuk pelajar, rumah tangga, perusahaan, dan instansi pemerintah, di komputer sebanyak apa pun. Kode sumbernya terbuka dengan lisensi AGPL-3.0, yang membolehkan siapa saja memakai Kantor untuk keperluan apa pun, termasuk bekerja."],
-    ["Yang berbayar", "Hanya <a href=\"#paparan\">Paparan AI</a>, kalau Anda mau: kredit untuk presentasi, dokumen, dan buku kerja yang dibuat dengan AI. Selebihnya Kantor gratis, tanpa edisi berbayar."],
+    ["Open source", "Kode sumber Kantor dan hasil build-nya ada di <a href=\"" + GH + "\">GitHub</a> dengan lisensi AGPL-3.0. Dengan membeli di sini, Anda mendapat aplikasi yang siap dipasang beserta bantuan, dan ikut membiayai pengembangannya."],
+    ["Dibayar terpisah", "<a href=\"#paparan\">Paparan AI</a>, hanya kalau Anda mau: kredit untuk presentasi, dokumen, dan buku kerja yang dibuat dengan AI. Selain itu tidak ada biaya tambahan."],
     ["Lisensi bisnis", "Untuk organisasi yang kebijakannya tidak membolehkan perangkat lunak AGPL, atau yang ingin mengubah Kantor dan membagikannya ke pihak lain tanpa memublikasikan perubahannya. Disertai invoice dan perjanjian tertulis. Hubungi <a href=\"mailto:hi@paparanai.id?subject=Kantor%20business%20licence\">hi@paparanai.id</a>."],
   ],
   verLoading: "Memeriksa versi terbaru…",
@@ -541,10 +557,6 @@ export const id = {
     title: "Kantor: Sheets, Docs, dan Slides untuk Windows, Mac, dan Linux",
     lede: "Kantor adalah aplikasi perkantoran yang ringan dan cepat untuk Windows, Mac, dan Linux. Buka dokumen Word, lembar Excel, atau presentasi PowerPoint, edit, lalu simpan lagi dalam format yang sama. Bisa dipakai tanpa internet dan tanpa akun.",
     fact: "Windows, Mac, dan Linux",
-    cta: "Unduh untuk Windows",
-    ctaMeta: "Kantor-Setup-x64.exe, untuk Windows 10 dan 11",
-    ctaMetaArm: "Kantor-Setup-arm64.exe, untuk Windows di prosesor Arm",
-    ctaMobileNote: "Kantor adalah aplikasi desktop untuk Windows, Mac, dan Linux. Buka halaman ini di komputer untuk mengunduhnya.",
     req: "Windows 10 atau 11. Tidak perlu hak administrator.",
     buttonX64: "Unduh untuk kebanyakan PC",
     buttonX64Meta: "x64, Intel atau AMD",
@@ -563,7 +575,7 @@ export const id = {
   thesis: {
     h2: "Untuk skripsi: statistik ala SPSS dan PLS-SEM di Sheets, sitasi dan persamaan di Docs",
     lede:
-      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural dengan PLS-SEM maupun CB-SEM ala AMOS, langsung di samping data kuesioner, beri kode transkrip wawancara, tetap pakai sitasi Zotero atau Mendeley selama menulis, ketik persamaan dengan LaTeX, rapikan seluruh skripsi sesuai pedoman kampus, lalu jadikan slide sidang. Semuanya bagian dari aplikasi gratis ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
+      "Jalankan uji untuk Bab 4, dari validitas dan reliabilitas sampai regresi, atau model struktural dengan PLS-SEM maupun CB-SEM ala AMOS, langsung di samping data kuesioner, beri kode transkrip wawancara, tetap pakai sitasi Zotero atau Mendeley selama menulis, ketik persamaan dengan LaTeX, rapikan seluruh skripsi sesuai pedoman kampus, lalu jadikan slide sidang. Semuanya bagian dari aplikasi ini dan jalan tanpa internet di Windows, Mac, dan Linux.",
     statsShot: "stats-id",
     statsShotAlt: "Kantor Sheets pada tab Output. Di kiri, daftar isi output berisi lima analisis: uji validitas, uji reliabilitas, deskriptif, uji asumsi klasik, dan regresi linear. Di kanan, tabel Coefficients seperti SPSS untuk Y dengan B, Std. Error, Beta, t, Sig., Tolerance, dan VIF untuk konstanta serta X1, X2, dan X3, semuanya signifikan dengan VIF mendekati 1. Di bawahnya, kotak interpretasi berisi persamaan regresi dan, dengan tanda centang hijau, menyatakan uji F dan uji t signifikan, R Square 0,465 berarti 46,5% variasi Y terjelaskan, serta tidak terjadi multikolinearitas maupun autokorelasi.",
     statsShotCaption:
@@ -709,7 +721,7 @@ export const id = {
     privacy:
       "Paparan AI hanya menerima yang diperlukan tiap langkah pekerjaan, misalnya teks dari berkas Anda dan gambar halaman yang diperiksanya, dan tidak menyimpan dokumen Anda. Berkas pekerjaannya tetap di folder di komputer Anda.",
     free:
-      "Kantor tetap gratis tanpa Paparan AI. Fitur AI bawaannya juga jalan dengan kunci Anda sendiri untuk layanan yang kompatibel dengan OpenAI, atau dengan Ollama di komputer Anda.",
+      "Kantor tetap berfungsi penuh tanpa Paparan AI. Fitur AI bawaannya juga jalan dengan kunci Anda sendiri untuk layanan yang kompatibel dengan OpenAI, atau dengan Ollama di komputer Anda.",
     more: "Paket, akun Anda, dan info lain tentang Paparan AI",
   },
 
