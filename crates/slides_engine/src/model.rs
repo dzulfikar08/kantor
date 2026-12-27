@@ -279,6 +279,9 @@ pub struct RunProps {
     pub shown_font: Option<String>,
     /// Display only: an underline style kept in `extra` (`dbl`, `wavy`...).
     pub shown_underline: bool,
+    /// Display only (WordArt): the letters' outline, colour and EMU width
+    /// (`a:ln`, kept in `extra`).
+    pub shown_line: Option<(Rgb, Emu)>,
 }
 
 /// Paragraph formatting (`a:pPr`).
@@ -537,6 +540,9 @@ pub struct BodyProps {
     pub vert: Option<crate::frame::Vert>,
     /// How text fits the shape (`noAutofit` / `normAutofit` / `spAutoFit`).
     pub fit: Option<TextFit>,
+    /// WordArt: the shape the text is bent into (`a:prstTxWarp/@prst`;
+    /// display only).
+    pub warp: Option<&'static str>,
 }
 
 /// How a text body fits its shape (`a:bodyPr`'s autofit element).
@@ -552,6 +558,9 @@ pub enum TextFit {
 
 impl BodyProps {
     pub fn overlay(&mut self, o: &BodyProps) {
+        if o.warp.is_some() {
+            self.warp = o.warp;
+        }
         for i in 0..4 {
             if o.insets[i].is_some() {
                 self.insets[i] = o.insets[i];

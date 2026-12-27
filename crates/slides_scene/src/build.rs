@@ -393,9 +393,86 @@ impl Builder {
             });
         }
         if let Some(text) = text {
+            if let Some(warp) = shape.text.as_ref().and_then(|t| t.body.warp)
+                && self.word_art(engine, shape, text, warp, xfrm, layer, out)
+            {
+                return;
+            }
             let local = Xfrm::new(0, 0, xfrm.cx, xfrm.cy);
             self.push_text(engine, text, &local, &tt, layer, out);
         }
+    }
+
+    /// Text bent into a shape ([`crate::word_art`]), with its shadow and
+    /// outline. `false` if there is nothing to draw.
+    #[allow(clippy::too_many_arguments)]
+    fn word_art(
+        &self,
+        engine: &mut Engine,
+        shape: &Shape,
+        text: &RenderText,
+        warp: &str,
+        xfrm: &Xfrm,
+        layer: Option<Layer>,
+        out: &mut Vec<Item>,
+    ) -> bool {
+        let flat = RenderText {
+            wrap: false,
+            ..text.clone()
+        };
+        let laid = self.texts.layout(engine, &flat, xfrm);
+        let [l, t, r, b] = text.insets;
+        let (w, h) = (px(xfrm.cx - l - r), px(xfrm.cy - t - b));
+        let letters = crate::word_art::bend(&glyph_runs(&laid), warp, w, h);
+        if letters.is_empty() {
+            return false;
+        }
+        let at = Affine::translate(px(l), px(t)).then(shape_transform(xfrm));
+        let mut push = |transform: Affine, prim: Prim| {
+            out.push(Item {
+                layer,
+                transform,
+                prim,
+            })
+        };
+        let fill = |path: &Path, color| Prim::Fill {
+            path: path.clone(),
+            paint: Paint::Solid(color),
+            rule: FillRule::NonZero,
+        };
+        if let Some(s) = shape.look.effects.shadow {
+            let a = (s.dir as f32 / 60_000.0).to_radians();
+            let d = px(s.dist);
+            let off = at.then(Affine::translate(d * a.cos(), d * a.sin()));
+            for l in &letters {
+                push(off, fill(&l.path, rgba(s.color, s.alpha)));
+            }
+        }
+        let line = shape
+            .text
+            .iter()
+            .flat_map(|t| &t.paras)
+            .flat_map(|p| &p.runs)
+            .find_map(|r| r.props.shown_line);
+        for l in &letters {
+            push(at, fill(&l.path, l.color));
+            if let Some((color, width)) = line.filter(|l| l.1 > 0) {
+                push(
+                    at,
+                    Prim::Stroke {
+                        path: l.path.clone(),
+                        stroke: Stroke {
+                            width: px(width),
+                            color: rgba(color, 255),
+                            dash: None,
+                            cap: slides_engine::LineCap::Round,
+                            join: slides_engine::LineJoin::Round,
+                        },
+                    },
+                );
+            }
+        }
+        true
     }
 
     /// The content of a group or graphic frame drawn at `xfrm` (`own` is

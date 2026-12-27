@@ -4,7 +4,7 @@
 
 /// A record: header fields and its body.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Rec<'a> {
+pub(crate) struct Rec<'a> {
     pub ver: u8,
     pub inst: u16,
     pub ty: u16,
@@ -73,7 +73,7 @@ impl<'a> Rec<'a> {
 }
 
 /// Records one after another; stops at the first that doesn't fit.
-pub(super) struct Recs<'a> {
+pub(crate) struct Recs<'a> {
     buf: &'a [u8],
     pos: usize,
 }
@@ -89,7 +89,7 @@ impl<'a> Iterator for Recs<'a> {
 
 /// A little-endian reader over a byte slice.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Cur<'a> {
+pub(crate) struct Cur<'a> {
     pub b: &'a [u8],
     pub p: usize,
 }
@@ -136,7 +136,7 @@ impl<'a> Cur<'a> {
 }
 
 /// Record types used here ([MS-PPT] 2.13.24 RecordType, [MS-ODRAW] 2.2).
-pub(super) mod rt {
+pub(crate) mod rt {
     pub const DOCUMENT: u16 = 0x03E8;
     pub const DOCUMENT_ATOM: u16 = 0x03E9;
     pub const SLIDE: u16 = 0x03EE;

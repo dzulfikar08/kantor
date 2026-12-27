@@ -22,8 +22,8 @@
 //! Every offset and length comes from the file, so all reads are checked
 //! ([`rec`]); a malformed file gives an error, never a panic.
 
-mod draw;
-mod rec;
+pub(crate) mod draw;
+pub(crate) mod rec;
 mod table;
 mod text;
 
@@ -84,7 +84,7 @@ impl Ctx<'_> {
     }
 }
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -177,7 +177,7 @@ fn encrypted() -> anyhow::Error {
     )
 }
 
-fn read_stream<F: std::io::Read + std::io::Seek>(
+pub(crate) fn read_stream<F: std::io::Read + std::io::Seek>(
     cf: &mut cfb::CompoundFile<F>,
     name: &str,
 ) -> anyhow::Result<Option<Vec<u8>>> {
@@ -556,14 +556,14 @@ pub fn convert_streams(doc: &[u8], cur_user: &[u8], pictures: &[u8]) -> anyhow::
     pkg.write()
 }
 
-const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
-const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
-const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const CT: &str = "application/vnd.openxmlformats-officedocument.presentationml";
-const GRP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>"#;
-const CLR_MAP: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>"#;
+pub(crate) const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
+pub(crate) const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const CT: &str = "application/vnd.openxmlformats-officedocument.presentationml";
+pub(crate) const GRP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>"#;
+pub(crate) const CLR_MAP: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>"#;
 
-fn rels_xml(rels: &[(&str, String)]) -> String {
+pub(crate) fn rels_xml(rels: &[(&str, String)]) -> String {
     let mut s = format!(
         "{DECL}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
     );
@@ -582,7 +582,7 @@ fn hex(c: [u8; 3]) -> String {
     format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
 
-fn theme_xml(scheme: &[[u8; 3]; 8], major: &str, minor: &str) -> String {
+pub(crate) fn theme_xml(scheme: &[[u8; 3]; 8], major: &str, minor: &str) -> String {
     let clr =
         |name: &str, c: [u8; 3]| format!("<a:{name}><a:srgbClr val=\"{}\"/></a:{name}>", hex(c));
     let fill = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";

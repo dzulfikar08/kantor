@@ -141,7 +141,7 @@ const SHEET_INPUTS: &[&str] = &[
     "xlsx", "xlsm", "xls", "xla", "xlt", "xlsb", "ods", "csv", "tsv", "tab",
 ];
 const SHEET_OUTPUTS: &[&str] = &["xlsx", "csv", "tsv"];
-const SLIDES_INPUTS: &[&str] = &["pptx", "ppt", "pps", "pot", "odp", "otp"];
+const SLIDES_INPUTS: &[&str] = &["pptx", "ppt", "pps", "pot", "odp", "otp", "pub"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
@@ -974,7 +974,7 @@ mod tests {
             Kind::DocsToPng
         );
         assert!(err(&["a.docx", "a.jpg"]).contains(".docx to .jpg is not supported ("));
-        for ext in ["ppt", "PPS", "pot", "odp", "OTP"] {
+        for ext in ["ppt", "PPS", "pot", "odp", "OTP", "pub"] {
             let input = format!("old.{ext}");
             assert_eq!(
                 kind(Path::new(&input), Path::new("old.pdf")).unwrap(),

@@ -57,7 +57,7 @@ impl App {
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
         match ext.as_str() {
-            "pptx" | "ppt" | "odp" | "pps" | "ppsx" => Some(App::Slides),
+            "pptx" | "ppt" | "odp" | "pps" | "ppsx" | "pub" => Some(App::Slides),
             "docx" | "doc" | "rtf" | "odt" | "dot" | "ott" => Some(App::Docs),
             "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" | "csv" | "tsv" => Some(App::Sheets),
             _ => None,

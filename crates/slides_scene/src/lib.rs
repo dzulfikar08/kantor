@@ -33,6 +33,7 @@ pub mod table;
 pub use table::{TableCells, TableLayout};
 pub mod text;
 pub mod vert;
+pub mod word_art;
 
 use std::sync::Arc;
 
