@@ -153,6 +153,10 @@ package() {
   ditto "$app" "$signed"
   cp "$MAS_PROFILE" "$signed/Contents/embedded.provisionprofile"
   xattr -cr "$signed"
+  # The profile comes with private permissions (ci-keychain.sh); App Store Connect refuses
+  # a package with files that only root can read once installed (error 409).
+  chmod -R u+rwX,go+rX,go-w "$signed"
+  [ -z "$(find "$signed" ! -perm -o=r)" ] || die "files in the bundle that not everyone can read"
   codesign --force --options runtime --timestamp --entitlements "$work/entitlements.plist" \
     --sign "$app_id" "$signed"
   codesign --verify --strict --verbose=2 "$signed"
