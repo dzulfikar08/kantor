@@ -469,8 +469,11 @@ impl Document {
             || crate::rtf::is_rtf(&bytes)
             || bytes.starts_with(b"PK");
         if crate::wpd::is_wpd(&bytes) || (named_wpd && !known) {
+            // The name without its folders: the reason must fit in the
+            // status bar.
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
             return Self::import_wpd(&bytes, path)
-                .map_err(|e| anyhow::anyhow!("Can't open {}: {e:#}", path.display()));
+                .map_err(|e| anyhow::anyhow!("Can't open {name}: {e:#}"));
         }
         if crate::msdoc::is_compound(&bytes) {
             return Self::import_doc(&bytes, path)

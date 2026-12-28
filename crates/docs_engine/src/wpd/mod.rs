@@ -71,14 +71,11 @@ pub fn to_docx(bytes: &[u8]) -> Result<Import> {
                 inner = b;
                 bytes = &inner;
             }
-            None => bail!("this isn't a WordPerfect document"),
+            None => bail!("it isn't a WordPerfect document"),
         }
     }
     if !bytes.starts_with(MAGIC) {
-        bail!(
-            "this isn't a WordPerfect 5 to X document. \
-             Files from WordPerfect 4.2 and older can't be opened"
-        );
+        bail!("it isn't a WordPerfect 5 to X document (WordPerfect 4.2 and older can't be opened)");
     }
     let (Some(start), Some(kind), Some(major), Some(locked)) = (
         rd::u32_at(bytes, 4),
@@ -90,20 +87,14 @@ pub fn to_docx(bytes: &[u8]) -> Result<Import> {
     };
     match kind {
         0x0A => {}
-        0x2C => bail!(
-            "this document is from WordPerfect for the Mac (1 to 3.5), which \
-             Kantor can't read. Documents from WordPerfect 5 to X for DOS and Windows can be opened"
-        ),
-        _ => bail!("this is a WordPerfect file, but not a document"),
+        0x2C => bail!("it's from WordPerfect for the Mac, which Kantor can't read"),
+        _ => bail!("it's a WordPerfect file, but not a document"),
     }
     if !matches!(major, 0 | 2) {
-        bail!("this WordPerfect version isn't supported (Kantor reads WordPerfect 5 to X)");
+        bail!("this WordPerfect version isn't supported (only 5 to X are)");
     }
     if locked != 0 {
-        bail!(
-            "this WordPerfect document is password-protected, which Kantor can't open. \
-             Remove the password in WordPerfect and save it again"
-        );
+        bail!("it's password-protected. Remove the password in WordPerfect first");
     }
     let start = start as usize;
     if start < 16 || start > bytes.len() {
