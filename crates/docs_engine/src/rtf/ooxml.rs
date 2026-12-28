@@ -84,6 +84,10 @@ struct Writer<'a> {
     doc_pr: u32,
     parts: Vec<(String, String)>,
     hf_count: u32,
+    /// Footnotes and endnotes: their XML and their parts' relationships.
+    notes: [(Vec<String>, Rels); 2],
+    /// Writing a note's text (notes don't nest).
+    in_note: bool,
 }
 
 fn nfc_format(nfc: i32) -> &'static str {
@@ -239,6 +243,8 @@ impl<'a> Writer<'a> {
             doc_pr: 1,
             parts: Vec::new(),
             hf_count: 0,
+            notes: Default::default(),
+            in_note: false,
         }
     }
 
@@ -473,7 +479,10 @@ impl<'a> Writer<'a> {
 
     fn para(&mut self, para: &Para, rels: &mut Rels, out: &mut String) {
         let (style, base_c, base_p) = self.para_base(&para.p);
-        let sect = para.sect.as_deref().map(|s| self.sect_pr(s, rels));
+        let mut sect = para.sect.as_deref().map(|s| self.sect_pr(s, rels));
+        if let Some(mark) = para.mark.as_ref().map(|c| self.rpr(c, &base_c)) {
+            sect = Some(mark + sect.as_deref().unwrap_or_default());
+        }
         let ppr = self.ppr(&para.p, &base_p, style, sect.as_deref());
         out.push_str("<w:p>");
         if !ppr.is_empty() {
@@ -558,8 +567,131 @@ impl<'a> Writer<'a> {
                         cy = pic.cy,
                     );
                 }
+                Inline::Note { end, blocks } => {
+                    // In a header, a footer or another note Word has no notes.
+                    if self.in_note {
+                        continue;
+                    }
+                    let k = usize::from(*end);
+                    let tag = if *end { "endnote" } else { "footnote" };
+                    self.in_note = true;
+                    let mut part_rels = std::mem::take(&mut self.notes[k].1);
+                    let mut xml = String::new();
+                    self.blocks(blocks, &mut part_rels, &mut xml);
+                    if !xml.ends_with("</w:p>") && !xml.ends_with("<w:p/>") {
+                        xml.push_str("<w:p/>");
+                    }
+                    self.notes[k].1 = part_rels;
+                    self.in_note = false;
+                    self.notes[k].0.push(xml);
+                    let _ = write!(
+                        out,
+                        "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr>\
+                         <w:{tag}Reference w:id=\"{}\"/></w:r>",
+                        self.notes[k].0.len()
+                    );
+                }
+                Inline::NoteRef(c) => {
+                    let rpr = self.rpr(c, &self.run_base(c, para_c));
+                    let _ = write!(out, "<w:r>{rpr}<w:footnoteRef/></w:r>");
+                }
+                Inline::Frame(f) => self.frame(f, rels, out),
             }
         }
+    }
+
+    /// A text box or a placed picture.
+    fn frame(&mut self, f: &Frame, rels: &mut Rels, out: &mut String) {
+        let n = self.doc_pr;
+        self.doc_pr += 1;
+        let (cx, cy) = (f.cx.max(1), f.cy.max(1));
+        let xfrm = format!(
+            "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
+             <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
+        );
+        let ln = if f.border {
+            "<a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:ln>"
+        } else {
+            "<a:ln><a:noFill/></a:ln>"
+        };
+        let (kind, uri, graphic) = match &f.body {
+            FrameBody::Picture { png, data } => {
+                let ext = if *png { "png" } else { "jpeg" };
+                let name = format!("image{}.{ext}", self.media.len() + 1);
+                self.media.push((name.clone(), data.clone()));
+                let id = rels.add("image", format!("media/{name}"), false);
+                (
+                    "Picture",
+                    "http://schemas.openxmlformats.org/drawingml/2006/picture",
+                    format!(
+                        "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{name}\"/><pic:cNvPicPr/></pic:nvPicPr>\
+                         <pic:blipFill><a:blip r:embed=\"{id}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+                         <pic:spPr>{xfrm}{ln}</pic:spPr></pic:pic>"
+                    ),
+                )
+            }
+            FrameBody::Text(blocks) => {
+                let mut inner = String::new();
+                self.blocks(blocks, rels, &mut inner);
+                if !inner.ends_with("</w:p>") && !inner.ends_with("<w:p/>") {
+                    inner.push_str("<w:p/>");
+                }
+                (
+                    "Text Box",
+                    "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+                    format!(
+                        "<wps:wsp><wps:cNvSpPr txBox=\"1\"/><wps:spPr>{xfrm}<a:noFill/>{ln}</wps:spPr>\
+                         <wps:txbx><w:txbxContent>{inner}</w:txbxContent></wps:txbx>\
+                         <wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" \
+                         anchor=\"t\"><a:spAutoFit/></wps:bodyPr></wps:wsp>"
+                    ),
+                )
+            }
+        };
+        out.push_str(
+            "<w:r><w:drawing xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" \
+             xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+             xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" \
+             xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\">",
+        );
+        let tail = format!(
+            "<wp:docPr id=\"{n}\" name=\"{kind} {n}\"/><wp:cNvGraphicFramePr/>\
+             <a:graphic><a:graphicData uri=\"{uri}\">{graphic}</a:graphicData></a:graphic>"
+        );
+        match &f.place {
+            None => {
+                let _ = write!(
+                    out,
+                    "<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
+                     <wp:extent cx=\"{cx}\" cy=\"{cy}\"/>{tail}</wp:inline>"
+                );
+            }
+            Some([h, v]) => {
+                let pos = |p: FramePos| match p {
+                    FramePos::Align(a) => format!("<wp:align>{a}</wp:align>"),
+                    FramePos::Offset(o) => format!("<wp:posOffset>{o}</wp:posOffset>"),
+                };
+                let _ = write!(
+                    out,
+                    "<wp:anchor distT=\"0\" distB=\"0\" distL=\"114300\" distR=\"114300\" simplePos=\"0\" \
+                     relativeHeight=\"{}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">\
+                     <wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"{}\">{}</wp:positionH>\
+                     <wp:positionV relativeFrom=\"{}\">{}</wp:positionV><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>\
+                     <wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{}{tail}</wp:anchor>",
+                    251_658_240 + n,
+                    h.0,
+                    pos(h.1),
+                    v.0,
+                    pos(v.1),
+                    if f.wrap {
+                        "<wp:wrapSquare wrapText=\"bothSides\"/>"
+                    } else {
+                        "<wp:wrapTopAndBottom/>"
+                    },
+                );
+            }
+        }
+        out.push_str("</w:drawing></w:r>");
     }
 
     fn blocks(&mut self, blocks: &[Block], rels: &mut Rels, out: &mut String) {
@@ -748,7 +880,9 @@ impl<'a> Writer<'a> {
         let name = format!("{kind}{}.xml", self.hf_count);
         let mut part_rels = Rels::default();
         let mut body = String::new();
+        self.in_note = true;
         self.blocks(blocks, &mut part_rels, &mut body);
+        self.in_note = false;
         if !body.ends_with("</w:p>") {
             body.push_str("<w:p/>");
         }
@@ -803,8 +937,15 @@ impl<'a> Writer<'a> {
              w:header=\"{}\" w:footer=\"{}\" w:gutter=\"{}\"/>",
             s.header_y, s.footer_y, s.gutter
         );
-        if let Some(n) = s.pgn_start {
-            let _ = write!(out, "<w:pgNumType w:start=\"{}\"/>", n.max(0));
+        if s.pgn_start.is_some() || s.pgn_fmt.is_some() {
+            out.push_str("<w:pgNumType");
+            if let Some(f) = s.pgn_fmt {
+                let _ = write!(out, " w:fmt=\"{f}\"");
+            }
+            if let Some(n) = s.pgn_start {
+                let _ = write!(out, " w:start=\"{}\"", n.max(0));
+            }
+            out.push_str("/>");
         }
         if s.cols > 1 {
             let _ = write!(
@@ -1099,6 +1240,36 @@ pub fn package(d: &Parsed) -> anyhow::Result<Vec<u8>> {
         }
     );
 
+    for (k, (tag, file)) in [("footnote", "footnotes"), ("endnote", "endnotes")]
+        .into_iter()
+        .enumerate()
+    {
+        let (notes, part_rels) = std::mem::take(&mut w.notes[k]);
+        if notes.is_empty() {
+            continue;
+        }
+        let mut x = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:{file} xmlns:w=\"{W_NS}\" xmlns:r=\"{R_NS}\">\
+             <w:{tag} w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:{tag}>\
+             <w:{tag} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:{tag}>"
+        );
+        for (i, body) in notes.iter().enumerate() {
+            let body = if k == 1 {
+                body.replace("<w:footnoteRef/>", "<w:endnoteRef/>")
+            } else {
+                body.clone()
+            };
+            let _ = write!(x, "<w:{tag} w:id=\"{}\">{body}</w:{tag}>", i + 1);
+        }
+        let _ = write!(x, "</w:{file}>");
+        rels.add(file, format!("{file}.xml"), false);
+        w.parts.push((format!("word/{file}.xml"), x));
+        if !part_rels.0.is_empty() {
+            w.parts
+                .push((format!("word/_rels/{file}.xml.rels"), part_rels.xml()));
+        }
+    }
+
     let main = "application/vnd.openxmlformats-officedocument.wordprocessingml";
     let mut types = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
@@ -1125,6 +1296,10 @@ pub fn package(d: &Parsed) -> anyhow::Result<Vec<u8>> {
             "header"
         } else if name.starts_with("word/footer") {
             "footer"
+        } else if name == "word/footnotes.xml" {
+            "footnotes"
+        } else if name == "word/endnotes.xml" {
+            "endnotes"
         } else {
             continue;
         };

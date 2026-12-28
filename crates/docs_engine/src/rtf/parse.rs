@@ -139,6 +139,45 @@ pub enum Inline {
         url: String,
         runs: Vec<Inline>,
     },
+    /// A footnote or endnote (WordPerfect imports).
+    Note {
+        end: bool,
+        blocks: Vec<Block>,
+    },
+    /// The note's own number, inside its text.
+    NoteRef(CFmt),
+    /// A text box or a picture placed on the page (WordPerfect imports).
+    Frame(Box<Frame>),
+}
+
+/// Where a [`Frame`] sits along one axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramePos {
+    /// `left`, `center`, `right` (or `top`, `center`, `bottom`).
+    Align(&'static str),
+    /// EMU from the edge.
+    Offset(i64),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FrameBody {
+    Picture { png: bool, data: Vec<u8> },
+    Text(Vec<Block>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    /// Size in EMU.
+    pub cx: i64,
+    pub cy: i64,
+    /// `None` flows with the text like a character; else the horizontal
+    /// and vertical position with what each is measured from
+    /// (`page`, `margin`, `paragraph`…).
+    pub place: Option<[(&'static str, FramePos); 2]>,
+    /// Text on both sides (else above and below only).
+    pub wrap: bool,
+    pub border: bool,
+    pub body: FrameBody,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -147,6 +186,9 @@ pub struct Para {
     pub inl: Vec<Inline>,
     /// Ends a section (`\sect`) with these settings.
     pub sect: Option<Box<SectFmt>>,
+    /// The paragraph mark's formatting, which gives an empty paragraph its
+    /// height (WordPerfect imports).
+    pub mark: Option<CFmt>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,6 +274,8 @@ pub struct SectFmt {
     /// Word `w:type` of the break that starts this section.
     pub brk: &'static str,
     pub pgn_start: Option<i32>,
+    /// Word `w:fmt` of the page numbers (`lowerRoman`…); `None` for 1, 2, 3.
+    pub pgn_fmt: Option<&'static str>,
     /// Columns (`\\cols`), the space between them (`\\colsx`) and a line
     /// between them (`\\linebetcol`).
     pub cols: i32,
@@ -255,6 +299,7 @@ impl Default for SectFmt {
             titlepg: false,
             brk: "nextPage",
             pgn_start: None,
+            pgn_fmt: None,
             cols: 1,
             cols_space: 720,
             line_between: false,
@@ -1143,6 +1188,7 @@ impl Parser {
                 p,
                 inl: std::mem::take(&mut sink.inl),
                 sect: None,
+                mark: None,
             };
             if para.p.intbl {
                 sink.cell.push(para);
@@ -1188,6 +1234,7 @@ impl Parser {
             p,
             inl: std::mem::take(&mut sink.inl),
             sect,
+            mark: None,
         };
         if para.p.intbl {
             sink.cell.push(para);
@@ -1216,6 +1263,7 @@ impl Parser {
                 p,
                 inl: std::mem::take(&mut sink.inl),
                 sect: None,
+                mark: None,
             };
             sink.cell.push(para);
             let cell = std::mem::take(&mut sink.cell);
