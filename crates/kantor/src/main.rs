@@ -32,6 +32,7 @@ mod harness;
 mod ipc;
 mod mcp;
 mod open_files;
+mod other_windows;
 mod theme;
 mod workspace;
 

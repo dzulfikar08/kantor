@@ -315,7 +315,10 @@ fn draw_image(surface: &mut Surface, i: &usvg::Image) {
     let image = match i.kind() {
         usvg::ImageKind::PNG(d) => Image::from_png(data(d).into(), true),
         usvg::ImageKind::JPEG(d) => Image::from_jpeg(data(d).into(), true),
-        usvg::ImageKind::GIF(d) => Image::from_gif(data(d).into(), true),
+        usvg::ImageKind::GIF(d) => match kantor_metafile::gif_to_png(d) {
+            Some(png) => Image::from_png(png.into(), true),
+            None => return,
+        },
         usvg::ImageKind::WEBP(d) => Image::from_webp(data(d).into(), true),
         usvg::ImageKind::SVG(tree) => {
             draw_tree(surface, tree, sz);

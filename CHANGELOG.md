@@ -22,6 +22,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 - **Docs:** Equations can have colours, on the letters you choose or on a whole fraction or root, and Word and PowerPoint equations show the colours they were saved with. LaTeX equations can also define their own commands with newcommand, def and DeclareMathOperator.
 - **Docs:** Docs can open WordPerfect files (`.wpd` and `.wp`, WordPerfect 5 for DOS up to today's versions), with their fonts, tabs, tables, footnotes, headers, page numbers, text boxes and pictures. Save writes a `.docx` copy and never changes the original, and `kantor convert` turns WordPerfect files into Word or PDF documents. Files with a password, from WordPerfect 4.2 or older, or from WordPerfect for the Mac can't be opened, and Kantor says so.
 - **Sheets:** Sheets can now make sparklines: small line, column or win/loss charts inside cells, one for each row or column you select. Change their type, colour, marked points and scale, or clear them, from the Insert tab or by right-clicking the cell. Sparklines also keep working when a sheet is renamed, and come along when it is copied.
+## [0.44.1] - 2026-12-28
+
+### Fixed
+
+- **Kantor:** On Windows, updating now asks before it closes your other Kantor windows and names the documents with unsaved changes there. Closing one window no longer installs an update while others are open.
+- **Slides:** Some GIF pictures came out as stripes in Publisher files and exported PDFs. They now look right. On Windows, text in Franklin Gothic Book, common in Publisher newsletters, no longer turns bold when that font isn't installed.
 
 ## [0.44.0] - 2026-12-27
 
@@ -2968,7 +2974,8 @@ and on Asahi's 16K-page kernel).
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
 [Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.45.0...HEAD
-[0.45.0]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...v0.45.0
+[0.45.0]: https://github.com/dzulfikar08/kantor/compare/v0.44.1...v0.45.0
+[0.44.1]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...v0.44.0
 [0.43.1]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...v0.43.0

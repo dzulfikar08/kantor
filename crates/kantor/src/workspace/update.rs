@@ -338,14 +338,109 @@ impl Workspace {
     pub(super) fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if kantor_core::APP_STORE {
             self.notice(store_updates_notice(), cx);
-        } else if matches!(self.updates.status, UpdateStatus::Ready(_)) {
-            self.request_close(Closing::Restart, window, cx);
+        } else if let UpdateStatus::Ready(staged) = &self.updates.status {
+            if staged.installer.is_some() {
+                self.check_other_windows(window, cx);
+            } else {
+                self.request_close(Closing::Restart, window, cx);
+            }
         } else {
             self.notice(
                 t("No update is ready. Use Check for Updates… first.").into(),
                 cx,
             );
         }
+    }
+
+    /// The Windows installer closes every running Kantor: ask before it
+    /// closes the others.
+    fn check_other_windows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            let others = cx
+                .background_executor()
+                .spawn(async { crate::other_windows::unsaved() })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if others.is_empty() {
+                    ws.request_close(Closing::Restart, window, cx);
+                } else {
+                    ws.ask_to_close_others(others.concat(), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// `unsaved`: the documents with unsaved changes in other windows.
+    fn ask_to_close_others(
+        &mut self,
+        unsaved: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gpui_kit::component::WindowExt as _;
+        use gpui_kit::component::button::{Button, ButtonVariants as _};
+        use gpui_kit::component::dialog::{DialogDescription, DialogFooter};
+        use kantor_ui::i18n::tr;
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let detail = if unsaved.is_empty() {
+            tr(
+                "Kantor is open in another window. The update closes it.",
+                "Kantor terbuka di jendela lain. Pembaruan akan menutupnya.",
+            )
+            .to_owned()
+        } else {
+            format!(
+                "{} {}. {}",
+                tr(
+                    "Another Kantor window has unsaved changes in",
+                    "Jendela Kantor lain memiliki perubahan yang belum disimpan di",
+                ),
+                unsaved.join(", "),
+                tr(
+                    "The update closes that window, so save your work there first.",
+                    "Pembaruan akan menutup jendela itu, jadi simpan pekerjaan Anda di sana terlebih dahulu.",
+                )
+            )
+        };
+        let nothing_unsaved = unsaved.is_empty();
+        let ws = cx.entity().downgrade();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let ws = ws.clone();
+            let update =
+                Button::new("others-update").label(tr("Close and Update", "Tutup dan Perbarui"));
+            let update = if nothing_unsaved {
+                update.primary()
+            } else {
+                update.danger()
+            };
+            dialog
+                .w(px(460.))
+                .overlay_closable(false)
+                .close_button(false)
+                .title(tr("Close the other windows?", "Tutup jendela lainnya?"))
+                .child(DialogDescription::new().child(detail.clone()))
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("others-cancel")
+                                .label(tr("Cancel", "Batal"))
+                                .ghost()
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(update.on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let ws = ws.clone();
+                            window.defer(cx, move |window, cx| {
+                                let _ = ws.update(cx, |ws, cx| {
+                                    ws.request_close(Closing::Restart, window, cx)
+                                });
+                            });
+                        })),
+                )
+        });
     }
 
     /// Swap the staged build in and start it. `false` (and a notice) when
@@ -369,7 +464,24 @@ impl Workspace {
     }
 
     /// Kantor is quitting: put a downloaded update in place for next time.
+    /// The Windows installer would close the other windows too, without
+    /// asking: then the update waits for a later quit.
     pub fn apply_update_on_quit(&mut self) {
+        if let UpdateStatus::Ready(staged) = &self.updates.status
+            && staged.installer.is_some()
+        {
+            if crate::other_windows::any() {
+                log::info!("update: left for later, another Kantor is open");
+                return;
+            }
+            // The window that started the installer forgot the update
+            // before the installer closed this one: a second installer
+            // would hold up the first.
+            if !State::load().has_staged(staged) {
+                log::info!("update: another window is installing it");
+                return;
+            }
+        }
         if let UpdateStatus::Ready(staged) = std::mem::take(&mut self.updates.status)
             && let Err(e) = apply_staged(&staged, false)
         {
