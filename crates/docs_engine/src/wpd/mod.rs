@@ -25,11 +25,11 @@
 //! * tables: column widths, spans, lines, shading, alignment, header rows;
 //! * paper size, page margins, columns, page breaks, headers and footers
 //!   (odd, even and left out on a page), page numbers;
-//! * footnotes and endnotes; text boxes; PNG, JPEG, BMP, WMF and EMF
-//!   pictures.
+//! * footnotes and endnotes; text boxes; pictures
+//!   (WordPerfect's own WPG, PNG, JPEG, BMP, WMF and EMF).
 //!
-//! Left out (and listed in [`Import::notes`]): comments, WordPerfect's own
-//! WPG pictures, equations and drawn lines. A damaged code is skipped and
+//! Left out (and listed in [`Import::notes`]): comments, equations and
+//! drawn lines. A damaged code is skipped and
 //! reading goes on after it; no file can panic or hang.
 
 mod build;
@@ -121,9 +121,25 @@ pub fn to_docx(bytes: &[u8]) -> Result<Import> {
     })
 }
 
-const LEFT_OUT_WPG: &str = "pictures in WordPerfect's WPG format were left out";
+const LEFT_OUT_PICTURES: &str = "pictures in formats Kantor can't show were left out";
 const LEFT_OUT_COMMENTS: &str = "comments were left out";
 const LEFT_OUT_BOXES: &str = "text boxes and drawings were left out";
+
+/// A picture's bytes as PNG or JPEG.
+fn picture(d: &[u8]) -> Option<crate::rtf::parse::FrameBody> {
+    use crate::rtf::parse::FrameBody;
+    if d.starts_with(b"\x89PNG") || d.starts_with(b"\xFF\xD8") {
+        return Some(FrameBody::Picture {
+            png: d[0] == 0x89,
+            data: d.to_vec(),
+        });
+    }
+    kantor_metafile::kind(d)?;
+    Some(FrameBody::Picture {
+        png: true,
+        data: kantor_metafile::to_png(d, 2400)?,
+    })
+}
 
 /// A character of WordPerfect's character set `set`.
 fn wp_char(set: u8, ch: u8, five: bool) -> &'static str {
@@ -134,10 +150,7 @@ fn wp_char(set: u8, ch: u8, five: bool) -> &'static str {
         (13, true) => &ARABIC_WP5_MULTI,
         _ => &[],
     };
-    multi
-        .iter()
-        .find(|(c, _)| *c == ch)
-        .map_or("", |(_, s)| *s)
+    multi.iter().find(|(c, _)| *c == ch).map_or("", |(_, s)| *s)
 }
 
 /// Put a character of a WordPerfect character set into the text.

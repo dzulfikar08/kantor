@@ -1,5 +1,6 @@
 //! Pictures the `image` crate and krilla don't read: Windows metafiles (WMF,
-//! EMF, EMF+), QuickDraw PICT and BMP/DIB bitmaps.
+//! EMF, EMF+), QuickDraw PICT, WordPerfect Graphics (WPG) and BMP/DIB
+//! bitmaps.
 //!
 //! Metafiles and PICTs are played into an SVG document (vector: paths,
 //! text, embedded bitmaps) and rasterised with resvg, the renderer GPUI
@@ -23,6 +24,7 @@ mod gdi;
 mod pict;
 mod rd;
 mod wmf;
+mod wpg;
 
 use std::sync::{Arc, OnceLock};
 
@@ -36,6 +38,8 @@ pub enum Kind {
     Wmf,
     Emf,
     Pict,
+    /// WordPerfect Graphics.
+    Wpg,
     /// A `.bmp` file (with its `BM` header).
     Bmp,
 }
@@ -44,6 +48,8 @@ pub enum Kind {
 pub fn kind(bytes: &[u8]) -> Option<Kind> {
     if emf::is_emf(bytes) {
         Some(Kind::Emf)
+    } else if wpg::is_wpg(bytes) {
+        Some(Kind::Wpg)
     } else if wmf::is_wmf(bytes) {
         Some(Kind::Wmf)
     } else if bytes.starts_with(b"BM") && bytes.len() > 54 && dib::info_len(&bytes[14..]).is_some()
@@ -245,6 +251,7 @@ pub fn render(bytes: &[u8]) -> Option<Picture> {
         Kind::Emf => emf::play(bytes),
         Kind::Wmf => wmf::play(bytes),
         Kind::Pict => pict::play(bytes),
+        Kind::Wpg => wpg::play(bytes),
         Kind::Bmp => None,
     }
 }

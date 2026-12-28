@@ -38,8 +38,13 @@ pub fn clean(raw: &str) -> (String, bool, bool) {
     let has = |parts: &[&str]| parts.iter().any(|p| l.contains(p));
     let known = if l.is_empty() || l.starts_with("wp ") || l == "roman" {
         "Times New Roman"
-    } else if has(&["courier", "letter gothic", "line printer", "lineprinter", "prestige"])
-        || matches!(l.as_str(), "pica" | "elite")
+    } else if has(&[
+        "courier",
+        "letter gothic",
+        "line printer",
+        "lineprinter",
+        "prestige",
+    ]) || matches!(l.as_str(), "pica" | "elite")
     {
         "Courier New"
     } else if has(&["cg times", "tms rmn", "dutch 801", "dutch"])
@@ -75,8 +80,14 @@ mod tests {
         assert_eq!(c("CG Times (Scalable)"), plain("Times New Roman"));
         assert_eq!(c("Courier 10cpi"), plain("Courier New"));
         assert_eq!(c("Times New Roman Regular"), plain("Times New Roman"));
-        assert_eq!(c("Times Roman 12pt Bold"), ("Times New Roman".into(), true, false));
-        assert_eq!(c("Univers Bold Italic (Scalable)"), ("Arial".into(), true, true));
+        assert_eq!(
+            c("Times Roman 12pt Bold"),
+            ("Times New Roman".into(), true, false)
+        );
+        assert_eq!(
+            c("Univers Bold Italic (Scalable)"),
+            ("Arial".into(), true, true)
+        );
         assert_eq!(c("Univers Condensed"), plain("Arial Narrow"));
         assert_eq!(c("Garamond"), plain("Garamond"));
         assert_eq!(c("Arial Black"), plain("Arial Black"));

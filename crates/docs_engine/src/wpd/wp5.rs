@@ -9,13 +9,16 @@
 
 //! WordPerfect 5.0 and 5.1 documents.
 
-use super::build::{Builder, CellSpec, Column, Occurs, Stop, TabKind};
+use super::build::{Builder, CellSpec, Column, INCH, Occurs, Stop, TabKind, emu};
 use super::rd::{Cur, u16_at, u32_at};
-use super::{LEFT_OUT_BOXES, LEFT_OUT_WPG, font, put_char};
-use crate::rtf::parse::{Inline, Parsed};
+use super::{LEFT_OUT_BOXES, LEFT_OUT_PICTURES, font, put_char};
+use crate::rtf::parse::{Frame, FrameBody, FramePos, Inline, Parsed};
 
 /// Lengths of the fixed-length functions 0xC0–0xCF.
 const FIXED: [usize; 16] = [4, 9, 11, 3, 3, 5, 6, 7, 4, 5, 6, 6, 8, 10, 10, 12];
+
+/// Length of a box's definition; a text box's text comes after it.
+const BOX: usize = 117;
 
 /// A numbering level: text before the number, its kind, text after it.
 type Level = (String, u8, String);
@@ -23,13 +26,15 @@ type Level = (String, u8, String);
 struct Reader<'a> {
     b: Builder,
     /// Font names by their number in the document: name and points.
-    fonts: Vec<(&'a [u8], f64)>,
+    fonts: Vec<FontEntry<'a>>,
+    /// The packet with the document's pictures.
+    pictures: &'a [u8],
     levels: Vec<Level>,
     counts: [u32; 8],
 }
 
 pub fn read(bytes: &[u8], start: usize) -> Parsed {
-    let fonts = fonts(bytes);
+    let (fonts, pictures) = packets(bytes);
     let (name, size) = fonts
         .first()
         .map_or((String::new(), 12.0), |(n, s)| (latin(n), *s));
@@ -39,6 +44,7 @@ pub fn read(bytes: &[u8], start: usize) -> Parsed {
     let mut r = Reader {
         b,
         fonts,
+        pictures,
         levels: default_levels(),
         counts: [0; 8],
     };
@@ -50,10 +56,15 @@ fn latin(b: &[u8]) -> String {
     b.iter().map(|c| *c as char).collect()
 }
 
-/// The document's font list (packets 15 or 2) with names from packet 7.
-fn fonts(bytes: &[u8]) -> Vec<(&[u8], f64)> {
+/// A font's name and its size in points.
+type FontEntry<'a> = (&'a [u8], f64);
+
+/// The document's font list (packets 15 or 2) with names from packet 7,
+/// and its pictures (packet 8).
+fn packets(bytes: &[u8]) -> (Vec<FontEntry<'_>>, &[u8]) {
     let mut at = 16usize;
     let mut names: &[u8] = &[];
+    let mut pictures: &[u8] = &[];
     let mut list: (&[u8], bool) = (&[], false);
     let mut seen = std::collections::HashSet::new();
     while seen.insert(at)
@@ -63,11 +74,9 @@ fn fonts(bytes: &[u8]) -> Vec<(&[u8], f64)> {
     {
         for k in 1..5 {
             let p = at + 10 * k;
-            let (Some(ty), Some(len), Some(off)) = (
-                u16_at(bytes, p),
-                u32_at(bytes, p + 2),
-                u32_at(bytes, p + 6),
-            ) else {
+            let (Some(ty), Some(len), Some(off)) =
+                (u16_at(bytes, p), u32_at(bytes, p + 2), u32_at(bytes, p + 6))
+            else {
                 break;
             };
             let end = (off as usize).saturating_add(len as usize);
@@ -76,6 +85,8 @@ fn fonts(bytes: &[u8]) -> Vec<(&[u8], f64)> {
             };
             match ty {
                 7 => names = data,
+                // Its length only counts the list, not the pictures after it.
+                8 => pictures = bytes.get(off as usize..).unwrap_or_default(),
                 15 => list = (data, true),
                 2 if list.0.is_empty() => list = (data, false),
                 _ => {}
@@ -87,7 +98,8 @@ fn fonts(bytes: &[u8]) -> Vec<(&[u8], f64)> {
         };
     }
     let (data, v51) = list;
-    data.as_chunks::<86>()
+    let fonts = data
+        .as_chunks::<86>()
         .0
         .iter()
         .map(|f| {
@@ -98,7 +110,8 @@ fn fonts(bytes: &[u8]) -> Vec<(&[u8], f64)> {
             let size = f64::from(u16::from_le_bytes([f[s], f[s + 1]])) / 50.0;
             (name, size)
         })
-        .collect()
+        .collect();
+    (fonts, pictures)
 }
 
 /// WordPerfect's outline numbers: I. A. 1. a. (1) (a) i) a)
@@ -247,8 +260,9 @@ impl Reader<'_> {
             (0xD0, 0x01) => {
                 c.skip(4);
                 let (l, r) = (i32::from(c.u16()?), i32::from(c.u16()?));
-                self.b
-                    .set_layout(false, |y| (y.left, y.right) = (l.min(20_000), r.min(20_000)));
+                self.b.set_layout(false, |y| {
+                    (y.left, y.right) = (l.min(20_000), r.min(20_000))
+                });
             }
             (0xD0, 0x02) => {
                 c.skip(2);
@@ -347,12 +361,22 @@ impl Reader<'_> {
                 });
             }
             (0xD8, 0x01) => self.paragraph_number(d)?,
+            (0xDA, 0x00) if d.get(48) == Some(&0x80) => {
+                if self.figure(d).is_none() {
+                    self.b.notes.insert(LEFT_OUT_PICTURES);
+                }
+            }
+            // A box with text: it follows the box's definition.
+            (0xDA, 0x00..=0x03) if d.get(48) == Some(&0x10) && d.len() > BOX => {
+                if !self.b.start_sub(true) {
+                    return None;
+                }
+                self.run(&d[BOX..], false);
+                let body = FrameBody::Text(self.b.end_sub());
+                self.place(d, body)?;
+            }
             (0xDA, 0x00..=0x04) => {
-                self.b.notes.insert(if sub == 0 {
-                    LEFT_OUT_WPG
-                } else {
-                    LEFT_OUT_BOXES
-                });
+                self.b.notes.insert(LEFT_OUT_BOXES);
             }
             (0xDC, 0x00) => {
                 let flags = c.u8()?;
@@ -382,6 +406,76 @@ impl Reader<'_> {
             (0xDC | 0xDD, 0x02) => self.b.end_table(),
             _ => {}
         }
+        Some(())
+    }
+
+    /// A figure box with a picture of the document's picture packet.
+    fn figure(&mut self, d: &[u8]) -> Option<()> {
+        let index = usize::from(u16_at(d, 109)?);
+        let n = usize::from(u16_at(self.pictures, 0)?);
+        if index >= n {
+            return None;
+        }
+        let size = |k: usize| u32_at(self.pictures, 2 + 4 * k).map(|v| v as usize);
+        let mut at = 2 + 4 * n;
+        for k in 0..index {
+            at = at.checked_add(size(k)?)?;
+        }
+        let data = self.pictures.get(at..at.checked_add(size(index)?)?)?;
+        let body = if data.starts_with(b"\xFFWPC") {
+            super::picture(data)
+        } else {
+            // Some are stored without their file header.
+            let mut file = b"\xFFWPC\x10\0\0\0\x01\x16\x01\0\0\0\0\0".to_vec();
+            file.extend_from_slice(data);
+            super::picture(&file)
+        }?;
+        self.place(d, body)
+    }
+
+    /// Put a box where its definition says.
+    fn place(&mut self, d: &[u8], body: FrameBody) -> Option<()> {
+        let (kind, align) = (*d.get(2)?, *d.get(3)?);
+        let v = |i: usize| u16_at(d, i).map(i32::from);
+        let (mut w, mut h, x, y) = (v(4)?, v(6)?, v(8)?, v(10)?);
+        let room = self.b.text_width();
+        if align & 3 == 3 || w == 0 {
+            w = room;
+        }
+        if h == 0 {
+            h = w * 3 / 4;
+        }
+        let place = (kind & 3 != 2).then(|| {
+            let across = match (align & 3, x) {
+                (0, 0) => FramePos::Align("left"),
+                (1, 0) => FramePos::Align("right"),
+                (1, x) => FramePos::Offset(emu(room - w + x)),
+                (2, 0) => FramePos::Align("center"),
+                (2, x) => FramePos::Offset(emu((room - w) / 2 + x)),
+                (3, _) => FramePos::Align("center"),
+                (_, x) => FramePos::Offset(emu(x)),
+            };
+            let down = if kind & 3 == 0 {
+                ("paragraph", FramePos::Offset(emu(y)))
+            } else {
+                match kind >> 2 & 7 {
+                    2 => ("margin", FramePos::Align("center")),
+                    3 => ("margin", FramePos::Align("bottom")),
+                    4 => ("page", FramePos::Offset(emu(y))),
+                    _ => ("margin", FramePos::Offset(emu(y))),
+                }
+            };
+            [("margin", across), down]
+        });
+        let frame = Frame {
+            cx: emu(w.min(48 * INCH)),
+            cy: emu(h.min(48 * INCH)),
+            place,
+            wrap: align & 0x80 != 0,
+            border: false,
+            body,
+        };
+        self.b.push(|_| Inline::Frame(Box::new(frame)));
         Some(())
     }
 

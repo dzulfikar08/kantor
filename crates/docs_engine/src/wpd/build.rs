@@ -290,6 +290,8 @@ pub struct Builder {
     page: Page,
     page_dirty: bool,
     sec: Section,
+    /// The side margins of the page's first section.
+    margins: Option<(i32, i32)>,
     facing: bool,
     fonts: BTreeMap<i32, Font>,
     font_ids: HashMap<String, i32>,
@@ -342,6 +344,7 @@ impl Builder {
                 min_left: i32::MAX,
                 min_right: i32::MAX,
             },
+            margins: None,
             facing: false,
             fonts,
             font_ids: HashMap::from([(font.to_owned(), 0)]),
@@ -787,6 +790,23 @@ impl Builder {
                 pos: t.pos + base,
                 ..*t
             }));
+            // Word has no half-inch stops before the last one set.
+            if o.lay.tabs.is_empty()
+                && let Some(last) = stops.iter().map(|s| s.pos).max()
+            {
+                let every = (1..)
+                    .map(|k| o.lay.left + 600 * k)
+                    .take_while(|p| *p < last);
+                let more: Vec<Stop> = every
+                    .take(64)
+                    .map(|pos| Stop {
+                        pos,
+                        kind: TabKind::Left,
+                        leader: None,
+                    })
+                    .collect();
+                stops.extend(more);
+            }
         }
         stops.sort_by_key(|s| s.pos);
         stops.dedup_by_key(|s| s.pos);
@@ -1128,6 +1148,8 @@ impl Builder {
         if self.f.blocks.len() == self.sec.first {
             self.sec.page = self.page.clone();
         } else if !same {
+            // The break that ended the last column has done its work.
+            self.f.pending_column = false;
             let brk = if std::mem::take(&mut self.f.pending_page) {
                 "nextPage"
             } else {
@@ -1167,6 +1189,15 @@ impl Builder {
         let mut right = margin(self.sec.min_right).clamp(0, page.width);
         if left + right > page.width - INCH / 2 {
             (left, right) = (INCH.min(page.width / 4), INCH.min(page.width / 4));
+        }
+        // A section that goes on down the page has the page's margins: what
+        // differs is in the paragraphs' indents. Columns need their own.
+        let goes_on = self.sec.brk == "continuous" && self.margins.is_some();
+        if goes_on && page.columns <= 1 {
+            (left, right) = self.margins.unwrap_or((left, right));
+        }
+        if !goes_on {
+            self.margins = Some((left, right));
         }
         let by = (tw(left), tw(right));
         shift(&mut self.f.blocks[self.sec.first..], by);
@@ -1392,7 +1423,6 @@ fn shift(blocks: &mut [Block], by: (i32, i32)) {
             }
             Block::Table(rows) => {
                 for r in rows {
-                    // The writer adds the cell padding.
                     r.def.left -= by.0;
                     for c in &mut r.def.cells {
                         c.right -= by.0;
@@ -1482,9 +1512,11 @@ fn share_borders(rows: &mut [Row]) {
         }
     }
     for r in rows {
-        r.def.left = tw(r.def.left);
+        // The writer moves tables right by the cell padding.
+        let pad = r.def.gaph;
+        r.def.left = tw(r.def.left) - pad;
         for c in &mut r.def.cells {
-            c.right = tw(c.right);
+            c.right = tw(c.right) - pad;
         }
     }
 }

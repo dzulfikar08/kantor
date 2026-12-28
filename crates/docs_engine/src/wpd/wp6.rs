@@ -13,7 +13,7 @@
 
 use super::build::{Builder, CellSpec, Column, INCH, Occurs, Stop, TabKind, emu};
 use super::rd::{Cur, u16_at, u32_at};
-use super::{LEFT_OUT_COMMENTS, LEFT_OUT_WPG, font, put_char};
+use super::{LEFT_OUT_COMMENTS, LEFT_OUT_PICTURES, font, put_char};
 use crate::rtf::parse::{Frame, FrameBody, FramePos, Inline, Parsed};
 
 /// Lengths of the fixed-length functions 0xF0–0xFE.
@@ -364,7 +364,7 @@ impl<'a> Reader<'a> {
                     p.column_gap = gap.clamp(0, 3 * INCH);
                 });
             }
-            (0xD3, _) => self.paragraph(sub, c)?,
+            (0xD3, _) => self.paragraph(sub, c, fixed_len)?,
             (0xD4, _) => self.character(sub, c, &ids)?,
             (0xD6, 0..=3) => {
                 let set = match c.u8()? & 3 {
@@ -415,9 +415,8 @@ impl<'a> Reader<'a> {
                 c.skip(2);
                 // The system styles of footnotes and endnotes: the number.
                 if matches!(c.u8()?, 36 | 37) {
-                    self.b.push(|c| {
-                        Inline::NoteRef(crate::rtf::parse::CFmt { valign: 1, ..c })
-                    });
+                    self.b
+                        .push(|c| Inline::NoteRef(crate::rtf::parse::CFmt { valign: 1, ..c }));
                     st.hidden = Some(at);
                 }
             }
@@ -515,7 +514,7 @@ impl<'a> Reader<'a> {
         Some(())
     }
 
-    fn paragraph(&mut self, sub: u8, mut c: Cur) -> Option<()> {
+    fn paragraph(&mut self, sub: u8, mut c: Cur, fixed_len: usize) -> Option<()> {
         // 16.16 fixed point.
         let fixed = |v: u32| f64::from((v >> 16) as i16) + f64::from(v & 0xFFFF) / 65535.0;
         match sub {
@@ -532,7 +531,12 @@ impl<'a> Reader<'a> {
             }
             0x0A => {
                 let lines = fixed(c.u32()?);
-                let units = c.u16().map_or(0, i32::from);
+                // Only there when the fixed part is this long.
+                let units = if fixed_len == 6 {
+                    i32::from(c.u16()?)
+                } else {
+                    0
+                };
                 self.b.set_layout(false, |y| {
                     y.after_lines = lines;
                     y.after = units;
@@ -559,7 +563,11 @@ impl<'a> Reader<'a> {
 
     fn ruler(&mut self, mut c: Cur) -> Option<()> {
         let relative = c.u8()? != 0;
-        let base = if relative { i32::from(c.u16()?) } else { c.u16().map(|_| 0)? };
+        let base = if relative {
+            i32::from(c.u16()?)
+        } else {
+            c.u16().map(|_| 0)?
+        };
         let n = c.u8()?;
         let mut stops: Vec<Stop> = Vec::new();
         let mut last = Stop {
@@ -749,7 +757,9 @@ impl<'a> Reader<'a> {
         }
         let body = match s.content {
             1 => {
-                let id = *ids.iter().find(|i| self.packet(**i, packet::TEXT).is_some())?;
+                let id = *ids
+                    .iter()
+                    .find(|i| self.packet(**i, packet::TEXT).is_some())?;
                 FrameBody::Text(self.sub_text(id, true, false)?)
             }
             3 => self.picture(ids)?,
@@ -829,22 +839,11 @@ impl<'a> Reader<'a> {
             let Some(d) = self.packet(id, packet::GRAPHICS_DATA) else {
                 continue;
             };
-            if d.starts_with(b"\x89PNG") || d.starts_with(b"\xFF\xD8") {
-                return Some(FrameBody::Picture {
-                    png: d[0] == 0x89,
-                    data: d.to_vec(),
-                });
-            }
-            if kantor_metafile::kind(d).is_some()
-                && let Some(png) = kantor_metafile::to_png(d, 2000)
-            {
-                return Some(FrameBody::Picture {
-                    png: true,
-                    data: png,
-                });
+            if let Some(p) = super::picture(d) {
+                return Some(p);
             }
         }
-        self.b.notes.insert(LEFT_OUT_WPG);
+        self.b.notes.insert(LEFT_OUT_PICTURES);
         None
     }
 }
