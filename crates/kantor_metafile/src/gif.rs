@@ -30,7 +30,7 @@ pub fn gif_to_png(data: &[u8]) -> Option<Vec<u8>> {
     let row = usize::from(frame.width).max(1) * 4;
     let pixels = map.pixels_mut();
     for (y, line) in frame.buffer.chunks_exact(row).enumerate() {
-        for (x, p) in line.chunks_exact(4).enumerate() {
+        for (x, p) in line.as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (left + x, top + y);
             if x < canvas_w && y < canvas_h {
                 pixels[y * canvas_w + x] = ColorU8::from_rgba(p[0], p[1], p[2], p[3]).premultiply();
