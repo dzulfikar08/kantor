@@ -334,7 +334,7 @@ impl Workspace {
         let Some(name) = stuck else {
             return false;
         };
-        self.notice(tf("“{}” can't move to another window", &[&name]).into(), cx);
+        self.notice(tf("“{}” can't move to another window", &[&name]), cx);
         true
     }
 
@@ -392,7 +392,7 @@ impl Workspace {
         match moved.to_arg() {
             Ok(json) => args.extend([MOVED_TAB.into(), json]),
             Err(e) => {
-                self.notice(tf("Couldn't open a new window: {}", &[&e]).into(), cx);
+                self.notice(tf("Couldn't open a new window: {}", &[&e]), cx);
                 return;
             }
         }
@@ -420,7 +420,7 @@ impl Workspace {
                         ws.init_cloud(window, cx);
                     }
                 }
-                ws.notice(tf("Couldn't open a new window: {}", &[&e]).into(), cx);
+                ws.notice(tf("Couldn't open a new window: {}", &[&e]), cx);
             });
         })
         .detach();
