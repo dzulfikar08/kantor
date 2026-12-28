@@ -39,6 +39,8 @@ pub struct Settings {
     pub pdf: PdfSettings,
     /// `[history]`: version history (ADR 0010).
     pub history: HistorySettings,
+    /// `[window]`.
+    pub window: WindowSettings,
     /// Interface language: `en` or `id`; unset follows the system language
     /// (Indonesian → `id`, anything else `en`). `KANTOR_LANG` overrides it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -295,8 +297,28 @@ impl Default for Settings {
             sheets: SheetsSettings::default(),
             pdf: PdfSettings::default(),
             history: HistorySettings::default(),
+            window: WindowSettings::default(),
             language: None,
             number_format: None,
+        }
+    }
+}
+
+/// `[window]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowSettings {
+    /// A file opened from the file manager while Kantor runs gets a tab in
+    /// the window used last. Off, it gets a window of its own. (On macOS
+    /// this is only about `kantor FILE` in a terminal: Finder always hands
+    /// files to the running app.)
+    pub open_files_in_tabs: bool,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            open_files_in_tabs: true,
         }
     }
 }
@@ -661,6 +683,9 @@ mod tests {
                 ..Default::default()
             },
             history: HistorySettings { enabled: false },
+            window: WindowSettings {
+                open_files_in_tabs: false,
+            },
             language: Some("id".into()),
             number_format: Some("en".into()),
         };

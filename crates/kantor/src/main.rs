@@ -2,7 +2,9 @@
 //!
 //! ```text
 //! kantor                    open the Home screen
-//! kantor FILE...            open each FILE in the app matching its extension
+//! kantor FILE...            open each FILE in the app matching its extension,
+//!                           in tabs of the open window (see handover.rs)
+//! kantor --new-window ...   the same in a window of its own
 //! kantor --sheets [FILE]    start Sheets (likewise --docs, --slides)
 //! kantor mcp                MCP server on stdio for AI agents (see mcp/)
 //! kantor pdf TOOL ...       PDF tools without a window (see cli/pdf.rs)
@@ -25,6 +27,7 @@ mod agent;
 mod ai;
 mod cli;
 mod compare;
+mod handover;
 mod harness;
 mod ipc;
 mod mcp;
@@ -43,9 +46,11 @@ struct Args {
     /// Files to open, each in its own tab (`kantor a.xlsx b.docx`; the
     /// Linux launchers pass every selected file, `Exec=kantor %F`).
     files: Vec<PathBuf>,
+    /// Not in tabs of a Kantor already open.
+    new_window: bool,
 }
 
-const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FILE...]\n\
+const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [--new-window] [FILE...]\n\
     \x20      kantor mcp [--no-launch] [--print-config]\n\
     \x20      kantor pdf <tool> [options]\n\
     \x20      kantor convert [options] INPUT OUTPUT\n\
@@ -60,6 +65,8 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     \x20      kantor agent run --skill DIR --dir DIR --model ID --base-url URL PROMPT\n\
     \n\
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\
+    Files open in tabs of the Kantor window already open, if there is one;\n\
+    --new-window opens them in a window of their own.\n\
     Docs opens .docx (and imports .rtf, .doc and .odt), Sheets .xlsx/.csv/.ods,\n\
     Slides .pptx (and imports .ppt and .odp),\n\
     .pdf files open in the PDF viewer and .md notes in Notes (see plan.md).\n\
@@ -84,6 +91,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
 fn parse_args() -> Result<Args> {
     let mut app = None;
     let mut files = Vec::new();
+    let mut new_window = false;
     for arg in std::env::args_os().skip(1) {
         match arg.to_str() {
             Some("-h" | "--help") => {
@@ -100,6 +108,7 @@ fn parse_args() -> Result<Args> {
             Some("--slides") => app = Some(AppKind::Slides),
             Some("--notes") => app = Some(AppKind::Notes),
             Some("--qual") => app = Some(AppKind::Qual),
+            Some("--new-window") => new_window = true,
             Some(s) if s.starts_with('-') => bail!("unknown option {s}\n\n{USAGE}"),
             // A launcher that passes URLs (`%U`) sends file:// ones.
             Some(s) if s.contains("://") => match open_files::path_from_url(s) {
@@ -109,7 +118,11 @@ fn parse_args() -> Result<Args> {
             _ => files.push(PathBuf::from(arg)),
         }
     }
-    Ok(Args { app, files })
+    Ok(Args {
+        app,
+        files,
+        new_window,
+    })
 }
 
 /// What the Mac App Store build says for the command-line file tools.
@@ -221,6 +234,12 @@ fn main() {
         }
     };
 
+    // Before GPUI starts: it takes the activation token out of the environment.
+    let turn = match handover::start(args.app, &args.files, args.new_window) {
+        handover::Start::HandedOver => return,
+        handover::Start::Window(turn) => turn,
+    };
+
     // Finder's Open With, double-clicks and Dock drops (macOS): queued until
     // the window can take them (see open_files).
     let open_requests = open_files::OpenRequests::default();
@@ -273,7 +292,7 @@ fn main() {
             ..Default::default()
         };
 
-        let Args { app, mut files } = args;
+        let Args { app, mut files, .. } = args;
         // A cold start by Open With: the files the system sent before
         // the window existed open in it (no Home screen first).
         files.extend(open_requests.take_pending());
@@ -291,6 +310,8 @@ fn main() {
             workspace::placement::correct_size(window_bounds, window)
         });
         start_agent_endpoint(window, workspace.clone(), cx);
+        // The next start can hand its files to this window now.
+        drop(turn);
         open_later_requests(&open_requests, window, workspace.clone(), cx);
         // A downloaded update goes in place when Kantor quits. Cloud
         // locks are released by every way of quitting: the Quit command
@@ -417,8 +438,22 @@ fn start_agent_endpoint(window: AnyWindowHandle, workspace: Entity<Workspace>, c
         }
     };
     log::info!("MCP endpoint at {}", server.path.display());
+    // Files opened from now on go to the window used last.
+    let used = server.used.clone();
+    let _ = window.update(cx, |_, window, cx| {
+        workspace.update(cx, |_, cx| {
+            cx.observe_window_activation(window, move |_, _, _| used.now())
+                .detach()
+        })
+    });
     cx.spawn(async move |cx| {
         while let Some(req) = requests.next().await {
+            if req.tool == handover::OPEN_FILES {
+                let _ = window.update(cx, |_, window, cx| {
+                    handover::accept(req, &workspace, window, cx)
+                });
+                continue;
+            }
             let (tool, args) = (req.tool.clone(), req.args.clone());
             let result = window
                 .update(cx, |_, window, cx| {
