@@ -409,6 +409,13 @@ impl Workbook {
         // What Kantor keeps of the source, read before the sheets shift.
         let notes: Vec<crate::CellNote> = self.notes_now(sheet).values().cloned().collect();
         let validations = self.sheet_validations(sheet);
+        // Sparklines of the sheet's own cells draw the copy's.
+        let mut sparklines = self.sparkline_groups(self.sheet_id(sheet));
+        for g in &mut sparklines {
+            for f in g.items.iter_mut().map(|(_, f)| f).chain(&mut g.dates) {
+                *f = crate::move_chart::rename_sheet_in(f, &source, &name);
+            }
+        }
         let print = self.print_settings(sheet);
         let print_set = print != crate::SheetPrint::default();
         let objects = self.copied_objects(sheet, &source, &name);
@@ -455,7 +462,16 @@ impl Workbook {
             {
                 wb.history.edited();
             }
+            let names = std::sync::Arc::new(wb.sheet_ids_by_name());
             wb.change_edits(|e, layout| {
+                if !sparklines.is_empty() {
+                    let edited = crate::sparkline::Edited {
+                        groups: std::sync::Arc::new(sparklines),
+                        layout: layout.clone(),
+                        names,
+                    };
+                    e.sparklines.insert(id, edited);
+                }
                 if !notes.is_empty() {
                     e.notes.insert(id, (notes, layout.clone()));
                 }

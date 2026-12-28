@@ -69,6 +69,9 @@ pub(crate) struct Edits {
     /// only Excel 2010's markup holds (data bar looks, icons picked one by
     /// one), newest last.
     pub cf_looks: Vec<crate::cf_edit::CfLook>,
+    /// Sparklines made, changed or cleared in Kantor: a sheet's whole list
+    /// of groups.
+    pub sparklines: HashMap<u32, crate::sparkline::Edited>,
 }
 
 /// What was edited in Kantor at any point of the session (any history
@@ -84,6 +87,7 @@ pub(crate) struct Touched {
     pub file_charts: HashSet<crate::drawing::DrawingKey>,
     pub notes: HashSet<u32>,
     pub shape_texts: HashSet<crate::drawing::DrawingKey>,
+    pub sparklines: HashSet<u32>,
 }
 
 impl Workbook {
@@ -116,6 +120,7 @@ impl Workbook {
         t.file_charts.extend(edits.file_charts.keys().copied());
         t.notes.extend(edits.notes.keys().copied());
         t.shape_texts.extend(edits.shape_texts.keys().copied());
+        t.sparklines.extend(edits.sparklines.keys().copied());
         self.history.set_edits(Arc::new(edits));
         // Answers cached for this state since its IronCalc step are stale.
         *self.cache.borrow_mut() = crate::Cache::default();
