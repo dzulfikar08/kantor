@@ -5,15 +5,17 @@
 
 pub mod alnum;
 pub mod ast;
+pub mod color;
 pub mod latex;
 pub mod layout;
 pub mod linear;
+mod macros;
 pub mod omml;
 pub mod symbols;
 pub mod typst;
 
 pub use ast::*;
-pub use layout::{BUNDLED_FONT, Glyph, Layout, Options, layout};
+pub use layout::{BUNDLED_FONT, Glyph, Layout, Options, Rule, layout};
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};

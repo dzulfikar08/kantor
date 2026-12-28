@@ -302,22 +302,50 @@ pub struct Style {
     /// `m:nor`: ordinary text (LaTeX `\text{}`), spaces kept, no math
     /// italic.
     pub normal: bool,
+    /// Its own colour; `None` takes that of the text around the equation.
+    pub color: Option<Rgb>,
 }
+
+/// Red, green, blue.
+pub type Rgb = [u8; 3];
 
 impl Style {
     pub const PLAIN: Style = Style {
         variant: Variant::Roman,
         weight: Some(Weight::Plain),
         normal: false,
+        color: None,
     };
     pub const TEXT: Style = Style {
         variant: Variant::Roman,
         weight: Some(Weight::Plain),
         normal: true,
+        color: None,
     };
 
     pub fn is_default(&self) -> bool {
         *self == Style::default()
+    }
+
+    /// Math's own letters, whatever their colour.
+    pub fn is_math(&self) -> bool {
+        Style {
+            color: None,
+            ..*self
+        }
+        .is_default()
+    }
+
+    /// As a function name shows it: math's own letters upright.
+    pub fn upright(self) -> Style {
+        if self.is_math() {
+            Style {
+                color: self.color,
+                ..Style::PLAIN
+            }
+        } else {
+            self
+        }
     }
 }
 
@@ -419,6 +447,70 @@ pub fn normalize(row: Row) -> Row {
         push(&mut out, n);
     }
     out
+}
+
+/// The rows an item holds, in reading order (none for text).
+pub(crate) fn rows(n: &Node) -> Vec<&Row> {
+    match n {
+        Node::Text(_) => Vec::new(),
+        Node::Frac { num, den, .. } => vec![num, den],
+        Node::Scripts { base, sub, sup } => [Some(base), sub.as_ref(), sup.as_ref()]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::PreScripts { sub, sup, base } => vec![sub, sup, base],
+        Node::Radical { degree, body } => [degree.as_ref(), Some(body)]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::Nary { sub, sup, body, .. } => [sub.as_ref(), sup.as_ref(), Some(body)]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::Delim { items, .. } => items.iter().collect(),
+        Node::Matrix { rows } => rows.iter().flatten().collect(),
+        Node::EqArray { rows } => rows.iter().collect(),
+        Node::Accent { body, .. }
+        | Node::Bar { body, .. }
+        | Node::Boxed { body }
+        | Node::Group { body }
+        | Node::GroupChr { body, .. }
+        | Node::Phantom { body, .. } => vec![body],
+        Node::Limit { base, limit, .. } => vec![base, limit],
+        Node::Func { name, body } => vec![name, body],
+    }
+}
+
+/// [`rows`], to change them.
+pub(crate) fn rows_mut(n: &mut Node) -> Vec<&mut Row> {
+    match n {
+        Node::Text(_) => Vec::new(),
+        Node::Frac { num, den, .. } => vec![num, den],
+        Node::Scripts { base, sub, sup } => [Some(base), sub.as_mut(), sup.as_mut()]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::PreScripts { sub, sup, base } => vec![sub, sup, base],
+        Node::Radical { degree, body } => [degree.as_mut(), Some(body)]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::Nary { sub, sup, body, .. } => [sub.as_mut(), sup.as_mut(), Some(body)]
+            .into_iter()
+            .flatten()
+            .collect(),
+        Node::Delim { items, .. } => items.iter_mut().collect(),
+        Node::Matrix { rows } => rows.iter_mut().flatten().collect(),
+        Node::EqArray { rows } => rows.iter_mut().collect(),
+        Node::Accent { body, .. }
+        | Node::Bar { body, .. }
+        | Node::Boxed { body }
+        | Node::Group { body }
+        | Node::GroupChr { body, .. }
+        | Node::Phantom { body, .. } => vec![body],
+        Node::Limit { base, limit, .. } => vec![base, limit],
+        Node::Func { name, body } => vec![name, body],
+    }
 }
 
 /// The plain text of a row, structure dropped (for search and labels).

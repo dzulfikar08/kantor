@@ -46,6 +46,9 @@ const SAMPLES: &[&str] = &[
     r"\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i",
     r"Y = \beta_0 + \beta_1 X_1 + \varepsilon",
     r"\sfrac{1}{2}",
+    r"\textcolor{red}{x} + \textcolor[HTML]{1A2B3C}{\frac{a}{b}} = y",
+    r"\textcolor{blue}{\sqrt{x} + \sin x} \cdot \textcolor{red}{\text{if}}",
+    r"\begin{aligned} \textcolor{red}{a} &= b \\ &= \textcolor{red}{c} \end{aligned}",
 ];
 
 #[test]
@@ -404,7 +407,11 @@ fn equation_numbers_keep_clear_of_the_equation() {
         );
         // The longest rule is the fraction bar; the number's "(" is the
         // rightmost one (the sums' brackets are to its left).
-        let bar = l.rules.iter().max_by(|a, b| a[2].total_cmp(&b[2])).unwrap();
+        let bar = l
+            .rules
+            .iter()
+            .max_by(|a, b| a.rect[2].total_cmp(&b.rect[2]))
+            .unwrap();
         let open = glyphs_of(&l, "(");
         let num = open.last().unwrap();
         assert!(
@@ -479,4 +486,112 @@ fn body_leaves_out_the_number() {
     );
     let c2 = glyphs_of(&l, "2")[0];
     assert!(l.body[1] >= c2.x, "{:?}", l.body);
+}
+
+/// The bar of a fraction whose bar is asked for.
+fn bar(src: &str) -> Rule {
+    lay(src, true).rules[0]
+}
+
+#[test]
+fn colours_letters_and_what_holds_them() {
+    let red = Some([255, 0, 0]);
+    let l = lay(r"\textcolor{red}{x} + y", false);
+    let colours: Vec<_> = l.glyphs.iter().map(|g| g.color).collect();
+    assert_eq!(colours, [red, None, None]);
+    // `\color` colours the rest of its group only.
+    let l = lay(r"{a \color{red} b c} d", false);
+    let colours: Vec<_> = l.glyphs.iter().map(|g| g.color).collect();
+    assert_eq!(colours, [None, red, red, None]);
+    // A bar is in the colour of all it holds, else in the text's.
+    assert_eq!(bar(r"\textcolor{red}{\frac{a}{b}}").color, red);
+    assert_eq!(bar(r"\frac{\textcolor{red}{a}}{b}").color, None);
+    // The inner colour wins; bold keeps the colour.
+    let l = lay(r"\textcolor{red}{a \mathbf{\textcolor{blue}{b}}}", false);
+    let colours: Vec<_> = l.glyphs.iter().map(|g| g.color).collect();
+    assert_eq!(colours, [red, Some([0, 0, 255])]);
+    for (src, c) in [
+        (r"\textcolor[RGB]{1,2,3}{x}", [1, 2, 3]),
+        (r"\textcolor[rgb]{1,0.5,0}{x}", [255, 128, 0]),
+        (r"\textcolor[gray]{0}{x}", [0, 0, 0]),
+        (r"\textcolor{red!50}{x}", [255, 128, 128]),
+        (r"\textcolor{red!50!blue}{x}", [128, 0, 128]),
+        (r"\textcolor{\#0A0B0C}{x}", [10, 11, 12]),
+    ] {
+        assert_eq!(lay(src, false).glyphs[0].color, Some(c), "{src}");
+    }
+    let e = latex::parse(r"x + \textcolor{redd}{y}", false).unwrap_err();
+    assert!(e.message.contains("redd"), "{e}");
+}
+
+#[test]
+fn word_and_powerpoint_keep_colours() {
+    let eq = latex::parse(r"\textcolor{red}{\frac{a}{b}}", false).unwrap();
+    let word = omml::write(&eq, &omml::WriteOptions::word());
+    // Two letters and the bar.
+    assert_eq!(word.matches(r#"<w:color w:val="FF0000"/>"#).count(), 3);
+    let ppt = omml::write(&eq, &omml::WriteOptions::drawing());
+    assert_eq!(ppt.matches(r#"<a:srgbClr val="FF0000"/>"#).count(), 3);
+    // Automatic is the text's colour.
+    let auto =
+        r#"<m:oMath><m:r><w:rPr><w:color w:val="auto"/></w:rPr><m:t>x</m:t></m:r></m:oMath>"#;
+    let eq = omml::parse(auto).unwrap();
+    assert_eq!(eq.lines[0], latex::parse_row("x").unwrap());
+}
+
+#[test]
+fn commands_defined_in_the_equation() {
+    for (src, same) in [
+        (
+            r"\newcommand{\R}{\mathbb{R}} x \in \R^n",
+            r"x \in \mathbb{R}^n",
+        ),
+        (
+            r"\newcommand{\norm}[1]{\left\| #1 \right\|} \norm{x+y} \le \norm x",
+            r"\left\| x+y \right\| \le \left\| x \right\|",
+        ),
+        (
+            r"\newcommand\pd[2][t]{\frac{\partial #2}{\partial #1}} \pd{u} + \pd[x]{v}",
+            r"\frac{\partial u}{\partial t} + \frac{\partial v}{\partial x}",
+        ),
+        (r"\def\half#1{\frac{#1}{2}} \half{x}", r"\frac{x}{2}"),
+        (
+            r"\DeclareMathOperator{\rank}{rank} \rank A",
+            r"\operatorname{rank} A",
+        ),
+        // A command word doesn't run into the letter after it.
+        (r"\newcommand{\a}{\alpha}\a x", r"\alpha x"),
+        (r"\newcommand{\m}[1]{\beta#1}\m x", r"\beta x"),
+        // Commands made of commands; the later definition holds.
+        (
+            r"\newcommand{\v}{\mathbf{v}}\newcommand{\w}{\v_1}\renewcommand{\v}{u}\w",
+            r"u_1",
+        ),
+        (r"\providecommand{\z}{1}\providecommand{\z}{2}\z", "1"),
+    ] {
+        let a = latex::parse(src, true).unwrap_or_else(|e| panic!("{src}: {e}"));
+        let b = latex::parse(same, true).unwrap();
+        assert_eq!(a, b, "{src}");
+    }
+}
+
+#[test]
+fn wrong_definitions_say_so() {
+    let endless = latex::parse(r"\newcommand{\x}{\x a}\x", false).unwrap_err();
+    assert!(endless.message.contains("uses itself"), "{endless}");
+    for src in [
+        r"\newcommand",
+        r"\newcommand{R}{x}",
+        r"\newcommand{\R}",
+        r"\newcommand{\R}[12]{x}",
+        r"\newcommand{\R}[1]{#2}\R x",
+        r"\newcommand{\R}[1]{#1}\R",
+        r"\newcommand{\R}{x",
+        r"\def\R#2{x}",
+    ] {
+        assert!(latex::parse(src, false).is_err(), "{src}");
+    }
+    // The place is the use, in what was typed.
+    let e = latex::parse(r"\newcommand{\R}{\nope}y + \R", false).unwrap_err();
+    assert_eq!(e.offset, 26, "{e}");
 }
