@@ -39,6 +39,15 @@ Kantor includes code from these projects, under their own licences:
   escher.rs) are ported from its knowledge of the format, and stay under the MPL-2.0
   (https://mozilla.org/MPL/2.0/).
 
+* libwpd (https://libwpd.sourceforge.net), Copyright William Lachance, Marc Maurer, Fridrich
+  Strba and the libwpd contributors, and libwpg (https://libwpg.sourceforge.net), Copyright
+  Ariya Hidayat, Fridrich Strba, Marc Oude Kotte and the libwpg contributors; both MPL-2.0 (or
+  LGPL-2.1-or-later). The WordPerfect document reader (crates/docs_engine/src/wpd: mod.rs,
+  chars.rs, wp5.rs, wp6.rs) and picture reader (crates/kantor_metafile/src/wpg.rs) are ported
+  from their knowledge of the formats, and stay under the MPL-2.0
+  (https://mozilla.org/MPL/2.0/). "This product is not manufactured, approved, or supported by
+  Corel Corporation or Corel Corporation Limited."
+
 * STIX Two Math (https://github.com/stipub/stixfonts), Copyright 2001-2021 The STIX Fonts
   Project Authors, with Reserved Font Name "TM Math". SIL Open Font License 1.1, bundled
   unmodified as crates/kantor_math/fonts/STIXTwoMath-Regular.ttf (the copy Google Fonts

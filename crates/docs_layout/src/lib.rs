@@ -3898,10 +3898,11 @@ impl PagedDocument {
                         && let Some((_, m, color)) = l.maths.iter().find(|x| x.0 == index)
                     {
                         let (x0, base) = math_origin(m, b.x + pl.dx, b.y + pl.dy, b.height);
-                        for r in &m.rules {
+                        for rule in &m.rules {
+                            let r = rule.rect;
                             out.push(RuleRect {
                                 rect: [x0 + r[0], base + r[1], r[2], r[3]],
-                                color: *color,
+                                color: math_ink(rule.color, *color),
                             });
                         }
                     }
@@ -4449,7 +4450,12 @@ fn math_origin(l: &kantor_math::Layout, x: f32, y: f32, h: f32) -> (f32, f32) {
     (x, y + h - l.descent)
 }
 
-/// An equation's glyphs as runs, one per size.
+/// A colour an equation sets itself, else that of its text.
+fn math_ink(own: Option<kantor_math::Rgb>, text: Rgba) -> Rgba {
+    own.map_or(text, |[r, g, b]| Rgba([r, g, b, text.0[3]]))
+}
+
+/// An equation's glyphs as runs, one per size and colour.
 fn emit_math(
     out: &mut Vec<GlyphRun>,
     l: &kantor_math::Layout,
@@ -4463,8 +4469,13 @@ fn emit_math(
     let mut start = 0;
     while start < l.glyphs.len() {
         let size = l.glyphs[start].size;
+        let own = l.glyphs[start].color;
         let mut end = start + 1;
-        while end < l.glyphs.len() && l.glyphs[end].size == size && l.glyphs[end].font == 0 {
+        while end < l.glyphs.len()
+            && l.glyphs[end].size == size
+            && l.glyphs[end].color == own
+            && l.glyphs[end].font == 0
+        {
             end += 1;
         }
         let gs = &l.glyphs[start..end];
@@ -4477,7 +4488,7 @@ fn emit_math(
         out.push(GlyphRun {
             font: font.clone(),
             font_size: size,
-            color,
+            color: math_ink(own, color),
             normalized_coords: Vec::new(),
             variations: Vec::new(),
             embolden: false,

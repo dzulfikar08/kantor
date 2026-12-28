@@ -58,7 +58,9 @@ impl App {
             .unwrap_or_default();
         match ext.as_str() {
             "pptx" | "ppt" | "odp" | "pps" | "ppsx" | "pub" => Some(App::Slides),
-            "docx" | "doc" | "rtf" | "odt" | "dot" | "ott" => Some(App::Docs),
+            "docx" | "doc" | "rtf" | "odt" | "dot" | "ott" | "wpd" | "wp" | "wp5" | "wp6" => {
+                Some(App::Docs)
+            }
             "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" | "csv" | "tsv" => Some(App::Sheets),
             _ => None,
         }

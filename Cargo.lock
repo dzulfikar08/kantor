@@ -4395,6 +4395,7 @@ dependencies = [
  "flate2",
  "futures",
  "gpui-kit",
+ "gpui-pre-linux",
  "gpui-pre-macos",
  "image",
  "kantor_ai",

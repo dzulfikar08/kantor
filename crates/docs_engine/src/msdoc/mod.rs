@@ -51,7 +51,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-pub use cfb::is_compound;
+pub use cfb::{Compound, is_compound};
 use sprm::{Chp, Pap, Sep, Tap};
 
 /// Checked little-endian reads: `None` past the end.

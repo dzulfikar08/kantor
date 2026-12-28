@@ -6,6 +6,7 @@
 //! PowerPoint open the result as editable equations.
 
 use crate::ast::*;
+use crate::color;
 use roxmltree::Node as X;
 
 pub const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -124,6 +125,26 @@ fn chr(n: Option<X>, name: &str) -> Option<String> {
     Some(m_attr(c, "val").unwrap_or_default())
 }
 
+/// The colour a math run sets itself: `w:color` in Word, a plain
+/// `a:srgbClr` fill in PowerPoint. Automatic and theme colours are left to
+/// the text around the equation.
+fn run_color(r: X) -> Option<Rgb> {
+    let el = |n: X, name: &str| n.is_element() && n.tag_name().name() == name;
+    let pr = r
+        .children()
+        .find(|c| el(*c, "rPr") && c.tag_name().namespace() != Some(NS_M))?;
+    let c = pr.children().find_map(|c| {
+        if el(c, "color") {
+            Some(c)
+        } else if el(c, "solidFill") {
+            c.children().find(|c| el(*c, "srgbClr"))
+        } else {
+            None
+        }
+    })?;
+    color::hex(&m_attr(c, "val")?)
+}
+
 fn arg(n: X, name: &str) -> Row {
     kid(n, name).map(row).unwrap_or_default()
 }
@@ -182,6 +203,7 @@ fn nodes(n: X, out: &mut Row) {
                 style.normal = true;
                 style.weight.get_or_insert(Weight::Plain);
             }
+            style.color = run_color(n);
             let mut text = String::new();
             for c in n.children() {
                 if is_m(c, "t") {
@@ -338,6 +360,8 @@ pub struct WriteOptions {
     /// Declare `xmlns:m` on the outer element (PowerPoint does; Word
     /// declares it on the document).
     pub declare_ns: bool,
+    /// Colour of the structure being written (`m:ctrlPr`).
+    color: Option<Rgb>,
 }
 
 impl WriteOptions {
@@ -346,6 +370,7 @@ impl WriteOptions {
             flavor: Flavor::Word,
             font: "Cambria Math".into(),
             declare_ns: false,
+            color: None,
         }
     }
 
@@ -354,6 +379,7 @@ impl WriteOptions {
             flavor: Flavor::Drawing,
             font: "Cambria Math".into(),
             declare_ns: true,
+            color: None,
         }
     }
 }
@@ -407,14 +433,31 @@ fn esc(s: &str) -> String {
     o
 }
 
+fn word_color(c: Option<Rgb>) -> String {
+    c.map(|c| format!("<w:color w:val=\"{}\"/>", color::to_hex(c)))
+        .unwrap_or_default()
+}
+
+fn drawing_color(c: Option<Rgb>) -> String {
+    c.map(|c| {
+        format!(
+            "<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>",
+            color::to_hex(c)
+        )
+    })
+    .unwrap_or_default()
+}
+
 fn ctrl(w: &mut String, o: &WriteOptions) {
     match o.flavor {
         Flavor::Word => w.push_str(&format!(
-            "<m:ctrlPr><w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\"/><w:i/></w:rPr></m:ctrlPr>",
-            esc(&o.font)
+            "<m:ctrlPr><w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\"/><w:i/>{1}</w:rPr></m:ctrlPr>",
+            esc(&o.font),
+            word_color(o.color)
         )),
         Flavor::Drawing => w.push_str(&format!(
-            "<m:ctrlPr><a:rPr lang=\"en-US\" i=\"1\"><a:latin typeface=\"{}\"/></a:rPr></m:ctrlPr>",
+            "<m:ctrlPr><a:rPr lang=\"en-US\" i=\"1\">{}<a:latin typeface=\"{}\"/></a:rPr></m:ctrlPr>",
+            drawing_color(o.color),
             esc(&o.font)
         )),
     }
@@ -450,7 +493,7 @@ pub fn write_row(w: &mut String, r: &Row, o: &WriteOptions) {
 fn write_run(w: &mut String, r: &Run, o: &WriteOptions) {
     w.push_str("<m:r>");
     let s = &r.style;
-    if !s.is_default() {
+    if !s.is_math() {
         w.push_str("<m:rPr>");
         if s.variant != Variant::Roman {
             w.push_str(&mval("scr", s.variant.omml()));
@@ -470,14 +513,19 @@ fn write_run(w: &mut String, r: &Run, o: &WriteOptions) {
     match o.flavor {
         Flavor::Word => {
             if s.normal {
-                if bold {
-                    w.push_str("<w:rPr><w:b/></w:rPr>");
+                if bold || s.color.is_some() {
+                    w.push_str(&format!(
+                        "<w:rPr>{}{}</w:rPr>",
+                        if bold { "<w:b/>" } else { "" },
+                        word_color(s.color)
+                    ));
                 }
             } else {
                 w.push_str(&format!(
-                    "<w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\"/>{1}</w:rPr>",
+                    "<w:rPr><w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\"/>{1}{2}</w:rPr>",
                     esc(&o.font),
-                    if bold { "<w:b/>" } else { "" }
+                    if bold { "<w:b/>" } else { "" },
+                    word_color(s.color)
                 ));
             }
         }
@@ -489,11 +537,16 @@ fn write_run(w: &mut String, r: &Run, o: &WriteOptions) {
             if bold {
                 attrs.push_str(" b=\"1\"");
             }
+            let fill = drawing_color(s.color);
             if s.normal {
-                w.push_str(&format!("<a:rPr{attrs}/>"));
+                if fill.is_empty() {
+                    w.push_str(&format!("<a:rPr{attrs}/>"));
+                } else {
+                    w.push_str(&format!("<a:rPr{attrs}>{fill}</a:rPr>"));
+                }
             } else {
                 w.push_str(&format!(
-                    "<a:rPr{attrs}><a:latin typeface=\"{}\"/></a:rPr>",
+                    "<a:rPr{attrs}>{fill}<a:latin typeface=\"{}\"/></a:rPr>",
                     esc(&o.font)
                 ));
             }
@@ -510,6 +563,17 @@ fn write_run(w: &mut String, r: &Run, o: &WriteOptions) {
 }
 
 fn write_node(w: &mut String, n: &Node, o: &WriteOptions) {
+    let colored;
+    let o = match color::uniform(n) {
+        c @ Some(_) if c != o.color => {
+            colored = WriteOptions {
+                color: c,
+                ..o.clone()
+            };
+            &colored
+        }
+        _ => o,
+    };
     match n {
         Node::Text(r) => write_run(w, r, o),
         Node::Frac { kind, num, den } => {
@@ -716,9 +780,7 @@ fn write_node(w: &mut String, n: &Node, o: &WriteOptions) {
             let name: Row = name
                 .iter()
                 .map(|n| match n {
-                    Node::Text(r) if r.style.is_default() => {
-                        Node::Text(Run::styled(r.text.clone(), Style::PLAIN))
-                    }
+                    Node::Text(r) => Node::Text(Run::styled(r.text.clone(), r.style.upright())),
                     n => upright_limits(n),
                 })
                 .collect();
@@ -762,9 +824,7 @@ fn upright_limits(n: &Node) -> Node {
             base: base
                 .iter()
                 .map(|b| match b {
-                    Node::Text(r) if r.style.is_default() => {
-                        Node::Text(Run::styled(r.text.clone(), Style::PLAIN))
-                    }
+                    Node::Text(r) => Node::Text(Run::styled(r.text.clone(), r.style.upright())),
                     b => b.clone(),
                 })
                 .collect(),
@@ -774,9 +834,7 @@ fn upright_limits(n: &Node) -> Node {
             base: base
                 .iter()
                 .map(|b| match b {
-                    Node::Text(r) if r.style.is_default() => {
-                        Node::Text(Run::styled(r.text.clone(), Style::PLAIN))
-                    }
+                    Node::Text(r) => Node::Text(Run::styled(r.text.clone(), r.style.upright())),
                     b => b.clone(),
                 })
                 .collect(),

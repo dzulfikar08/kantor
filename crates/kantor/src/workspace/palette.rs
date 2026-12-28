@@ -1077,6 +1077,32 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets_any(window, cx, |v, w, cx| v.move_chart_doc(w, cx)),
     },
     Command {
+        title: tk("Insert Sparkline…"),
+        detail: tk("Sheets · small charts in cells: line, column or win/loss"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.insert_sparkline_doc(w, cx)),
+    },
+    Command {
+        title: tk("Edit Sparkline…"),
+        detail: tk("Sheets · type, colour, points and scale of the selected sparkline"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.edit_sparkline_doc(w, cx)),
+    },
+    Command {
+        title: tk("Clear Sparklines"),
+        detail: tk("Sheets · the sparklines in the selected cells"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.clear_sparklines_doc(w, cx)),
+    },
+    Command {
+        title: tk("Clear Sparkline Groups"),
+        detail: tk("Sheets · the whole groups of the selected sparklines"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.clear_sparkline_groups_doc(w, cx))
+        },
+    },
+    Command {
         title: tk("Insert Slicer…"),
         detail: tk(
             "Sheets · slicers that filter the PivotTable or table at the active cell, one per field picked",
@@ -3435,6 +3461,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, _, cx| ws.toggle_autosave(cx),
     },
     Command {
+        title: super::opening::OPEN_IN_TABS,
+        detail: tk("A file opened from your file manager gets a tab here, or its own window"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_open_in_tabs(cx),
+    },
+    Command {
         title: tk("Recover Unsaved Work…"),
         detail: tk("Documents left unsaved when Kantor closed unexpectedly"),
         keys: "",
@@ -3571,7 +3603,9 @@ fn rank_commands(query: &str) -> Vec<usize> {
     let mut scored: Vec<(usize, i32)> = COMMANDS
         .iter()
         .enumerate()
-        .filter(|(_, c)| !super::update::store_hides(c.title))
+        .filter(|(_, c)| {
+            !super::update::store_hides(c.title) && !super::opening::macos_hides(c.title)
+        })
         .filter_map(|(i, c)| {
             let en = score(c.title);
             let id = indonesian(c.title).and_then(score);

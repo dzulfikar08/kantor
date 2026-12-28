@@ -424,6 +424,10 @@ Rewrite / Translate Selection…	Tulis Ulang / Terjemahkan Pilihan…
 Choose Theme…	Pilih Tema…
 Choose UI Font…	Pilih Font Antarmuka…
 Turn Autosave On or Off	Aktifkan atau Nonaktifkan Simpan Otomatis
+Turn Opening Files in Tabs On or Off	Aktifkan atau Nonaktifkan Buka Berkas di Tab
+A file opened from your file manager gets a tab here, or its own window	Berkas yang dibuka dari pengelola berkas mendapat tab di sini, atau jendela sendiri
+Files you open from now on get a tab in the open window	Mulai sekarang, berkas yang Anda buka mendapat tab di jendela yang terbuka
+Files you open from now on get a window of their own	Mulai sekarang, berkas yang Anda buka mendapat jendela sendiri
 Recover Unsaved Work…	Pulihkan Pekerjaan yang Belum Disimpan…
 Check for Updates…	Periksa Pembaruan…
 What's New	Yang Baru
@@ -1098,3 +1102,12 @@ Format Painter (Sheets)	Pewarna Format (Sheets)
 Sheets · copy the selection's formatting to the next cells selected	Sheets · salin format pilihan ke sel yang dipilih berikutnya
 Format Painter (Slides)	Pewarna Format (Slides)
 Slides · copy the text's or shape's formatting to the next one	Slides · salin format teks atau bentuk ke yang berikutnya
+# Sparklines
+Insert Sparkline…	Sisipkan Sparkline…
+Sheets · small charts in cells: line, column or win/loss	Sheets · grafik kecil di dalam sel: garis, kolom, atau menang/kalah
+Sheets · type, colour, points and scale of the selected sparkline	Sheets · jenis, warna, titik, dan skala sparkline yang dipilih
+Sheets · the sparklines in the selected cells	Sheets · sparkline di sel yang dipilih
+Clear Sparkline Groups	Hapus Grup Sparkline
+Sheets · the whole groups of the selected sparklines	Sheets · seluruh grup dari sparkline yang dipilih
+Sparklines	Sparkline
+Sparkline	Sparkline

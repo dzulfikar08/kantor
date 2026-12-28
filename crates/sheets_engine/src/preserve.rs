@@ -461,6 +461,8 @@ pub(crate) struct SheetPatch {
     pub page_setup: Option<Vec<(&'static str, String)>>,
     /// `extLst` extensions (by `uri`) to remove.
     pub remove_exts: Vec<&'static str>,
+    /// `<ext>` elements to add to `extLst` (after the removals).
+    pub add_exts: Vec<String>,
     /// Frozen panes frozen on a scrolled sheet: `(origin, split)`, the
     /// panes' top-left cell and the first unfrozen row and column, counted
     /// from A1 (`grid::set_frozen_at`). Written as the sheet view's
@@ -2788,13 +2790,13 @@ fn write_attr(
     Ok(())
 }
 
-fn esc_text(s: &str) -> String {
+pub(crate) fn esc_text(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
 
-fn esc_attr(s: &str) -> String {
+pub(crate) fn esc_attr(s: &str) -> String {
     esc_text(s)
         .replace('"', "&quot;")
         .replace('\t', "&#9;")
@@ -7427,8 +7429,16 @@ fn patch_sheet(full: &str, patch: &SheetPatch) -> Result<String, String> {
             edits.push((r.start..r.start + end, out));
         }
     }
-    if !patch.remove_exts.is_empty()
-        && let Some(list) = root.children().find(|c| is_main(*c, "extLst"))
+    let added = patch.add_exts.concat();
+    let list = root.children().find(|c| is_main(*c, "extLst"));
+    if list.is_none() && !added.is_empty() {
+        let o = order("extLst").ok_or("unknown element extLst")?;
+        let at = insert_point(&present, o, close);
+        let text = format!("<extLst>{added}</extLst>");
+        inserts.entry(at).or_default().push((o, text));
+    }
+    if (!patch.remove_exts.is_empty() || !added.is_empty())
+        && let Some(list) = list
     {
         let exts: Vec<Node> = list.children().filter(|e| e.is_element()).collect();
         let gone: Vec<Node> = exts
@@ -7441,9 +7451,21 @@ fn patch_sheet(full: &str, patch: &SheetPatch) -> Result<String, String> {
                     })
             })
             .collect();
-        if !gone.is_empty() && gone.len() == exts.len() {
-            edits.push((list.range(), String::new()));
+        if gone.len() == exts.len() && (!gone.is_empty() || !added.is_empty()) {
+            let text = if added.is_empty() {
+                String::new()
+            } else {
+                format!("<extLst>{added}</extLst>")
+            };
+            edits.push((list.range(), text));
         } else {
+            if !added.is_empty() {
+                let end = list.range().end - "</extLst>".len();
+                if !sk.xml[end..].starts_with("</extLst>") {
+                    return Err("extLst is not closed as expected".into());
+                }
+                edits.push((end..end, added));
+            }
             for e in gone {
                 edits.push((e.range(), String::new()));
             }
@@ -8529,6 +8551,7 @@ mod tests {
             fit_to_page: Some(true),
             page_setup: Some(vec![("paperSize", "9".into()), ("orientation", "landscape".into())]),
             remove_exts: Vec::new(),
+            add_exts: Vec::new(),
             frozen_view: None,
             break_preview: None,
             view_attrs: Vec::new(),

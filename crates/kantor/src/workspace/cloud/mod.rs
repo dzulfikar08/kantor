@@ -1343,6 +1343,8 @@ impl Workspace {
     /// again, takes it back; the server also expires it. Called more than
     /// once, the later calls find nothing left to do.
     pub(crate) fn cloud_quit(&mut self) {
+        // Every way of quitting comes through here.
+        self.quitting = true;
         let mut handles = std::mem::take(&mut self.cloud.unlocking);
         let mut n = 0;
         for (_, cd) in self.cloud.docs.drain() {

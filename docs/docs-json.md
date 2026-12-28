@@ -217,8 +217,13 @@ What Kantor reads: fractions (`\frac`, `\dfrac`, `\tfrac`, `\sfrac`,
 functions (`\sin`, `\log`, `\lim`, `\max`, `\operatorname{}`), `\text{}`,
 `\mathrm`, `\mathbf`, `\boldsymbol`, `\mathit`, `\mathcal`, `\mathfrak`,
 `\mathbb`, `\mathsf`, `\mathtt`, Greek letters, operators, relations,
-arrows and spacing (`\,` `\;` `\quad`). Anything else is an error naming
-the command. `kantor docs list --text` shows equations as `$…$` / `$$…$$`.
+arrows and spacing (`\,` `\;` `\quad`), colours (`\color{red}` for the rest
+of a group, `\textcolor{red}{…}`; xcolor's names, mixes such as `red!50`,
+and the `HTML`, `RGB`, `rgb` and `gray` models), and commands defined at the
+start of the same equation (`\newcommand{\R}{\mathbb{R}}`, with arguments
+too, `\renewcommand`, `\providecommand`, `\def`, `\DeclareMathOperator`).
+Definitions are saved replaced by what they stand for, as Word has none.
+Anything else is an error naming the command. `kantor docs list --text` shows equations as `$…$` / `$$…$$`.
 
 ## Blocks
 

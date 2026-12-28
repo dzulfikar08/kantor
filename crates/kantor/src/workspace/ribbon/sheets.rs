@@ -431,6 +431,24 @@ fn insert() -> Vec<Group> {
             ],
         ),
         group(
+            tk("Sparklines"),
+            Lucide::ChartSpline,
+            2,
+            vec![
+                big(Lucide::ChartSpline, tk("Sparkline"), "Insert Sparkline…"),
+                menu_btn(
+                    Size::Small,
+                    Lucide::ChartSpline,
+                    tk("Edit"),
+                    &[
+                        "Edit Sparkline…",
+                        "Clear Sparklines",
+                        "Clear Sparkline Groups",
+                    ],
+                ),
+            ],
+        ),
+        group(
             tk("Illustrations"),
             Lucide::Shapes,
             2,

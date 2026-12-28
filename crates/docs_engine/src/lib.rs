@@ -13,6 +13,8 @@
 //! - [`rtf`]: importing `.rtf` files (read-only; Save writes `.docx`).
 //! - [`odt`]: importing OpenDocument text (`.odt`, `.ott`, `.fodt`;
 //!   read-only, Save writes `.docx`).
+//! - [`wpd`]: importing WordPerfect 5 to X documents (`.wpd`, `.wp`;
+//!   read-only, Save writes `.docx`).
 
 pub mod address;
 pub mod agent;
@@ -56,6 +58,7 @@ pub mod tabs;
 pub mod thesis;
 mod track;
 mod track_table;
+pub mod wpd;
 pub mod xml;
 
 pub use char_format::{CharChange, CharLook, PaintFormat};

@@ -2514,3 +2514,31 @@ Tells whether a value is a number	Memeriksa apakah nilai adalah angka
 Tells whether a value is text	Memeriksa apakah nilai adalah teks
 Tells whether a value is an error	Memeriksa apakah nilai adalah kesalahan
 Tells whether a value is #N/A	Memeriksa apakah nilai adalah #N/A
+# Sparklines
+e.g. B2:E9	mis. B2:E9
+e.g. F2:F9	mis. F2:F9
+Select a cell with a sparkline	Pilih sel yang berisi sparkline
+Sparklines cleared	Sparkline dihapus
+Sparklines set	Sparkline diterapkan
+Data range: type the cells, such as B2:E9	Rentang data: ketik selnya, misalnya B2:E9
+Location: type the cells, such as F2:F9	Lokasi: ketik selnya, misalnya F2:F9
+Win/Loss	Menang/Kalah
+High point	Titik tertinggi
+Low point	Titik terendah
+First point	Titik pertama
+Last point	Titik terakhir
+Negative points	Titik negatif
+Markers	Penanda
+Show axis	Tampilkan sumbu
+Same scale for all	Skala sama untuk semua
+Insert Sparkline	Sisipkan Sparkline
+Edit Sparkline	Edit Sparkline
+Data range	Rentang data
+Location range	Rentang lokasi
+Edit Sparkline…	Edit Sparkline…
+Clear Sparklines	Hapus Sparkline
+The location must be one cell, or cells in one row or column	Lokasi harus satu sel, atau beberapa sel dalam satu baris atau kolom
+Too many cells for sparklines: select fewer	Terlalu banyak sel untuk sparkline: pilih lebih sedikit
+One sparkline needs its data in one row or one column	Satu sparkline memerlukan data dalam satu baris atau satu kolom
+The location needs one cell for each row or each column of the data	Lokasi memerlukan satu sel untuk setiap baris atau setiap kolom data
+The sheet of the data is not there	Sheet datanya tidak ada

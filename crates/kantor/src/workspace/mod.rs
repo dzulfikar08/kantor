@@ -83,7 +83,9 @@ impl AppKind {
             "xlsx" | "xlsm" | "xls" | "xlt" | "xlsb" | "ods" | "csv" | "tsv" => Some(Self::Sheets),
             "docx" => Some(Self::Docs),
             // Read-only imports: Save writes a .docx copy.
-            "rtf" | "doc" | "dot" | "odt" | "ott" => Some(Self::Docs),
+            "rtf" | "doc" | "dot" | "odt" | "ott" | "wpd" | "wp" | "wp5" | "wp6" => {
+                Some(Self::Docs)
+            }
             // Slides reads .pptx and imports PowerPoint 97-2003 .ppt/.pps/.pot
             // OpenDocument .odp/.otp and Publisher .pub (Save writes a .pptx
             // copy).
@@ -197,6 +199,8 @@ pub struct Workspace {
     /// A close waiting for a workbook's `Workbook_BeforeClose` (see
     /// `macro_books`).
     pending_close: Option<closing::Closing>,
+    /// Kantor is ending: it takes no more files (see `crate::handover`).
+    quitting: bool,
     /// The What's New page and its unread dot (see `whats_new`).
     whats_new: whats_new::WhatsNew,
     /// Where the window is, for the next start (see `placement`).
@@ -260,6 +264,7 @@ impl Workspace {
             history: history::History::default(),
             last_focus: None,
             pending_close: None,
+            quitting: false,
             whats_new: whats_new::WhatsNew::default(),
             placement: placement::WindowPlacement::default(),
             ribbon: ribbon::Ribbon::default(),
