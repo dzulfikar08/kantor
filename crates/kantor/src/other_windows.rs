@@ -1,11 +1,12 @@
-//! Other running Kantors (each window is a process of its own), found
-//! through their local endpoints (see [`crate::ipc`]). The Windows installer
-//! closes every one of them, so an update asks first.
+//! Other open Kantor windows (each is a process of its own, see
+//! [`kantor_core::open_windows`]). The Windows installer closes every one of
+//! them, so an update asks first.
 
 use std::io::{BufReader, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
+use kantor_core::open_windows;
 use serde_json::{Value, json};
 
 use crate::ipc;
@@ -13,40 +14,33 @@ use crate::ipc;
 /// How long another Kantor may take to say what it has open.
 const ANSWER: Duration = Duration::from_secs(3);
 
-/// The endpoints of Kantors other than this process.
-fn others_in(dir: &Path) -> Vec<PathBuf> {
-    let own = ipc::endpoint_path(dir);
-    ipc::sockets_in(dir)
-        .into_iter()
-        .filter(|p| *p != own)
-        .collect()
+fn processes() -> Vec<u32> {
+    open_windows::windows_dir().map_or_else(Vec::new, |dir| open_windows::other_processes(&dir))
 }
 
-/// Whether another Kantor is running.
+/// Whether another Kantor window is open.
 pub fn any() -> bool {
-    ipc::socket_dir().is_some_and(|dir| any_in(&dir))
+    !processes().is_empty()
 }
 
-fn any_in(dir: &Path) -> bool {
-    others_in(dir).iter().any(|p| ipc::connect(p).is_ok())
-}
-
-/// The documents with unsaved changes in each other running Kantor. One
-/// that doesn't answer in time counts with none. Takes up to [`ANSWER`]
-/// for each, so not for the main thread.
+/// The names of the documents with unsaved changes in each other open
+/// window. One that doesn't answer in time counts with none. Waits up to
+/// [`ANSWER`] for each, so not for the main thread.
 pub fn unsaved() -> Vec<Vec<String>> {
-    ipc::socket_dir().map_or_else(Vec::new, |dir| unsaved_in(&dir))
-}
-
-fn unsaved_in(dir: &Path) -> Vec<Vec<String>> {
-    others_in(dir)
-        .iter()
-        .filter_map(|path| ipc::connect(path).ok())
-        .map(|stream| ask(stream).unwrap_or_default())
+    let endpoints = ipc::socket_dir();
+    processes()
+        .into_iter()
+        .map(|pid| {
+            endpoints
+                .as_deref()
+                .and_then(|dir| ask(dir, pid).ok())
+                .unwrap_or_default()
+        })
         .collect()
 }
 
-fn ask(mut stream: ipc::Stream) -> std::io::Result<Vec<String>> {
+fn ask(dir: &Path, pid: u32) -> std::io::Result<Vec<String>> {
+    let mut stream = ipc::connect(&ipc::endpoint_path(dir, pid))?;
     stream.set_read_timeout(Some(ANSWER))?;
     writeln!(
         stream,
@@ -84,32 +78,21 @@ mod tests {
     }
 
     #[test]
-    fn this_kantor_is_no_other() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_server, _requests) = ipc::serve(dir.path()).unwrap();
-        assert!(!any_in(dir.path()));
-        assert!(unsaved_in(dir.path()).is_empty());
-    }
-
-    #[test]
-    fn another_kantor_tells_what_is_unsaved() {
+    fn a_window_tells_what_is_unsaved() {
         use futures::StreamExt as _;
         let dir = tempfile::tempdir().unwrap();
-        let (server, mut requests) = ipc::serve(dir.path()).unwrap();
-        // The same endpoint under another process's name.
-        let ext = server.path.extension().unwrap().to_owned();
-        let other = dir.path().join("kantor-1").with_extension(ext);
-        std::fs::rename(&server.path, &other).unwrap();
+        let (_server, mut requests) = ipc::serve(dir.path()).unwrap();
         let app = std::thread::spawn(move || {
             let req = futures::executor::block_on(requests.next()).unwrap();
             assert_eq!(req.tool, "list_documents");
             req.respond(Ok(json!({"documents": [
                 {"name": "Letter.docx", "unsaved_changes": true},
             ]})));
-            requests
         });
-        assert_eq!(unsaved_in(dir.path()), [["Letter.docx"]]);
-        drop(app.join().unwrap());
-        assert!(any_in(dir.path()));
+        let names = ask(dir.path(), std::process::id()).unwrap();
+        assert_eq!(names, ["Letter.docx"]);
+        app.join().unwrap();
+        // A process that isn't listening.
+        assert!(ask(dir.path(), 4_000_000_001).is_err());
     }
 }
