@@ -4621,6 +4621,7 @@ version = "0.44.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
+ "gif 0.14.2",
  "kantor_core",
  "log",
  "resvg 0.46.0",

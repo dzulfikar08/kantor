@@ -20,9 +20,12 @@ mod dib;
 mod emf;
 mod emfplus;
 mod gdi;
+mod gif;
 mod pict;
 mod rd;
 mod wmf;
+
+pub use gif::gif_to_png;
 
 use std::sync::{Arc, OnceLock};
 
@@ -377,6 +380,12 @@ pub fn office_art_blip(ty: u16, inst: u16, body: &[u8]) -> Option<Blip> {
         } else {
             data.to_vec()
         };
+        // Old Office files hold GIFs in PNG records.
+        if ext == "png"
+            && let Some(png) = gif_to_png(&data)
+        {
+            return Some(Blip { ext, data: png });
+        }
         return Some(Blip { ext, data });
     }
     // OfficeArtMetafileHeader: cbSize, rcBounds, ptSize (EMU), cbSave,

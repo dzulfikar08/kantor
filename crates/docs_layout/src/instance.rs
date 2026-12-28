@@ -117,6 +117,34 @@ fn name(f: &FontRef, id: StringId) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Whether the installed `family`, found as `base`, has a face of regular
+/// weight or lighter (or an axis for it).
+pub(crate) fn has_regular(base: &str, family: &parley::fontique::FamilyInfo) -> bool {
+    family.fonts().iter().any(|info| {
+        if info.axes().iter().any(|a| a.tag.to_be_bytes() == *b"wght") {
+            return true;
+        }
+        let own = info.load(None).and_then(|data| {
+            let f = FontRef::from_index(data.data(), info.index()).ok()?;
+            let family = name(&f, StringId::TYPOGRAPHIC_FAMILY_NAME)
+                .or_else(|| name(&f, StringId::FAMILY_NAME))?;
+            named_weight(base, &family)
+        });
+        own.unwrap_or(info.weight().value()) <= 450.0
+    })
+}
+
+/// The weight a font's own family name adds to `base`: 500 for "Franklin
+/// Gothic Medium", which Windows lists as the family "Franklin Gothic" (and
+/// whose weight class says 400). `None` when the name adds no weight.
+fn named_weight(base: &str, own: &str) -> Option<f32> {
+    let rest = own
+        .get(..base.len())
+        .filter(|start| start.eq_ignore_ascii_case(base))
+        .and_then(|_| own.get(base.len()..))?;
+    crate::style_words(rest.trim()).map(|(weight, _)| weight)
+}
+
 /// Standard names for `wght` values without a named instance.
 fn weight_name(w: f32) -> &'static str {
     match w.round() as i32 {
@@ -472,6 +500,35 @@ mod tests {
             .ok()
             .and_then(|f| name(&f, StringId::FAMILY_NAME));
         assert_eq!(ps.as_deref(), Some("Kantor Var Test"));
+    }
+
+    #[test]
+    fn a_family_name_can_carry_the_weight() {
+        assert_eq!(
+            named_weight("Franklin Gothic", "Franklin Gothic Medium"),
+            Some(500.0)
+        );
+        assert_eq!(
+            named_weight("franklin gothic", "Franklin Gothic Book"),
+            Some(400.0)
+        );
+        assert_eq!(named_weight("Inter", "Inter"), None);
+        assert_eq!(named_weight("Inter", "Noto Sans"), None);
+        assert_eq!(named_weight("Inter", "Inter Display"), None);
+        // Cut inside a character: no match, no panic.
+        assert_eq!(named_weight("Ab", "Aé Bold"), None);
+    }
+
+    /// A variable family can be any weight.
+    #[test]
+    fn a_light_style_of_a_variable_family_is_kept() {
+        let mut engine = engine();
+        assert_eq!(
+            engine
+                .style_family("Kantor Var Test Book")
+                .map(|s| s.weight),
+            Some(400.0)
+        );
     }
 
     #[test]

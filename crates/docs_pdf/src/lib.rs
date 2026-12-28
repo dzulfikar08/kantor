@@ -641,7 +641,12 @@ impl Images {
                 let made = match kind {
                     Some("png") => Image::from_png(data.into(), true),
                     Some("jpeg") => Image::from_jpeg(data.into(), true),
-                    Some("gif") => Image::from_gif(data.into(), true),
+                    // Not `from_gif`: krilla skews a GIF whose frame is
+                    // smaller than its canvas.
+                    Some("gif") => match kantor_metafile::gif_to_png((*data).as_ref()) {
+                        Some(png) => Image::from_png(png.into(), true),
+                        None => Err("damaged GIF".into()),
+                    },
                     Some("webp") => Image::from_webp(data.into(), true),
                     // WMF, EMF, PICT and BMP are drawn as PNG.
                     _ => match kantor_metafile::to_png((*data).as_ref(), 3000) {

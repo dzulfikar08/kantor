@@ -733,7 +733,13 @@ impl Engine {
                 continue;
             };
             let base = base.join(" ");
-            if collection.family_id(&base).is_some() {
+            if let Some(installed) = collection.family_by_name(&base) {
+                // A regular face stands in for nothing heavier: Windows has
+                // the family "Franklin Gothic" with only its Medium, which
+                // turned text in "Franklin Gothic Book" bold.
+                if weight <= 400.0 && !instance::has_regular(&base, &installed) {
+                    continue;
+                }
                 let family = match rest {
                     Some(r) => format!("\"{base}\",{r}"),
                     None => format!("\"{base}\""),
