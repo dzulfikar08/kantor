@@ -14,6 +14,13 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-28
+
+### Fixed
+
+- **Kantor:** On Windows, updating now asks before it closes your other Kantor windows and names the documents with unsaved changes there. Closing one window no longer installs an update while others are open.
+- **Slides:** Some GIF pictures came out as stripes in Publisher files and exported PDFs. They now look right. On Windows, text in Franklin Gothic Book, common in Publisher newsletters, no longer turns bold when that font isn't installed.
+
 ## [0.44.0] - 2026-12-27
 
 ### Added
@@ -2958,7 +2965,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.44.1...HEAD
+[0.44.1]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...v0.44.0
 [0.43.1]: https://github.com/dzulfikar08/kantor/compare/v0.43.0...v0.43.1
 [0.43.0]: https://github.com/dzulfikar08/kantor/compare/v0.42.1...v0.43.0

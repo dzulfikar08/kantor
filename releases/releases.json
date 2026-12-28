@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.44.1",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "fix",
+          "en": "On Windows, updating now asks before it closes your other Kantor windows and names the documents with unsaved changes there. Closing one window no longer installs an update while others are open.",
+          "id": "Di Windows, pembaruan kini bertanya sebelum menutup jendela Kantor lainnya dan menyebutkan dokumen di sana yang belum disimpan. Menutup satu jendela tidak lagi memasang pembaruan selagi jendela lain terbuka."
+        },
+        {
+          "app": "slides",
+          "type": "fix",
+          "en": "Some GIF pictures came out as stripes in Publisher files and exported PDFs. They now look right. On Windows, text in Franklin Gothic Book, common in Publisher newsletters, no longer turns bold when that font isn't installed.",
+          "id": "Beberapa gambar GIF tampil sebagai garis-garis dalam berkas Publisher dan PDF hasil ekspor. Kini gambar itu tampil dengan benar. Di Windows, teks dengan font Franklin Gothic Book, yang umum di buletin Publisher, tidak lagi menjadi tebal bila font itu tidak terpasang."
+        }
+      ]
+    },
+    {
       "version": "0.44.0",
       "date": "2026-12-27",
       "notes": [
