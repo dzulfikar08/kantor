@@ -1,6 +1,36 @@
 {
   "releases": [
     {
+      "version": "0.45.0",
+      "date": "2026-12-28",
+      "notes": [
+        {
+          "app": "kantor",
+          "type": "feat",
+          "en": "On Windows and Linux, a file you double-click while Kantor is open now gets a tab in the window you used last, instead of a new window. If you prefer separate windows, search for \"Turn Opening Files in Tabs On or Off\" in the command palette.",
+          "id": "Di Windows dan Linux, berkas yang Anda klik dua kali saat Kantor terbuka kini mendapat tab di jendela yang terakhir Anda gunakan, bukan jendela baru. Jika lebih suka jendela terpisah, cari \"Aktifkan atau Nonaktifkan Buka Berkas di Tab\" di palet perintah."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Equations can have colours, on the letters you choose or on a whole fraction or root, and Word and PowerPoint equations show the colours they were saved with. LaTeX equations can also define their own commands with newcommand, def and DeclareMathOperator.",
+          "id": "Persamaan kini bisa berwarna, pada huruf tertentu atau pada seluruh pecahan atau akar, dan persamaan Word serta PowerPoint tampil dengan warna aslinya. Persamaan LaTeX juga bisa memakai perintah buatan sendiri dengan newcommand, def, dan DeclareMathOperator."
+        },
+        {
+          "app": "docs",
+          "type": "feat",
+          "en": "Docs can open WordPerfect files (`.wpd` and `.wp`, WordPerfect 5 for DOS up to today's versions), with their fonts, tabs, tables, footnotes, headers, page numbers, text boxes and pictures. Save writes a `.docx` copy and never changes the original, and `kantor convert` turns WordPerfect files into Word or PDF documents. Files with a password, from WordPerfect 4.2 or older, or from WordPerfect for the Mac can't be opened, and Kantor says so.",
+          "id": "Docs dapat membuka file WordPerfect (`.wpd` dan `.wp`, dari WordPerfect 5 untuk DOS sampai versi terkini), lengkap dengan font, tab, tabel, catatan kaki, header, nomor halaman, kotak teks dan gambarnya. Simpan menulis salinan `.docx` tanpa mengubah file aslinya, dan `kantor convert` mengubah file WordPerfect menjadi dokumen Word atau PDF. File berkata sandi, file dari WordPerfect 4.2 atau yang lebih lama, dan file dari WordPerfect untuk Mac tidak dapat dibuka, dan Kantor akan memberi tahu Anda."
+        },
+        {
+          "app": "sheets",
+          "type": "feat",
+          "en": "Sheets can now make sparklines: small line, column or win/loss charts inside cells, one for each row or column you select. Change their type, colour, marked points and scale, or clear them, from the Insert tab or by right-clicking the cell. Sparklines also keep working when a sheet is renamed, and come along when it is copied.",
+          "id": "Sheets kini bisa membuat sparkline: grafik kecil berbentuk garis, kolom, atau menang/kalah di dalam sel, satu untuk setiap baris atau kolom yang dipilih. Jenis, warna, titik yang ditandai, dan skalanya bisa diubah atau dihapus dari tab Sisipkan atau dengan mengeklik kanan selnya. Sparkline juga tetap berfungsi saat sheet diganti namanya, dan ikut tersalin saat sheet disalin."
+        }
+      ]
+    },
+    {
       "version": "0.44.0",
       "date": "2026-12-27",
       "notes": [
