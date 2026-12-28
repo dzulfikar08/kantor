@@ -39,6 +39,12 @@ pub fn state_path() -> Option<PathBuf> {
 }
 
 impl State {
+    /// Whether `staged` still waits to be installed: another window may
+    /// have started on it, or a newer one took its place.
+    pub fn has_staged(&self, staged: &Staged) -> bool {
+        self.staged.as_ref() == Some(staged)
+    }
+
     pub fn load_from(path: &Path) -> Self {
         std::fs::read(path)
             .ok()
@@ -110,7 +116,15 @@ mod tests {
         };
         s.save_to(&path).unwrap();
         assert_eq!(State::load_from(&path), s);
+        let staged = s.staged.clone().unwrap();
+        assert!(State::load_from(&path).has_staged(&staged));
+        let newer = Staged {
+            version: "0.2.2".into(),
+            ..staged.clone()
+        };
+        assert!(!State::load_from(&path).has_staged(&newer));
         std::fs::write(&path, "{ nope").unwrap();
+        assert!(!State::load_from(&path).has_staged(&staged));
         assert_eq!(State::load_from(&path), State::default());
     }
 }

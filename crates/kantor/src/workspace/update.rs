@@ -469,10 +469,18 @@ impl Workspace {
     pub fn apply_update_on_quit(&mut self) {
         if let UpdateStatus::Ready(staged) = &self.updates.status
             && staged.installer.is_some()
-            && crate::other_windows::any()
         {
-            log::info!("update: left for later, another Kantor is open");
-            return;
+            if crate::other_windows::any() {
+                log::info!("update: left for later, another Kantor is open");
+                return;
+            }
+            // The window that started the installer forgot the update
+            // before the installer closed this one: a second installer
+            // would hold up the first.
+            if !State::load().has_staged(staged) {
+                log::info!("update: another window is installing it");
+                return;
+            }
         }
         if let UpdateStatus::Ready(staged) = std::mem::take(&mut self.updates.status)
             && let Err(e) = apply_staged(&staged, false)
