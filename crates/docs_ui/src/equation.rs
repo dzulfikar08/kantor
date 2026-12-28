@@ -532,15 +532,21 @@ fn paint_layout(
         return;
     };
     let base_y = origin.y + px(l.ascent);
+    let own = |c: Option<kantor_math::Rgb>| {
+        c.map_or(ink, |[r, g, b]| {
+            rgb(u32::from_be_bytes([0, r, g, b])).into()
+        })
+    };
     for g in l.glyphs.iter().filter(|g| g.font == 0) {
         let at = point(origin.x + px(g.x), base_y + px(g.y));
-        let _ = window.paint_glyph(at, id, GlyphId(g.id as u32), px(g.size), ink);
+        let _ = window.paint_glyph(at, id, GlyphId(g.id as u32), px(g.size), own(g.color));
     }
-    for r in &l.rules {
+    for rule in &l.rules {
+        let r = rule.rect;
         let b = Bounds::new(
             point(origin.x + px(r[0]), base_y + px(r[1])),
             size(px(r[2].max(1.0)), px(r[3].max(1.0))),
         );
-        window.paint_quad(fill(b, ink));
+        window.paint_quad(fill(b, own(rule.color)));
     }
 }

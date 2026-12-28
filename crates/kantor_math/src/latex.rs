@@ -1,9 +1,11 @@
 //! LaTeX math to and from the model: the commands people type for
-//! theses and papers (amsmath's environments included), not TeX's macro
-//! language.
+//! theses and papers (amsmath's environments included). Of TeX's macro
+//! language, only commands defined in the equation ([`crate::macros`]).
 
 use crate::alnum;
 use crate::ast::*;
+use crate::color;
+use crate::macros;
 use crate::symbols::{self, Class};
 
 /// A LaTeX error: what's wrong and the character offset where.
@@ -40,10 +42,8 @@ pub fn parse(src: &str, display: bool) -> Res<Equation> {
             break;
         }
     }
-    let mut p = Parser {
-        s: src.chars().collect(),
-        i: 0,
-    };
+    let (s, at) = macros::expand(src)?;
+    let mut p = Parser { s, at, i: 0 };
     let row = p.top()?;
     Ok(Equation {
         display,
@@ -91,6 +91,8 @@ enum Hit {
 
 struct Parser {
     s: Vec<char>,
+    /// Where each character of `s` stands in what was typed.
+    at: Vec<usize>,
     i: usize,
 }
 
@@ -100,7 +102,10 @@ impl Parser {
     fn err<T>(&self, msg: impl Into<String>) -> Res<T> {
         Err(Error {
             message: msg.into(),
-            offset: self.i,
+            offset: match self.at.get(self.i) {
+                Some(&o) => o,
+                None => self.at.last().map_or(0, |o| o + 1),
+            },
         })
     }
 
@@ -324,6 +329,14 @@ impl Parser {
                             }
                             self.i = start;
                             return self.err(format!("\\end{{{env}}} without \\begin"));
+                        }
+                        "color" => {
+                            // The rest of the group.
+                            let c = self.color()?;
+                            let (mut rest, hit) = self.seq(close, stop)?;
+                            color::paint(&mut rest, c);
+                            items.extend(rest);
+                            return Ok((ungroup(items), hit));
                         }
                         _ => {
                             for n in self.command(&name, start)? {
@@ -594,6 +607,31 @@ impl Parser {
             }
         }
         self.err("missing }")
+    }
+
+    /// The colour of `\color` and `\textcolor`: `[model]{…}`.
+    fn color(&mut self) -> Res<Rgb> {
+        self.skip_ws();
+        let start = self.i;
+        let mut model = None;
+        if self.peek() == Some('[') {
+            self.i += 1;
+            let mut m = String::new();
+            while let Some(c) = self.peek().filter(|c| *c != ']') {
+                m.push(c);
+                self.i += 1;
+            }
+            self.i += 1;
+            model = Some(m);
+        }
+        let spec = self.braced_text()?;
+        match color::parse(model.as_deref(), &spec) {
+            Some(c) => Ok(c),
+            None => {
+                self.i = start;
+                self.err(format!("unknown colour {}", spec.trim()))
+            }
+        }
     }
 
     /// An optional `[…]` argument.
@@ -1068,6 +1106,7 @@ impl Parser {
                     variant: Variant::Script,
                     weight: Some(Weight::Plain),
                     normal: false,
+                    color: None,
                 },
             )?,
             "mathfrak" => styled(
@@ -1076,6 +1115,7 @@ impl Parser {
                     variant: Variant::Fraktur,
                     weight: Some(Weight::Plain),
                     normal: false,
+                    color: None,
                 },
             )?,
             "mathbb" | "Bbb" => styled(
@@ -1084,6 +1124,7 @@ impl Parser {
                     variant: Variant::DoubleStruck,
                     weight: Some(Weight::Plain),
                     normal: false,
+                    color: None,
                 },
             )?,
             "mathsf" => styled(
@@ -1092,6 +1133,7 @@ impl Parser {
                     variant: Variant::SansSerif,
                     weight: Some(Weight::Plain),
                     normal: false,
+                    color: None,
                 },
             )?,
             "mathtt" => styled(
@@ -1100,6 +1142,7 @@ impl Parser {
                     variant: Variant::Monospace,
                     weight: Some(Weight::Plain),
                     normal: false,
+                    color: None,
                 },
             )?,
             "left" => {
@@ -1192,10 +1235,17 @@ impl Parser {
                 text("\u{2003}")
             }
             "color" => {
-                self.braced_text()?;
+                // With nothing after it in reach.
+                self.color()?;
                 Vec::new()
             }
-            "textcolor" | "colorbox" => {
+            "textcolor" => {
+                let c = self.color()?;
+                let mut row = self.arg()?;
+                color::paint(&mut row, c);
+                row
+            }
+            "colorbox" => {
                 self.braced_text()?;
                 self.arg()?
             }
@@ -1306,7 +1356,10 @@ fn restyle(row: Row, style: Style) -> Row {
         .map(|n| match n {
             Node::Text(mut r) => {
                 if !r.style.normal {
-                    r.style = style;
+                    r.style = Style {
+                        color: r.style.color,
+                        ..style
+                    };
                 }
                 Node::Text(r)
             }
@@ -1392,7 +1445,29 @@ impl W {
     }
 
     fn row(&mut self, r: &[Node]) {
+        let numbered =
+            |n: &Node| matches!(n, Node::Text(t) if !t.style.normal && t.text.contains('#'));
+        let mut skip = 0;
         for (k, n) in r.iter().enumerate() {
+            if k < skip {
+                continue;
+            }
+            // Items in one colour, together.
+            if !numbered(n)
+                && let Some(c) = color::uniform(n)
+            {
+                let same = r[k..]
+                    .iter()
+                    .take_while(|n| !numbered(n) && color::uniform(n) == Some(c))
+                    .count();
+                skip = k + same;
+                let mut part = r[k..skip].to_vec();
+                color::clear(&mut part);
+                self.cmd("textcolor");
+                self.out.push_str(&color::latex(c));
+                self.group(&part);
+                continue;
+            }
             // `#` starts the equation number: the rest of the row.
             if let Node::Text(t) = n
                 && !t.style.normal

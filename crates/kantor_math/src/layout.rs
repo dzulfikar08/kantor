@@ -26,8 +26,8 @@ pub struct Layout {
     pub ascent: f32,
     pub descent: f32,
     pub glyphs: Vec<Glyph>,
-    /// Filled rectangles `[x, y, w, h]` (fraction bars, radical rules).
-    pub rules: Vec<[f32; 4]>,
+    /// Filled rectangles (fraction bars, radical rules).
+    pub rules: Vec<Rule>,
     /// The characters drawn, in order: glyph clusters index it.
     pub text: String,
     /// Left and right of the equation itself, equation numbers left out
@@ -47,8 +47,8 @@ impl Layout {
             g.y += dy;
         }
         for r in &mut self.rules {
-            r[0] += dx;
-            r[1] += dy;
+            r.rect[0] += dx;
+            r.rect[1] += dy;
         }
         self.body = [self.body[0] + dx, self.body[1] + dx];
     }
@@ -67,6 +67,17 @@ pub struct Glyph {
     pub size: f32,
     /// Its characters in [`Layout::text`].
     pub cluster: Range<usize>,
+    /// Its own colour; `None` is that of the text around the equation.
+    pub color: Option<Rgb>,
+}
+
+/// A filled rectangle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rule {
+    /// `[x, y, w, h]`.
+    pub rect: [f32; 4],
+    /// As [`Glyph::color`].
+    pub color: Option<Rgb>,
 }
 
 /// Layout settings.
@@ -232,7 +243,7 @@ struct B {
     /// Top accent attachment (x) of a one-glyph box.
     accent_x: Option<f32>,
     glyphs: Vec<Glyph>,
-    rules: Vec<[f32; 4]>,
+    rules: Vec<Rule>,
     /// Spacing class seen from the left and from the right.
     left: Class,
     right: Class,
@@ -265,8 +276,8 @@ impl B {
             self.glyphs.push(g);
         }
         for mut r in o.rules {
-            r[0] += dx;
-            r[1] += dy;
+            r.rect[0] += dx;
+            r.rect[1] += dy;
             self.rules.push(r);
         }
     }
@@ -280,7 +291,10 @@ impl B {
     }
 
     fn rule(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        self.rules.push([x, y, w, h]);
+        self.rules.push(Rule {
+            rect: [x, y, w, h],
+            color: None,
+        });
     }
 
     fn class(mut self, c: Class) -> B {
@@ -294,7 +308,7 @@ impl B {
             g.y += dy;
         }
         for r in &mut self.rules {
-            r[1] += dy;
+            r.rect[1] += dy;
         }
         self.asc -= dy;
         self.desc += dy;
@@ -483,6 +497,7 @@ impl<'a> Ctx<'a> {
                 y: 0.0,
                 size: self.font_size(st),
                 cluster: start..self.text.len(),
+                color: None,
             }],
             ..B::default()
         }
@@ -516,6 +531,7 @@ impl<'a> Ctx<'a> {
                     y: 0.0,
                     size: self.font_size(st),
                     cluster: start..self.text.len(),
+                    color: None,
                 }],
                 ..B::default()
             };
@@ -543,7 +559,11 @@ impl<'a> Ctx<'a> {
         } else {
             c
         };
-        self.char_box(c, st)
+        let mut b = self.char_box(c, st);
+        for g in &mut b.glyphs {
+            g.color = style.color;
+        }
+        b
     }
 
     /// A glyph's vertical (or horizontal) construction.
@@ -660,6 +680,7 @@ impl<'a> Ctx<'a> {
                     y,
                     size,
                     cluster: cluster.clone(),
+                    color: None,
                 });
                 b.w = b.w.max(adv);
             } else {
@@ -671,6 +692,7 @@ impl<'a> Ctx<'a> {
                     y: 0.0,
                     size,
                     cluster: cluster.clone(),
+                    color: None,
                 });
                 if let Some(r) = bb {
                     b.asc = b.asc.max(r.y_max as f32 * k);
@@ -887,8 +909,22 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Lays out a structure (anything but text).
+    /// Lays out a structure (anything but text). Bars, roots and brackets
+    /// take the colour of what they hold when it is all one.
     fn item(&mut self, n: &Node, st: St) -> B {
+        let mut b = self.structure(n, st);
+        if let Some(c) = crate::color::uniform(n) {
+            for g in &mut b.glyphs {
+                g.color.get_or_insert(c);
+            }
+            for r in &mut b.rules {
+                r.color.get_or_insert(c);
+            }
+        }
+        b
+    }
+
+    fn structure(&mut self, n: &Node, st: St) -> B {
         match n {
             Node::Text(r) => {
                 let mut atoms = Vec::new();
@@ -1669,16 +1705,14 @@ impl<'a> Ctx<'a> {
         let name: Row = name
             .iter()
             .map(|n| match n {
-                Node::Text(r) if r.style.is_default() => {
-                    Node::Text(Run::styled(r.text.clone(), Style::PLAIN))
-                }
+                Node::Text(r) => Node::Text(Run::styled(r.text.clone(), r.style.upright())),
                 Node::Limit { upper, base, limit } => Node::Limit {
                     upper: *upper,
                     base: base
                         .iter()
                         .map(|b| match b {
-                            Node::Text(r) if r.style.is_default() => {
-                                Node::Text(Run::styled(r.text.clone(), Style::PLAIN))
+                            Node::Text(r) => {
+                                Node::Text(Run::styled(r.text.clone(), r.style.upright()))
                             }
                             b => b.clone(),
                         })
