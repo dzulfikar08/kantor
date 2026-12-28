@@ -32,6 +32,23 @@ use std::rc::Rc;
 
 use gpui::WindowingModes;
 
+// KANTOR PATCH 4: an activation token from another process.
+static NEXT_ACTIVATION_TOKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The XDG activation token the next `activate` of a window uses instead of
+/// asking for one: a launcher gave it to a process that passed it on here.
+/// Only Wayland uses it.
+pub fn set_next_activation_token(token: String) {
+    if let Ok(mut next) = NEXT_ACTIVATION_TOKEN.lock() {
+        *next = Some(token);
+    }
+}
+
+#[cfg(feature = "wayland")]
+pub(crate) fn take_next_activation_token() -> Option<String> {
+    NEXT_ACTIVATION_TOKEN.lock().ok()?.take()
+}
+
 /// Returns the default platform implementation for the current OS.
 ///
 /// A windowed platform connects to the display server the process environment names, or starts
