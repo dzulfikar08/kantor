@@ -410,7 +410,8 @@ fn equation_numbers_keep_clear_of_the_equation() {
         let bar = l
             .rules
             .iter()
-            .max_by(|a, b| a.rect[2].total_cmp(&b.rect[2]))
+            .map(|r| r.rect)
+            .max_by(|a, b| a[2].total_cmp(&b[2]))
             .unwrap();
         let open = glyphs_of(&l, "(");
         let num = open.last().unwrap();
