@@ -51,7 +51,7 @@ const MARKER: &str = "KANTORMARK7F3A";
 
 const SEL: Selection = Selection::caret(Position::new(0, 0));
 
-/// Open a document (`.docx`, or a `.doc`, `.rtf`, `.odt` import).
+/// Open a document (`.docx`, or a `.doc`, `.rtf`, `.odt`, `.wpd` import).
 pub fn open(path: &Path) -> Result<Document> {
     if !path.is_file() {
         bail!("{} is not a file", path.display());

@@ -96,6 +96,9 @@ pub const CONTENT_ITEMS: &[&str] = &[
     tk("embedded objects without a preview picture were left out"),
     tk("tracked formatting changes were left out (shown as made)"),
     tk("form controls were left out"),
+    // .wpd (docs_engine::wpd).
+    tk("pictures in formats Kantor can't show were left out"),
+    tk("the document is too long: its last part was left out"),
     // .odp (slides_engine::odp).
     tk("1 chart left out"),
     tk("1 embedded object left out"),

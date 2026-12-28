@@ -188,7 +188,7 @@ pub struct Para {
     pub sect: Option<Box<SectFmt>>,
     /// The paragraph mark's formatting, which gives an empty paragraph its
     /// height (WordPerfect imports).
-    pub mark: Option<CFmt>,
+    pub mark: Option<Box<CFmt>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

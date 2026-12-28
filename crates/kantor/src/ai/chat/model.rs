@@ -123,7 +123,7 @@ impl JobKind {
                 .unwrap_or_default();
             let i = match ext.as_str() {
                 "pptx" | "ppt" | "odp" => 0,
-                "docx" | "doc" | "odt" | "rtf" => 1,
+                "docx" | "doc" | "odt" | "rtf" | "wpd" => 1,
                 "xlsx" | "xls" | "xlsm" | "ods" | "csv" | "tsv" => 2,
                 _ => continue,
             };

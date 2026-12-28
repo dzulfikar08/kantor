@@ -60,7 +60,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [FIL
     \x20      kantor agent run --skill DIR --dir DIR --model ID --base-url URL PROMPT\n\
     \n\
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\
-    Docs opens .docx (and imports .rtf, .doc and .odt), Sheets .xlsx/.csv/.ods,\n\
+    Docs opens .docx (and imports .rtf, .doc, .odt and .wpd), Sheets .xlsx/.csv/.ods,\n\
     Slides .pptx (and imports .ppt and .odp),\n\
     .pdf files open in the PDF viewer and .md notes in Notes (see plan.md).\n\
     `kantor mcp` lets AI agents edit the open documents (kantor mcp --help).\n\

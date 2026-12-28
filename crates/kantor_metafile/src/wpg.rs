@@ -293,13 +293,12 @@ impl Player {
         size: f64,
         bold: bool,
         rgb: [u8; 3],
-        turn: f64,
     ) {
         self.svg.text(&Text {
             pos: at,
             xs: None,
             anchor,
-            rotate: turn,
+            rotate: 0.0,
             pivot: at,
             size,
             family: "Times New Roman",
@@ -465,7 +464,7 @@ impl Player {
                     let (size, rgb, align, _) = self.font;
                     let anchor = ["start", "middle", "end"][usize::from(align.min(2))];
                     let size = if size > 0.0 { size } else { 200.0 };
-                    self.line(&s, m.apply(pos), anchor, size, false, rgb, 0.0);
+                    self.line(&s, m.apply(pos), anchor, size, false, rgb);
                 }
                 0x0D => {
                     let width = f64::from(r.u16());
@@ -717,7 +716,7 @@ impl Player {
                     self.fill = Fill::Gradient(a, b, self.angle);
                 }
             }
-            0x15 | 0x16 | 0x17 => {
+            0x15..=0x17 => {
                 let (look, mut m) = object(r);
                 let curve = ty == 0x17;
                 let per = if curve { 3 } else { 1 };
@@ -937,7 +936,7 @@ impl Player {
             let size = if points > 0.5 { points } else { 12.0 } / 72.0 * self.res.1;
             // A block's lines go down from its top; a line has its baseline.
             let base = if line_at { y } else { y + size * 0.9 };
-            self.line(text.trim_end(), (at.0, base), anchor, size, bold, rgb, 0.0);
+            self.line(text.trim_end(), (at.0, base), anchor, size, bold, rgb);
             y += size * 1.17;
         }
     }

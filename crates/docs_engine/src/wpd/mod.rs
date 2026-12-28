@@ -214,7 +214,7 @@ fn with_note_ref(mut blocks: Vec<crate::rtf::parse::Block>) -> Vec<crate::rtf::p
             blocks.insert(0, Block::Para(Para::default()));
         }
         if let Some(Block::Para(p)) = blocks.first_mut() {
-            let c = p.mark.clone().unwrap_or_default();
+            let c = p.mark.as_deref().cloned().unwrap_or_default();
             p.inl.insert(0, Inline::NoteRef(CFmt { valign: 1, ..c }));
         }
     }

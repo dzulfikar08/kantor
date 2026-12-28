@@ -846,7 +846,7 @@ impl Builder {
             p,
             inl: o.inl,
             sect: None,
-            mark: Some(mark),
+            mark: Some(Box::new(mark)),
         };
         match &mut self.f.table {
             Some(t) => {
