@@ -11,7 +11,7 @@ use kantor_ui::metrics::*;
 use kantor_ui::ribbon::RibbonMode;
 use kantor_ui::tokens;
 
-use super::{AppKind, Workspace};
+use super::{AppKind, Workspace, moving};
 use crate::actions::*;
 
 /// Below this window width the tab strip drops its text labels.
@@ -95,8 +95,12 @@ impl Workspace {
             let extra = panes.len().saturating_sub(1);
             let group = SharedString::from(format!("tab-{}", tab.id));
             let (on_select, on_close) = (entity.clone(), entity.clone());
+            let marker = self.drop_marker(ix);
+            let dragged = moving::DraggedTab(tab.id);
+            let (on_drag, drag_name) = (entity.clone(), name.clone());
             tabs.push(
                 strip_tab(div().id(("tab", tab.id as usize)), selected, t.chrome, &t)
+                    .relative()
                     .group(group.clone())
                     .pl(SPACE_5)
                     .pr(SPACE_3)
@@ -135,6 +139,8 @@ impl Workspace {
                                 d.invisible().group_hover(group, |s| s.visible())
                             })
                             .child("×")
+                            // A shaky click here closes, it doesn't drag.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(move |_, window, cx| {
                                 cx.stop_propagation();
                                 let _ = on_close.update(cx, |ws, cx| ws.close_tab(ix, window, cx));
@@ -142,7 +148,30 @@ impl Workspace {
                     )
                     .on_click(move |_, window, cx| {
                         let _ = on_select.update(cx, |ws, cx| ws.activate(Some(ix), window, cx));
-                    }),
+                    })
+                    .on_drag(dragged, move |tab, _, window, cx| {
+                        let _ = on_drag.update(cx, |ws, cx| ws.show_tab(tab.0, window, cx));
+                        let (ws, name) = (on_drag.clone(), drag_name.clone());
+                        cx.new(|_| moving::TabPreview {
+                            ws,
+                            name,
+                            color: app_color,
+                        })
+                    })
+                    // Where a dragged tab goes when let go.
+                    .children(marker.map(|side| {
+                        let line = div()
+                            .absolute()
+                            .top_0()
+                            .h_full()
+                            .w(px(2.))
+                            .rounded_full()
+                            .bg(t.accent);
+                        match side {
+                            moving::Side::Before => line.left(px(-2.)),
+                            moving::Side::After => line.right(px(-2.)),
+                        }
+                    })),
             );
         }
 
@@ -316,6 +345,13 @@ impl Workspace {
                             .h_full()
                             .gap(SPACE_1)
                             .overflow_x_scroll()
+                            .track_scroll(&self.tab_scroll)
+                            .on_drag_move::<moving::DraggedTab>(cx.listener(
+                                |ws, ev: &DragMoveEvent<moving::DraggedTab>, window, cx| {
+                                    let id = ev.drag(cx).0;
+                                    ws.tab_dragged(id, ev.event.position, window, cx);
+                                },
+                            ))
                             .children(tabs)
                             .child(new_tab),
                     )

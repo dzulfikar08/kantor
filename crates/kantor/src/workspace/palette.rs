@@ -1705,6 +1705,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.close_active_tab(&CloseTab, window, cx),
     },
     Command {
+        title: super::moving::MOVE_TAB,
+        detail: tk("The tab gets a window of its own"),
+        keys: "",
+        run: |ws, window, cx| ws.move_active_tab_out(window, cx),
+    },
+    Command {
         title: tk("Next Tab"),
         detail: "",
         keys: "Ctrl Tab",

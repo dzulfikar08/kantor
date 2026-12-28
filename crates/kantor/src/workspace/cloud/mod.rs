@@ -679,8 +679,17 @@ impl Workspace {
     pub(super) fn init_cloud(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cloud.autosave_off = !Settings::load().cloud.autosave;
         let store = cache();
+        // The ledger is shared: with another window open its locks may be
+        // that window's, not a crashed run's.
+        let alone = self
+            .open_window
+            .as_ref()
+            .is_none_or(|w| !w.others_are_open());
         let mut restored = Vec::new();
         for (&pane, doc) in &self.docs {
+            if self.cloud.docs.contains_key(&pane) {
+                continue;
+            }
             if let Some(path) = doc.view.path(cx)
                 && store.contains(&path)
                 && let Some(entry) = store.find(&path)
@@ -695,28 +704,37 @@ impl Workspace {
         let keep: Vec<(String, String)> = restored
             .iter()
             .map(|(_, e)| (e.account.clone(), e.remote.clone()))
+            .chain(
+                self.cloud
+                    .docs
+                    .values()
+                    .map(|cd| (cd.account.id.clone(), cd.sync.entry.remote.clone())),
+            )
             .collect();
         jobs::spawn_in(
             cx,
             window,
             move |_: &dyn Fn(())| {
                 let cache = cache();
-                let open: Vec<PathBuf> = restored.iter().map(|(_, e)| e.local.clone()).collect();
-                let pruned = cache.prune(PRUNE_AFTER, &open);
-                if pruned > 0 {
-                    log::info!("deleted {pruned} old synced cloud working copies");
-                }
-                // Locks left by a previous run (crash, kill, no network at exit).
-                for a in &accounts {
-                    if let Ok(r) = remote_for(a) {
-                        let keep: Vec<String> = keep
-                            .iter()
-                            .filter(|(acc, _)| acc == &a.id)
-                            .map(|(_, p)| p.clone())
-                            .collect();
-                        let n = session::cleanup_locks(&r, &cache, &keep);
-                        if n > 0 {
-                            log::info!("released {n} stale cloud lock(s) for {}", a.id);
+                if alone {
+                    let open: Vec<PathBuf> =
+                        restored.iter().map(|(_, e)| e.local.clone()).collect();
+                    let pruned = cache.prune(PRUNE_AFTER, &open);
+                    if pruned > 0 {
+                        log::info!("deleted {pruned} old synced cloud working copies");
+                    }
+                    // Locks left by a previous run (crash, kill, no network at exit).
+                    for a in &accounts {
+                        if let Ok(r) = remote_for(a) {
+                            let keep: Vec<String> = keep
+                                .iter()
+                                .filter(|(acc, _)| acc == &a.id)
+                                .map(|(_, p)| p.clone())
+                                .collect();
+                            let n = session::cleanup_locks(&r, &cache, &keep);
+                            if n > 0 {
+                                log::info!("released {n} stale cloud lock(s) for {}", a.id);
+                            }
                         }
                     }
                 }
@@ -1333,6 +1351,11 @@ impl Workspace {
         if let Ok(h) = spawned {
             self.cloud.unlocking.push(h);
         }
+    }
+
+    /// Whether locks of documents closed here are still being released.
+    pub(super) fn cloud_unlocking(&self) -> bool {
+        self.cloud.unlocking.iter().any(|h| !h.is_finished())
     }
 
     /// Quitting (any way: Quit, closing the window, a quit signal, the

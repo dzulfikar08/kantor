@@ -199,7 +199,7 @@ impl Display {
 }
 
 /// As the command line names them (`--sheets`).
-fn app_id(app: AppKind) -> &'static str {
+pub fn app_id(app: AppKind) -> &'static str {
     match app {
         AppKind::Docs => "docs",
         AppKind::Sheets => "sheets",

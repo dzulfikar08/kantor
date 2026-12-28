@@ -14,7 +14,7 @@ const DEFAULT_SIZE: Size<Pixels> = size(px(1280.), px(800.));
 /// Position and monitor are the window manager's business on Linux (Wayland
 /// doesn't tell them, and X11 ones place the frame, not the window, so it
 /// would creep down with every start): only the size and maximized are kept.
-const KEEPS_POSITION: bool = cfg!(not(target_os = "linux"));
+pub(super) const KEEPS_POSITION: bool = cfg!(not(target_os = "linux"));
 
 fn to_rect(b: Bounds<Pixels>) -> Rect {
     Rect {
@@ -58,6 +58,39 @@ pub fn opening(cx: &App) -> (WindowBounds, Option<DisplayId>) {
         // That monitor isn't connected now.
         _ => (wrap(Bounds::centered(None, saved_size, cx)), None),
     }
+}
+
+/// Where a tab moved to a window of its own opens: as large as Kantor's
+/// window was last, with the tab under `at`, the pointer's place on the
+/// desktop when the tab was let go.
+pub fn opening_moved(at: Option<(f32, f32)>, cx: &App) -> (WindowBounds, Option<DisplayId>) {
+    let size = Placement::load().map_or(DEFAULT_SIZE, |p| to_bounds(p.rect).size);
+    if let Some((x, y)) = at.filter(|_| KEEPS_POSITION)
+        && let Some(display) = cx
+            .displays()
+            .into_iter()
+            .find(|d| d.bounds().contains(&point(px(x), px(y))))
+    {
+        let rect = under_pointer((x, y), size, to_rect(display.visible_bounds()));
+        return (WindowBounds::Windowed(to_bounds(rect)), Some(display.id()));
+    }
+    (WindowBounds::centered(size, cx), None)
+}
+
+/// Where the pointer is on a window made for a moved tab.
+pub(super) const GRAB: (f32, f32) = (120., 20.);
+
+/// A window of `size` with the pointer on its tab, all of it on `area`.
+fn under_pointer(at: (f32, f32), size: Size<Pixels>, area: Rect) -> Rect {
+    let (width, height): (f32, f32) = (size.width.into(), size.height.into());
+    let place = |at: f32, start: f32, room: f32| at.min(start + room).max(start);
+    Rect {
+        x: place(at.0 - GRAB.0, area.x, area.width - width),
+        y: place(at.1 - GRAB.1, area.y, area.height - height),
+        width,
+        height,
+    }
+    .fit(area)
 }
 
 /// Windows resizes a window that is placed on a monitor with another scale
@@ -154,5 +187,30 @@ impl Workspace {
             log::warn!("saving the window's placement: {err:#}");
         }
         self.placement.saved = Some(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[std::prelude::v1::test]
+    fn a_moved_tab_opens_under_the_pointer() {
+        let area = Rect {
+            x: 1920.,
+            y: 0.,
+            width: 1920.,
+            height: 1040.,
+        };
+        let size = size(px(1000.), px(700.));
+        let at = |x, y| {
+            let r = under_pointer((x, y), size, area);
+            assert_eq!((r.width, r.height), (1000., 700.));
+            (r.x, r.y)
+        };
+        assert_eq!(at(2200., 200.), (2080., 180.));
+        // Never partly off the screen.
+        assert_eq!(at(1925., 5.), (1920., 0.));
+        assert_eq!(at(3800., 1000.), (2840., 340.));
     }
 }

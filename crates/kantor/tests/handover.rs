@@ -97,3 +97,17 @@ fn a_second_kantor_hands_its_files_over() {
         "{file:?}"
     );
 }
+
+#[test]
+fn a_moved_tab_that_makes_no_sense_opens_nothing() {
+    for args in [&["--moved-tab"][..], &["--moved-tab", "{\"tab\": 1}"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kantor"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("reading the moved tab"), "{err}");
+    }
+}
