@@ -22,6 +22,7 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 - **Docs:** Equations can have colours, on the letters you choose or on a whole fraction or root, and Word and PowerPoint equations show the colours they were saved with. LaTeX equations can also define their own commands with newcommand, def and DeclareMathOperator.
 - **Docs:** Docs can open WordPerfect files (`.wpd` and `.wp`, WordPerfect 5 for DOS up to today's versions), with their fonts, tabs, tables, footnotes, headers, page numbers, text boxes and pictures. Save writes a `.docx` copy and never changes the original, and `kantor convert` turns WordPerfect files into Word or PDF documents. Files with a password, from WordPerfect 4.2 or older, or from WordPerfect for the Mac can't be opened, and Kantor says so.
 - **Sheets:** Sheets can now make sparklines: small line, column or win/loss charts inside cells, one for each row or column you select. Change their type, colour, marked points and scale, or clear them, from the Insert tab or by right-clicking the cell. Sparklines also keep working when a sheet is renamed, and come along when it is copied.
+
 ## [0.44.1] - 2026-12-28
 
 ### Fixed
