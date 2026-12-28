@@ -9,6 +9,8 @@ repository.workspace = true
 [dependencies]
 base64.workspace = true
 flate2 = "1"
+# GIFs: the first picture on its whole canvas.
+gif = { version = "0.14", default-features = false, features = ["std"] }
 # The user font folder in the App Sandbox (kantor_core::dirs).
 kantor_core.workspace = true
 log.workspace = true
