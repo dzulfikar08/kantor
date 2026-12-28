@@ -159,7 +159,9 @@ fn the_files_other_extensions_and_groups_stay() {
     for (row, k) in (1..5).zip(kept) {
         assert_eq!(back.sparkline(s, row, 5), k, "row {row}");
     }
-    assert_eq!(xml.matches("<extLst>").count(), 1, "{xml}");
+    // The sheet's own list (a data bar rule has one inside it too).
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    assert_eq!(pivot_check::els(doc.root_element(), "extLst").count(), 1);
     assert_eq!(xml.matches("{05C60535").count(), 1, "one extension: {xml}");
     assert!(xml.contains("{78C0D931"), "the data bars' stays: {xml}");
 }
