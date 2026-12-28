@@ -53,6 +53,29 @@ fn rtf_to_pdf_and_docx() {
 }
 
 #[test]
+fn wordperfect_to_pdf_and_docx() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    // A WordPerfect 5.1 file: its header, then text with a bold word.
+    let mut wpd = b"\xFFWPC\x10\0\0\0\x01\x0A\0\x01\0\0\0\0".to_vec();
+    wpd.extend(b"Rapat dimulai pukul \xC3\x0C\xC3sembilan\xC4\x0C\xC4.\n");
+    std::fs::write(d.join("memo.wpd"), &wpd).unwrap();
+    for to in ["memo.pdf", "memo.docx"] {
+        let out = kantor(d, &["memo.wpd", to]);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    }
+    let doc = Document::open(&d.join("memo.docx")).unwrap();
+    assert_eq!(doc.paragraphs()[0].text, "Rapat dimulai pukul sembilan.");
+    // The original is untouched; a locked file says what's wrong.
+    assert_eq!(std::fs::read(d.join("memo.wpd")).unwrap(), wpd);
+    wpd[12] = 1;
+    std::fs::write(d.join("locked.wpd"), &wpd).unwrap();
+    let out = kantor(d, &["locked.wpd", "locked.pdf"]);
+    assert_ne!(out.status.code(), Some(0));
+    assert!(stderr(&out).contains("password-protected"));
+}
+
+#[test]
 fn docx_to_pdf_and_refusing_to_overwrite() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();

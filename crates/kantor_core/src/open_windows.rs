@@ -222,6 +222,30 @@ impl OpenWindow {
     }
 }
 
+/// The processes of the other windows open now, by the locks in `dir`.
+pub fn other_processes(dir: &Path) -> Vec<u32> {
+    let own = std::process::id();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut pids: Vec<u32> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "lock"))
+        .filter_map(|p| Some((process_of(p.file_stem()?.to_str()?)?, p)))
+        .filter(|(pid, path)| *pid != own && matches!(try_lock(path), Ok(None)))
+        .map(|(pid, _)| pid)
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// The process in a window's id (`<time>-<process>-<n>`).
+fn process_of(id: &str) -> Option<u32> {
+    id.split('-').nth(1)?.parse().ok()
+}
+
 /// What [`scan`] found.
 #[derive(Default)]
 struct Found {
@@ -392,6 +416,21 @@ mod tests {
         assert!(a.others_are_open() && b.others_are_open());
         drop(a);
         assert!(!b.others_are_open());
+    }
+
+    #[test]
+    fn other_open_windows_by_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_own, _) = OpenWindow::start(dir.path(), true, WindowTabs::default()).unwrap();
+        assert!(other_processes(dir.path()).is_empty());
+        let open = try_lock(&dir.path().join("5-4000000001-0.lock")).unwrap();
+        // One that is gone, and a file that is no window.
+        drop(try_lock(&dir.path().join("6-4000000002-0.lock")).unwrap());
+        let _start = try_lock(&dir.path().join("start.lock")).unwrap();
+        assert_eq!(other_processes(dir.path()), [4_000_000_001]);
+        drop(open);
+        assert!(other_processes(dir.path()).is_empty());
+        assert!(other_processes(&dir.path().join("missing")).is_empty());
     }
 
     #[test]

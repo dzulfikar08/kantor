@@ -80,6 +80,11 @@ pub fn socket_dir() -> Option<PathBuf> {
     }
 }
 
+/// Where the Kantor with process id `pid` listens in `dir`.
+pub fn endpoint_path(dir: &Path, pid: u32) -> PathBuf {
+    dir.join(format!("{PREFIX}{pid}{SUFFIX}"))
+}
+
 /// Sockets in `dir`, newest first.
 pub fn sockets_in(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -112,6 +117,7 @@ pub fn connect(path: &Path) -> io::Result<Stream> {
     match endpoint::connect(path) {
         Ok(s) => Ok(s),
         Err(e) => {
+            // Windows tries a closed port for two seconds before refusing.
             if matches!(
                 e.kind(),
                 io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut
@@ -204,7 +210,7 @@ impl Drop for Server {
 /// Start listening in `dir`. Requests arrive on the returned channel.
 pub fn serve(dir: &Path) -> io::Result<(Server, UnboundedReceiver<Request>)> {
     endpoint::make_private_dir(dir)?;
-    let path = dir.join(format!("{PREFIX}{}{SUFFIX}", std::process::id()));
+    let path = endpoint_path(dir, std::process::id());
     let _ = fs::remove_file(&path);
     let listener = endpoint::Listener::bind(&path)?;
     let (tx, rx) = unbounded();

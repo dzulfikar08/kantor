@@ -85,7 +85,9 @@ impl AppKind {
             "xlsx" | "xlsm" | "xls" | "xlt" | "xlsb" | "ods" | "csv" | "tsv" => Some(Self::Sheets),
             "docx" => Some(Self::Docs),
             // Read-only imports: Save writes a .docx copy.
-            "rtf" | "doc" | "dot" | "odt" | "ott" => Some(Self::Docs),
+            "rtf" | "doc" | "dot" | "odt" | "ott" | "wpd" | "wp" | "wp5" | "wp6" => {
+                Some(Self::Docs)
+            }
             // Slides reads .pptx and imports PowerPoint 97-2003 .ppt/.pps/.pot
             // OpenDocument .odp/.otp and Publisher .pub (Save writes a .pptx
             // copy).

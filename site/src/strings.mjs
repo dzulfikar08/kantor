@@ -60,8 +60,8 @@ export const en = {
     },
     docs: {
       name: "Docs",
-      formats: [".docx", ".doc", ".rtf", ".odt"],
-      text: "Letters and reports with headings, lists, tables, pictures, headers and footers with page numbers, and page sizes such as A4, Letter and F4, landscape pages too. Comments and tracked changes, find and replace, a word count, equations typed in LaTeX and citations from Zotero. Opens .doc, .rtf and .odt files too, and saves them as .docx.",
+      formats: [".docx", ".doc", ".rtf", ".odt", ".wpd"],
+      text: "Letters and reports with headings, lists, tables, pictures, headers and footers with page numbers, and page sizes such as A4, Letter and F4, landscape pages too. Comments and tracked changes, find and replace, a word count, equations typed in LaTeX and citations from Zotero. Opens .doc, .rtf, .odt and WordPerfect .wpd files too, and saves them as .docx.",
     },
     slides: {
       name: "Slides",
@@ -74,6 +74,7 @@ export const en = {
     "If a file holds something Kantor doesn't understand yet, such as an Excel form control, Kantor leaves it as it was and writes it back when you save. When it can't do that safely, it saves to a new file or tells you what will be left out.",
   more: [
     ["Microsoft Publisher files", "Publisher is gone, your .pub files aren't. Kantor opens files made with Publisher 2002 and later: each page becomes a slide, with its pictures, tables, border art, columns, linked text boxes and WordArt. Save it as PowerPoint or PDF; the .pub file is never changed. Kantor doesn't write .pub files, files from Publisher 98 and 2000 can't be opened, and fonts you don't have are replaced with similar ones."],
+    ["WordPerfect files", "Letters, theses and contracts from the WordPerfect years still open. Kantor reads .wpd and .wp files from WordPerfect 5 for DOS up to today's versions, with their fonts, tabs, tables, footnotes, headers, page numbers, text boxes and pictures. Save them as Word or PDF; the original is never changed. Everything happens on your computer, so nothing is uploaded. Kantor doesn't write .wpd files, and files with a password, from WordPerfect 4.2 or older, or from WordPerfect for the Mac can't be opened."],
     ["Print and export to PDF", "Docs and Slides save a PDF that looks like what you see on screen, and print it through your PDF viewer; Slides also prints notes pages and handouts. Sheets prints pages the way Excel does: paper size including F4, fit to width, print titles, headers and footers."],
     ["Read and organize PDFs", "Open .pdf files in Kantor: scroll, zoom, find and copy text, follow links and print. Drag thumbnails to reorder pages, rotate or delete them, insert pages from other PDFs or pictures, combine and split files, add page numbers or a watermark, and save. Highlight and comment, fill in forms, add a company stamp or your signature, or sign digitally with your own certificate (.p12/.pfx file, USB token or smart card). With your provider account, add an e-meterai (VIDA, Mekari Sign) or a certified electronic signature (Xignature). Do it to a whole folder at once with Batch: stamp, fill forms from a spreadsheet, number pages, then sign every file digitally with one password. Password-protected PDFs stay protected, and digitally signed ones stay valid."],
     ["Offline, no account", "Your files stay on your computer. There is nothing to sign up for."],
@@ -445,8 +446,8 @@ export const id = {
     },
     docs: {
       name: "Docs",
-      formats: [".docx", ".doc", ".rtf", ".odt"],
-      text: "Surat dan laporan dengan judul, daftar, tabel, gambar, header dan footer dengan nomor halaman, serta ukuran kertas seperti A4, Letter, dan F4, termasuk halaman lanskap. Ada komentar dan lacak perubahan, cari dan ganti, penghitung kata, persamaan yang diketik dengan LaTeX, dan sitasi dari Zotero. Bisa membuka file .doc, .rtf, dan .odt, lalu menyimpannya sebagai .docx.",
+      formats: [".docx", ".doc", ".rtf", ".odt", ".wpd"],
+      text: "Surat dan laporan dengan judul, daftar, tabel, gambar, header dan footer dengan nomor halaman, serta ukuran kertas seperti A4, Letter, dan F4, termasuk halaman lanskap. Ada komentar dan lacak perubahan, cari dan ganti, penghitung kata, persamaan yang diketik dengan LaTeX, dan sitasi dari Zotero. Bisa membuka file .doc, .rtf, .odt, dan .wpd dari WordPerfect, lalu menyimpannya sebagai .docx.",
     },
     slides: {
       name: "Slides",
@@ -459,6 +460,7 @@ export const id = {
     "Kalau file berisi sesuatu yang belum dipahami Kantor, misalnya kontrol formulir di Excel, Kantor membiarkannya apa adanya dan menuliskannya kembali saat Anda menyimpan. Kalau itu tidak bisa dilakukan dengan aman, Kantor menyimpan ke file baru atau memberi tahu bagian mana yang tidak ikut tersimpan.",
   more: [
     ["File Microsoft Publisher", "Publisher sudah tidak ada, tetapi file .pub Anda masih ada. Kantor membuka file dari Publisher 2002 ke atas: setiap halaman menjadi satu slide, lengkap dengan gambar, tabel, bingkai hias, kolom, kotak teks bertaut, dan WordArt. Simpan sebagai PowerPoint atau PDF; file .pub-nya tidak pernah diubah. Kantor tidak menulis file .pub, file dari Publisher 98 dan 2000 tidak bisa dibuka, dan font yang tidak Anda punya diganti dengan yang mirip."],
+    ["File WordPerfect", "Surat, skripsi, dan kontrak dari zaman WordPerfect masih bisa dibuka. Kantor membaca file .wpd dan .wp dari WordPerfect 5 untuk DOS sampai versi terkini, lengkap dengan font, tab, tabel, catatan kaki, header, nomor halaman, kotak teks, dan gambarnya. Simpan sebagai Word atau PDF; file aslinya tidak pernah diubah. Semuanya berjalan di komputer Anda, jadi tidak ada yang diunggah. Kantor tidak menulis file .wpd, dan file berkata sandi, file dari WordPerfect 4.2 atau yang lebih lama, serta file dari WordPerfect untuk Mac tidak bisa dibuka."],
     ["Cetak dan ekspor ke PDF", "Docs dan Slides menyimpan PDF yang sama dengan tampilan di layar dan mencetaknya lewat penampil PDF; Slides juga bisa mencetak halaman catatan dan handout. Sheets mencetak halaman seperti Excel: ukuran kertas termasuk F4, muat selebar halaman, judul cetak, header, dan footer."],
     ["Baca dan atur PDF", "Buka berkas .pdf di Kantor: gulir, perbesar, cari dan salin teks, ikuti tautan, dan cetak. Seret gambar mini untuk menyusun ulang halaman, putar atau hapus, sisipkan halaman dari PDF lain atau gambar, gabungkan dan pisahkan berkas, tambahkan nomor halaman atau tanda air, lalu simpan. Sorot dan beri komentar, isi formulir, bubuhkan stempel perusahaan atau tanda tangan Anda, atau tanda tangani secara digital dengan sertifikat Anda sendiri (berkas .p12/.pfx, token USB, atau kartu pintar). Dengan akun penyedia Anda, bubuhkan e-meterai (VIDA, Mekari Sign) atau tanda tangan elektronik tersertifikasi (Xignature). Lakukan sekaligus untuk satu folder dengan Batch: stempel, isi formulir dari spreadsheet, beri nomor halaman, lalu tanda tangani setiap berkas secara digital dengan satu kata sandi. PDF yang dilindungi kata sandi tetap terlindungi, dan PDF bertanda tangan digital tetap sah."],
     ["Tanpa internet, tanpa akun", "File Anda tetap di komputer Anda. Tidak perlu mendaftar apa pun."],
