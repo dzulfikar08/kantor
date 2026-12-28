@@ -29,4 +29,10 @@ in the workspace `Cargo.toml`. Changes (search for `KANTOR PATCH`):
    Settings interface keeps it. Kantor's "Follow system" theme uses it, and a desktop that
    can't say what it prefers gets Kantor's usual dark look.
 
-Drop this vendor copy once upstream ships the fixes (patch 3 is Kantor's choice, not a fix).
+4. Wayland: `set_next_activation_token` (`linux.rs`) gives the next `Window::activate_window`
+   an XDG activation token that another process received. A double-clicked file starts a second
+   Kantor, which hands the file and its launcher's token to the running one and ends; without
+   that token the compositor doesn't let the running window come to the front.
+
+Drop this vendor copy once upstream ships the fixes (patch 3 is Kantor's choice, not a fix, and
+patch 4 an addition).

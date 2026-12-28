@@ -3461,6 +3461,12 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, _, cx| ws.toggle_autosave(cx),
     },
     Command {
+        title: super::opening::OPEN_IN_TABS,
+        detail: tk("A file opened from your file manager gets a tab here, or its own window"),
+        keys: "",
+        run: |ws, _, cx| ws.toggle_open_in_tabs(cx),
+    },
+    Command {
         title: tk("Recover Unsaved Work…"),
         detail: tk("Documents left unsaved when Kantor closed unexpectedly"),
         keys: "",
@@ -3597,7 +3603,9 @@ fn rank_commands(query: &str) -> Vec<usize> {
     let mut scored: Vec<(usize, i32)> = COMMANDS
         .iter()
         .enumerate()
-        .filter(|(_, c)| !super::update::store_hides(c.title))
+        .filter(|(_, c)| {
+            !super::update::store_hides(c.title) && !super::opening::macos_hides(c.title)
+        })
         .filter_map(|(i, c)| {
             let en = score(c.title);
             let id = indonesian(c.title).and_then(score);

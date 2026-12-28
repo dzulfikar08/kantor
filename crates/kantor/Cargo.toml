@@ -86,6 +86,11 @@ zip.workspace = true
 # cloud locks are released (main.rs).
 signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# GPUI's Linux platform (vendor/gpui-pre-linux): the activation token another
+# Kantor hands over with its files (handover.rs). GPUI chooses the features.
+gpui_linux = { package = "gpui-pre-linux", version = "0.3.11", default-features = false }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # GPUI's macOS platform (vendor/gpui-pre-macos): its `mas` feature for the
 # store build, and the open panel's start folder for "Grant File Access".

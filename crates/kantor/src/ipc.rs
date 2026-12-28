@@ -26,6 +26,9 @@
 //! ← {"id": 1, "result": …}   or   {"id": 1, "error": "…"}
 //! ```
 //!
+//! `kantor FILE` uses it too, to open the file in a tab of the running Kantor
+//! (see [`crate::handover`]).
+//!
 //! Socket I/O runs on background threads; each request is handed to the
 //! GPUI main thread through a channel ([`Request`]) and answered from there,
 //! so a slow or stuck client never blocks the UI.
@@ -34,9 +37,9 @@ use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use serde_json::{Value, json};
@@ -45,13 +48,16 @@ use serde_json::{Value, json};
 pub const MAX_MESSAGE: usize = 8 * 1024 * 1024;
 /// How long a client waits for the app to answer one request.
 pub const REPLY_TIMEOUT: Duration = Duration::from_secs(60);
+/// Asks when the window was last used and on which display it is. Answered
+/// without the main thread.
+pub const WINDOW_STATE: &str = "window_state";
 /// Clients connected at once.
 const MAX_CLIENTS: usize = 8;
 
 const PREFIX: &str = "kantor-";
 const SUFFIX: &str = endpoint::SUFFIX;
 
-pub use endpoint::Stream;
+pub use endpoint::{Stream, make_private_dir};
 
 /// Where running instances put their endpoints.
 pub fn socket_dir() -> Option<PathBuf> {
@@ -99,12 +105,17 @@ pub fn sockets_in(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Connect to `path`; a socket nobody listens on any more (a crashed
-/// instance) is removed.
+/// instance) is removed. On Windows connecting to a closed port can time
+/// out instead of being refused; a live one connects at once, however busy
+/// the app is.
 pub fn connect(path: &Path) -> io::Result<Stream> {
     match endpoint::connect(path) {
         Ok(s) => Ok(s),
         Err(e) => {
-            if e.kind() == io::ErrorKind::ConnectionRefused {
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut
+            ) {
                 let _ = fs::remove_file(path);
             }
             Err(e)
@@ -141,6 +152,7 @@ pub fn read_line(reader: &mut impl BufRead, max: usize) -> io::Result<Option<Str
 pub struct Request {
     pub tool: String,
     pub args: Value,
+    pub received: Instant,
     reply: mpsc::SyncSender<Result<Value, String>>,
 }
 
@@ -155,6 +167,26 @@ impl Request {
 /// [`Server::remove`] when quitting, since `exit` skips destructors).
 pub struct Server {
     pub path: PathBuf,
+    pub used: LastUsed,
+}
+
+/// When the window was last used, in milliseconds since 1970.
+#[derive(Clone)]
+pub struct LastUsed(Arc<AtomicU64>);
+
+impl LastUsed {
+    fn new() -> Self {
+        let used = Self(Arc::default());
+        used.now();
+        used
+    }
+
+    pub fn now(&self) {
+        let ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        self.0.store(ms, Ordering::Relaxed);
+    }
 }
 
 impl Server {
@@ -177,6 +209,8 @@ pub fn serve(dir: &Path) -> io::Result<(Server, UnboundedReceiver<Request>)> {
     let listener = endpoint::Listener::bind(&path)?;
     let (tx, rx) = unbounded();
     let own = path.clone();
+    let used = LastUsed::new();
+    let state = used.clone();
     let dir = dir.to_path_buf();
     std::thread::Builder::new()
         .name("kantor-ipc".into())
@@ -185,12 +219,12 @@ pub fn serve(dir: &Path) -> io::Result<(Server, UnboundedReceiver<Request>)> {
             for other in sockets_in(&dir).into_iter().filter(|p| *p != own) {
                 let _ = connect(&other);
             }
-            accept_loop(listener, tx)
+            accept_loop(listener, tx, state)
         })?;
-    Ok((Server { path }, rx))
+    Ok((Server { path, used }, rx))
 }
 
-fn accept_loop(listener: endpoint::Listener, tx: UnboundedSender<Request>) {
+fn accept_loop(listener: endpoint::Listener, tx: UnboundedSender<Request>, used: LastUsed) {
     let clients = Arc::new(AtomicUsize::new(0));
     loop {
         let Ok(mut stream) = listener.accept() else {
@@ -207,10 +241,11 @@ fn accept_loop(listener: endpoint::Listener, tx: UnboundedSender<Request>) {
         clients.fetch_add(1, Ordering::SeqCst);
         let (client_tx, count) = (tx.clone(), clients.clone());
         let auth = listener.token().to_owned();
+        let used = used.clone();
         let spawned = std::thread::Builder::new()
             .name("kantor-ipc-client".into())
             .spawn(move || {
-                if let Err(e) = serve_client(stream, &client_tx, &auth) {
+                if let Err(e) = serve_client(stream, &client_tx, &auth, &used) {
                     log::debug!("MCP client: {e}");
                 }
                 count.fetch_sub(1, Ordering::SeqCst);
@@ -226,7 +261,12 @@ fn accept_loop(listener: endpoint::Listener, tx: UnboundedSender<Request>) {
 }
 
 /// Answer one client's requests until it disconnects.
-fn serve_client(stream: Stream, tx: &UnboundedSender<Request>, token: &str) -> io::Result<()> {
+fn serve_client(
+    stream: Stream,
+    tx: &UnboundedSender<Request>,
+    token: &str,
+    used: &LastUsed,
+) -> io::Result<()> {
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
     if !token.is_empty() {
@@ -257,14 +297,14 @@ fn serve_client(stream: Stream, tx: &UnboundedSender<Request>, token: &str) -> i
         if line.trim().is_empty() {
             continue;
         }
-        let reply = answer(&line, tx);
+        let reply = answer(&line, tx, used);
         writeln!(writer, "{reply}")?;
         writer.flush()?;
     }
 }
 
 /// The response line for one request line.
-fn answer(line: &str, tx: &UnboundedSender<Request>) -> Value {
+fn answer(line: &str, tx: &UnboundedSender<Request>, used: &LastUsed) -> Value {
     let msg: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => return json!({"id": null, "error": format!("invalid JSON: {e}")}),
@@ -273,11 +313,17 @@ fn answer(line: &str, tx: &UnboundedSender<Request>) -> Value {
     let Some(tool) = msg.get("tool").and_then(Value::as_str) else {
         return json!({"id": id, "error": "missing \"tool\""});
     };
+    if tool == WINDOW_STATE {
+        let display = crate::handover::Display::of_this_process().to_json();
+        let used = used.0.load(Ordering::Relaxed);
+        return json!({"id": id, "result": {"used": used, "display": display}});
+    }
     let args = msg.get("args").cloned().unwrap_or_else(|| json!({}));
     let (reply, wait) = mpsc::sync_channel(1);
     let request = Request {
         tool: tool.to_owned(),
         args,
+        received: Instant::now(),
         reply,
     };
     if tx.unbounded_send(request).is_err() {

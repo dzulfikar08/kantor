@@ -15,6 +15,7 @@ use gpui_kit::component::dialog::{DialogDescription, DialogFooter};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use kantor_core::settings::Settings;
 use kantor_ui::i18n::{t, tf};
 use kantor_ui::tokens;
 
@@ -50,6 +51,14 @@ pub(crate) fn app_for(app: Option<AppKind>, path: &Path) -> Option<AppKind> {
     app.or_else(|| AppKind::for_path(path))
 }
 
+/// The palette command that has no effect on macOS: files opened in Finder
+/// always go to the running app.
+pub(super) fn macos_hides(title: &str) -> bool {
+    cfg!(target_os = "macos") && title == OPEN_IN_TABS
+}
+
+pub(super) const OPEN_IN_TABS: &str = kantor_ui::i18n::tk("Turn Opening Files in Tabs On or Off");
+
 /// Excel's wording for a file it can't open.
 pub(crate) fn cant_open_message(paths: &[PathBuf]) -> String {
     let name = |p: &PathBuf| {
@@ -75,6 +84,27 @@ pub(crate) fn cant_open_message(paths: &[PathBuf]) -> String {
 }
 
 impl Workspace {
+    pub(crate) fn is_quitting(&self) -> bool {
+        self.quitting
+    }
+
+    /// Where files opened from the file manager go: tabs of this window or
+    /// windows of their own (palette). Remembered.
+    pub(super) fn toggle_open_in_tabs(&mut self, cx: &mut Context<Self>) {
+        let mut settings = Settings::load();
+        let tabs = !settings.window.open_files_in_tabs;
+        settings.window.open_files_in_tabs = tabs;
+        if let Err(e) = settings.save() {
+            log::warn!("saving settings: {e:#}");
+        }
+        let text = if tabs {
+            t("Files you open from now on get a tab in the open window")
+        } else {
+            t("Files you open from now on get a window of their own")
+        };
+        self.notice(text.into(), cx);
+    }
+
     /// Open each of `paths` in a tab (in the app `app` when given, else the
     /// one its extension calls for); a dialog names the ones Kantor can't
     /// open.
