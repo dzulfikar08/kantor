@@ -74,26 +74,7 @@ impl AppClient {
     /// Start Kantor (detached, its Home screen and last session) and wait
     /// for its socket.
     fn launch() -> Result<Conn, String> {
-        let exe = super::exe_path().map_err(|e| format!("can't find the kantor binary: {e}"))?;
-        log::info!("starting {}", exe.display());
-        let mut cmd = std::process::Command::new(&exe);
-        cmd.stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt as _;
-            cmd.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt as _;
-            // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: outlives this
-            // `kantor mcp`, and the agent's Ctrl+C doesn't reach it.
-            cmd.creation_flags(0x0000_0008 | 0x0000_0200);
-        }
-        cmd.spawn()
-            .map_err(|e| format!("can't start Kantor ({}): {e}", exe.display()))?;
+        crate::launch::start([]).map_err(|e| format!("can't start Kantor: {e}"))?;
         let start = Instant::now();
         while start.elapsed() < LAUNCH_WAIT {
             std::thread::sleep(Duration::from_millis(200));

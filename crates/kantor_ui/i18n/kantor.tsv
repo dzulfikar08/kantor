@@ -68,6 +68,9 @@ Formulas: open a spreadsheet first	Rumus: buka spreadsheet terlebih dahulu
 Rewrite: open a document and select some text first	Tulis ulang: buka dokumen dan pilih teks terlebih dahulu
 Saving “{}”…	Menyimpan “{}”…
 Saving {} documents…	Menyimpan {} dokumen…
+The tab moves when the save has finished.	Tab dipindahkan setelah penyimpanan selesai.
+The new window opens the saved file, so the tab can only move once it is saved.	Jendela baru membuka berkas yang tersimpan, jadi tab baru bisa dipindahkan setelah disimpan.
+Not moved: “{}” wasn't saved.	Tidak dipindahkan: “{}” tidak disimpan.
 Kantor closes when the save has finished.	Kantor ditutup setelah penyimpanan selesai.
 Don't Close	Jangan Tutup
 {} (saving…)	{} (menyimpan…)
@@ -424,6 +427,12 @@ Rewrite / Translate Selection…	Tulis Ulang / Terjemahkan Pilihan…
 Choose Theme…	Pilih Tema…
 Choose UI Font…	Pilih Font Antarmuka…
 Turn Autosave On or Off	Aktifkan atau Nonaktifkan Simpan Otomatis
+Move Tab to New Window	Pindahkan Tab ke Jendela Baru
+The tab gets a window of its own	Tab mendapat jendela sendiri
+New window	Jendela baru
+This is the only tab in the window	Ini satu-satunya tab di jendela ini
+“{}” can't move to another window	“{}” tidak dapat dipindahkan ke jendela lain
+Couldn't open a new window: {}	Tidak dapat membuka jendela baru: {}
 Turn Opening Files in Tabs On or Off	Aktifkan atau Nonaktifkan Buka Berkas di Tab
 A file opened from your file manager gets a tab here, or its own window	Berkas yang dibuka dari pengelola berkas mendapat tab di sini, atau jendela sendiri
 Files you open from now on get a tab in the open window	Mulai sekarang, berkas yang Anda buka mendapat tab di jendela yang terbuka

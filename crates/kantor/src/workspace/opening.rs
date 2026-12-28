@@ -51,10 +51,11 @@ pub(crate) fn app_for(app: Option<AppKind>, path: &Path) -> Option<AppKind> {
     app.or_else(|| AppKind::for_path(path))
 }
 
-/// The palette command that has no effect on macOS: files opened in Finder
-/// always go to the running app.
+/// The palette commands that make no sense on macOS, where all windows
+/// belong to one app: files opened in Finder always go to it, and a second
+/// Kantor for a moved tab would be a second app in the Dock.
 pub(super) fn macos_hides(title: &str) -> bool {
-    cfg!(target_os = "macos") && title == OPEN_IN_TABS
+    cfg!(target_os = "macos") && (title == OPEN_IN_TABS || title == super::moving::MOVE_TAB)
 }
 
 pub(super) const OPEN_IN_TABS: &str = kantor_ui::i18n::tk("Turn Opening Files in Tabs On or Off");

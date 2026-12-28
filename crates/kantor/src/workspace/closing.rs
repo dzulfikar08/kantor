@@ -77,13 +77,19 @@ pub(super) enum Closing {
         pane: PaneId,
     },
     Tab(u64),
+    /// The tab goes on in a window of its own (see `moving`), opened at
+    /// this place on the desktop where Kantor chooses it.
+    Move {
+        tab: u64,
+        at: Option<(f32, f32)>,
+    },
     Quit,
     /// Quit, swap in the downloaded update and start it.
     Restart,
 }
 
 impl Workspace {
-    fn tab_index(&self, id: u64) -> Option<usize> {
+    pub(super) fn tab_index(&self, id: u64) -> Option<usize> {
         self.tabs.iter().position(|t| t.id == id)
     }
 
@@ -91,7 +97,7 @@ impl Workspace {
     pub(super) fn closing_panes(&self, closing: Closing) -> Vec<PaneId> {
         match closing {
             Closing::Pane { pane, .. } => vec![pane],
-            Closing::Tab(id) => self
+            Closing::Tab(id) | Closing::Move { tab: id, .. } => self
                 .tab_index(id)
                 .map(|ti| self.tabs[ti].layout.panes())
                 .unwrap_or_default(),
@@ -151,6 +157,14 @@ impl Workspace {
             [one] => tf("Saving “{}”…", &[one]),
             many => tf("Saving {} documents…", &[&many.len()]),
         };
+        let (detail, cancel) = if matches!(closing, Closing::Move { .. }) {
+            (t("The tab moves when the save has finished."), t("Cancel"))
+        } else {
+            (
+                t("Kantor closes when the save has finished."),
+                t("Don't Close"),
+            )
+        };
         let ws = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, _, _| {
             let ws = ws.clone();
@@ -160,20 +174,15 @@ impl Workspace {
                 .close_button(false)
                 .keyboard(false)
                 .title(title.clone())
-                .child(v_flex().child(
-                    DialogDescription::new().child(t("Kantor closes when the save has finished.")),
-                ))
-                .footer(
-                    DialogFooter::new().child(
-                        Button::new("saving-cancel")
-                            .label(t("Don't Close"))
-                            .ghost()
-                            .on_click(move |_, window, cx| {
-                                let _ = ws.update(cx, |ws, _| ws.save_wait += 1);
-                                window.close_dialog(cx);
-                            }),
+                .child(v_flex().child(DialogDescription::new().child(detail)))
+                .footer(DialogFooter::new().child(
+                    Button::new("saving-cancel").label(cancel).ghost().on_click(
+                        move |_, window, cx| {
+                            let _ = ws.update(cx, |ws, _| ws.save_wait += 1);
+                            window.close_dialog(cx);
+                        },
                     ),
-                )
+                ))
         });
         let waits: Vec<Task<()>> = saving.iter().map(|v| v.wait_saved(cx)).collect();
         cx.spawn_in(window, async move |this, cx| {
@@ -268,6 +277,7 @@ impl Workspace {
                     self.remove_tab(ti, window, cx);
                 }
             }
+            Closing::Move { tab, at } => self.move_tab_now(tab, at, window, cx),
             Closing::Quit => {
                 self.persist_closed(cx);
                 self.save_placement(window, cx);
@@ -559,7 +569,14 @@ impl Workspace {
                 t("Save All"),
             ),
         };
+        // Moving opens the saved file in another window: "Don't Save" would
+        // only lose the changes there.
+        let moving = matches!(closing, Closing::Move { .. });
         let detail = match names.len() {
+            _ if moving => {
+                t("The new window opens the saved file, so the tab can only move once it is saved.")
+                    .to_owned()
+            }
             1 => t("Your changes will be lost if you don't save them.").to_owned(),
             _ => format!(
                 "{}\n\n{}",
@@ -611,15 +628,15 @@ impl Workspace {
                                 .ghost()
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
-                        .child(
+                        .children((!moving).then(|| {
                             Button::new("close-discard")
                                 .label(t("Don't Save"))
                                 .danger()
                                 .on_click(move |_, window, cx| {
                                     window.close_dialog(cx);
                                     discard(window, cx);
-                                }),
-                        )
+                                })
+                        }))
                         .child(
                             Button::new("close-save")
                                 .label(save_label)
@@ -676,7 +693,12 @@ impl Workspace {
                 if !saved.await {
                     let _ = this.update(cx, |ws, cx| {
                         let name = view.doc_name(cx);
-                        ws.message = tf("Not closed: “{}” wasn't saved.", &[&name]).into();
+                        ws.message = if matches!(closing, Closing::Move { .. }) {
+                            tf("Not moved: “{}” wasn't saved.", &[&name])
+                        } else {
+                            tf("Not closed: “{}” wasn't saved.", &[&name])
+                        }
+                        .into();
                         cx.notify();
                     });
                     return;

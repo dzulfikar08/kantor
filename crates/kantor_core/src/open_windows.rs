@@ -178,6 +178,12 @@ impl OpenWindow {
         self.write(tabs, None)
     }
 
+    /// Whether another window is open now.
+    pub fn others_are_open(&self) -> bool {
+        // (This window's own lock is taken too, unless handed over.)
+        scan(&self.dir).is_ok_and(|found| found.open.len() > usize::from(self.lock.is_some()))
+    }
+
     /// Record the window's tabs as the user closes it.
     pub fn close(&self, tabs: &WindowTabs) -> io::Result<()> {
         self.write(tabs, Some(now()))
@@ -375,6 +381,17 @@ mod tests {
             .flatten()
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
             .count()
+    }
+
+    #[test]
+    fn a_window_knows_whether_it_is_the_only_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = documents(dir.path(), &["/a.xlsx"]);
+        assert!(!a.others_are_open());
+        let b = documents(dir.path(), &["/b.docx"]);
+        assert!(a.others_are_open() && b.others_are_open());
+        drop(a);
+        assert!(!b.others_are_open());
     }
 
     #[test]

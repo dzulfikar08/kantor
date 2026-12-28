@@ -21,6 +21,7 @@ mod doc;
 pub(crate) mod history;
 mod home;
 mod macro_books;
+mod moving;
 mod naming;
 mod notes;
 mod notices;
@@ -57,6 +58,7 @@ use doc::DocView;
 use crate::actions::*;
 use closing::Closing;
 pub use cloud::init as init_cloud_panels;
+pub(crate) use moving::{MOVED_TAB, MovedTab};
 use palette::Palette;
 
 const LOGO_SVG: &[u8] = include_bytes!("../../../../assets/icons/kantor.svg");
@@ -180,6 +182,9 @@ pub struct Workspace {
     ui: UiState,
     recent: Vec<PathBuf>,
     drag: Option<Drag>,
+    /// A tab being dragged, and where the tabs are (see `moving`).
+    tab_drag: Option<moving::TabDrag>,
+    tab_scroll: ScrollHandle,
     /// Bounds of each split container in the active tab, recorded at paint time
     /// so divider drags can turn pixels into ratios.
     split_bounds: Rc<RefCell<HashMap<LayoutPath, Bounds<Pixels>>>>,
@@ -225,6 +230,7 @@ impl Workspace {
     pub fn new(
         app: Option<AppKind>,
         files: Vec<PathBuf>,
+        moved: Option<MovedTab>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -234,7 +240,9 @@ impl Workspace {
         let session = Session::load();
         // Started for documents (`kantor a.xlsx`, Open With): those open
         // instead of the last session's tabs.
-        let for_documents = app.is_some() || files.iter().any(|f| AppKind::for_path(f).is_some());
+        let for_documents = app.is_some()
+            || moved.is_some()
+            || files.iter().any(|f| AppKind::for_path(f).is_some());
         let (open_window, last) = register_window(!for_documents, session.legacy.clone());
         let mut this = Self {
             docs: HashMap::new(),
@@ -255,6 +263,8 @@ impl Workspace {
             ui: session.ui.clone(),
             recent: session.recent.clone(),
             drag: None,
+            tab_drag: None,
+            tab_scroll: ScrollHandle::new(),
             split_bounds: Rc::default(),
             updates: update::Updates::default(),
             recovery: recovery::Recovery::default(),
@@ -300,6 +310,9 @@ impl Workspace {
                 this.activate(active, window, cx);
             }
             _ => {}
+        }
+        if let Some(moved) = moved {
+            this.open_moved(moved, window, cx);
         }
         let refused = this.launch_paths(app, files, window, cx);
         if !refused.is_empty() {
@@ -1289,12 +1302,17 @@ impl Render for Workspace {
             })
             .track_focus(&self.focus)
             // An error in the status bar stays until the user does something.
-            .capture_key_down(cx.listener(|ws, _: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|ws, ev: &KeyDownEvent, window, cx| {
+                if ev.keystroke.key == "escape" && ws.cancel_tab_drag(window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if ws.notices.user_action() {
                     cx.notify();
                 }
             }))
             .capture_any_mouse_down(cx.listener(|ws, _: &MouseDownEvent, _, cx| {
+                ws.tab_drag = None;
                 if ws.notices.user_action() {
                     cx.notify();
                 }
@@ -1330,6 +1348,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::explain_formula))
             .on_action(cx.listener(Self::rewrite_selection))
             .on_action(cx.listener(Self::toggle_chat))
+            // A dragged tab let go: over the window, and anywhere else.
+            .capture_any_mouse_up(cx.listener(Self::tab_let_go))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::tab_let_go))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(
                 MouseButton::Left,

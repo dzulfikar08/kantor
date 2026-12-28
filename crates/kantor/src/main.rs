@@ -30,6 +30,7 @@ mod compare;
 mod handover;
 mod harness;
 mod ipc;
+mod launch;
 mod mcp;
 mod open_files;
 mod theme;
@@ -39,7 +40,7 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 use gpui_kit::*;
-use workspace::{AppKind, Workspace};
+use workspace::{AppKind, MovedTab, Workspace};
 
 struct Args {
     app: Option<AppKind>,
@@ -48,6 +49,8 @@ struct Args {
     files: Vec<PathBuf>,
     /// Not in tabs of a Kantor already open.
     new_window: bool,
+    /// The tab another Kantor's user moved to a window of its own.
+    moved: Option<MovedTab>,
 }
 
 const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [--new-window] [FILE...]\n\
@@ -92,7 +95,9 @@ fn parse_args() -> Result<Args> {
     let mut app = None;
     let mut files = Vec::new();
     let mut new_window = false;
-    for arg in std::env::args_os().skip(1) {
+    let mut moved = None;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-h" | "--help") => {
                 println!("{USAGE}");
@@ -109,6 +114,12 @@ fn parse_args() -> Result<Args> {
             Some("--notes") => app = Some(AppKind::Notes),
             Some("--qual") => app = Some(AppKind::Qual),
             Some("--new-window") => new_window = true,
+            // Between two Kantors only, so not in the usage text.
+            Some(workspace::MOVED_TAB) => {
+                let json = args.next().unwrap_or_default();
+                moved = Some(MovedTab::from_arg(&json)?);
+                new_window = true;
+            }
             Some(s) if s.starts_with('-') => bail!("unknown option {s}\n\n{USAGE}"),
             // A launcher that passes URLs (`%U`) sends file:// ones.
             Some(s) if s.contains("://") => match open_files::path_from_url(s) {
@@ -122,6 +133,7 @@ fn parse_args() -> Result<Args> {
         app,
         files,
         new_window,
+        moved,
     })
 }
 
@@ -279,7 +291,10 @@ fn main() {
         workspace::init_cloud_panels(cx);
         actions::bind_keys(cx);
 
-        let (window_bounds, display_id) = workspace::placement::opening(cx);
+        let (window_bounds, display_id) = match &args.moved {
+            Some(moved) => workspace::placement::opening_moved(moved.at, cx),
+            None => workspace::placement::opening(cx),
+        };
         let options = WindowOptions {
             app_id: Some("kantor".into()),
             titlebar: Some(TitlebarOptions {
@@ -292,12 +307,17 @@ fn main() {
             ..Default::default()
         };
 
-        let Args { app, mut files, .. } = args;
+        let Args {
+            app,
+            mut files,
+            moved,
+            ..
+        } = args;
         // A cold start by Open With: the files the system sent before
         // the window existed open in it (no Home screen first).
         files.extend(open_requests.take_pending());
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|cx| Workspace::new(app, files, window, cx))
+            cx.new(|cx| Workspace::new(app, files, moved, window, cx))
         });
         let (window, workspace) = match opened {
             Ok(opened) => opened,
