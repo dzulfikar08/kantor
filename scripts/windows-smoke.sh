@@ -4,10 +4,11 @@
 # On a Windows runner (Git Bash): install Kantor silently with the installer,
 # check what it registered, run the command line (kantor.com): a
 # conversion, docs and slides builds, start the app and talk to it over MCP, take a screenshot, check
-# the window title and that every window's tabs come back after a kill, check the portable zip, try to
+# the window title, that a file opened meanwhile becomes a tab and that every window's tabs come
+# back after a kill, check the portable zip, try to
 # uninstall while Kantor runs, then uninstall silently and check nothing is left.
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n '2,8p' "$0" >&2; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,9p' "$0" >&2; exit 2; }
 setup="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 zip="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 version="$3"
@@ -33,7 +34,7 @@ test -f "$app/kantor.com" || fail "kantor.com missing"
 test -f "$app/unins000.exe" || fail "no uninstaller"
 test ! -e "$app/kantor-portable.txt" || fail "the portable marker was installed"
 reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E4B1C52-8F0A-4C1E-9D7B-4B3A2F6C9E11}_is1' /v DisplayVersion
-for ext in .xlsx .docx .pptx .csv; do
+for ext in .xlsx .docx .pptx .csv .pub .wpd; do
   reg query "HKCU\\Software\\Classes\\${ext}\\OpenWithProgids" >/dev/null || fail "no Open with entry for ${ext}"
 done
 # "Open with", not a new default: the extension's own default value is untouched.
@@ -141,7 +142,13 @@ sleep 10
 title="$(powershell -NoProfile -Command "(Get-Process kantor | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle" | tr -d '\r')"
 echo "title: $title"
 case "$title" in *deck.pptx*) ;; *) fail "deck.pptx is in front, but the window is called '$title'" ;; esac
-"$app/kantor.exe" "$(cygpath -w "$work/book.pdf")" &
+# A file opened now goes to a tab of that window, and its own process ends.
+timeout 60 "$app/kantor.exe" "$(cygpath -w "$work/book.pdf")" \
+  || fail "opening a file while Kantor runs did not hand it over (exit $?)"
+sleep 5
+[ "$(ls "$run"/kantor-*.port | wc -l)" -eq 1 ] || fail "a file opened while Kantor runs got a window of its own"
+case "$(open_list)" in *book.pdf*) ;; *) fail "a file opened while Kantor runs is not in its tabs" ;; esac
+"$app/kantor.exe" --new-window "$(cygpath -w "$work/book.csv")" &
 wait_windows 2
 sleep 5
 stop_kantor
@@ -150,7 +157,7 @@ wait_windows 1
 sleep 5
 restored="$(open_list)"
 echo "$restored"
-for f in book.xlsx doc.docx deck.pptx book.pdf; do
+for f in book.xlsx doc.docx deck.pptx book.pdf book.csv; do
   case "$restored" in *"$f"*) ;; *) fail "$f did not come back after Kantor was killed with two windows open" ;; esac
 done
 
