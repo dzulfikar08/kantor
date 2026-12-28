@@ -6,7 +6,9 @@
 //! and data with inserted and deleted rows and columns); here the same moves
 //! ([`crate::shift`]) map each sparkline to the current workbook, its values
 //! are read from the cells now, and [`Sparkline::geometry`] lays it out the
-//! way Excel draws it, for the grid and for printing.
+//! way Excel draws it, for the grid and for printing. Making, changing and
+//! clearing them is in [`crate::sparkline_edit`]: a sheet edited there has
+//! its groups in the history state's edits and is saved from them.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,7 +22,7 @@ use crate::shift::{Layout, references};
 use crate::{CellRange, Workbook};
 
 /// The sparkline extension of `extLst`.
-const EXTENSION: &str = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";
+pub(crate) const EXTENSION: &str = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";
 /// Values read for one sparkline at most (a whole-row source).
 const MAX_POINTS: usize = 2_000;
 
@@ -47,7 +49,7 @@ pub enum EmptyCells {
 
 /// Where an axis end comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-enum AxisEnd {
+pub(crate) enum AxisEnd {
     /// The sparkline's own values.
     #[default]
     Individual,
@@ -58,50 +60,58 @@ enum AxisEnd {
 
 /// A group's settings, colours unresolved.
 #[derive(Debug, Clone, Default)]
-struct GroupLook {
-    kind: SparkKind,
+pub(crate) struct GroupLook {
+    pub kind: SparkKind,
     /// Line width, points.
-    weight: f32,
-    markers: bool,
-    high: bool,
-    low: bool,
-    first: bool,
-    last: bool,
-    negative: bool,
-    axis: bool,
-    empty: EmptyCells,
-    hidden: bool,
-    min: AxisEnd,
-    max: AxisEnd,
-    right_to_left: bool,
-    colors: [Option<Color>; 8],
+    pub weight: f32,
+    pub markers: bool,
+    pub high: bool,
+    pub low: bool,
+    pub first: bool,
+    pub last: bool,
+    pub negative: bool,
+    pub axis: bool,
+    pub empty: EmptyCells,
+    pub hidden: bool,
+    pub min: AxisEnd,
+    pub max: AxisEnd,
+    pub right_to_left: bool,
+    pub colors: [Option<Color>; 8],
 }
 
 /// Colour slots of [`GroupLook::colors`].
-const SERIES: usize = 0;
-const NEGATIVE: usize = 1;
-const AXIS: usize = 2;
-const MARKERS: usize = 3;
-const FIRST: usize = 4;
-const LAST: usize = 5;
-const HIGH: usize = 6;
-const LOW: usize = 7;
+pub(crate) const SERIES: usize = 0;
+pub(crate) const NEGATIVE: usize = 1;
+pub(crate) const AXIS: usize = 2;
+pub(crate) const MARKERS: usize = 3;
+pub(crate) const FIRST: usize = 4;
+pub(crate) const LAST: usize = 5;
+pub(crate) const HIGH: usize = 6;
+pub(crate) const LOW: usize = 7;
 
-/// A group as read from the file, on sheet `sheet_id`: each sparkline's
-/// location (`sqref`) and data (`f`, a reference with its sheet), and the
-/// group's dates (a date axis), if any.
+/// A group: each sparkline's location (`sqref`) and data (`f`, a reference
+/// with its sheet), and the group's dates (a date axis), if any.
 #[derive(Debug, Clone)]
-struct Raw {
-    sheet_id: u32,
-    look: GroupLook,
-    dates: Option<String>,
-    items: Vec<(String, String)>,
+pub(crate) struct Group {
+    pub look: GroupLook,
+    pub dates: Option<String>,
+    pub items: Vec<(String, String)>,
+}
+
+/// A sheet's groups as edited in Kantor, with the layout and the sheet
+/// names (lower case, to `sheetId`) their references were written in.
+#[derive(Clone)]
+pub(crate) struct Edited {
+    pub groups: Arc<Vec<Group>>,
+    pub layout: Layout,
+    pub names: Arc<HashMap<String, u32>>,
 }
 
 /// The file's sparklines and the layout they were read in.
 #[derive(Default)]
 pub(crate) struct Sparklines {
-    raw: Vec<Raw>,
+    /// By `sheetId`.
+    raw: Vec<(u32, Group)>,
     base: Layout,
     state: State,
 }
@@ -375,7 +385,7 @@ fn axis_end(g: Node, kind: &str, manual: &str) -> AxisEnd {
 }
 
 /// The sparkline groups of a worksheet (skeleton) XML.
-fn parse_sheet(sheet_id: u32, xml: &str) -> Vec<Raw> {
+fn parse_sheet(sheet_id: u32, xml: &str) -> Vec<(u32, Group)> {
     let doc = match Document::parse(xml) {
         Ok(d) => d,
         Err(e) => {
@@ -450,12 +460,7 @@ fn parse_sheet(sheet_id: u32, xml: &str) -> Vec<Raw> {
                 })
                 .collect::<Vec<_>>();
             if !items.is_empty() {
-                out.push(Raw {
-                    sheet_id,
-                    look,
-                    dates,
-                    items,
-                });
+                out.push((sheet_id, Group { look, dates, items }));
             }
         }
     }
@@ -477,14 +482,90 @@ impl Workbook {
 
     /// The sparkline in a cell (0-based), with its values now.
     pub fn sparkline(&mut self, sheet: u32, row: u32, col: u32) -> Option<Arc<Sparkline>> {
-        if self.sparklines.raw.is_empty() {
+        if self.no_sparklines() {
             return None;
         }
         self.sparklines_of(sheet).get(&(row, col)).cloned()
     }
 
+    /// Neither the file nor the current state's edits have any.
+    fn no_sparklines(&self) -> bool {
+        self.sparklines.raw.is_empty() && self.edits().sparklines.is_empty()
+    }
+
+    /// Worksheet names now, lower case, to `sheetId`.
+    pub(crate) fn sheet_ids_by_name(&self) -> HashMap<String, u32> {
+        self.model
+            .get_model()
+            .workbook
+            .worksheets
+            .iter()
+            .map(|w| (w.get_name().to_lowercase(), w.sheet_id))
+            .collect()
+    }
+
+    /// The sparkline groups of a sheet where they are now: locations and
+    /// data moved with rows and columns, renamed sheets by their new names,
+    /// sparklines whose cell was deleted gone.
+    pub(crate) fn sparkline_groups(&self, sheet_id: u32) -> Vec<Group> {
+        let edits = self.edits();
+        let to = self.history.layout();
+        let (groups, moves, names): (Vec<&Group>, _, &HashMap<String, u32>) =
+            match edits.sparklines.get(&sheet_id) {
+                Some(e) => {
+                    let now = self
+                        .model
+                        .get_model()
+                        .workbook
+                        .worksheets
+                        .iter()
+                        .map(|w| (w.sheet_id, w.get_name()))
+                        .collect();
+                    (
+                        e.groups.iter().collect(),
+                        e.layout.moves_to(&to).with_renames(now),
+                        &*e.names,
+                    )
+                }
+                None => {
+                    let groups: Vec<&Group> = self
+                        .sparklines
+                        .raw
+                        .iter()
+                        .filter(|(id, _)| *id == sheet_id)
+                        .map(|(_, g)| g)
+                        .collect();
+                    if groups.is_empty() {
+                        return Vec::new();
+                    }
+                    (
+                        groups,
+                        self.sparklines
+                            .base
+                            .moves_to(&to)
+                            .with_renames(self.renamed_since_open()),
+                        &self.drawings.names,
+                    )
+                }
+            };
+        let formula = |f: &str| moves.formula(f, Some(sheet_id), names).into_owned();
+        groups
+            .into_iter()
+            .map(|g| Group {
+                look: g.look.clone(),
+                dates: g.dates.as_deref().map(formula),
+                items: g
+                    .items
+                    .iter()
+                    .filter_map(|(at, f)| Some((moves.sqref(sheet_id, at)?, formula(f))))
+                    .collect(),
+            })
+            .filter(|g| !g.items.is_empty())
+            .collect()
+    }
+
     fn sparklines_of(&mut self, sheet: u32) -> Arc<SheetSparklines> {
-        if self.sparklines.raw.is_empty() {
+        if self.no_sparklines() {
             return Arc::default();
         }
         let key = self.revision();
@@ -506,24 +587,13 @@ impl Workbook {
     /// values read now.
     fn make_sparklines(&self, sheet: u32) -> SheetSparklines {
         let sheet_id = self.sheet_id(sheet);
-        let raws: Vec<&Raw> = self
-            .sparklines
-            .raw
-            .iter()
-            .filter(|r| r.sheet_id == sheet_id)
-            .collect();
+        let groups = self.sparkline_groups(sheet_id);
         let mut out = HashMap::new();
-        if raws.is_empty() {
+        if groups.is_empty() {
             return out;
         }
-        let moves = self.sparklines.base.moves_to(&self.history.layout());
         let model = self.model.get_model();
-        let names: HashMap<String, u32> = model
-            .workbook
-            .worksheets
-            .iter()
-            .map(|w| (w.get_name().to_lowercase(), w.sheet_id))
-            .collect();
+        let names = self.sheet_ids_by_name();
         let index_of = |id: u32| {
             model
                 .workbook
@@ -533,10 +603,9 @@ impl Workbook {
                 .map(|i| i as u32)
         };
         // A reference (with its sheet, or on this one) as a sheet index and
-        // a range, after the moves.
+        // a range.
         let source = |f: &str| -> Option<Source> {
-            let f = moves.formula(f, Some(sheet_id), &names);
-            let token = references(&f).into_iter().next()?;
+            let token = references(f).into_iter().next()?;
             let id = match &token.sheet {
                 Some(name) => *names.get(&name.to_lowercase())?,
                 None => sheet_id,
@@ -559,7 +628,7 @@ impl Workbook {
                 c => parse_rgb(&c.to_rgb(theme).to_ascii_uppercase()),
             }
         };
-        for raw in raws {
+        for raw in &groups {
             let look = &raw.look;
             let dates = raw
                 .dates
@@ -569,10 +638,7 @@ impl Workbook {
             // Each sparkline's values, then the group's extremes.
             let mut made: Vec<Made> = Vec::new();
             for (sqref, f) in &raw.items {
-                let Some(at) = moves.sqref(sheet_id, sqref) else {
-                    continue;
-                };
-                let Some(cell) = parse_sqref(&at).first().copied() else {
+                let Some(cell) = parse_sqref(sqref).first().copied() else {
                     continue;
                 };
                 let Some(src) = source(f) else { continue };

@@ -84,6 +84,7 @@ mod shape_format_ui;
 mod shape_ui;
 mod sheet_tab_ui;
 mod slicer_ui;
+mod sparkline_ui;
 mod spell_ui;
 pub mod stats;
 // Upstream code, kept close to GPUI Kit's so it can be compared.
@@ -676,6 +677,21 @@ impl TableDelegate for SheetGrid {
                         },
                     ),
                 );
+            }
+        }
+        if self.book.sparkline(self.sheet, cell.0, cell.1).is_some() {
+            let items: [(&'static str, Run); 2] = [
+                (tk("Edit Sparkline…"), SheetsView::edit_sparkline_doc),
+                (tk("Clear Sparklines"), SheetsView::clear_sparklines_doc),
+            ];
+            menu = menu.separator();
+            for (label, run) in items {
+                let view = self.view.clone();
+                menu = menu.item(PopupMenuItem::new(kantor_ui::i18n::t(label)).on_click(
+                    move |_, window, cx| {
+                        let _ = view.update(cx, |v, cx| run(v, window, cx));
+                    },
+                ));
             }
         }
         let has_note = self.book.note_at(self.sheet, cell.0, cell.1).is_some();
@@ -1637,6 +1653,8 @@ pub struct SheetsView {
     /// [`slicer_ui`]).
     insert_slicer: Option<slicer_ui::InsertSlicerDialog>,
     slicer_settings: Option<slicer_ui::SlicerSettingsDialog>,
+    /// Insert and Edit Sparkline (see [`sparkline_ui`]).
+    sparkline_dialog: Option<sparkline_ui::SparklineDialog>,
     timeline_menu: Option<slicer_ui::TimelineMenu>,
     insert_timeline: Option<slicer_ui::InsertTimelineDialog>,
     timeline_settings: Option<slicer_ui::TimelineSettingsDialog>,
@@ -1718,6 +1736,7 @@ impl SheetsView {
             tab_dialog: None,
             move_chart: None,
             insert_slicer: None,
+            sparkline_dialog: None,
             slicer_settings: None,
             timeline_menu: None,
             insert_timeline: None,
@@ -3454,6 +3473,7 @@ impl Render for SheetsView {
             .children(self.render_move_chart(cx))
             .children(self.render_insert_slicer(cx))
             .children(self.render_slicer_settings(cx))
+            .children(self.render_sparkline_dialog(cx))
             .children(self.render_timeline_menu(cx))
             .children(self.render_insert_timeline(cx))
             .children(self.render_timeline_settings(cx))

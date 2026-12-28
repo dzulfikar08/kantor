@@ -1077,6 +1077,32 @@ pub(super) const COMMANDS: &[Command] = &[
         run: |ws, window, cx| ws.with_sheets_any(window, cx, |v, w, cx| v.move_chart_doc(w, cx)),
     },
     Command {
+        title: tk("Insert Sparkline…"),
+        detail: tk("Sheets · small charts in cells: line, column or win/loss"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.insert_sparkline_doc(w, cx)),
+    },
+    Command {
+        title: tk("Edit Sparkline…"),
+        detail: tk("Sheets · type, colour, points and scale of the selected sparkline"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.edit_sparkline_doc(w, cx)),
+    },
+    Command {
+        title: tk("Clear Sparklines"),
+        detail: tk("Sheets · the sparklines in the selected cells"),
+        keys: "",
+        run: |ws, window, cx| ws.with_sheets(window, cx, |v, w, cx| v.clear_sparklines_doc(w, cx)),
+    },
+    Command {
+        title: tk("Clear Sparkline Groups"),
+        detail: tk("Sheets · the whole groups of the selected sparklines"),
+        keys: "",
+        run: |ws, window, cx| {
+            ws.with_sheets(window, cx, |v, w, cx| v.clear_sparkline_groups_doc(w, cx))
+        },
+    },
+    Command {
         title: tk("Insert Slicer…"),
         detail: tk(
             "Sheets · slicers that filter the PivotTable or table at the active cell, one per field picked",

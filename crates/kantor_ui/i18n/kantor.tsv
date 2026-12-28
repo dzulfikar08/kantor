@@ -1098,3 +1098,12 @@ Format Painter (Sheets)	Pewarna Format (Sheets)
 Sheets · copy the selection's formatting to the next cells selected	Sheets · salin format pilihan ke sel yang dipilih berikutnya
 Format Painter (Slides)	Pewarna Format (Slides)
 Slides · copy the text's or shape's formatting to the next one	Slides · salin format teks atau bentuk ke yang berikutnya
+# Sparklines
+Insert Sparkline…	Sisipkan Sparkline…
+Sheets · small charts in cells: line, column or win/loss	Sheets · grafik kecil di dalam sel: garis, kolom, atau menang/kalah
+Sheets · type, colour, points and scale of the selected sparkline	Sheets · jenis, warna, titik, dan skala sparkline yang dipilih
+Sheets · the sparklines in the selected cells	Sheets · sparkline di sel yang dipilih
+Clear Sparkline Groups	Hapus Grup Sparkline
+Sheets · the whole groups of the selected sparklines	Sheets · seluruh grup dari sparkline yang dipilih
+Sparklines	Sparkline
+Sparkline	Sparkline

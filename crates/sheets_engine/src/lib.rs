@@ -60,6 +60,7 @@ pub mod slicer;
 pub mod slicer_edit;
 mod sort;
 mod sparkline;
+mod sparkline_edit;
 mod table;
 mod table_edit;
 mod table_style_edit;
@@ -321,6 +322,7 @@ pub use print::{
 pub use rows::{DEFAULT_ROW_POINTS, FitCell, MAX_ROW_POINTS, RowEntry, RowHeight, RowSpec};
 pub use sort::SortKey;
 pub use sparkline::{SparkGeometry, SparkKind, Sparkline};
+pub use sparkline_edit::{SPARKLINE_ERRORS, SparkOptions};
 pub use table::{Elem as TableElementFormat, FillPattern, TableCellLook, TableInfo};
 pub use table_style_edit::{
     DEFAULT_PIVOT_STYLE, DEFAULT_TABLE_STYLE, TableElement, TableStyleSpec,
@@ -2054,6 +2056,7 @@ impl Workbook {
                 self.table_patches(&mut p);
                 self.cf_patches(&mut p);
                 self.validation_patches(&mut p);
+                self.sparkline_patches(&mut p);
                 self.chart_patches(&mut p);
                 self.file_chart_patches(&mut p);
                 self.note_patches(&mut p);
