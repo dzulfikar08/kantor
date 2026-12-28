@@ -67,7 +67,7 @@ const USAGE: &str = "usage: kantor [--docs | --sheets | --slides | --notes] [--n
     Kantor is a native office suite. With no arguments it opens the Home screen.\n\
     Files open in tabs of the Kantor window already open, if there is one;\n\
     --new-window opens them in a window of their own.\n\
-    Docs opens .docx (and imports .rtf, .doc and .odt), Sheets .xlsx/.csv/.ods,\n\
+    Docs opens .docx (and imports .rtf, .doc, .odt and .wpd), Sheets .xlsx/.csv/.ods,\n\
     Slides .pptx (and imports .ppt and .odp),\n\
     .pdf files open in the PDF viewer and .md notes in Notes (see plan.md).\n\
     `kantor mcp` lets AI agents edit the open documents (kantor mcp --help).\n\

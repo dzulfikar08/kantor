@@ -2313,6 +2313,8 @@ fn picture_ext(d: &[u8]) -> Option<&'static str> {
             kantor_metafile::Kind::Wmf => "wmf",
             kantor_metafile::Kind::Pict => "pict",
             kantor_metafile::Kind::Bmp => "bmp",
+            // Excel doesn't know WordPerfect's pictures.
+            kantor_metafile::Kind::Wpg => return None,
         })
     } else {
         let head = String::from_utf8_lossy(&d[..d.len().min(512)]);

@@ -35,8 +35,9 @@
 //! never panic; anything after the closing brace is ignored.
 
 mod lex;
-mod ooxml;
-mod parse;
+// The document tree and its `.docx` writer also serve WordPerfect imports.
+pub(crate) mod ooxml;
+pub(crate) mod parse;
 
 /// A read RTF file.
 pub struct Import {

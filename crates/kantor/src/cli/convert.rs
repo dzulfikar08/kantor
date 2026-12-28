@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! kantor convert report.docx report.pdf
-//! kantor convert letter.rtf letter.docx   (also .doc / .dot / .odt / .ott)
+//! kantor convert letter.rtf letter.docx   (also .doc / .dot / .odt / .ott / .wpd)
 //! kantor convert deck.pptx deck.pdf
 //! kantor convert old.ppt old.pptx       (also .pps / .pot / .odp / .otp)
 //! kantor convert --fit-width --landscape book.xlsx book.pdf
@@ -27,9 +27,10 @@ pub const USAGE: &str = "usage: kantor convert [options] INPUT OUTPUT\n\
     \x20 .docx                                      -> .pdf\n\
     \x20 .md .markdown (notes)                      -> .docx .pdf .pptx (a slide\n\
     \x20                                               per heading)\n\
-    \x20 .docx .rtf .doc .odt                       -> .png (one picture per page, or\n\
+    \x20 .docx .rtf .doc .odt .wpd                  -> .png (one picture per page, or\n\
     \x20                                               one contact sheet)\n\
     \x20 .rtf .doc .dot (Word 97-2003) .odt .ott    -> .docx .pdf\n\
+    \x20 .wpd .wp .wp5 .wp6 (WordPerfect 5 to X)    -> .docx .pdf\n\
     \x20 .pptx .ppt .pps .pot .odp .otp             -> .pdf (one page per slide,\n\
     \x20                                               hidden slides left out)\n\
     \x20 .ppt .pps .pot .odp .otp                   -> .pptx\n\
@@ -146,7 +147,7 @@ const SLIDES_INPUTS: &[&str] = &["pptx", "ppt", "pps", "pot", "odp", "otp", "pub
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
     DocxToPdf,
-    /// An imported document (.rtf, .doc, .dot, .odt, .ott) written as .docx.
+    /// An imported document (.rtf, .doc, .dot, .odt, .ott, .wpd) written as .docx.
     DocsToDocx,
     PptxToPdf,
     /// PowerPoint 97-2003 or OpenDocument to `.pptx`.
@@ -179,10 +180,17 @@ fn kind(input: &Path, output: &Path) -> Result<Kind, Usage> {
     if matches!(i.as_str(), "md" | "markdown") && matches!(o.as_str(), "docx" | "pdf" | "pptx") {
         return Ok(Kind::Note);
     }
-    if matches!(i.as_str(), "docx" | "rtf" | "doc" | "dot" | "odt" | "ott") && o == "png" {
+    if matches!(
+        i.as_str(),
+        "docx" | "rtf" | "doc" | "dot" | "odt" | "ott" | "wpd" | "wp" | "wp5" | "wp6"
+    ) && o == "png"
+    {
         return Ok(Kind::DocsToPng);
     }
-    if matches!(i.as_str(), "rtf" | "doc" | "dot" | "odt" | "ott") {
+    if matches!(
+        i.as_str(),
+        "rtf" | "doc" | "dot" | "odt" | "ott" | "wpd" | "wp" | "wp5" | "wp6"
+    ) {
         match o.as_str() {
             "pdf" => return Ok(Kind::DocxToPdf),
             "docx" => return Ok(Kind::DocsToDocx),
