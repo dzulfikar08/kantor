@@ -387,7 +387,8 @@ pub fn document() -> Value {
         "cover": {"type": "object", "additionalProperties": false, "description": "A cover page (front matter: no header or footer; the body starts at page 1).", "properties": {
             "label": text(), "title": text(), "subtitle": text(),
             "meta": {"description": "[[label, value], …] lines, e.g. [[\"Prepared for\", \"PT Example\"]].", "anyOf": [{"type": "array"}, {"type": "object"}]},
-            "note": text(), "logo": {"type": "string"}, "logo_width": width()}},
+            "note": text(), "logo": {"type": "string"}, "logo_width": width(),
+            "banner": {"type": "string", "description": "A PNG or JPEG across the top of the cover, edge to edge (fixed to the page behind the text); the cover text starts below it."}}},
         "toc": {"description": "true or {title, levels}: a table of contents after the cover.", "anyOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"title": {"type": "string"}, "levels": {"type": "integer", "minimum": 1, "maximum": 4}}}]},
         "citations": {"type": "object", "additionalProperties": false, "description": "Sources to cite with {cite:key}, and the citation style. Citations are Zotero fields: the file keeps working with Zotero's Word plug-in.", "properties": {
             "sources": {"description": "A .bib (BibTeX/BibLaTeX), .ris or CSL-JSON file (relative to the JSON file), a list of them, or a list of CSL-JSON items (each with an id).", "anyOf": [{"type": "string"}, {"type": "array"}, {"type": "object"}]},

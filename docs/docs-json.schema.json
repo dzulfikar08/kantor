@@ -310,6 +310,10 @@
             "string"
           ],
           "description": "A length, or a share of the text width: \"60%\" (default 100%)."
+        },
+        "banner": {
+          "type": "string",
+          "description": "A PNG or JPEG across the top of the cover, edge to edge (fixed to the page behind the text); the cover text starts below it."
         }
       }
     },

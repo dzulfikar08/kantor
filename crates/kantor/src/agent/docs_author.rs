@@ -166,6 +166,7 @@ const COVER_KEYS: &[&str] = &[
     "note",
     "logo",
     "logo_width",
+    "banner",
 ];
 const PROPS_KEYS: &[&str] = &[
     "title",
@@ -1843,8 +1844,9 @@ impl<'a> Writer<'a> {
     }
 
     /// A picture's `w:drawing` (its file added to the package).
-    fn picture_run(&mut self, o: &Map<String, Value>) -> Result<String> {
-        let path = opt_str(o, "path")?.context("a picture needs `path` (a PNG or JPEG file)")?;
+    /// Reads the PNG or JPEG at `path` and adds it to the package: its
+    /// relationship id, size in pixels and file name.
+    fn embed_picture(&mut self, path: &str) -> Result<(String, u32, u32, String)> {
         let file = self.resolve_path(path)?;
         let meta =
             std::fs::metadata(&file).with_context(|| format!("can't read {}", file.display()))?;
@@ -1859,6 +1861,36 @@ impl<'a> Writer<'a> {
         }
         let (pw, ph) = docs_engine::object::image_dimensions(&bytes)
             .with_context(|| format!("can't read the size of {}", file.display()))?;
+        let ext = format.extension();
+        let part = self.pkg.free_name("word/media/image", ext);
+        self.pkg.set(&part, bytes);
+        self.pkg.set_default(ext, format.content_type());
+        let rp = self.rel_part.clone();
+        let rel = self
+            .pkg
+            .add_rel(&rp, &rel_type("image"), &relative(&rp, &part), false, "rId");
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok((rel, pw, ph, name))
+    }
+
+    /// The `a:graphicData` of picture `rel` drawn `cx` × `cy` EMU.
+    fn picture_graphic(rel: &str, name: &str, cx: i64, cy: i64) -> String {
+        format!(
+            "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"{NS_PIC}\">\
+             <pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{}\"/><pic:cNvPicPr/></pic:nvPicPr>\
+             <pic:blipFill><a:blip r:embed=\"{rel}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+             <pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
+             <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData>",
+            esc(name)
+        )
+    }
+
+    fn picture_run(&mut self, o: &Map<String, Value>) -> Result<String> {
+        let path = opt_str(o, "path")?.context("a picture needs `path` (a PNG or JPEG file)")?;
+        let (rel, pw, ph, name) = self.embed_picture(path)?;
         let max_w = self.text_width();
         let natural_w = (pw as i64 * 1440 / 96).min(max_w);
         let (w, h) = match (get(o, "width"), get(o, "height")) {
@@ -1887,27 +1919,8 @@ impl<'a> Writer<'a> {
             self.warnings
                 .push(format!("{path} has no alt text (`alt`)"));
         }
-        let ext = format.extension();
-        let part = self.pkg.free_name("word/media/image", ext);
-        self.pkg.set(&part, bytes);
-        self.pkg.set_default(ext, format.content_type());
-        let rp = self.rel_part.clone();
-        let rel = self
-            .pkg
-            .add_rel(&rp, &rel_type("image"), &relative(&rp, &part), false, "rId");
         let (cx, cy) = (w * EMU_TW, h * EMU_TW);
-        let name = file
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let graphic = format!(
-            "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"{NS_PIC}\">\
-             <pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{}\"/><pic:cNvPicPr/></pic:nvPicPr>\
-             <pic:blipFill><a:blip r:embed=\"{rel}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
-             <pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
-             <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData>",
-            esc(&name)
-        );
+        let graphic = Self::picture_graphic(&rel, &name, cx, cy);
         Ok(self.drawing(cx, cy, "Picture", alt, &graphic))
     }
 
@@ -2203,7 +2216,7 @@ impl<'a> Writer<'a> {
         let (x, y, w, h) = (x * EMU_TW, y * EMU_TW, w * EMU_TW, h * EMU_TW);
         let inner = format!(
             "<mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" \
-             simplePos=\"0\" relativeHeight=\"251658240\" behindDoc=\"1\" locked=\"1\" layoutInCell=\"1\" allowOverlap=\"1\">\
+             simplePos=\"0\" relativeHeight=\"251658240\" behindDoc=\"1\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">\
              <wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>{x}</wp:posOffset></wp:positionH>\
              <wp:positionV relativeFrom=\"page\"><wp:posOffset>{y}</wp:posOffset></wp:positionV><wp:extent cx=\"{w}\" cy=\"{h}\"/>\
              <wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:wrapNone/><wp:docPr id=\"{id}\" name=\"Cover accent {id}\"/>\
@@ -2213,6 +2226,27 @@ impl<'a> Writer<'a> {
              </a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent>"
         );
         self.r("", &inner)
+    }
+
+    /// The cover's banner: picture `path` as wide as the page, fixed to its
+    /// top-left corner behind the text (Word can still move it). Returns the
+    /// run and the banner's height in twips.
+    fn cover_banner(&mut self, path: &str, page_width: i64) -> Result<(String, i64)> {
+        let (rel, pw, ph, name) = self.embed_picture(path)?;
+        let h = page_width * ph as i64 / pw.max(1) as i64;
+        let (cx, cy) = (page_width * EMU_TW, h * EMU_TW);
+        let graphic = Self::picture_graphic(&rel, &name, cx, cy);
+        let id = self.next_docpr;
+        self.next_docpr += 1;
+        let inner = format!(
+            "<w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" \
+             simplePos=\"0\" relativeHeight=\"251658241\" behindDoc=\"1\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">\
+             <wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionH>\
+             <wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>\
+             <wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:wrapNone/><wp:docPr id=\"{id}\" name=\"Cover banner {id}\" descr=\"Banner\"/>\
+             <wp:cNvGraphicFramePr/><a:graphic xmlns:a=\"{NS_A}\">{graphic}</a:graphic></wp:anchor></w:drawing>"
+        );
+        Ok((self.r("", &inner), h))
     }
 
     fn cover(&mut self, v: &Value) -> Result<()> {
@@ -2235,6 +2269,16 @@ impl<'a> Writer<'a> {
                 (page.height as f64 * 0.28) as i64,
             ),
             _ => (String::new(), (page.height as f64 * 0.25) as i64),
+        };
+        // A banner picture across the top of the page, edge to edge: it
+        // takes the band's place, and the text starts below it.
+        let (shape, start) = match opt_str(o, "banner")? {
+            Some(path) => {
+                let (pic, h) = self.cover_banner(path, page.width)?;
+                let under = if kind == "band" { String::new() } else { shape };
+                (under + &pic, h + 567)
+            }
+            None => (shape, start),
         };
         // An empty line of exactly that height holds the accent shape and
         // moves the text down (space before is dropped at a page top).
@@ -2304,22 +2348,8 @@ impl<'a> Writer<'a> {
             Some(Value::Object(m)) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             Some(_) => bail!("`meta` must be [[label, value], …]"),
         };
-        let strong = self.style("Strong");
-        for (i, (k, v)) in meta.iter().enumerate() {
-            let mut c = String::new();
-            if !k.is_empty() {
-                c.push_str(
-                    &self.text_runs(k, &format!("<w:rPr><w:rStyle w:val=\"{strong}\"/></w:rPr>")),
-                );
-                c.push_str(&self.r("", "<w:tab/>"));
-            }
-            c.push_str(&self.content(v, &RunFmt::default())?);
-            let fmt = ParaFmt {
-                before: (i == 0).then_some(1800),
-                tabs: vec!["<w:tab w:val=\"left\" w:pos=\"2268\"/>".into()],
-                ..ParaFmt::default()
-            };
-            self.para(Some("CoverMeta"), fmt, c);
+        if !meta.is_empty() {
+            self.cover_meta(&meta)?;
         }
         if let Some(n) = get(o, "note") {
             let c = self.content(n, &RunFmt::default())?;
@@ -2332,6 +2362,91 @@ impl<'a> Writer<'a> {
                 c,
             );
         }
+        Ok(())
+    }
+
+    /// The cover's `[label, value]` lines: a two-column table without
+    /// borders or shading (the label bold), so the values line up in Word
+    /// whatever their length, with no tab characters between.
+    fn cover_meta(&mut self, meta: &[(String, Value)]) -> Result<()> {
+        const LABEL_W: i64 = 2268;
+        let width = self.text_width();
+        let value_w = (width - LABEL_W).max(720);
+        let strong = self.style("Strong");
+        let saved_after = std::mem::take(&mut self.after_table);
+        let saved_break = std::mem::take(&mut self.page_break);
+        let none = |side: &str| format!("<w:{side} w:val=\"nil\"/>");
+        let tbl_borders: String = ["top", "left", "bottom", "right", "insideH", "insideV"]
+            .iter()
+            .map(|s| none(s))
+            .collect();
+        // The gap above the lines: an empty line of exact height (space
+        // before in a table's first cell is not kept the same everywhere).
+        let meta_style = self.style("CoverMeta");
+        let mark = self.mark();
+        self.items.push(Item::P {
+            ppr: format!(
+                "<w:pStyle w:val=\"{meta_style}\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1800\" w:lineRule=\"exact\"/>{mark}"
+            ),
+            content: String::new(),
+            sect: None,
+        });
+        let mut rows = String::new();
+        for (k, v) in meta {
+            let fmt = ParaFmt::default;
+            let start = self.items.len();
+            let mut cells: Vec<(String, i64, u32)> = Vec::new();
+            if k.is_empty() {
+                let c = self.content(v, &RunFmt::default())?;
+                self.para(Some("CoverMeta"), fmt(), c);
+                let x: String = self.items.drain(start..).map(|i| item_xml(&i)).collect();
+                cells.push((x, width, 2));
+            } else {
+                let c =
+                    self.text_runs(k, &format!("<w:rPr><w:rStyle w:val=\"{strong}\"/></w:rPr>"));
+                self.para(Some("CoverMeta"), fmt(), c);
+                let x: String = self.items.drain(start..).map(|i| item_xml(&i)).collect();
+                cells.push((x, LABEL_W, 1));
+                let c = self.content(v, &RunFmt::default())?;
+                self.para(Some("CoverMeta"), fmt(), c);
+                let x: String = self.items.drain(start..).map(|i| item_xml(&i)).collect();
+                cells.push((x, value_w, 1));
+            }
+            let mut trpr = String::from("<w:cantSplit/>");
+            if let Some(t) = self.track.clone() {
+                let id = self.id();
+                trpr.push_str(&format!(
+                    "<w:ins w:id=\"{id}\" w:author=\"{}\" w:date=\"{}\"/>",
+                    esc(&t.author),
+                    esc(&t.date)
+                ));
+            }
+            rows.push_str(&format!("<w:tr><w:trPr>{trpr}</w:trPr>"));
+            for (x, w, span) in cells {
+                let span = if span > 1 {
+                    format!("<w:gridSpan w:val=\"{span}\"/>")
+                } else {
+                    String::new()
+                };
+                rows.push_str(&format!(
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span}</w:tcPr>{x}</w:tc>"
+                ));
+            }
+            rows.push_str("</w:tr>");
+        }
+        self.after_table = saved_after;
+        self.page_break = saved_break;
+        let x = format!(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{width}\" w:type=\"dxa\"/><w:tblBorders>{tbl_borders}</w:tblBorders>\
+             <w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"0\" w:type=\"dxa\"/>\
+             <w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"113\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/></w:tblPr>\
+             <w:tblGrid><w:gridCol w:w=\"{LABEL_W}\"/><w:gridCol w:w=\"{value_w}\"/></w:tblGrid>{rows}</w:tbl>"
+        );
+        self.used_styles.insert("TableNormal".into());
+        self.raw(x);
+        // What follows the cover keeps its own spacing.
+        self.after_table = false;
         Ok(())
     }
 
@@ -2401,15 +2516,18 @@ impl<'a> Writer<'a> {
         let track = self.track.take();
         let style = self.style(if kind == "header" { "Header" } else { "Footer" });
         let mut p = String::new();
-        if let Some(s) = spec.filter(|s| !s.is_empty()) {
+        let spec = spec.filter(|s| !s.is_empty());
+        if let Some(s) = spec {
             let (l, c, r) = (s.left.clone(), s.center.clone(), s.right.clone());
             if let Some(l) = &l {
                 p.push_str(&self.hf_runs(l));
             }
-            if c.is_some() || r.is_some() {
-                p.push_str(&self.r("", "<w:tab/>"));
-            }
+            // One tab per part: Word takes each tab to the next stop, so an
+            // empty centre part written as a second tab pushed the right
+            // part onto a line of its own once the left text passed the
+            // middle.
             if let Some(c) = &c {
+                p.push_str(&self.r("", "<w:tab/>"));
                 p.push_str(&self.hf_runs(c));
             }
             if let Some(r) = &r {
@@ -2418,16 +2536,14 @@ impl<'a> Writer<'a> {
             }
         }
         self.track = track;
-        let tabs = if width == self.look.page.text_width() {
-            String::new()
-        } else {
-            let lw = self.look.page.text_width();
-            format!(
-                "<w:tabs><w:tab w:val=\"clear\" w:pos=\"{}\"/><w:tab w:val=\"clear\" w:pos=\"{lw}\"/>\
-                 <w:tab w:val=\"center\" w:pos=\"{}\"/><w:tab w:val=\"right\" w:pos=\"{width}\"/></w:tabs>",
-                lw / 2,
-                width / 2
-            )
+        let tabs = match spec {
+            Some(s) => hf_tabs(
+                self.look.page.text_width(),
+                width,
+                s.center.is_some(),
+                s.right.is_some(),
+            ),
+            None => String::new(),
         };
         let root = if kind == "header" { "hdr" } else { "ftr" };
         let xml = format!(
@@ -3072,6 +3188,31 @@ fn cite_setup(v: &Value, base: Option<&Path>, lang: &str, all: &Value) -> Result
 /// captions), save; returns the file and its page count. With `cite`,
 /// citations are rendered first (the style written as Zotero's document
 /// preference, the sources kept as the document's source list).
+/// The tab stops of a header or footer paragraph `width` twips wide: a
+/// centre stop when it has a centre part, a right stop at the text's edge
+/// when it has a right part, and the Header/Footer style's stops (centre and
+/// right of a `style_width` text) cleared where the paragraph doesn't use
+/// them, so every part lands on its own stop on one line.
+fn hf_tabs(style_width: i64, width: i64, center: bool, right: bool) -> String {
+    let want_c = center.then_some(width / 2);
+    let want_r = right.then_some(width);
+    let mut stops: Vec<(i64, String)> = Vec::new();
+    for pos in [style_width / 2, style_width] {
+        if want_c != Some(pos) && want_r != Some(pos) {
+            stops.push((pos, format!("<w:tab w:val=\"clear\" w:pos=\"{pos}\"/>")));
+        }
+    }
+    if let Some(c) = want_c {
+        stops.push((c, format!("<w:tab w:val=\"center\" w:pos=\"{c}\"/>")));
+    }
+    if let Some(r) = want_r {
+        stops.push((r, format!("<w:tab w:val=\"right\" w:pos=\"{r}\"/>")));
+    }
+    stops.sort_by_key(|(pos, _)| *pos);
+    let x: String = stops.into_iter().map(|(_, t)| t).collect();
+    format!("<w:tabs>{x}</w:tabs>")
+}
+
 pub fn finish_with(
     bytes: Vec<u8>,
     now: chrono::NaiveDateTime,
@@ -3330,6 +3471,134 @@ mod tests {
             e(json!({"blocks": [{"h1": "a", "id": "x"}, {"h2": "b", "id": "x"}]}))
                 .contains("two blocks")
         );
+    }
+
+    #[std::prelude::v1::test]
+    fn header_and_footer_parts_share_one_line_in_word() {
+        // Left and right parts with no centre part: one tab to a right stop
+        // at the text's edge, the style's centre stop cleared. Two tabs sent
+        // the right part to a second line in Word once the left text passed
+        // the middle.
+        let b = build(
+            &json!({
+                "preset": "proposal",
+                "properties": {"title": "A long proposal title that runs past the middle of the line"},
+                "header": {"left": "{title}", "right": "Example Co"},
+                "footer": {"left": "{heading}", "right": "{page}"},
+                "blocks": [{"h1": "One"}, "Text.",
+                    {"type": "section", "orientation": "landscape"}, {"h1": "Two"}, "Text."]
+            }),
+            None,
+        )
+        .unwrap();
+        let pkg = Pkg::read(&b.bytes).unwrap();
+        let mut seen = 0;
+        for n in pkg
+            .parts
+            .keys()
+            .filter(|n| n.starts_with("word/footer") || n.starts_with("word/header"))
+        {
+            let x = pkg.text(n).unwrap();
+            if !x.contains("<w:r>") {
+                continue;
+            }
+            seen += 1;
+            assert_eq!(x.matches("<w:tab/>").count(), 1, "{x}");
+            let landscape = x.contains("w:pos=\"14117\"");
+            if landscape {
+                assert!(x.contains("<w:tab w:val=\"clear\" w:pos=\"4536\"/><w:tab w:val=\"clear\" w:pos=\"9072\"/><w:tab w:val=\"right\" w:pos=\"14117\"/>"), "{x}");
+            } else {
+                assert!(x.contains("<w:tabs><w:tab w:val=\"clear\" w:pos=\"4536\"/><w:tab w:val=\"right\" w:pos=\"9072\"/></w:tabs>"), "{x}");
+            }
+            assert!(!x.contains("w:val=\"center\""), "{x}");
+        }
+        assert!(seen >= 4, "{seen} headers and footers with text");
+        // A centre part keeps its stop and one tab before each part.
+        let b = build(
+            &json!({"preset": "report", "footer": {"left": "a", "center": "b", "right": "{page}"}, "blocks": ["Text."]}),
+            None,
+        )
+        .unwrap();
+        let f = headers_and_footers(&b.bytes);
+        assert!(
+            f.contains(
+                "<w:tab w:val=\"center\" w:pos=\"4536\"/><w:tab w:val=\"right\" w:pos=\"9072\"/>"
+            ),
+            "{f}"
+        );
+        assert!(f.contains("PAGE"), "{f}");
+    }
+
+    #[std::prelude::v1::test]
+    fn cover_meta_is_a_table_without_borders_and_the_banner_is_fixed_to_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        png(dir.path());
+        let b = build(
+            &json!({
+                "preset": "proposal",
+                "cover_style": {"kind": "bar"},
+                "cover": {"title": "Proposal", "banner": "dot.png",
+                    "meta": [["Prepared for", "PT Example"], ["Date", "1 May 2026"], "Version 2"]},
+                "blocks": [{"h1": "One"}, "Text."]
+            }),
+            Some(dir.path()),
+        )
+        .unwrap();
+        let d = part(&b.bytes, "word/document.xml");
+        let tbl = &d[d.find("<w:tbl>").unwrap()..d.find("</w:tbl>").unwrap()];
+        assert!(
+            tbl.contains("<w:top w:val=\"nil\"/>") && tbl.contains("<w:insideV w:val=\"nil\"/>"),
+            "{tbl}"
+        );
+        assert!(
+            !tbl.contains("w:shd") && !tbl.contains("<w:tab/>") && !tbl.contains("w:tblStyle"),
+            "{tbl}"
+        );
+        assert!(
+            tbl.contains(">Prepared for<") && tbl.contains(">PT Example<"),
+            "{tbl}"
+        );
+        assert!(tbl.contains("w:rStyle w:val=\"Strong\""), "{tbl}");
+        assert!(
+            tbl.contains("<w:gridSpan w:val=\"2\"/>"),
+            "a line without a label spans both columns"
+        );
+        // The banner: page-wide (A4, 2:1 picture), at the page's corner,
+        // behind the text and movable; the bar stays under it.
+        let banner = &d[d
+            .find("Cover banner")
+            .map(|i| d[..i].rfind("<wp:anchor").unwrap())
+            .unwrap()..];
+        assert!(banner.contains("behindDoc=\"1\" locked=\"0\""), "{banner}");
+        assert!(
+            banner.contains("<wp:positionH relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset>")
+        );
+        assert!(
+            banner.contains("<wp:positionV relativeFrom=\"page\"><wp:posOffset>0</wp:posOffset>")
+        );
+        assert!(
+            banner.contains(&format!(
+                "<wp:extent cx=\"{}\" cy=\"{}\"/>",
+                11906 * EMU_TW,
+                5953 * EMU_TW
+            )),
+            "{banner}"
+        );
+        assert!(d.contains("Cover accent"), "the bar is kept");
+        assert!(!d.contains("locked=\"1\""));
+        // The text starts below the banner.
+        let room: i64 = d
+            .split("w:lineRule=\"exact\"")
+            .next()
+            .unwrap()
+            .rsplit("w:line=\"")
+            .next()
+            .unwrap()
+            .trim()
+            .trim_end_matches('"')
+            .parse()
+            .unwrap();
+        assert_eq!(room, 5953 + 567 - 1417);
     }
 
     #[std::prelude::v1::test]

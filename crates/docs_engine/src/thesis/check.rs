@@ -1339,9 +1339,24 @@ pub(crate) fn number_at(
                 continue;
             };
             let tabs = p.text[..at].matches('\t').count();
-            let align = match tabs {
-                0 => story.doc.resolve_para(p).align,
-                1 => Align::Center,
+            // The stop the last tab before the number reaches, when it is a
+            // centre or right one (a right part after one tab clears the
+            // centre stop); else the usual left / centre / right tabs.
+            let stops: Vec<_> = story
+                .doc
+                .tab_stops(p)
+                .into_iter()
+                .filter(|s| s.kind != crate::tabs::TabKind::Bar)
+                .collect();
+            let reached = tabs
+                .checked_sub(1)
+                .and_then(|k| stops.get(k))
+                .map(|s| s.kind);
+            let align = match (tabs, reached) {
+                (0, _) => story.doc.resolve_para(p).align,
+                (_, Some(crate::tabs::TabKind::Center)) => Align::Center,
+                (_, Some(crate::tabs::TabKind::Right)) => Align::Right,
+                (1, _) => Align::Center,
                 _ => Align::Right,
             };
             let top = kind == HfKind::Header;

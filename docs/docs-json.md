@@ -74,9 +74,11 @@ Top-level keys:
   `description`, `date` (YYYY-MM-DD; used for the file's dates and date
   fields), `version`, `status`. Header and footer tokens show them.
 - `cover`: `label` (a small line above the title), `title` (default: the
-  properties' title), `subtitle`, `meta` (`[[label, value], …]` lines),
-  `note` (e.g. a confidentiality line), `logo` (a picture path) and
-  `logo_width`. The cover and the table of contents are front matter: no
+  properties' title), `subtitle`, `meta` (`[[label, value], …]` lines, a
+  two-column table without borders in Word), `note` (e.g. a confidentiality
+  line), `logo` (a picture path), `logo_width` and `banner` (a picture path:
+  across the top of the page, edge to edge, fixed to the page behind the text
+  so it can be moved in Word; the text starts below it). The cover and the table of contents are front matter: no
   header or footer, and the body's pages are numbered from 1.
 - `toc`: `true` or `{"title", "levels"}` (1–4, default 2): a table of
   contents after the cover, filled in with page numbers when built.
