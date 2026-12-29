@@ -599,6 +599,8 @@ fn check_objects(cx: &mut Cx) {
             && let Some(t) = doc.table(c.table)
             && t.rows.len() >= 2
             && !t.rows[0].header
+            // The cover's "Prepared for / Date / …" lines: a layout table.
+            && p.props.style.as_deref() != Some("CoverMeta")
         {
             cx.add(
                 Severity::Warning,
@@ -1112,6 +1114,7 @@ mod tests {
     fn a_clean_build_has_no_errors() {
         let d = doc_of(json!({
             "properties": {"title": "Clean"},
+            "cover": {"meta": [["Prepared for", "Someone"], ["Date", "1 May 2026"]]},
             "toc": true,
             "blocks": [{"h1": "One", "id": "one"}, "Text about {ref:one}.", {"h2": "Sub"}, "More text.",
                        {"type": "table", "header": ["A", "B"], "rows": [["1", "2"]], "caption": "T"}]
