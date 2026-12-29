@@ -14,6 +14,16 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-29
+
+### Added
+
+- **Kantor:** Drag a tab along the strip to change the order of your tabs. On Windows and Linux you can also drag a tab off the strip to give it a window of its own, or search for "Move Tab to New Window" in the command palette. Kantor asks you to save unsaved changes first, and the undo history doesn't move along. Opening a second window also no longer releases the cloud locks of files open in the first one.
+
+### Fixed
+
+- **Docs:** Documents built with kantor docs build now look the same in Microsoft Word as in Kantor: a page number on the right of a header or footer stays on the same line as the text on the left, and the cover's details (prepared for, date and so on) line up in a table without borders instead of tabs. The cover's accent shapes can be moved in Word, and a new banner option puts a picture across the top of the cover, edge to edge, fixed to the page.
+
 ## [0.45.0] - 2026-12-28
 
 ### Added
@@ -2974,7 +2984,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/dzulfikar08/kantor/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dzulfikar08/kantor/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...v0.44.1
 [0.44.0]: https://github.com/dzulfikar08/kantor/compare/v0.43.1...v0.44.0
