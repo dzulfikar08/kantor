@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-30
+
+### Fixed
+
+- **Docs:** Grouped shapes and pictures that were rotated or flipped as a group now appear the right way round, on screen and in the PDF. Documents in Calibri keep Word's line heights and line breaks on computers without that font: Kantor now includes Carlito, a free font with the same measurements.
+
 ## [0.47.0] - 2026-12-30
 
 ### Added
@@ -2990,7 +2996,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.47.1...HEAD
+[0.47.1]: https://github.com/dzulfikar08/kantor/compare/v0.47.0...v0.47.1
 [0.47.0]: https://github.com/dzulfikar08/kantor/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/dzulfikar08/kantor/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dzulfikar08/kantor/compare/v0.44.1...v0.45.0
