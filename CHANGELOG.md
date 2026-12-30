@@ -14,6 +14,12 @@ the app's What's New page and <https://kantor.paparanai.id/releases/>.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-30
+
+### Added
+
+- **Kantor:** Cloud Accounts can add a SharePoint document library that signs in with your browser's Microsoft 365 session, for organisations that don't let you allow apps to sign in. Open, save and autosave work there, and a file someone left open in Word saves once Word has let go of it. The new kantor sharepoint command lists, uploads, downloads, moves and removes files the same way.
+
 ## [0.46.0] - 2026-12-29
 
 ### Added
@@ -2984,7 +2990,8 @@ and on Asahi's 16K-page kernel).
 - Not yet verified on the M1 Air: fractional scale 1.6, fcitx5 composition, memory use
   with a 10k-cell sheet, Hyprland's close-window path for the unsaved-changes prompt.
 
-[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/dzulfikar08/kantor/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/dzulfikar08/kantor/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/dzulfikar08/kantor/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dzulfikar08/kantor/compare/v0.44.1...v0.45.0
 [0.44.1]: https://github.com/dzulfikar08/kantor/compare/v0.44.0...v0.44.1
