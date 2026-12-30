@@ -62,16 +62,14 @@ fn sp_err(e: sharepoint::Error) -> Error {
         E::Auth(s) => Error::Auth(s),
         E::NotSignedIn(_) | E::Browser(_) => Error::Auth(401),
         E::Network(m) => Error::Network(m),
+        E::Protocol(m) => Error::Protocol(m),
         E::Http { status: 412, .. } => Error::Conflict,
         E::Http { status, message } => Error::Http {
             status,
             body: message,
         },
         // Lock refusals and checks name who and when: keep the text.
-        e => Error::Http {
-            status: 423,
-            body: e.to_string(),
-        },
+        e => Error::InUse(e.to_string()),
     }
 }
 

@@ -198,7 +198,7 @@ fn a_live_office_lock_is_refused_with_who_has_it() {
     let err = client
         .put("a.docx", SAVED, Precondition::IfMatch(&etag(7)), None)
         .unwrap_err();
-    let Error::Http { status: 423, body } = &err else {
+    let Error::InUse(body) = &err else {
         panic!("{err:?}");
     };
     assert!(
@@ -237,7 +237,7 @@ fn without_sharepoint_credentials_the_423_stands() {
     let err = plain
         .put("a.docx", SAVED, Precondition::Overwrite, None)
         .unwrap_err();
-    assert!(matches!(err, Error::Http { status: 423, .. }), "{err:?}");
+    assert!(matches!(err, Error::InUse(_)), "{err:?}");
     assert!(
         !state
             .lock()

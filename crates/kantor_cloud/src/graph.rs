@@ -194,7 +194,7 @@ impl Client {
         bytes: &[u8],
         cond: Precondition,
     ) -> Result<Option<String>, Error> {
-        let (Some(auth), Error::Http { status: 423, .. }) = (&self.sharepoint, &err) else {
+        let (Some(auth), Error::InUse(_)) = (&self.sharepoint, &err) else {
             return Err(err);
         };
         if matches!(cond, Precondition::IfNoneMatch) {
@@ -222,10 +222,7 @@ impl Client {
             .split('/')
             .next()
             .unwrap_or_default();
-        let locked = |e: sharepoint::Error| Error::Http {
-            status: 423,
-            body: e.to_string(),
-        };
+        let locked = |e: sharepoint::Error| Error::InUse(e.to_string());
         let sp = sharepoint::SharePoint::new(
             auth(host)?,
             format!("Kantor/{} (OneDrive)", env!("CARGO_PKG_VERSION")),
@@ -436,10 +433,7 @@ fn session_error(r: Reply) -> Error {
     match (r.status, code_of(&r).as_str()) {
         (409, "nameAlreadyExists") => Error::Conflict,
         // OneDrive: someone has the file open for editing in Office.
-        (423, _) => Error::Http {
-            status: 423,
-            body: "the file is in use (open in an Office app)".into(),
-        },
+        (423, _) => Error::InUse("the file is in use (open in an Office app)".into()),
         _ => r.error(),
     }
 }

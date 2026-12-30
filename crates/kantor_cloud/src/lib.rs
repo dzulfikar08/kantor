@@ -112,6 +112,9 @@ pub enum Error {
     Locked,
     /// 425: the server is still processing the last upload of this file.
     TooEarly,
+    /// OneDrive or SharePoint: the file is open in an Office app (Word on
+    /// the web, desktop Word). The text says who and when, as shown.
+    InUse(String),
     /// Any other unexpected status.
     Http {
         status: u16,
@@ -137,6 +140,7 @@ impl std::fmt::Display for Error {
             Error::Conflict => f.write_str("the file was changed on the server (ETag mismatch)"),
             Error::Locked => f.write_str("the file is locked by someone else"),
             Error::TooEarly => f.write_str("the server is still processing the last upload"),
+            Error::InUse(m) => f.write_str(m),
             Error::Http { status, body } => {
                 write!(f, "HTTP {status}")?;
                 if !body.is_empty() {

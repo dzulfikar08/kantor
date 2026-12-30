@@ -1075,6 +1075,83 @@ mod tests {
         assert!(!nothing.contains("deleted from"), "{nothing}");
     }
 
+    /// The Cloud Accounts panel against a real SharePoint library, with a
+    /// signed-in browser (remote debugging on), in a headless window: pick
+    /// SharePoint (browser), paste the library, Connect; then open a file
+    /// from the new account and save `KANTOR_SP_UI_DOCX` over it, the way
+    /// the workspace does. Run with throwaway config and data folders:
+    /// `XDG_CONFIG_HOME=… XDG_STATE_HOME=… KANTOR_DATA_DIR=… KANTOR_SP_UI=<library url>
+    /// KANTOR_SP_UI_FILE=<path in it> KANTOR_SP_UI_DOCX=<local .docx>
+    /// cargo test -p kantor sharepoint_panel_live -- --ignored --nocapture`.
+    #[std::prelude::v1::test]
+    #[ignore]
+    fn sharepoint_panel_live() {
+        use kantor_cloud::session;
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} not set"));
+        let (library, file, docx) = (
+            env("KANTOR_SP_UI"),
+            env("KANTOR_SP_UI_FILE"),
+            env("KANTOR_SP_UI_DOCX"),
+        );
+        // Settings and the cloud cache must not be the real ones.
+        for k in ["XDG_CONFIG_HOME", "KANTOR_DATA_DIR"] {
+            let v = env(k);
+            assert!(v.contains("tmp") || v.contains("cache"), "use a throwaway {k}");
+        }
+        let cx = gpui_test::TestAppContext::single();
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            kantor_ui::widget_strings::init();
+            crate::theme::init(cx);
+        });
+        let mut cx = cx;
+        let (panel, vcx) = cx.add_window_view(AccountsPanel::new);
+        vcx.run_until_parked();
+        // The SharePoint (browser) mode button, then the library address.
+        vcx.update(|window, cx| {
+            panel.update(cx, |p, cx| {
+                p.mode = Mode::SharePoint;
+                p.server.update(cx, |i, cx| i.set_value(library.clone(), window, cx));
+                cx.notify();
+            })
+        });
+        vcx.run_until_parked();
+        // Connect.
+        vcx.update(|_, cx| panel.update(cx, |p, cx| p.sharepoint_connect(cx)));
+        let start = std::time::Instant::now();
+        while vcx.update(|_, cx| panel.read(cx).busy) {
+            assert!(start.elapsed().as_secs() < 120, "Connect hung");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            vcx.run_until_parked();
+        }
+        let (status, accounts) = vcx.update(|_, cx| {
+            let p = panel.read(cx);
+            (format!("{:?}", p.status), p.accounts.clone())
+        });
+        println!("panel status: {status}");
+        assert!(status.starts_with("Ok("), "{status}");
+        let saved = Settings::load().cloud.accounts;
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!(accounts.len(), 1);
+        let account = saved[0].clone();
+        println!("saved account: {} ({})", account.label(), account.id);
+        // Open from Cloud, then Save, as the workspace does.
+        let r = remote_for(&account).unwrap();
+        let cache = super::super::cache();
+        let opened = session::open(&r, &cache, &file).unwrap();
+        println!(
+            "opened {} ({} bytes, etag {:?})",
+            file,
+            std::fs::metadata(&opened.entry.local).unwrap().len(),
+            opened.entry.etag
+        );
+        std::fs::copy(&docx, &opened.entry.local).unwrap();
+        let t = std::time::Instant::now();
+        let out = session::upload(&r, &cache, &opened.entry, None, false, &mut |_, _| {});
+        println!("save after {:.1}s: {out:?}", t.elapsed().as_secs_f32());
+    }
+
     #[std::prelude::v1::test]
     fn account_ids_are_safe_names() {
         assert_eq!(

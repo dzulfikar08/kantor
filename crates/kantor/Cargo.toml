@@ -105,6 +105,8 @@ ring.workspace = true
 embed-resource = "3"
 
 [dev-dependencies]
+# Headless windows for the live Cloud Accounts panel test.
+gpui_test = { package = "gpui-pre", version = "0.3.11", features = ["test-support"] }
 tempfile.workspace = true
 
 [lints]
