@@ -19,6 +19,7 @@ pub mod oauth;
 pub mod oidc;
 pub mod revisions;
 pub mod session;
+pub mod sharepoint;
 pub mod sync;
 pub mod tls;
 mod xml;
@@ -234,9 +235,18 @@ pub(crate) enum Backend {
     Drive(gdrive::Drive),
 }
 
+/// Credentials for a SharePoint host's own endpoints, asked for by host
+/// name (`contoso.sharepoint.com`) when a save hits a stale Office lock
+/// (see [`sharepoint`]).
+pub type SharePointAuth =
+    std::sync::Arc<dyn Fn(&str) -> Result<sharepoint::Auth, Error> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Client {
     backend: Backend,
+    /// Lets OneDrive for work or school saves go past a stale "locked for
+    /// shared use" lock (Graph only).
+    sharepoint: Option<SharePointAuth>,
     agent: ureq::Agent,
     /// The agent's settings, for uploads that get an agent of their own
     /// (see [`Client::exec_watched`]).
@@ -302,11 +312,20 @@ impl Client {
         }
         Self {
             backend,
+            sharepoint: None,
             agent: config.clone().into(),
             config,
             base,
             auth,
         }
+    }
+
+    /// Saves that OneDrive refuses with 423 because the file is open in
+    /// Office go through SharePoint cell storage when the lock is stale
+    /// (the editor was closed); `auth` gives credentials for the host.
+    pub fn with_sharepoint(mut self, auth: SharePointAuth) -> Self {
+        self.sharepoint = Some(auth);
+        self
     }
 
     /// A client for the signed-in user's OneDrive (Microsoft Graph).
@@ -353,7 +372,9 @@ impl Client {
         progress: Progress,
     ) -> Result<Option<String>, Error> {
         match &self.backend {
-            Backend::Graph => self.graph_upload_session(path, bytes, cond, url, progress),
+            Backend::Graph => self
+                .graph_upload_session(path, bytes, cond, url, progress)
+                .or_else(|e| self.graph_past_lock(e, path, bytes, cond)),
             Backend::Drive(d) => d.upload_session(self, path, bytes, cond, url, progress),
             Backend::Dav => Err(Error::Protocol("WebDAV has no upload sessions".into())),
         }
@@ -844,7 +865,11 @@ impl Client {
     ) -> Result<Option<String>, Error> {
         match &self.backend {
             Backend::Dav => {}
-            Backend::Graph => return self.graph_put(path, bytes, cond, progress),
+            Backend::Graph => {
+                return self
+                    .graph_put(path, bytes, cond, progress)
+                    .or_else(|e| self.graph_past_lock(e, path, bytes, cond));
+            }
             Backend::Drive(d) => return d.put(self, path, bytes, cond, progress),
         }
         // Nextcloud keeps this and reports it in `oc:checksums`, so a later

@@ -16,6 +16,8 @@ ring.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Office packages read back after a SharePoint save (already in the tree).
+zip.workspace = true
 # Same blocking ureq + rustls stack as kantor_ai and kantor_update.
 ureq.workspace = true
 # Trust the OS certificate store too (organisations' own CAs), next to

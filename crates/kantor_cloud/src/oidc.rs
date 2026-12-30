@@ -541,6 +541,30 @@ pub fn refresh_with_secret(
     refresh_reply(status, json)
 }
 
+/// [`refresh_with_secret`] for another resource's `scope`. Microsoft's
+/// identity platform redeems an account's refresh token for any resource
+/// the app may use, e.g. `https://contoso.sharepoint.com/.default` for
+/// SharePoint's own endpoints, which don't take Graph tokens.
+pub fn refresh_scoped(
+    ep: &Endpoints,
+    client_id: &str,
+    client_secret: Option<&str>,
+    refresh_token: &str,
+    scope: &str,
+) -> Result<Tokens, Error> {
+    let mut form = vec![
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+        ("client_id", client_id),
+        ("scope", scope),
+    ];
+    if let Some(s) = client_secret {
+        form.push(("client_secret", s));
+    }
+    let (status, json) = post_form(&ep.token_endpoint, &form)?;
+    refresh_reply(status, json)
+}
+
 /// A refresh's reply. Besides `invalid_grant`, OpenCloud's IdP answers an
 /// expired or revoked refresh token with `invalid_request`: for a refresh
 /// that also means signing in again.

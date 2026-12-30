@@ -4504,6 +4504,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "webpki-root-certs",
+ "zip 9.4.1",
 ]
 
 [[package]]
