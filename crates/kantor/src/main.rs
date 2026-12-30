@@ -265,6 +265,7 @@ fn main() {
     application.on_open_urls(open_requests.handler());
     application.run(move |cx| {
         gpui_kit::init(cx);
+        kantor_ui::fonts::add_bundled(cx);
         kantor_ui::widget_strings::init();
         theme::init(cx);
         kantor_ui::perf::watch_main_thread(cx);

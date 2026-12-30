@@ -685,9 +685,35 @@ pub fn push_families(b: &mut parley::RangedBuilder<'_, Rgba>, lists: Vec<(Range<
     }
 }
 
+/// The system's fonts, with the bundled Carlito (Calibri's stand-in) unless
+/// one is installed.
+pub fn font_context() -> FontContext {
+    let mut fonts = FontContext::new();
+    if fonts.collection.family_id("Carlito").is_none() {
+        add_carlito(&mut fonts);
+    }
+    fonts
+}
+
+fn add_carlito(fonts: &mut FontContext) {
+    use parley::fontique::Blob;
+    // One set of blobs for every engine: caches tell fonts apart by them.
+    static CARLITO: std::sync::OnceLock<Vec<Blob<u8>>> = std::sync::OnceLock::new();
+    let blobs = CARLITO.get_or_init(|| {
+        kantor_core::fonts::CARLITO
+            .iter()
+            .map(|b| Blob::new(std::sync::Arc::new(*b)))
+            .collect()
+    });
+    for b in blobs {
+        fonts.collection.register_fonts(b.clone(), None);
+    }
+}
+
 impl Engine {
+    /// An engine on the system's fonts and the bundled Carlito.
     pub fn new() -> Self {
-        Self::with_fonts(FontContext::new())
+        Self::with_fonts(font_context())
     }
 
     /// An engine on fonts already found (a clone of another context skips
@@ -4876,6 +4902,33 @@ mod section_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Calibri is drawn with a font of its metrics on every machine.
+    #[test]
+    fn carlito_is_always_there() {
+        let mut fonts = font_context();
+        assert!(fonts.collection.family_id("Carlito").is_some());
+        // The bundled faces alone: regular, bold and their italics.
+        let mut own = FontContext {
+            collection: parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+                shared: false,
+                system_fonts: false,
+            }),
+            source_cache: Default::default(),
+        };
+        add_carlito(&mut own);
+        let family = own.collection.family_by_name("Carlito").unwrap();
+        let mut faces: Vec<_> = family
+            .fonts()
+            .iter()
+            .map(|f| (f.weight().value(), f.style() != parley::FontStyle::Normal))
+            .collect();
+        faces.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(
+            faces,
+            [(400.0, false), (400.0, true), (700.0, false), (700.0, true)]
+        );
+    }
 
     #[test]
     fn a4_at_96_dpi() {

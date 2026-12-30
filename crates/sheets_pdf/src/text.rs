@@ -100,7 +100,7 @@ impl Shaper {
 
     pub fn new() -> Self {
         Self {
-            fonts: FontContext::new(),
+            fonts: docs_layout::font_context(),
             layout: LayoutContext::new(),
             cache: HashMap::new(),
             chars: HashMap::new(),
