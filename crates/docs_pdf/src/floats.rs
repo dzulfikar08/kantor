@@ -232,7 +232,15 @@ impl Painter {
         match &f.kind {
             FloatKind::Picture { rel_id, crop, .. } => {
                 let crop = crop.map(|c| c as f32 / 100_000.0);
-                self.picture(sp_root, style_root, rel_id, crop, rect, &mut out);
+                self.picture(
+                    sp_root,
+                    style_root,
+                    rel_id,
+                    crop,
+                    rect,
+                    &Turn::NONE,
+                    &mut out,
+                );
             }
             FloatKind::Shape => {
                 let geom_src = f.geometry_xml().map(wrap);
@@ -253,7 +261,16 @@ impl Painter {
                     (f.at.cx.max(0) as f64, f.at.cy.max(0) as f64)
                 };
                 let k = 1.0 / EMU_PER_PX;
-                self.shape(sp_root, style_root, geom, size, rect, (k, k), &mut out);
+                self.shape(
+                    sp_root,
+                    style_root,
+                    geom,
+                    size,
+                    rect,
+                    (k, k),
+                    &Turn::NONE,
+                    &mut out,
+                );
             }
             FloatKind::Group { canvas } => {
                 let src = f.graphic_xml().map(wrap);
@@ -277,7 +294,7 @@ impl Painter {
     }
 
     /// A picture in `rect`, cropped (`crop` l, t, r, b as fractions), with
-    /// its shadow and outline.
+    /// its shadow and outline; `turn`: how the groups it is in are turned.
     #[allow(clippy::too_many_arguments)]
     fn picture(
         &self,
@@ -286,9 +303,10 @@ impl Painter {
         rel_id: &str,
         crop: [f32; 4],
         rect: [f32; 4],
+        turn: &Turn,
         out: &mut Vec<FloatPrim>,
     ) {
-        self.picture_with(sp, style, rel_id, crop, rect, true, out);
+        self.picture_with(sp, style, rel_id, crop, rect, turn, true, out);
     }
 
     /// [`Self::picture`], its shadow left out when `shadow` is false (a
@@ -301,10 +319,11 @@ impl Painter {
         rel_id: &str,
         crop: [f32; 4],
         rect: [f32; 4],
+        turn: &Turn,
         shadow: bool,
         out: &mut Vec<FloatPrim>,
     ) {
-        let xform = Xform::of(sp, rect, (1.0, 1.0));
+        let xform = Xform::of(sp, rect, (1.0, 1.0)).within(turn);
         // Cut to its shape (`a:prstGeom` other than a rectangle, or
         // `a:custGeom`), its line drawn round that shape.
         let geometry = sp
@@ -333,7 +352,7 @@ impl Painter {
         if shadow {
             out.extend(self.shadow(sp, &lines));
         }
-        out.push(picture_prim(rel_id, crop, rect, &xform, shape));
+        out.push(picture_prim(rel_id, crop, &xform, shape));
         if let Some((color, width, dash)) = self.line(sp, style) {
             for segs in lines {
                 out.push(FloatPrim::Path(DrawPath {
@@ -358,7 +377,16 @@ impl Painter {
         let sp = child(pic, "spPr")?;
         let mut prims = Vec::new();
         // Without its shadow, which isn't used here (blurring one is slow).
-        self.picture_with(Some(sp), None, "", [0.0; 4], rect, false, &mut prims);
+        self.picture_with(
+            Some(sp),
+            None,
+            "",
+            [0.0; 4],
+            rect,
+            &Turn::NONE,
+            false,
+            &mut prims,
+        );
         let mut look = InlineLook::default();
         let mut after = false;
         for p in prims {
@@ -379,7 +407,8 @@ impl Painter {
     }
 
     /// A shape whose outline is `geom` at `size` (EMU) drawn into `rect`
-    /// (`scale`: px per EMU), with its fill, line, arrowheads and shadow.
+    /// (`scale`: px per EMU), with its fill, line, arrowheads and shadow;
+    /// `turn`: how the groups it is in are turned.
     #[allow(clippy::too_many_arguments)]
     fn shape(
         &self,
@@ -389,15 +418,16 @@ impl Painter {
         (cx, cy): (f64, f64),
         rect: [f32; 4],
         scale: (f32, f32),
+        turn: &Turn,
         out: &mut Vec<FloatPrim>,
     ) {
-        let xform = Xform::of(sp, rect, scale);
+        let xform = Xform::of(sp, rect, scale).within(turn);
         let geometry = geom
             .and_then(Geometry::from_xml)
             .unwrap_or_else(|| Geometry::preset("rect"));
         let o = outline(&geometry, cx, cy);
         let fill = self.fill(sp, style);
-        let gradient = self.gradient(sp, style, rect);
+        let gradient = self.gradient(sp, style, rect).map(|g| turn.paint(g));
         let line = self.line(sp, style);
         let style_ln = sp.and_then(|s| child(s, "ln"));
         let ls = style_ln.map(|ln| {
@@ -477,7 +507,7 @@ impl Painter {
             let filled = sub.fill.is_filled();
             if let Some(rel) = blip_rel.as_deref().filter(|_| filled) {
                 let shape = sub.cmds.iter().map(|c| xform.local_seg(c)).collect();
-                out.push(picture_prim(rel, src_rect(blip), rect, &xform, Some(shape)));
+                out.push(picture_prim(rel, src_rect(blip), &xform, Some(shape)));
                 if !sub.stroke || soft || line.is_none() {
                     continue;
                 }
@@ -555,9 +585,10 @@ impl Painter {
                 off: (0.0, 0.0),
                 k: (kx, ky),
                 at: (rect[0], rect[1]),
+                turn: Turn::NONE,
             }
         } else {
-            ChildMap::of(child(g, "grpSpPr"), rect)
+            ChildMap::of(child(g, "grpSpPr"), rect, &Turn::NONE)
         };
         self.children(g, &map, 0, out);
     }
@@ -576,7 +607,7 @@ impl Painter {
                     };
                     let geom =
                         sp.and_then(|s| child(s, "prstGeom").or_else(|| child(s, "custGeom")));
-                    self.shape(sp, child(c, "style"), geom, size, r, map.k, out);
+                    self.shape(sp, child(c, "style"), geom, size, r, map.k, &map.turn, out);
                 }
                 "pic" => {
                     let sp = child(c, "spPr");
@@ -591,14 +622,14 @@ impl Painter {
                     else {
                         continue;
                     };
-                    self.picture(sp, None, &rel, src_rect(fill), r, out);
+                    self.picture(sp, None, &rel, src_rect(fill), r, &map.turn, out);
                 }
                 "grpSp" => {
                     let gp = child(c, "grpSpPr");
                     let Some((r, _)) = map.child_rect(gp) else {
                         continue;
                     };
-                    self.children(c, &ChildMap::of(gp, r), depth + 1, out);
+                    self.children(c, &ChildMap::of(gp, r, &map.turn), depth + 1, out);
                 }
                 _ => {}
             }
@@ -624,6 +655,7 @@ impl Painter {
             off: (0.0, 0.0),
             k,
             at: (rect[0], rect[1]),
+            turn: Turn::NONE,
         };
         self.children(tree, &map, 0, &mut out);
         out
@@ -1062,6 +1094,83 @@ fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
         .find(|c| c.is_element() && c.tag_name().name() == name)
 }
 
+/// How the groups an object is in are flipped and turned, together: a
+/// group's `a:xfrm` flips and turns everything in it about the group's
+/// centre, after the objects' own.
+#[derive(Clone, Copy)]
+struct Turn {
+    /// Page px as if no group were turned → page px.
+    map: slides_scene::Affine,
+    /// The same as a rotation (degrees clockwise) after flips.
+    rot: f32,
+    flip: (bool, bool),
+}
+
+impl Turn {
+    const NONE: Self = Self {
+        map: slides_scene::Affine::IDENTITY,
+        rot: 0.0,
+        flip: (false, false),
+    };
+
+    /// A group with this `a:xfrm` whose box is `rect`, itself in groups
+    /// turned as `self`.
+    fn group(&self, xfrm: Option<Node>, rect: [f32; 4]) -> Self {
+        use slides_scene::Affine;
+        let own = Xform::read(xfrm, rect, (1.0, 1.0));
+        if own.rot == 0.0 && !own.flip_h && !own.flip_v {
+            return *self;
+        }
+        let (cx, cy) = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
+        let sign = |on: bool| if on { -1.0 } else { 1.0 };
+        let map = Affine::translate(-cx, -cy)
+            .then(Affine::scale(sign(own.flip_h), sign(own.flip_v)))
+            .then(Affine::rotate(own.rot.to_radians()))
+            .then(Affine::translate(cx, cy))
+            .then(self.map);
+        let (rot, flip) = self.compose(own.rot, (own.flip_h, own.flip_v));
+        Self { map, rot, flip }
+    }
+
+    /// An object's own rotation and flips, with the groups' on top. A
+    /// mirrored rotation turns the other way.
+    fn compose(&self, rot: f32, flip: (bool, bool)) -> (f32, (bool, bool)) {
+        let mirrored = self.flip.0 != self.flip.1;
+        let rot = self.rot + if mirrored { -rot } else { rot };
+        (rot, (self.flip.0 != flip.0, self.flip.1 != flip.1))
+    }
+
+    fn pt(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let q = self.map.apply(slides_scene::p(x, y));
+        [q.x, q.y]
+    }
+
+    /// How far a box's centre moves.
+    fn shift(&self, [x, y, w, h]: [f32; 4]) -> (f32, f32) {
+        let c = [x + w / 2.0, y + h / 2.0];
+        let to = self.pt(c);
+        (to[0] - c[0], to[1] - c[1])
+    }
+
+    /// A box moved to where its centre goes (it is turned about it).
+    fn moved(&self, rect: [f32; 4]) -> [f32; 4] {
+        let (dx, dy) = self.shift(rect);
+        [rect[0] + dx, rect[1] + dy, rect[2], rect[3]]
+    }
+
+    fn paint(&self, paint: slides_scene::Paint) -> slides_scene::Paint {
+        let mut paint = paint.mapped(&self.map);
+        // An ellipse's radii stay along the page's axes: swapped when it
+        // is nearer lying on its side.
+        if let slides_scene::Paint::Radial { rx, ry, .. } = &mut paint
+            && self.map.b.abs() > self.map.a.abs()
+        {
+            std::mem::swap(rx, ry);
+        }
+        paint
+    }
+}
+
 /// Shape-local EMU → page px: the box, rotation and flips (`a:xfrm`).
 struct Xform {
     rect: [f32; 4],
@@ -1070,12 +1179,17 @@ struct Xform {
     flip_v: bool,
     sx: f32,
     sy: f32,
+    /// The groups it is in, turned.
+    turn: Turn,
 }
 
 impl Xform {
     /// `scale`: px per unit of the outline (EMU).
     fn of(sp: Option<Node>, rect: [f32; 4], scale: (f32, f32)) -> Self {
-        let xfrm = sp.and_then(|s| child(s, "xfrm"));
+        Self::read(sp.and_then(|s| child(s, "xfrm")), rect, scale)
+    }
+
+    fn read(xfrm: Option<Node>, rect: [f32; 4], scale: (f32, f32)) -> Self {
         let num = |n: Option<Node>, k: &str| {
             n.and_then(|n| n.attribute(k))
                 .and_then(|v| v.parse::<f32>().ok())
@@ -1092,6 +1206,15 @@ impl Xform {
             flip_v: on("flipV"),
             sx: scale.0,
             sy: scale.1,
+            turn: Turn::NONE,
+        }
+    }
+
+    /// In groups turned as `turn`.
+    fn within(self, turn: &Turn) -> Self {
+        Self {
+            turn: *turn,
+            ..self
         }
     }
 
@@ -1127,16 +1250,17 @@ impl Xform {
             x = cx + dx * c - dy * s;
             y = cy + dx * s + dy * c;
         }
-        [rx + x, ry + y]
+        self.turn.pt([rx + x, ry + y])
     }
 
     fn seg(&self, c: &PathCmd) -> Seg {
         map_cmd(c, |p| self.pt(p))
     }
 
-    /// [`Xform::seg`] in the box before it's flipped and turned.
+    /// [`Xform::seg`] in the box before it's flipped and turned (the box
+    /// where the groups it is in put it).
     fn local_seg(&self, c: &PathCmd) -> Seg {
-        let [rx, ry, _, _] = self.rect;
+        let [rx, ry, _, _] = self.turn.moved(self.rect);
         map_cmd(c, |(x, y)| {
             [rx + x as f32 * self.sx, ry + y as f32 * self.sy]
         })
@@ -1153,28 +1277,24 @@ fn map_cmd(c: &PathCmd, pt: impl Fn((f64, f64)) -> [f32; 2]) -> Seg {
     }
 }
 
-/// A picture `rel_id` filling `rect` (page px) after cutting `crop` (l, t,
-/// r, b as fractions) off its edges, turned and flipped as `xform`, cut to
+/// A picture `rel_id` filling `xform`'s box after cutting `crop` (l, t, r,
+/// b as fractions) off its edges, turned and flipped as `xform`, cut to
 /// `shape`.
-fn picture_prim(
-    rel_id: &str,
-    crop: [f32; 4],
-    rect: [f32; 4],
-    xform: &Xform,
-    shape: Option<Vec<Seg>>,
-) -> FloatPrim {
+fn picture_prim(rel_id: &str, crop: [f32; 4], xform: &Xform, shape: Option<Vec<Seg>>) -> FloatPrim {
     // The crop insets are of the whole picture: draw it larger and clip
     // it to the box.
     let [l, t, r, b] = crop;
     let (sw, sh) = ((1.0 - l - r).max(0.01), (1.0 - t - b).max(0.01));
+    let rect = xform.turn.moved(xform.rect);
+    let (rot, flip) = xform.turn.compose(xform.rot, (xform.flip_h, xform.flip_v));
     let [x, y, w, h] = rect;
     let (fw, fh) = (w / sw, h / sh);
     FloatPrim::Picture {
         rel_id: rel_id.to_owned(),
         image: [x - l * fw, y - t * fh, fw, fh],
         clip: rect,
-        rot: xform.rot,
-        flip: (xform.flip_h, xform.flip_v),
+        rot,
+        flip,
         shape,
     }
 }
@@ -1200,12 +1320,15 @@ struct ChildMap {
     k: (f32, f32),
     /// Where the origin lands, page px.
     at: (f32, f32),
+    /// How the group and those it is in are turned: the children's boxes
+    /// ([`Self::child_rect`]) are before that.
+    turn: Turn,
 }
 
 impl ChildMap {
     /// From a group's `grpSpPr` (`a:xfrm` with `chOff`/`chExt`), its box
-    /// being `rect`.
-    fn of(gp: Option<Node>, rect: [f32; 4]) -> Self {
+    /// being `rect` before it and the groups it is in (`outer`) are turned.
+    fn of(gp: Option<Node>, rect: [f32; 4], outer: &Turn) -> Self {
         let xfrm = gp.and_then(|g| child(g, "xfrm"));
         let pair = |name: &str, a: &str, b: &str| {
             let n = xfrm.and_then(|x| child(x, name))?;
@@ -1226,6 +1349,7 @@ impl ChildMap {
             off,
             k,
             at: (rect[0], rect[1]),
+            turn: outer.group(xfrm, rect),
         }
     }
 
@@ -1581,9 +1705,10 @@ pub fn group_text_areas(f: &Float, rect: [f32; 4]) -> Vec<Option<BoxArea>> {
                 rect[3] / f.read.cy.max(1) as f32,
             ),
             at: (rect[0], rect[1]),
+            turn: Turn::NONE,
         }
     } else {
-        ChildMap::of(child(g, "grpSpPr"), rect)
+        ChildMap::of(child(g, "grpSpPr"), rect, &Turn::NONE)
     };
     let mut out = Vec::new();
     box_areas(f, g, &map, 0, &mut out);
@@ -1625,11 +1750,15 @@ fn box_areas(f: &Float, g: Node, map: &ChildMap, depth: usize, out: &mut Vec<Opt
                 let turn = if upright {
                     0.0
                 } else {
-                    Xform::of(sp, r, (1.0, 1.0)).rot
+                    map.turn
+                        .compose(Xform::of(sp, r, (1.0, 1.0)).rot, (false, false))
+                        .0
                 };
+                // The box and its text go where the groups put its centre.
+                let (dx, dy) = map.turn.shift(r);
                 out.push(Some(BoxArea {
-                    rect: r,
-                    area: [x, y, w, h],
+                    rect: map.turn.moved(r),
+                    area: [x + dx, y + dy, w, h],
                     turn,
                 }));
             }
@@ -1638,7 +1767,7 @@ fn box_areas(f: &Float, g: Node, map: &ChildMap, depth: usize, out: &mut Vec<Opt
                 let Some((r, _)) = map.child_rect(gp) else {
                     continue;
                 };
-                box_areas(f, c, &ChildMap::of(gp, r), depth + 1, out);
+                box_areas(f, c, &ChildMap::of(gp, r, &map.turn), depth + 1, out);
             }
             _ => {}
         }
@@ -1676,9 +1805,10 @@ pub fn group_chart_rects(f: &Float, rect: [f32; 4]) -> Vec<(String, [f32; 4])> {
                 rect[3] / f.read.cy.max(1) as f32,
             ),
             at: (rect[0], rect[1]),
+            turn: Turn::NONE,
         }
     } else {
-        ChildMap::of(child(g, "grpSpPr"), rect)
+        ChildMap::of(child(g, "grpSpPr"), rect, &Turn::NONE)
     };
     let mut out = Vec::new();
     chart_frames(g, &map, 0, &mut out);
@@ -1699,7 +1829,7 @@ fn chart_frames(g: Node, map: &ChildMap, depth: usize, out: &mut Vec<(String, [f
                     .map(|a| a.value().to_owned());
                 // Its `xfrm` is its own child (no `spPr`).
                 if let (Some(rel), Some((r, _))) = (rel, map.child_rect(Some(c))) {
-                    out.push((rel, r));
+                    out.push((rel, map.turn.moved(r)));
                 }
             }
             "grpSp" => {
@@ -1707,7 +1837,7 @@ fn chart_frames(g: Node, map: &ChildMap, depth: usize, out: &mut Vec<(String, [f
                 let Some((r, _)) = map.child_rect(gp) else {
                     continue;
                 };
-                chart_frames(c, &ChildMap::of(gp, r), depth + 1, out);
+                chart_frames(c, &ChildMap::of(gp, r, &map.turn), depth + 1, out);
             }
             _ => {}
         }
@@ -1919,6 +2049,7 @@ mod tests {
                 "",
                 [0.0; 4],
                 rect,
+                &Turn::NONE,
                 shadow,
                 &mut out,
             );
@@ -1928,5 +2059,183 @@ mod tests {
         };
         assert_eq!(blurred(true), 1);
         assert_eq!(blurred(false), 0);
+    }
+
+    /// A 200 x 100 px group whose `a:xfrm` has `attrs`, with `children`
+    /// (EMU, 1:1), drawn at (0, 0).
+    fn group(attrs: &str, children: &str) -> Float {
+        let xml = format!(
+            r#"<w:drawing xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="1905000" cy="952500"/><wp:wrapNone/><wp:docPr id="1" name="Group"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm{attrs}><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/><a:chOff x="0" y="0"/><a:chExt cx="1905000" cy="952500"/></a:xfrm></wpg:grpSpPr>{children}</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#
+        );
+        Float::from_xml(&xml).unwrap()
+    }
+
+    /// An `a:xfrm` with its box in px.
+    fn xfrm(attrs: &str, [x, y, w, h]: [i64; 4], child_space: bool) -> String {
+        let e = |v: i64| v * 9525;
+        let ch = if child_space {
+            format!(
+                r#"<a:chOff x="{}" y="{}"/><a:chExt cx="{}" cy="{}"/>"#,
+                e(x),
+                e(y),
+                e(w),
+                e(h)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<a:xfrm{attrs}><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/>{ch}</a:xfrm>"#,
+            e(x),
+            e(y),
+            e(w),
+            e(h)
+        )
+    }
+
+    /// A picture with an outline.
+    fn pic(attrs: &str, at: [i64; 4]) -> String {
+        format!(
+            r#"<pic:pic><pic:blipFill><a:blip r:embed="rId5"/></pic:blipFill><pic:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></pic:spPr></pic:pic>"#,
+            xfrm(attrs, at, false)
+        )
+    }
+
+    fn near(a: [f32; 2], b: [f32; 2]) -> bool {
+        (a[0] - b[0]).abs() < 0.02 && (a[1] - b[1]).abs() < 0.02
+    }
+
+    /// The one picture of `f` (box, rotation, flips), checked against its
+    /// outline: the box's corners flipped and turned land on it.
+    fn outlined_picture(f: &Float) -> ([f32; 4], f32, (bool, bool)) {
+        let prims = Painter::new(&Document::new()).prims(f, [0.0, 0.0, 200.0, 100.0]);
+        let (clip, rot, flip) = prims
+            .iter()
+            .find_map(|p| match p {
+                FloatPrim::Picture {
+                    clip, rot, flip, ..
+                } => Some((*clip, *rot, *flip)),
+                _ => None,
+            })
+            .expect("picture");
+        let line = prims
+            .iter()
+            .find_map(|p| match p {
+                FloatPrim::Path(d) if d.stroke.is_some() => Some(&d.segs),
+                _ => None,
+            })
+            .expect("outline");
+        let [x, y, w, h] = clip;
+        let (s, c) = rot.to_radians().sin_cos();
+        for (seg, (mut dx, mut dy)) in line.iter().zip([
+            (-w / 2.0, -h / 2.0),
+            (w / 2.0, -h / 2.0),
+            (w / 2.0, h / 2.0),
+            (-w / 2.0, h / 2.0),
+        ]) {
+            let (Seg::Move(p) | Seg::Line(p)) = seg else {
+                panic!("{seg:?}")
+            };
+            if flip.0 {
+                dx = -dx;
+            }
+            if flip.1 {
+                dy = -dy;
+            }
+            let at = [x + w / 2.0 + dx * c - dy * s, y + h / 2.0 + dx * s + dy * c];
+            assert!(near(*p, at), "{p:?} is not {at:?}");
+        }
+        (clip, rot, flip)
+    }
+
+    #[test]
+    fn a_turned_group_turns_what_is_in_it() {
+        // Its frame: 200 x 100 lying, 100 x 200 standing about the same
+        // centre.
+        let frame = format!(
+            r#"<wps:wsp><wps:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp>"#,
+            xfrm("", [0, 0, 200, 100], false)
+        );
+        let f = group(r#" rot="5400000""#, &frame);
+        let prims = Painter::new(&Document::new()).prims(&f, [0.0, 0.0, 200.0, 100.0]);
+        let FloatPrim::Path(d) = &prims[0] else {
+            panic!("{prims:?}")
+        };
+        let corners = [[150.0, -50.0], [150.0, 150.0], [50.0, 150.0], [50.0, -50.0]];
+        for (seg, want) in d.segs.iter().zip(corners) {
+            let (Seg::Move(p) | Seg::Line(p)) = seg else {
+                panic!("{seg:?}")
+            };
+            assert!(near(*p, want), "{p:?} is not {want:?}");
+        }
+        // A picture in its top left corner: now at the top right.
+        let f = group(r#" rot="5400000""#, &pic("", [0, 0, 20, 10]));
+        let (clip, rot, flip) = outlined_picture(&f);
+        assert!(near([clip[0], clip[1]], [135.0, -45.0]), "{clip:?}");
+        assert_eq!(
+            (clip[2], clip[3], rot, flip),
+            (20.0, 10.0, 90.0, (false, false))
+        );
+        // Not turned: as before.
+        let (clip, rot, _) = outlined_picture(&group("", &pic("", [0, 0, 20, 10])));
+        assert_eq!((clip, rot), ([0.0, 0.0, 20.0, 10.0], 0.0));
+    }
+
+    #[test]
+    fn flipped_and_nested_groups_turn_what_is_in_them() {
+        // Mirrored: on the other side, its own turn the other way round.
+        let turned = pic(r#" rot="1800000""#, [0, 0, 20, 10]);
+        let (clip, rot, flip) = outlined_picture(&group(r#" flipH="1""#, &turned));
+        assert!(near([clip[0], clip[1]], [180.0, 0.0]), "{clip:?}");
+        assert!((rot + 30.0).abs() < 0.01 && flip == (true, false));
+        // Every mix of flips and turns, in a group in a group.
+        let flips = [
+            "",
+            r#" flipH="1""#,
+            r#" flipV="1""#,
+            r#" flipH="1" flipV="1""#,
+        ];
+        for outer in flips {
+            for inner in flips {
+                for own in flips {
+                    let nested = format!(
+                        "<wpg:grpSp><wpg:cNvGrpSpPr/><wpg:grpSpPr>{}</wpg:grpSpPr>{}</wpg:grpSp>",
+                        xfrm(&format!(r#" rot="2700000"{inner}"#), [20, 10, 80, 60], true),
+                        pic(&format!(r#" rot="1200000"{own}"#), [30, 20, 24, 12])
+                    );
+                    outlined_picture(&group(&format!(r#" rot="5400000"{outer}"#), &nested));
+                }
+            }
+        }
+        // Two quarter turns.
+        let nested = format!(
+            "<wpg:grpSp><wpg:cNvGrpSpPr/><wpg:grpSpPr>{}</wpg:grpSpPr>{}</wpg:grpSp>",
+            xfrm(r#" rot="5400000""#, [0, 0, 200, 100], true),
+            pic("", [0, 0, 20, 10])
+        );
+        let (clip, rot, _) = outlined_picture(&group(r#" rot="5400000""#, &nested));
+        assert!(near([clip[0], clip[1]], [180.0, 90.0]), "{clip:?}");
+        assert_eq!(rot, 180.0);
+    }
+
+    #[test]
+    fn a_turned_groups_text_turns_with_it() {
+        let text = |body: &str| {
+            format!(
+                r#"<wps:wsp><wps:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr{body} lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp>"#,
+                xfrm("", [0, 0, 60, 20], false)
+            )
+        };
+        let area = |body: &str| {
+            let f = group(r#" rot="5400000""#, &text(body));
+            group_text_areas(&f, [0.0, 0.0, 200.0, 100.0])[0].unwrap()
+        };
+        let a = area("");
+        assert!(near([a.rect[0], a.rect[1]], [110.0, -30.0]), "{a:?}");
+        assert!(near([a.area[0], a.area[1]], [110.0, -30.0]), "{a:?}");
+        assert_eq!(a.turn, 90.0);
+        // Upright text moves with its shape but isn't turned.
+        let up = area(r#" upright="1""#);
+        assert_eq!((up.rect, up.turn), (a.rect, 0.0));
     }
 }

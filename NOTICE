@@ -53,6 +53,11 @@ Kantor includes code from these projects, under their own licences:
   unmodified as crates/kantor_math/fonts/STIXTwoMath-Regular.ttf (the copy Google Fonts
   distributes) to lay out equations. Licence text: crates/kantor_math/fonts/OFL.txt.
 
+* Carlito (https://github.com/googlefonts/carlito), Copyright 2013 The Carlito Project Authors,
+  with Reserved Font Name "Carlito". SIL Open Font License 1.1, bundled unmodified as
+  crates/kantor_core/fonts/Carlito-*.ttf (the copies Google Fonts distributes) to stand in for
+  Calibri. Licence text: crates/kantor_core/fonts/OFL-Carlito.txt.
+
 Other dependencies are linked as crates; their licences are checked by cargo-deny (deny.toml).
 
 ----------------------------------------------------------------------------------------------

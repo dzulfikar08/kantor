@@ -2004,6 +2004,7 @@ version = "0.47.0"
 dependencies = [
  "gpui-pre",
  "gpui-pre-wgpu",
+ "kantor_core",
  "kantor_math",
  "krilla",
  "log",

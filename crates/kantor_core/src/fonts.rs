@@ -2,6 +2,18 @@
 //! Kantor never bundles proprietary fonts; when a document asks for one that
 //! isn't installed, its substitute keeps line breaks and column fits close.
 
+/// Carlito (regular, bold, italic, bold italic; SIL OFL 1.1), which has
+/// Calibri's metrics. Bundled because Calibri is Office's usual font and
+/// macOS and Windows have no stand-in for it: without one, lines are lower
+/// and break elsewhere than in Word. An installed Carlito is used instead
+/// where there is one.
+pub static CARLITO: [&[u8]; 4] = [
+    include_bytes!("../fonts/Carlito-Regular.ttf"),
+    include_bytes!("../fonts/Carlito-Bold.ttf"),
+    include_bytes!("../fonts/Carlito-Italic.ttf"),
+    include_bytes!("../fonts/Carlito-BoldItalic.ttf"),
+];
+
 /// The metric-compatible free substitute for `font`, if it has one
 /// (case-insensitive): Calibri → Carlito, Arial → Liberation Sans, ...
 pub fn metric_substitute(font: &str) -> Option<&'static str> {

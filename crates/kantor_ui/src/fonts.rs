@@ -39,6 +39,18 @@ pub const MONO_FONTS: &[&str] = &[
     "Consolas",
 ];
 
+/// Register the bundled Carlito, so that cells in Calibri are drawn with it.
+/// At start-up, before anything lists the fonts.
+pub fn add_bundled(cx: &App) {
+    let fonts = kantor_core::fonts::CARLITO
+        .iter()
+        .map(|b| std::borrow::Cow::Borrowed(*b))
+        .collect();
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        log::warn!("the bundled Carlito can't be used: {e}");
+    }
+}
+
 /// Installed font families, sorted. Read once per run: listing the system's
 /// fonts takes about 150 ms on macOS, too slow for a render path.
 pub fn installed(cx: &App) -> &'static [String] {
