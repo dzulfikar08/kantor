@@ -1975,7 +1975,7 @@ dependencies = [
 
 [[package]]
 name = "docs_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "docs_layout"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "gpui-pre",
  "gpui-pre-wgpu",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "docs_pdf"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2038,7 +2038,7 @@ dependencies = [
 
 [[package]]
 name = "docs_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4572,7 +4572,7 @@ dependencies = [
 
 [[package]]
 name = "kantor"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4636,7 +4636,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_acp"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "futures",
  "log",
@@ -4648,7 +4648,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_ai"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "apple-native-keyring-store",
  "base64 0.22.1",
@@ -4666,7 +4666,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_cite"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "biblatex",
@@ -4678,7 +4678,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_cloud"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4702,11 +4702,11 @@ dependencies = [
 
 [[package]]
 name = "kantor_console"
-version = "0.46.0"
+version = "0.47.0"
 
 [[package]]
 name = "kantor_core"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -4719,7 +4719,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_crypt"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm",
@@ -4739,7 +4739,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_esign"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "base64 0.22.1",
  "kantor_ai",
@@ -4757,7 +4757,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_history"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4773,7 +4773,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_keystore"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_core",
  "libloading",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_math"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "roxmltree 0.21.2",
  "ttf-parser",
@@ -4791,11 +4791,11 @@ dependencies = [
 
 [[package]]
 name = "kantor_mem"
-version = "0.46.0"
+version = "0.47.0"
 
 [[package]]
 name = "kantor_merge"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4812,7 +4812,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_metafile"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -4824,14 +4824,14 @@ dependencies = [
 
 [[package]]
 name = "kantor_numfmt"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "kantor_ooxml"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "quick-xml 0.41.0",
@@ -4840,7 +4840,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_pdf"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "calamine",
  "image",
@@ -4853,7 +4853,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_pls"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "rand_chacha 0.9.0",
  "rayon",
@@ -4863,7 +4863,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_sandbox"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "base64 0.22.1",
  "kantor_core",
@@ -4876,14 +4876,14 @@ dependencies = [
 
 [[package]]
 name = "kantor_script"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_vba",
 ]
 
 [[package]]
 name = "kantor_script_js"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_script",
  "rquickjs",
@@ -4891,7 +4891,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_sem"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_pls",
  "kantor_stats",
@@ -4903,7 +4903,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_spell"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_core",
  "log",
@@ -4914,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_stats"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4922,7 +4922,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_theme"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -4932,7 +4932,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "gpui-kit",
  "gpui-pre-macos",
@@ -4951,7 +4951,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_update"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "base64 0.22.1",
  "kantor_core",
@@ -4966,7 +4966,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_vba"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "cfb 0.14.0",
  "encoding_rs",
@@ -4974,7 +4974,7 @@ dependencies = [
 
 [[package]]
 name = "kantor_window"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "raw-window-handle",
  "windows-sys 0.61.2",
@@ -5592,7 +5592,7 @@ dependencies = [
 
 [[package]]
 name = "notes_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "pulldown-cmark",
  "tempfile",
@@ -5601,7 +5601,7 @@ dependencies = [
 
 [[package]]
 name = "notes_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6155,7 +6155,7 @@ dependencies = [
 
 [[package]]
 name = "office_fidelity"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6444,7 +6444,7 @@ dependencies = [
 
 [[package]]
 name = "pdf_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "aes 0.8.4",
  "cbc 0.1.2",
@@ -6465,7 +6465,7 @@ dependencies = [
 
 [[package]]
 name = "pdf_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -7018,7 +7018,7 @@ dependencies = [
 
 [[package]]
 name = "qual_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7038,7 +7038,7 @@ dependencies = [
 
 [[package]]
 name = "qual_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -8230,7 +8230,7 @@ dependencies = [
 
 [[package]]
 name = "sheets_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "calamine",
@@ -8258,7 +8258,7 @@ dependencies = [
 
 [[package]]
 name = "sheets_pdf"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8279,7 +8279,7 @@ dependencies = [
 
 [[package]]
 name = "sheets_scene"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "docs_layout",
  "kantor_ooxml",
@@ -8291,7 +8291,7 @@ dependencies = [
 
 [[package]]
 name = "sheets_script"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "kantor_script",
  "kantor_script_js",
@@ -8305,7 +8305,7 @@ dependencies = [
 
 [[package]]
 name = "sheets_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -8467,7 +8467,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slides_engine"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "cfb 0.14.0",
@@ -8487,7 +8487,7 @@ dependencies = [
 
 [[package]]
 name = "slides_pdf"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "docs_layout",
@@ -8503,7 +8503,7 @@ dependencies = [
 
 [[package]]
 name = "slides_scene"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "base64 0.22.1",
  "docs_engine",
@@ -8520,7 +8520,7 @@ dependencies = [
 
 [[package]]
 name = "slides_ui"
-version = "0.46.0"
+version = "0.47.0"
 dependencies = [
  "anyhow",
  "chrono",
