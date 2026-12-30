@@ -1096,7 +1096,10 @@ mod tests {
         // Settings and the cloud cache must not be the real ones.
         for k in ["XDG_CONFIG_HOME", "KANTOR_DATA_DIR"] {
             let v = env(k);
-            assert!(v.contains("tmp") || v.contains("cache"), "use a throwaway {k}");
+            assert!(
+                v.contains("tmp") || v.contains("cache"),
+                "use a throwaway {k}"
+            );
         }
         let cx = gpui_test::TestAppContext::single();
         cx.executor().allow_parking();
@@ -1112,7 +1115,8 @@ mod tests {
         vcx.update(|window, cx| {
             panel.update(cx, |p, cx| {
                 p.mode = Mode::SharePoint;
-                p.server.update(cx, |i, cx| i.set_value(library.clone(), window, cx));
+                p.server
+                    .update(cx, |i, cx| i.set_value(library.clone(), window, cx));
                 cx.notify();
             })
         });

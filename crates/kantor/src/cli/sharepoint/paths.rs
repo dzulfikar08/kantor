@@ -293,7 +293,9 @@ pub fn resolve(
                 )),
             };
         } else if spec.contains(':') && site.is_none() {
-            return Err(format!("unknown alias: {name} (see `sp alias ls`)"));
+            return Err(format!(
+                "unknown alias: {name} (see `kantor sharepoint alias ls`)"
+            ));
         }
     }
     if let Some(site) = site {

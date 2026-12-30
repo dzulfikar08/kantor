@@ -406,7 +406,11 @@ fn put(ctx: &mut Ctx, folder_spec: &str, specs: &[String]) -> R<()> {
         Stat::Folder(_) => {}
         Stat::File(_) => return Err(format!("not a folder: {}", dest.path).into()),
         Stat::Missing => {
-            return Err(format!("folder not found: {} (create it with sp mkdir)", dest.path).into());
+            return Err(format!(
+                "folder not found: {} (create it with kantor sharepoint mkdir)",
+                dest.path
+            )
+            .into());
         }
     }
     let mut failed = 0;
