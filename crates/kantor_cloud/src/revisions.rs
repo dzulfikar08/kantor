@@ -43,7 +43,7 @@ impl Client {
     /// server can still say no).
     pub fn has_revisions(&self) -> bool {
         match self.backend {
-            Backend::Graph | Backend::Drive(_) => true,
+            Backend::Graph | Backend::Drive(_) | Backend::SharePoint(_) => true,
             Backend::Dav => nextcloud_versions_root(&self.base).is_some(),
         }
     }
@@ -54,6 +54,7 @@ impl Client {
         match &self.backend {
             Backend::Graph => self.graph_revisions(path),
             Backend::Drive(d) => d.revisions(self, path),
+            Backend::SharePoint(d) => d.revisions(path),
             Backend::Dav => self.dav_revisions(path),
         }
     }
@@ -64,6 +65,7 @@ impl Client {
         match &self.backend {
             Backend::Graph => self.graph_revision_content(path, id),
             Backend::Drive(d) => d.revision_content(self, path, id),
+            Backend::SharePoint(d) => d.revision_content(path, id),
             Backend::Dav => self.dav_revision_content(id),
         }
     }

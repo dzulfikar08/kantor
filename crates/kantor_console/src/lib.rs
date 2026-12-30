@@ -6,8 +6,20 @@
 /// app. `crates/kantor/src/main.rs` dispatches each of these; a test there
 /// checks that every subcommand it dispatches is listed here.
 pub const COMMANDS: &[&str] = &[
-    "convert", "pdf", "mcp", "docs", "slides", "sheets", "pls", "sem", "stats", "qual", "history",
-    "diff", "agent",
+    "convert",
+    "pdf",
+    "mcp",
+    "docs",
+    "slides",
+    "sheets",
+    "pls",
+    "sem",
+    "stats",
+    "qual",
+    "history",
+    "diff",
+    "agent",
+    "sharepoint",
 ];
 
 /// Whether `first` (the first argument) runs a command-line tool, which
@@ -36,6 +48,7 @@ mod tests {
             "sem",
             "history",
             "diff",
+            "sharepoint",
             "agent",
             "--version",
             "-V",

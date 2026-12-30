@@ -30,6 +30,8 @@ enum Mode {
     Sso,
     /// OneDrive or Google Drive.
     Oauth(Provider),
+    /// A SharePoint library with the browser's Microsoft 365 session.
+    SharePoint,
 }
 
 pub struct AccountsPanel {
@@ -41,6 +43,8 @@ pub struct AccountsPanel {
     /// Single sign-on: the sign-in server (issuer) and client id, optional.
     issuer: Entity<InputState>,
     client: Entity<InputState>,
+    /// SharePoint: the browser's DevTools port (optional).
+    browser_port: Entity<InputState>,
     /// A sign-in in progress: set to cancel it.
     cancel: Option<sso::Cancel>,
     /// A device sign-in's address and code, while it waits.
@@ -71,6 +75,7 @@ impl AccountsPanel {
             InputState::new(window, cx).placeholder("https://sso.example.go.id/realms/pemda")
         });
         let client = cx.new(|cx| InputState::new(window, cx).placeholder("kantor"));
+        let browser_port = cx.new(|cx| InputState::new(window, cx).placeholder("9223"));
         Self {
             accounts: Settings::load().cloud.accounts,
             mode: Mode::AppPassword,
@@ -79,6 +84,7 @@ impl AccountsPanel {
             password,
             issuer,
             client,
+            browser_port,
             cancel: None,
             device_code: None,
             status: Status::None,
@@ -396,6 +402,61 @@ impl AccountsPanel {
         cx.notify();
     }
 
+    /// SharePoint: check the library with the browser's session and add it.
+    fn sharepoint_connect(&mut self, cx: &mut Context<Self>) {
+        let v = |i: &Entity<InputState>| i.read(cx).value().trim().to_owned();
+        let (library, port) = (v(&self.server), v(&self.browser_port));
+        if library.is_empty() {
+            self.status = Status::Error(
+                tr(
+                    "Paste the address of the document library first.",
+                    "Tempel dulu alamat pustaka dokumennya.",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        }
+        self.busy = true;
+        self.status = Status::Busy(
+            tr(
+                "Reading the browser's sign-in and opening the library…",
+                "Membaca proses masuk di browser dan membuka pustaka…",
+            )
+            .into(),
+        );
+        jobs::spawn(
+            cx,
+            move |_: &dyn Fn(())| super::sharepoint::connect(&library, &port),
+            |_, _, _| {},
+            |this: &mut Self, r, cx| {
+                this.busy = false;
+                match r {
+                    Err(e) => this.status = Status::Error(e),
+                    Ok(account) => {
+                        let mut settings = Settings::load();
+                        settings.cloud.accounts.retain(|a| a.id != account.id);
+                        let label = account.label();
+                        settings.cloud.accounts.push(account);
+                        if let Err(e) = settings.save() {
+                            this.status = Status::Error(format!("{e:#}"));
+                        } else {
+                            this.accounts = settings.cloud.accounts;
+                            this.clear_form = true;
+                            this.status = Status::Ok(format!(
+                                "{} {label}",
+                                tr("Account added:", "Akun ditambahkan:")
+                            ));
+                            cx.emit(PanelEvent::AccountsChanged);
+                        }
+                    }
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
     fn ask_remove(&mut self, id: String, cx: &mut Context<Self>) {
         self.confirm_remove = Some(id);
         self.status = Status::None;
@@ -415,6 +476,22 @@ impl AccountsPanel {
         }
         self.accounts = settings.cloud.accounts;
         let sso = removed.as_ref().is_some_and(|a| a.is_sso() || a.is_oauth());
+        if removed
+            .as_ref()
+            .is_some_and(CloudAccount::is_browser_session)
+        {
+            // Nothing of it is stored: the browser keeps its own sign-in.
+            self.status = Status::Ok(
+                tr(
+                    "Account removed. Kantor kept nothing of its sign-in; the browser stays signed in.",
+                    "Akun dihapus. Kantor tidak menyimpan apa pun dari proses masuknya; browser tetap masuk.",
+                )
+                .into(),
+            );
+            cx.emit(PanelEvent::AccountsChanged);
+            cx.notify();
+            return;
+        }
         jobs::spawn(
             cx,
             move |_: &dyn Fn(())| {
@@ -543,6 +620,7 @@ impl Render for AccountsPanel {
                 &self.password,
                 &self.issuer,
                 &self.client,
+                &self.browser_port,
             ] {
                 input.update(cx, |i, cx| i.set_value("", window, cx));
             }
@@ -743,12 +821,54 @@ impl Render for AccountsPanel {
                                 this.status = Status::None;
                                 cx.notify();
                             }))
-                    })),
+                    }))
+                    // The App Store build's sandbox can't reach the browser.
+                    .when(!kantor_core::APP_STORE, |row| {
+                        row.child(
+                            Button::new("cloud-mode-sharepoint")
+                                .small()
+                                .map(|b| {
+                                    if self.mode == Mode::SharePoint {
+                                        b.primary()
+                                    } else {
+                                        b.ghost()
+                                    }
+                                })
+                                .label(tr("SharePoint (browser)", "SharePoint (browser)"))
+                                .disabled(self.busy)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.mode = Mode::SharePoint;
+                                    this.status = Status::None;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             )
-            .when(!matches!(self.mode, Mode::Oauth(_)), |b| {
-                b.child(field(tr("Server", "Server"), Input::new(&self.server), cx))
-            });
+            .when(
+                !matches!(self.mode, Mode::Oauth(_) | Mode::SharePoint),
+                |b| b.child(field(tr("Server", "Server"), Input::new(&self.server), cx)),
+            );
         let body = match self.mode {
+            Mode::SharePoint => body
+                .child(field(
+                    tr("Document library address", "Alamat pustaka dokumen"),
+                    Input::new(&self.server),
+                    cx,
+                ))
+                .child(
+                    field(
+                        tr("Browser DevTools port (optional)", "Port DevTools browser (opsional)"),
+                        Input::new(&self.browser_port),
+                        cx,
+                    )
+                    .child(note(
+                        tr(
+                            "For organisations that don't let you allow apps to sign in. Kantor uses the Microsoft 365 sign-in of your browser (Chrome, Edge, Brave, Helium…): turn on \"Allow remote debugging\" at chrome://inspect/#remote-debugging, stay signed in there, and paste the library's address from the browser. The sign-in is read when needed and never stored. A file someone left open in Word saves once Word has let go of it.",
+                            "Untuk organisasi yang tidak mengizinkan Anda memberi akses masuk ke aplikasi. Kantor memakai proses masuk Microsoft 365 di browser Anda (Chrome, Edge, Brave, Helium…): aktifkan \"Allow remote debugging\" di chrome://inspect/#remote-debugging, tetap masuk di sana, lalu tempel alamat pustaka dari browser. Proses masuk dibaca saat diperlukan dan tidak pernah disimpan. File yang dibiarkan terbuka di Word oleh orang lain dapat disimpan setelah Word melepaskannya.",
+                        ),
+                        cx,
+                    )),
+                ),
             Mode::Oauth(p) => body.child(note(
                 match p {
                     Provider::OneDrive => i18n::t("Sign in with your Microsoft account (personal, work or school) in the browser. Kantor can then open and save the files in your OneDrive. The sign-in is kept in the system keychain; no password is stored."),
@@ -909,6 +1029,18 @@ impl Render for AccountsPanel {
                                         })),
                                 )
                             })
+                            .when(self.mode == Mode::SharePoint, |f| {
+                                f.child(
+                                    Button::new("cloud-sharepoint-connect")
+                                        .primary()
+                                        .small()
+                                        .label(tr("Connect", "Hubungkan"))
+                                        .disabled(self.busy)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.sharepoint_connect(cx)
+                                        })),
+                                )
+                            })
                             .when(self.mode == Mode::AppPassword, |f| {
                                 f.child(
                                     Button::new("cloud-add")
@@ -941,6 +1073,87 @@ mod tests {
         assert!(!keychain.contains("cloud-keys.toml"), "{keychain}");
         let nothing = removed_message(true, at(false, false));
         assert!(!nothing.contains("deleted from"), "{nothing}");
+    }
+
+    /// The Cloud Accounts panel against a real SharePoint library, with a
+    /// signed-in browser (remote debugging on), in a headless window: pick
+    /// SharePoint (browser), paste the library, Connect; then open a file
+    /// from the new account and save `KANTOR_SP_UI_DOCX` over it, the way
+    /// the workspace does. Run with throwaway config and data folders:
+    /// `XDG_CONFIG_HOME=… XDG_STATE_HOME=… KANTOR_DATA_DIR=… KANTOR_SP_UI=<library url>
+    /// KANTOR_SP_UI_FILE=<path in it> KANTOR_SP_UI_DOCX=<local .docx>
+    /// cargo test -p kantor sharepoint_panel_live -- --ignored --nocapture`.
+    #[std::prelude::v1::test]
+    #[ignore]
+    fn sharepoint_panel_live() {
+        use kantor_cloud::session;
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} not set"));
+        let (library, file, docx) = (
+            env("KANTOR_SP_UI"),
+            env("KANTOR_SP_UI_FILE"),
+            env("KANTOR_SP_UI_DOCX"),
+        );
+        // Settings and the cloud cache must not be the real ones.
+        for k in ["XDG_CONFIG_HOME", "KANTOR_DATA_DIR"] {
+            let v = env(k);
+            assert!(
+                v.contains("tmp") || v.contains("cache"),
+                "use a throwaway {k}"
+            );
+        }
+        let cx = gpui_test::TestAppContext::single();
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            kantor_ui::widget_strings::init();
+            crate::theme::init(cx);
+        });
+        let mut cx = cx;
+        let (panel, vcx) = cx.add_window_view(AccountsPanel::new);
+        vcx.run_until_parked();
+        // The SharePoint (browser) mode button, then the library address.
+        vcx.update(|window, cx| {
+            panel.update(cx, |p, cx| {
+                p.mode = Mode::SharePoint;
+                p.server
+                    .update(cx, |i, cx| i.set_value(library.clone(), window, cx));
+                cx.notify();
+            })
+        });
+        vcx.run_until_parked();
+        // Connect.
+        vcx.update(|_, cx| panel.update(cx, |p, cx| p.sharepoint_connect(cx)));
+        let start = std::time::Instant::now();
+        while vcx.update(|_, cx| panel.read(cx).busy) {
+            assert!(start.elapsed().as_secs() < 120, "Connect hung");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            vcx.run_until_parked();
+        }
+        let (status, accounts) = vcx.update(|_, cx| {
+            let p = panel.read(cx);
+            (format!("{:?}", p.status), p.accounts.clone())
+        });
+        println!("panel status: {status}");
+        assert!(status.starts_with("Ok("), "{status}");
+        let saved = Settings::load().cloud.accounts;
+        assert_eq!(saved.len(), 1, "{saved:?}");
+        assert_eq!(accounts.len(), 1);
+        let account = saved[0].clone();
+        println!("saved account: {} ({})", account.label(), account.id);
+        // Open from Cloud, then Save, as the workspace does.
+        let r = remote_for(&account).unwrap();
+        let cache = super::super::cache();
+        let opened = session::open(&r, &cache, &file).unwrap();
+        println!(
+            "opened {} ({} bytes, etag {:?})",
+            file,
+            std::fs::metadata(&opened.entry.local).unwrap().len(),
+            opened.entry.etag
+        );
+        std::fs::copy(&docx, &opened.entry.local).unwrap();
+        let t = std::time::Instant::now();
+        let out = session::upload(&r, &cache, &opened.entry, None, false, &mut |_, _| {});
+        println!("save after {:.1}s: {out:?}", t.elapsed().as_secs_f32());
     }
 
     #[std::prelude::v1::test]

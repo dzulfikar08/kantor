@@ -10,6 +10,7 @@
 //! pre-authorised address, resumable after a dropped link). OneDrive offers
 //! no locks to apps: [`Client::lock`] says so and saves rely on versions.
 
+use crate::sharepoint;
 use serde_json::Value;
 
 use crate::revisions::Revision;
@@ -178,6 +179,59 @@ impl Client {
             Some((progress, 0, total)),
         )?;
         put_reply(r)
+    }
+
+    /// After a save failed with `err`: when it was OneDrive's 423 (the
+    /// file is open in Office) and this client has SharePoint credentials,
+    /// save through SharePoint cell storage if the lock is stale. A live
+    /// lock gives a 423 naming who has the file open. The save's
+    /// precondition still holds: a file changed since it was opened is a
+    /// [`Error::Conflict`].
+    pub(crate) fn graph_past_lock(
+        &self,
+        err: Error,
+        path: &str,
+        bytes: &[u8],
+        cond: Precondition,
+    ) -> Result<Option<String>, Error> {
+        let (Some(auth), Error::InUse(_)) = (&self.sharepoint, &err) else {
+            return Err(err);
+        };
+        if matches!(cond, Precondition::IfNoneMatch) {
+            return Err(err);
+        }
+        let url = format!("{}?$select=eTag,sharepointIds", self.graph_item(path));
+        let r = self.graph_json("GET", &url, None)?;
+        if r.status != 200 {
+            return Err(err);
+        }
+        let v = r.json()?;
+        if let Precondition::IfMatch(want) = cond
+            && v["eTag"].as_str() != Some(want)
+        {
+            return Err(Error::Conflict);
+        }
+        let ids = &v["sharepointIds"];
+        let (Some(site), Some(id)) = (ids["siteUrl"].as_str(), ids["listItemUniqueId"].as_str())
+        else {
+            // Personal OneDrive: no SharePoint behind it.
+            return Err(err);
+        };
+        let host = site
+            .trim_start_matches("https://")
+            .split('/')
+            .next()
+            .unwrap_or_default();
+        let locked = |e: sharepoint::Error| Error::InUse(e.to_string());
+        let sp = sharepoint::SharePoint::new(
+            auth(host)?,
+            format!("Kantor/{} (OneDrive)", env!("CARGO_PKG_VERSION")),
+        );
+        let file = sp.resolve(site, id).map_err(locked)?;
+        log::info!("{path}: saving past a stale Office lock");
+        sp.save_locked(&file, bytes, &sharepoint::SaveOptions::default())
+            .map_err(locked)?;
+        Ok(self.graph_stat(path)?.etag)
     }
 
     pub(crate) fn graph_mkdir(&self, path: &str) -> Result<(), Error> {
@@ -379,10 +433,7 @@ fn session_error(r: Reply) -> Error {
     match (r.status, code_of(&r).as_str()) {
         (409, "nameAlreadyExists") => Error::Conflict,
         // OneDrive: someone has the file open for editing in Office.
-        (423, _) => Error::Http {
-            status: 423,
-            body: "the file is in use (open in an Office app)".into(),
-        },
+        (423, _) => Error::InUse("the file is in use (open in an Office app)".into()),
         _ => r.error(),
     }
 }

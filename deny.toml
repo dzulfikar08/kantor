@@ -32,11 +32,6 @@ ignore = [
     { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38 via citationberg; parses only local CSL styles" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38 via citationberg; parses only local CSL styles" },
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; used by fontdb/cosmic-text/resvg, read-only parsing" },
-    # zbus 5 via GPUI (accesskit, ashpd, oo7, notify-rust) and the Secret Service keyring store;
-    # fixed only in zbus 6.9. Another program of the same user can send a message that cuts
-    # Kantor off from D-Bus (file dialogs, keyring, screen readers) until it restarts; nothing
-    # can be read or changed. Drop this when those crates move to zbus 6.
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5 via GPUI and the keyring store; local denial of service only" },
 ]
 
 [licenses]

@@ -47,12 +47,23 @@ With `drive.file` Kantor only sees files and folders it created, or that were op
 - **Save to Cloud** (File menu, command palette) uploads the document; at the top of Google Drive it goes into a **Kantor** folder that Kantor creates. To work on a file Kantor didn't make, the user opens it on the computer and saves it to the cloud.
 - Google's file picker (which grants access to any file the user picks) only runs in a web page. A later version could serve the picker from the loopback listener in the user's browser; that needs an API key and the *Google Picker API* enabled on the same project.
 
+## SharePoint with the browser's session (no registration)
+
+Some organisations don't let users consent to apps (Entra error AADSTS90094), so neither OneDrive above nor any other OAuth app can sign in, and only an administrator could change that. For them, Cloud Accounts → **SharePoint (browser)** adds a document library signed in with the Microsoft 365 session of the user's own browser. No app registration is involved.
+
+- The browser must be Chromium-based (Chrome, Edge, Brave, Helium…) with remote debugging on: `chrome://inspect/#remote-debugging` → *Allow remote debugging* (it listens on `127.0.0.1:9223` by default; another port can be set on the account). Kantor reads the SharePoint cookies over that port when it needs them and keeps them in memory only; nothing goes to the keychain or settings. When the session has expired, Kantor opens a background tab of its own on the site so the browser signs in again by itself, then closes that tab. It never touches the user's tabs.
+- The account is one library (paste its address from the browser: `…/sites/team/Shared Documents`, or a view of a folder in it). Open, Save to Cloud, autosave and version history work as for the other drives. SharePoint ignores `If-Match` on file content, so a save checks the file's version right before writing (as for Google Drive).
+- Not in the Mac App Store build: its sandbox can't reach the browser's port.
+- `kantor sharepoint` (ls, get, put, mkdir, rm, mv, cp, info, versions, link, search, whoami, alias) does the same from the command line.
+
 ## How saving works (both providers)
 
 - Every save is checked against the version the working copy came from (OneDrive `eTag` in `If-Match`, answered `412` on a change; Google Drive's `version`, checked right before the write since Drive v3 has no conditional writes). A change by someone else opens the usual conflict dialog (keep theirs, overwrite, or save a copy).
 - Files of 4 MiB (OneDrive) or 8 MiB (Google Drive) and more go through an upload session in 5 MiB parts. A dropped link resumes from the last part the server has, also after Kantor restarts.
 - Neither service offers file locks to apps, so documents are never shown read-only for someone else; the version check above protects saves.
 - Save to Cloud shows the upload's progress in the status bar (percent and MB). A failed cloud save or open stays in the status bar until the next key press or click; later messages replace it, older ones never do.
+- Work or school OneDrive and SharePoint answer `423 Locked` while a file is open in Word, and for up to about 18 minutes after Word closes (the lock waits to expire). For SharePoint (browser) accounts, and for OneDrive with the optional SharePoint permission below, Kantor checks the lock: when no editor renews it any more (less than 6 minutes left; Word on the web renews it every 10 minutes to 18 minutes ahead), it saves through SharePoint cell storage as a co-author of that lock and then checks the save held (the version tag right after and 20 s later). A lock that is still renewed is never written past: the save fails with who has the file open and when to retry. See `kantor_cloud::sharepoint`.
+  - Permission: **API permissions → Add a permission → SharePoint → Delegated permissions:** `AllSites.Write`. Kantor redeems the account's refresh token for a token for the file's SharePoint host only when a save hits such a lock. Without the permission that step fails and the 423 stands. (Not yet tested with a real registration; the cell storage path itself was tested on SharePoint Online with a browser session.)
 - Cloud documents autosave (10 s after the last change, then upload) unless the status bar switch is turned off on a cloud document (`[cloud] autosave = false` in settings.toml).
 
 ## Testing a registration

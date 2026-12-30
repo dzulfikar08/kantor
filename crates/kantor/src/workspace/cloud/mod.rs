@@ -12,6 +12,7 @@ mod browser;
 mod conflict;
 pub(crate) mod jobs;
 mod oauth;
+mod sharepoint;
 mod sso;
 mod widgets;
 
@@ -165,6 +166,9 @@ const PRUNE_AFTER: Duration = Duration::from_secs(30 * 24 * 3600);
 /// A client for `account` with its stored app password (worker thread:
 /// the keychain may block).
 pub(crate) fn remote_for(account: &CloudAccount) -> Result<Remote, String> {
+    if account.is_browser_session() {
+        return sharepoint::remote(account);
+    }
     if account.is_oauth() {
         return oauth::remote(account);
     }

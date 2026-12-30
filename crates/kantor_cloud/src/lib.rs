@@ -19,6 +19,8 @@ pub mod oauth;
 pub mod oidc;
 pub mod revisions;
 pub mod session;
+pub mod sharepoint;
+pub mod spdrive;
 pub mod sync;
 pub mod tls;
 mod xml;
@@ -110,6 +112,9 @@ pub enum Error {
     Locked,
     /// 425: the server is still processing the last upload of this file.
     TooEarly,
+    /// OneDrive or SharePoint: the file is open in an Office app (Word on
+    /// the web, desktop Word). The text says who and when, as shown.
+    InUse(String),
     /// Any other unexpected status.
     Http {
         status: u16,
@@ -135,6 +140,7 @@ impl std::fmt::Display for Error {
             Error::Conflict => f.write_str("the file was changed on the server (ETag mismatch)"),
             Error::Locked => f.write_str("the file is locked by someone else"),
             Error::TooEarly => f.write_str("the server is still processing the last upload"),
+            Error::InUse(m) => f.write_str(m),
             Error::Http { status, body } => {
                 write!(f, "HTTP {status}")?;
                 if !body.is_empty() {
@@ -232,11 +238,21 @@ pub(crate) enum Backend {
     Dav,
     Graph,
     Drive(gdrive::Drive),
+    SharePoint(std::sync::Arc<spdrive::SpDrive>),
 }
+
+/// Credentials for a SharePoint host's own endpoints, asked for by host
+/// name (`contoso.sharepoint.com`) when a save hits a stale Office lock
+/// (see [`sharepoint`]).
+pub type SharePointAuth =
+    std::sync::Arc<dyn Fn(&str) -> Result<sharepoint::Auth, Error> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Client {
     backend: Backend,
+    /// Lets OneDrive for work or school saves go past a stale "locked for
+    /// shared use" lock (Graph only).
+    sharepoint: Option<SharePointAuth>,
     agent: ureq::Agent,
     /// The agent's settings, for uploads that get an agent of their own
     /// (see [`Client::exec_watched`]).
@@ -302,11 +318,20 @@ impl Client {
         }
         Self {
             backend,
+            sharepoint: None,
             agent: config.clone().into(),
             config,
             base,
             auth,
         }
+    }
+
+    /// Saves that OneDrive refuses with 423 because the file is open in
+    /// Office go through SharePoint cell storage when the lock is stale
+    /// (the editor was closed); `auth` gives credentials for the host.
+    pub fn with_sharepoint(mut self, auth: SharePointAuth) -> Self {
+        self.sharepoint = Some(auth);
+        self
     }
 
     /// A client for the signed-in user's OneDrive (Microsoft Graph).
@@ -353,8 +378,11 @@ impl Client {
         progress: Progress,
     ) -> Result<Option<String>, Error> {
         match &self.backend {
-            Backend::Graph => self.graph_upload_session(path, bytes, cond, url, progress),
+            Backend::Graph => self
+                .graph_upload_session(path, bytes, cond, url, progress)
+                .or_else(|e| self.graph_past_lock(e, path, bytes, cond)),
             Backend::Drive(d) => d.upload_session(self, path, bytes, cond, url, progress),
+            Backend::SharePoint(d) => d.put(path, bytes, cond, progress),
             Backend::Dav => Err(Error::Protocol("WebDAV has no upload sessions".into())),
         }
     }
@@ -400,6 +428,8 @@ impl Client {
         match self.backend {
             // Graph's single PUT is meant for small files.
             Backend::Graph => graph::SESSION_MIN,
+            // Chunks itself inside a plain put.
+            Backend::SharePoint(_) => usize::MAX,
             _ => chunked::RESUMABLE_MIN,
         }
     }
@@ -726,6 +756,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_list(dir),
             Backend::Drive(d) => return d.list(self, dir),
+            Backend::SharePoint(d) => return d.list(dir),
         }
         let mut dir = dir.trim_end_matches('/').to_string();
         dir.push('/');
@@ -743,6 +774,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_stat(path),
             Backend::Drive(d) => return d.stat(self, path),
+            Backend::SharePoint(d) => return d.stat(path),
         }
         self.propfind(path, 0)?
             .into_iter()
@@ -804,6 +836,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_get(path),
             Backend::Drive(d) => return d.get(self, path),
+            Backend::SharePoint(d) => return d.get(path),
         }
         let r = self.send(self.request("GET", path), &[])?;
         if r.status != 200 {
@@ -844,8 +877,13 @@ impl Client {
     ) -> Result<Option<String>, Error> {
         match &self.backend {
             Backend::Dav => {}
-            Backend::Graph => return self.graph_put(path, bytes, cond, progress),
+            Backend::Graph => {
+                return self
+                    .graph_put(path, bytes, cond, progress)
+                    .or_else(|e| self.graph_past_lock(e, path, bytes, cond));
+            }
             Backend::Drive(d) => return d.put(self, path, bytes, cond, progress),
+            Backend::SharePoint(d) => return d.put(path, bytes, cond, progress),
         }
         // Nextcloud keeps this and reports it in `oc:checksums`, so a later
         // check can tell "same content, new ETag" without a download.
@@ -1043,6 +1081,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_mkdir(path),
             Backend::Drive(d) => return d.mkdir(self, path),
+            Backend::SharePoint(d) => return d.mkdir(path),
         }
         let r = self.send(self.request("MKCOL", path), &[])?;
         match r.status {
@@ -1056,6 +1095,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_delete(path),
             Backend::Drive(d) => return d.delete(self, path),
+            Backend::SharePoint(d) => return d.delete(path),
         }
         let r = self.send(self.request("DELETE", path), &[])?;
         match r.status {

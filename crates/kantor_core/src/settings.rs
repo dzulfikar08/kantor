@@ -112,6 +112,11 @@ pub struct CloudAccount {
     /// e-mail address.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub provider: String,
+    /// `provider = "sharepoint"`: the browser whose Microsoft 365 session
+    /// signs in, as its DevTools address (`9223`, `127.0.0.1:9223`); empty
+    /// for the default port. `server` is the document library's address.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub browser: String,
 }
 
 impl CloudAccount {
@@ -134,7 +139,13 @@ impl CloudAccount {
 
     /// Whether it is a OneDrive or Google Drive account (OAuth sign-in).
     pub fn is_oauth(&self) -> bool {
-        !self.provider.is_empty()
+        !self.provider.is_empty() && !self.is_browser_session()
+    }
+
+    /// Whether it is a SharePoint library signed in with the browser's
+    /// Microsoft 365 session (nothing stored in the keychain).
+    pub fn is_browser_session(&self) -> bool {
+        self.provider == "sharepoint"
     }
 
     /// The product name of a OneDrive or Google Drive account.
@@ -142,12 +153,24 @@ impl CloudAccount {
         match self.provider.as_str() {
             "onedrive" => Some("OneDrive"),
             "gdrive" => Some("Google Drive"),
+            "sharepoint" => Some("SharePoint"),
             _ => None,
         }
     }
 
     /// `budi @ drive.example.go.id`, or `budi@contoso.com · OneDrive`.
     pub fn label(&self) -> String {
+        if self.is_browser_session() {
+            // Several libraries can be added: name the one this is.
+            let path = self.server.split('?').next().unwrap_or("");
+            let path = path.splitn(4, '/').nth(3).unwrap_or("").replace("%20", " ");
+            let path = path
+                .split("/Forms/")
+                .next()
+                .unwrap_or(&path)
+                .trim_end_matches('/');
+            return format!("{} · SharePoint {path}", self.user);
+        }
         if let Some(p) = self.provider_name() {
             return format!("{} · {p}", self.user);
         }

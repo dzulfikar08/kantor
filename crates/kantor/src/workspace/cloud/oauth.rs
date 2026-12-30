@@ -145,10 +145,37 @@ pub fn remote(account: &CloudAccount) -> Result<Remote, String> {
     if source.needs_sign_in() {
         return Err(sso::ended_message(account));
     }
+    let mut drive = client(p, &account.id, Auth::Source(source.clone()));
+    if p == Provider::OneDrive {
+        drive = drive.with_sharepoint(sharepoint_auth(p, app.client_id.clone(), source));
+    }
     Ok(Remote {
-        client: client(p, &account.id, Auth::Source(source)),
+        client: drive,
         account: account.id.clone(),
         owner: format!("{} (Kantor)", account.user),
+    })
+}
+
+/// Tokens for a work or school account's SharePoint host, so a save that
+/// OneDrive refuses because the file was left open in Office can go
+/// through once that lock is stale (see `kantor_cloud::sharepoint`). The
+/// app registration needs SharePoint's delegated `AllSites.Write`
+/// permission; without it the refresh fails and the 423 stands.
+fn sharepoint_auth(
+    p: Provider,
+    client_id: String,
+    source: std::sync::Arc<TokenSource>,
+) -> kantor_cloud::SharePointAuth {
+    std::sync::Arc::new(move |host: &str| {
+        let scope = format!("https://{host}/.default offline_access");
+        oidc::refresh_scoped(
+            &p.endpoints(),
+            &client_id,
+            None,
+            &source.refresh_token(),
+            &scope,
+        )
+        .map(|t| kantor_cloud::sharepoint::Auth::Bearer(t.access_token))
     })
 }
 
