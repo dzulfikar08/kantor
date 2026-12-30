@@ -20,6 +20,7 @@ pub mod oidc;
 pub mod revisions;
 pub mod session;
 pub mod sharepoint;
+pub mod spdrive;
 pub mod sync;
 pub mod tls;
 mod xml;
@@ -233,6 +234,7 @@ pub(crate) enum Backend {
     Dav,
     Graph,
     Drive(gdrive::Drive),
+    SharePoint(std::sync::Arc<spdrive::SpDrive>),
 }
 
 /// Credentials for a SharePoint host's own endpoints, asked for by host
@@ -376,6 +378,7 @@ impl Client {
                 .graph_upload_session(path, bytes, cond, url, progress)
                 .or_else(|e| self.graph_past_lock(e, path, bytes, cond)),
             Backend::Drive(d) => d.upload_session(self, path, bytes, cond, url, progress),
+            Backend::SharePoint(d) => d.put(path, bytes, cond, progress),
             Backend::Dav => Err(Error::Protocol("WebDAV has no upload sessions".into())),
         }
     }
@@ -421,6 +424,8 @@ impl Client {
         match self.backend {
             // Graph's single PUT is meant for small files.
             Backend::Graph => graph::SESSION_MIN,
+            // Chunks itself inside a plain put.
+            Backend::SharePoint(_) => usize::MAX,
             _ => chunked::RESUMABLE_MIN,
         }
     }
@@ -747,6 +752,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_list(dir),
             Backend::Drive(d) => return d.list(self, dir),
+            Backend::SharePoint(d) => return d.list(dir),
         }
         let mut dir = dir.trim_end_matches('/').to_string();
         dir.push('/');
@@ -764,6 +770,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_stat(path),
             Backend::Drive(d) => return d.stat(self, path),
+            Backend::SharePoint(d) => return d.stat(path),
         }
         self.propfind(path, 0)?
             .into_iter()
@@ -825,6 +832,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_get(path),
             Backend::Drive(d) => return d.get(self, path),
+            Backend::SharePoint(d) => return d.get(path),
         }
         let r = self.send(self.request("GET", path), &[])?;
         if r.status != 200 {
@@ -871,6 +879,7 @@ impl Client {
                     .or_else(|e| self.graph_past_lock(e, path, bytes, cond));
             }
             Backend::Drive(d) => return d.put(self, path, bytes, cond, progress),
+            Backend::SharePoint(d) => return d.put(path, bytes, cond, progress),
         }
         // Nextcloud keeps this and reports it in `oc:checksums`, so a later
         // check can tell "same content, new ETag" without a download.
@@ -1068,6 +1077,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_mkdir(path),
             Backend::Drive(d) => return d.mkdir(self, path),
+            Backend::SharePoint(d) => return d.mkdir(path),
         }
         let r = self.send(self.request("MKCOL", path), &[])?;
         match r.status {
@@ -1081,6 +1091,7 @@ impl Client {
             Backend::Dav => {}
             Backend::Graph => return self.graph_delete(path),
             Backend::Drive(d) => return d.delete(self, path),
+            Backend::SharePoint(d) => return d.delete(path),
         }
         let r = self.send(self.request("DELETE", path), &[])?;
         match r.status {

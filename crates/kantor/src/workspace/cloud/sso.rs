@@ -194,6 +194,7 @@ pub fn sign_in(
             client_id: client_id.clone(),
             dav_url: String::new(),
             provider: String::new(),
+            browser: String::new(),
         },
     };
     // The sign-in this one replaces (Sign in again, or the same account

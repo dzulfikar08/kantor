@@ -25,11 +25,15 @@
 //! Sign-in is pluggable ([`Auth`]): the browser's session cookies (the `sp`
 //! tool) or an access token for the SharePoint host.
 
+pub mod browser;
 pub mod fsshttpb;
+pub mod rest;
 pub mod soap;
 
+use std::collections::HashMap;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use soap::SubRequest;
 
@@ -45,6 +49,20 @@ pub enum Auth {
     /// An access token for the SharePoint host (audience
     /// `https://<tenant>.sharepoint.com`).
     Bearer(String),
+}
+
+/// Credentials that can be renewed (a browser session, see
+/// [`browser::BrowserSession`]).
+pub trait AuthSource: Send + Sync {
+    /// The credentials to send now.
+    fn auth(&self) -> Result<Auth, Error>;
+    /// SharePoint refused them: get fresh ones.
+    fn renew(&self) -> Result<(), Error>;
+}
+
+enum Creds {
+    Fixed(Auth),
+    Source(Arc<dyn AuthSource>),
 }
 
 impl std::fmt::Debug for Auth {
@@ -222,6 +240,17 @@ pub enum Error {
     },
     /// What came back isn't what was sent.
     Mismatch(String),
+    /// SharePoint answered with an error (`message` from its reply).
+    Http {
+        status: u16,
+        message: String,
+    },
+    /// No such file or folder.
+    NotFound,
+    /// The browser holds no Microsoft 365 session for this host.
+    NotSignedIn(String),
+    /// The browser's DevTools endpoint can't be reached or misbehaved.
+    Browser(String),
     Network(String),
     Protocol(String),
 }
@@ -248,6 +277,16 @@ impl std::fmt::Display for Error {
                  version history"
             ),
             Error::Mismatch(why) => write!(f, "the file on SharePoint isn't what was saved: {why}"),
+            Error::Http { status, message } => write!(f, "{status}: {message}"),
+            Error::NotFound => f.write_str("not found"),
+            Error::NotSignedIn(origin) => write!(
+                f,
+                "the browser is not signed in to Microsoft 365 for {origin}; open {origin} in it, sign in, and try again"
+            ),
+            Error::Browser(e) => write!(
+                f,
+                "can't reach the browser's DevTools endpoint at {e}. Is the browser running with \"Allow remote debugging\" on (chrome://inspect/#remote-debugging)?"
+            ),
             Error::Network(e) => write!(f, "couldn't reach SharePoint: {e}"),
             Error::Protocol(e) => write!(f, "unexpected reply from SharePoint: {e}"),
         }
@@ -354,14 +393,24 @@ pub struct Saved {
 /// A SharePoint session.
 pub struct SharePoint {
     transport: Box<dyn Transport>,
-    auth: Auth,
+    creds: Creds,
     user_agent: String,
     sleep: fn(Duration),
+    /// Form digests by site (`origin + web`), for writes with cookies.
+    digests: Mutex<HashMap<String, (String, Instant)>>,
 }
 
 impl SharePoint {
     pub fn new(auth: Auth, user_agent: impl Into<String>) -> Self {
         Self::with_transport(Box::new(Http::default()), auth, user_agent)
+    }
+
+    /// A session whose credentials come from `source` and are renewed once
+    /// when SharePoint refuses them.
+    pub fn with_source(source: Arc<dyn AuthSource>, user_agent: impl Into<String>) -> Self {
+        let mut sp = Self::new(Auth::Bearer(String::new()), user_agent);
+        sp.creds = Creds::Source(source);
+        sp
     }
 
     pub fn with_transport(
@@ -371,9 +420,10 @@ impl SharePoint {
     ) -> Self {
         SharePoint {
             transport,
-            auth,
+            creds: Creds::Fixed(auth),
             user_agent: user_agent.into(),
             sleep: std::thread::sleep,
+            digests: Mutex::new(HashMap::new()),
         }
     }
 
@@ -383,6 +433,13 @@ impl SharePoint {
         self
     }
 
+    fn auth(&self) -> Result<Auth, Error> {
+        match &self.creds {
+            Creds::Fixed(a) => Ok(a.clone()),
+            Creds::Source(s) => s.auth(),
+        }
+    }
+
     fn send(
         &self,
         method: &str,
@@ -390,21 +447,99 @@ impl SharePoint {
         extra: &[(&str, String)],
         body: Option<&[u8]>,
     ) -> Result<Reply, Error> {
-        let mut headers: Vec<(&str, String)> = vec![("User-Agent", self.user_agent.clone())];
-        match &self.auth {
-            Auth::Cookies(c) => headers.push(("Cookie", c.clone())),
-            Auth::Bearer(t) => headers.push(("Authorization", format!("Bearer {t}"))),
-        }
-        headers.extend(extra.iter().cloned());
-        let r = self
-            .transport
-            .send(method, url, &headers, body)
-            .map_err(Error::Network)?;
+        let r = self.request(method, url, extra, body)?;
         match r.status {
-            401 | 403 => Err(Error::Auth(r.status)),
             300..=399 => Err(Error::Auth(r.status)),
+            401 | 403 => Err(Error::Auth(r.status)),
             _ => Ok(r),
         }
+    }
+
+    /// One request with the session. A refused session (401, a forms-auth
+    /// 403, or a redirect to the sign-in page) is renewed once and the
+    /// request sent again; other statuses are the caller's to read.
+    pub fn request(
+        &self,
+        method: &str,
+        url: &str,
+        extra: &[(&str, String)],
+        body: Option<&[u8]>,
+    ) -> Result<Reply, Error> {
+        let mut renewed = false;
+        loop {
+            let mut headers: Vec<(&str, String)> = vec![("User-Agent", self.user_agent.clone())];
+            match self.auth()? {
+                Auth::Cookies(c) => headers.push(("Cookie", c)),
+                Auth::Bearer(t) => headers.push(("Authorization", format!("Bearer {t}"))),
+            }
+            headers.extend(extra.iter().cloned());
+            let r = self
+                .transport
+                .send(method, url, &headers, body)
+                .map_err(Error::Network)?;
+            let refused = r.status == 401
+                || (r.status == 403 && r.header("X-Forms_Based_Auth_Required").is_some())
+                || ((300..400).contains(&r.status) && is_login(r.header("Location").unwrap_or("")));
+            if !refused {
+                return Ok(r);
+            }
+            match &self.creds {
+                Creds::Source(s) if !renewed => {
+                    s.renew()?;
+                    self.digests
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clear();
+                    renewed = true;
+                }
+                _ => return Err(Error::Auth(r.status)),
+            }
+        }
+    }
+
+    /// The `X-RequestDigest` for writes on a site (cookie sessions need
+    /// one; bearer tokens don't).
+    pub(crate) fn digest(&self, origin: &str, web: &str) -> Result<Option<String>, Error> {
+        if matches!(self.auth()?, Auth::Bearer(_)) {
+            return Ok(None);
+        }
+        let key = format!("{origin}{web}");
+        if let Some((d, t)) = self
+            .digests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            && t.elapsed() < Duration::from_secs(20 * 60)
+        {
+            return Ok(Some(d.clone()));
+        }
+        let r = self.request(
+            "POST",
+            &format!("{key}/_api/contextinfo"),
+            &[
+                ("Accept", "application/json;odata=nometadata".into()),
+                ("Content-Length", "0".into()),
+            ],
+            Some(&[]),
+        )?;
+        let v: serde_json::Value = serde_json::from_slice(&r.body)
+            .map_err(|_| Error::Protocol(format!("{} from /_api/contextinfo", r.status)))?;
+        let d = v["FormDigestValue"]
+            .as_str()
+            .ok_or_else(|| Error::Protocol("no FormDigestValue".into()))?
+            .to_owned();
+        self.digests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, (d.clone(), Instant::now()));
+        Ok(Some(d))
+    }
+
+    pub(crate) fn forget_digest(&self, origin: &str, web: &str) {
+        self.digests
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&format!("{origin}{web}"));
     }
 
     fn json(&self, url: &str) -> Result<(serde_json::Value, Reply), Error> {
@@ -880,6 +1015,11 @@ fn parse_iso(s: &str) -> Option<i64> {
     )
 }
 
+/// [`parse_iso`] for other modules (SharePoint's `TimeLastModified`).
+pub(crate) fn parse_iso_utc(s: &str) -> Option<i64> {
+    parse_iso(s)
+}
+
 /// `Wed, 30 Dec 2026 04:03:57 GMT`.
 fn parse_http_date(s: &str) -> Option<i64> {
     let p: Vec<&str> = s.split_whitespace().collect();
@@ -905,7 +1045,15 @@ fn clock(t: i64) -> String {
     format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
 }
 
-fn percent_decode(s: &str) -> String {
+/// A redirect to Microsoft 365's sign-in.
+fn is_login(location: &str) -> bool {
+    location.contains("login.microsoftonline")
+        || location.contains("login.windows.net")
+        || location.contains("/_forms/default.aspx")
+        || location.contains("/_layouts/15/Authenticate")
+}
+
+pub(crate) fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -925,7 +1073,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn percent_encode(s: &str) -> String {
+pub(crate) fn percent_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) {

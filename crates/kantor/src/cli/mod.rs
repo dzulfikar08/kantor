@@ -1,5 +1,5 @@
 //! Command-line tools that run without a window (`kantor convert …`,
-//! `kantor pdf …`, `kantor slides …`, `kantor docs …`, `kantor pls …`, `kantor history …`, `kantor agent run`).
+//! `kantor pdf …`, `kantor slides …`, `kantor docs …`, `kantor pls …`, `kantor history …`, `kantor agent run`, `kantor sharepoint …`).
 
 pub mod agent;
 pub mod convert;
@@ -13,6 +13,7 @@ pub mod pls;
 pub mod qual;
 pub mod render_png;
 pub mod sem;
+pub mod sharepoint;
 pub mod sheets;
 pub mod slides;
 pub mod slides_check;
